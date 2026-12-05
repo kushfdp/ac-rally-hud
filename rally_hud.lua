@@ -516,13 +516,11 @@ local function updateHud(dt)
 
   
   local sp = car.splinePosition
-  local lapMs = car.currentLapTimeMs or 0
   local inPits = car.isInPit or car.isInPitlane
-  local lapTimerReset = (prevLapMs > 1500 and lapMs < 500)
-  local spJumpedBack = (prevSp >= 0 and (prevSp - sp) > 0.005 and prevSp < 0.90)
-  prevSp = sp
-  prevLapMs = lapMs
-  local atPits = inPits or lapTimerReset or spJumpedBack
+  local lastSp = telRec.lastSp or -1
+  local jumpedToPits = (lastSp > 0.03 and lastSp < 0.90 and (lastSp - sp) > 0.008)
+  telRec.lastSp = sp
+  local atPits = inPits or jumpedToPits
   local delta = signedSplineDelta(sp, targetStartSp)
   local inBox = (math.abs(delta) <= startTolerance)
 
