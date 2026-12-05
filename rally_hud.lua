@@ -28,7 +28,7 @@ local lastStatKey, statCooldown = "", 0
 -- Launch start state machine
 local stageArmed, hasLaunched, serverConfirmedArm, armDesynced = false, false, false, false
 local holdTimer, armDuration, targetStartSp, startTolerance = 0, 1.5, 0, 0.0045
-local pitExitCooldown, syncPingTimer, awaitingSyncTime, armRetryTimer = 0, 0, 0, 0
+local pitExitCooldown, syncPingTimer, awaitingSyncTime, armRetryTimer, prevSp = 0, 0, 0, 0, -1
 
 -- Silent run telemetry recorder
 local telRec = {
@@ -514,8 +514,12 @@ local function updateHud(dt)
 
   if not car then return end
 
+  
   local sp = car.splinePosition
   local inPits = car.isInPit or car.isInPitlane
+  local teleportedBack = (prevSp > 0.04 and sp < (prevSp - 0.05) and prevSp < 0.92)
+  prevSp = sp
+  local atPits = inPits or teleportedBack
   local delta = signedSplineDelta(sp, targetStartSp)
   local inBox = (math.abs(delta) <= startTolerance)
 
@@ -542,8 +546,8 @@ local function updateHud(dt)
     completeAndSendTelemetry()
   end
 
-  -- 3. Start/cancel lifecycle: full zero-flush in pits; start only when crossing targetStartSp
-  if inPits then
+  -- 3. Start/cancel lifecycle: full zero-flush in pits or on teleport; start only when crossing targetStartSp
+  if atPits then
     if telRec.active or telRec.runElapsed > 0 or telRec.distMeters > 0 then
       resetRecorder(car, false)
     end
@@ -551,7 +555,7 @@ local function updateHud(dt)
   elseif not telRec.active and not telRec.sentForRun and delta > startTolerance and delta < 0.08 then
     resetRecorder(car, stageArmed)
   end
-
+  
   -- Sample telemetry metrics during active stage run
   if telRec.active and not inPits then
     telRec.runElapsed = telRec.runElapsed + dt
@@ -622,7 +626,7 @@ local function updateHud(dt)
   end
 
   -- Launch start anti-cheat & server heartbeat
-  if inPits then
+  if atPits then
     pitExitCooldown = 1.5
   elseif pitExitCooldown > 0 then
     pitExitCooldown = math.max(0, pitExitCooldown - dt)
@@ -631,7 +635,7 @@ local function updateHud(dt)
   if stageArmed then
     if not hasLaunched and delta > startTolerance then hasLaunched = true end
     local rev = (not hasLaunched) and ((car.gear == -1 and car.speedKmh > 2.5) or delta < -startTolerance)
-    if inPits or rev then
+    if atPits or rev then
       stageArmed = false
       hasLaunched = false
       serverConfirmedArm = false
