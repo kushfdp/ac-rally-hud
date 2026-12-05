@@ -527,14 +527,11 @@ local function updateHud(dt)
   end
 
   if inPits then
-    if telRec.active or telRec.runElapsed > 0 then
-      resetRecorder(car, false)
-    end
     telRec.active = false
   elseif not telRec.active and delta > startTolerance and delta < 0.15 then
     resetRecorder(car, stageArmed)
   end
-
+  
   if telRec.active and not inPits then
     telRec.runElapsed = telRec.runElapsed + dt
     telRec.lastPeakTime = telRec.runElapsed
@@ -671,7 +668,7 @@ local function updateHud(dt)
   end
 end
 -- === 07. CHAT PROTOCOL HANDLER ==============================================
-ac.onChatMessage(function(message, sender)
+local function onChatHud(message, sender)
   local clean = string.lower(string.gsub(message, "^%s*(.-)%s*$", "%1"))
 
   -- Toggle HUD via !hud
@@ -795,9 +792,6 @@ ac.onChatMessage(function(message, sender)
         serverConfirmedArm = false
         hasLaunched = false
         holdTimer = 0
-        local c0 = ac.getCar(0)
-        if c0 then resetRecorder(c0, false) end
-        telRec.active = false
       end
     end
     return true
@@ -812,7 +806,7 @@ ac.onChatMessage(function(message, sender)
     holdTimer = 0
   end
   return false
-end)
+end
 
 -- === 08. MAIN LEADERBOARD UI & MODULE EXPORTS ===============================
 local function drawHudUI()
@@ -864,7 +858,7 @@ local function drawHudUI()
   ui.drawRect(winPos, winPos + winSize, rgbm(0.35, 0.40, 0.48, 0.85), 6, 1.2)
   ui.setCursor(winPos + vec2(12, 6))
   ui.pushFont(ui.Font.Title)
-  ui.textColored("[RACE] OFFICIAL TIMES", rgbm(0.45, 1, 0.65, 1))
+  ui.textColored("[RACE] OFFICIAL TIMES", rgbm(0.95, 0.96, 0.98, 1))
   ui.popFont()
 
   ui.setCursor(winPos + vec2(228, 9))
@@ -989,10 +983,6 @@ local function drawHudUI()
   ui.drawLine(br - vec2(7, 3), br - vec2(3, 7), rgbm(0.65, 0.70, 0.78, 0.85), 1.5)
   drawTelemetryWindow()
 end
-
-ui.registerOnlineExtra(ui.Icons.Flag, "[RACE] Official Times", nil, function()
-  hudVisible = not hudVisible
-end)
 
 return {
   update = updateHud,
