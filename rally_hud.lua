@@ -9,13 +9,19 @@ local activeTab, selectedCarId = "overall", ""
 local carDropdownOpen, carInitialized, standingFilter, hudVisible, initialSynced = false, false, false, true, false
 local timer, keyCooldown = 0, 0
 
+-- Persistent UI layout storage (survives hot-reloads & game restarts)
+local uiStore = ac.storage({
+  winX = 30, winY = 180, winW = 520, extraH = 0,
+  telX = 564, telY = 180
+})
+
 -- Main leaderboard window state
-local winPos, winWidth, extraHeight = vec2(30, 180), 520, 0
+local winPos, winWidth, extraHeight = vec2(uiStore.winX, uiStore.winY), uiStore.winW, uiStore.extraH
 local dragging, resizing = false, false
 local dragOffset, resizeStartMouse, resizeStartSize = vec2(0, 0), vec2(0, 0), vec2(520, 120)
 
 -- Telemetry inspector window state
-local telWinOpen, telWinPos, telDragging = false, vec2(564, 180), false
+local telWinOpen, telWinPos, telDragging = false, vec2(uiStore.telX, uiStore.telY), false
 local telDragOffset, selectedRunStat, pendingInspectMeta = vec2(0, 0), nil, nil
 local lastStatKey, statCooldown = "", 0
 
@@ -352,6 +358,7 @@ local function drawTelemetryWindow()
   if telDragging then
     if ui.mouseDown(ui.MouseButton.Left) then
       telWinPos = mp - telDragOffset
+      uiStore.telX, uiStore.telY = telWinPos.x, telWinPos.y
     else
       telDragging = false
     end
@@ -535,11 +542,12 @@ local function updateHud(dt)
     completeAndSendTelemetry()
   end
 
-  -- 3. Start/cancel lifecycle: reset if in pits; start only when crossing targetStartSp
+  -- 3. Start/cancel lifecycle: full zero-flush in pits; start only when crossing targetStartSp
   if inPits then
+    if telRec.active or telRec.runElapsed > 0 or telRec.distMeters > 0 then
+      resetRecorder(car, false)
+    end
     telRec.active = false
-    telRec.runElapsed = 0
-    telRec.sentForRun = false
   elseif not telRec.active and not telRec.sentForRun and delta > startTolerance and delta < 0.08 then
     resetRecorder(car, stageArmed)
   end
@@ -845,6 +853,7 @@ local function drawHudUI()
       local d = mp - resizeStartMouse
       winWidth = math.max(490, resizeStartSize.x + d.x)
       extraHeight = math.max(0, resizeStartSize.y + d.y)
+      uiStore.winW, uiStore.extraH = winWidth, extraHeight
     else
       resizing = false
     end
@@ -860,11 +869,11 @@ local function drawHudUI()
   if dragging then
     if ui.mouseDown(ui.MouseButton.Left) then
       winPos = mp - dragOffset
+      uiStore.winX, uiStore.winY = winPos.x, winPos.y
     else
       dragging = false
     end
   end
-
   -- Main frame & title bar
   ui.drawRectFilled(winPos, winPos + winSize, rgbm(0.06, 0.07, 0.09, 0.84), 6)
   ui.drawRect(winPos, winPos + winSize, rgbm(0.35, 0.40, 0.48, 0.85), 6, 1.2)
