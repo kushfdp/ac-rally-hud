@@ -540,17 +540,21 @@ local function updateHud(dt)
     telRec.active = false
   end
 
-  -- 2. Start/cancel telemetry lifecycle: reset in pits; start when crossing start line
-  if inPits then
+    local tpBack = (hasLaunched or telRec.runElapsed > 2.0) and (sp < 0.85) and (delta <= startTolerance)
+  local atPitStart = (inPits and delta <= startTolerance) or tpBack
+
+  -- 2. Start/cancel telemetry lifecycle: reset at pit/start; start immediately past start line
+  if atPitStart then
     if telRec.active or telRec.runElapsed > 0 or telRec.distMeters > 0 then
       resetRecorder(car, false)
     end
     telRec.active = false
-  elseif not telRec.active and not telRec.sentForRun and delta > startTolerance and delta < 0.08 then
+  elseif not telRec.active and not telRec.sentForRun and delta > startTolerance and delta < 0.50 then
     resetRecorder(car, stageArmed)
-  end  
-  -- Sample telemetry metrics during active stage run
-  if telRec.active and not inPits then
+  end
+
+  -- Sample telemetry metrics during active stage run (even if mod map pit-box overlaps start)
+  if telRec.active and not atPitStart then
     telRec.runElapsed = telRec.runElapsed + dt
     local spd = car.speedKmh or 0
     telRec.distMeters = telRec.distMeters + ((spd / 3.6) * dt)
@@ -619,7 +623,7 @@ local function updateHud(dt)
   end
 
   -- Launch start anti-cheat & server heartbeat
-  if inPits then
+  if atPitStart then
     pitExitCooldown = 1.5
   elseif pitExitCooldown > 0 then
     pitExitCooldown = math.max(0, pitExitCooldown - dt)
@@ -628,7 +632,7 @@ local function updateHud(dt)
   if stageArmed then
     if not hasLaunched and delta > startTolerance then hasLaunched = true end
     local rev = (not hasLaunched) and ((car.gear == -1 and car.speedKmh > 2.5) or delta < -startTolerance)
-    if inPits or rev then
+    if atPitStart or rev then
       stageArmed = false
       hasLaunched = false
       serverConfirmedArm = false
