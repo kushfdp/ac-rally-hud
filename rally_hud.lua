@@ -26,7 +26,7 @@ local pitExitCooldown, syncPingTimer, awaitingSyncTime, armRetryTimer = 0, 0, 0,
 
 -- Silent run telemetry recorder
 local telRec = {
-  active = false, lastLapCount = -1, runElapsed = 0, distMeters = 0, topSpeed = 0,
+  active = false, sentForRun = false, lastLapCount = -1, runElapsed = 0, distMeters = 0, topSpeed = 0,
   launchStartActive = false, launchTimer = 0, zeroTo100 = nil,
   wotTime = 0, brakeTime = 0, coastTime = 0, hbTime = 0, airTime = 0, dirtTime = 0, slideTime = 0,
   maxLatG = 0, maxBrakeG = 0, spins = 0, spinCooldown = 0,
@@ -82,6 +82,7 @@ end
 -- === 03. TELEMETRY RECORDER & PACKET SENDER =================================
 local function resetRecorder(car, isStanding)
   telRec.active = true
+  telRec.sentForRun = false
   telRec.inputMode = detectInputMode(car)
   telRec.runElapsed = 0
   telRec.distMeters = 0
@@ -511,22 +512,35 @@ local function updateHud(dt)
   local delta = signedSplineDelta(sp, targetStartSp)
   local inBox = (math.abs(delta) <= startTolerance)
 
-  -- Circuit lapCount fallback finish trigger
+  -- Helper: finish & send telemetry once per completed run
+  local function completeAndSendTelemetry()
+    if telRec.active and not telRec.sentForRun and telRec.runElapsed >= 5.0 then
+      telRec.sentForRun = true
+      sendRunTelemetry(car)
+    end
+    telRec.active = false
+    telRec.runElapsed = 0
+  end
+
+  -- 1. Circuit lapCount finish trigger
   if telRec.lastLapCount < 0 then
     telRec.lastLapCount = car.lapCount
   elseif car.lapCount > telRec.lastLapCount then
     telRec.lastLapCount = car.lapCount
-    if telRec.active then
-      sendRunTelemetry(car)
-      resetRecorder(car, false)
-      telRec.active = false
-    end
+    completeAndSendTelemetry()
   end
 
-  -- Recorder lifecycle (auto-arms whenever out of pits; keeps >= 5s runs until [HUD]FINISH)
-  if inPits and telRec.runElapsed < 5.0 then
+  -- 2. A-to-B rally finish trigger (passed S9 >= 0.90 and crossed finish / pit teleport)
+  if telRec.active and (telRec.sectors[9] or 0) > 0 and (inPits or sp < 0.10) then
+    completeAndSendTelemetry()
+  end
+
+  -- 3. Start/cancel lifecycle: reset if in pits; start only when crossing targetStartSp
+  if inPits then
     telRec.active = false
-  elseif not telRec.active and not inPits then
+    telRec.runElapsed = 0
+    telRec.sentForRun = false
+  elseif not telRec.active and not telRec.sentForRun and delta > startTolerance and delta < 0.08 then
     resetRecorder(car, stageArmed)
   end
 
@@ -567,8 +581,8 @@ local function updateHud(dt)
     if maxS > 12 and spd > 25 then telRec.slideTime = telRec.slideTime + dt end
 
     if car.acceleration and (car.collisionDepth or 0) <= 0.001 then
-      local lG = math.abs(car.acceleration.x or 0) / 9.81
-      local bG = math.max(0, -(car.acceleration.z or 0)) / 9.81
+      local lG = math.abs(car.acceleration.x or 0)
+      local bG = math.max(0, -(car.acceleration.z or 0))
       if lG > telRec.maxLatG and lG < 2.8 then telRec.maxLatG = lG end
       if bG > telRec.maxBrakeG and bG < 2.8 then telRec.maxBrakeG = bG end
     end
@@ -709,11 +723,12 @@ ac.onChatMessage(function(message, sender)
       if v then targetStartSp = v end
     elseif cmd == "FINISH" then
       local c0 = ac.getCar(0)
-      if c0 then
+      if c0 and telRec.active and not telRec.sentForRun then
         if telRec.runElapsed < 5.0 then telRec.runElapsed = 5.1 end
+        telRec.sentForRun = true
         sendRunTelemetry(c0)
-        resetRecorder(c0, false)
         telRec.active = false
+        telRec.runElapsed = 0
       end
     elseif cmd == "STAT" and pendingInspectMeta then
       local meta = pendingInspectMeta
