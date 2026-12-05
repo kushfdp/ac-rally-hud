@@ -88,7 +88,7 @@ end
 -- === 03. TELEMETRY RECORDER & PACKET SENDER =================================
 local function resetRecorder(car, isStanding)
   telRec.active = true
-  telRec.sentForRun = false
+  telRec.lastPeakTime = 0
   telRec.inputMode = detectInputMode(car)
   telRec.runElapsed = 0
   telRec.distMeters = 0
@@ -534,6 +534,7 @@ local function updateHud(dt)
 
   if telRec.active and not inPits then
     telRec.runElapsed = telRec.runElapsed + dt
+    telRec.lastPeakTime = telRec.runElapsed
     local spd = car.speedKmh or 0
     telRec.distMeters = telRec.distMeters + ((spd / 3.6) * dt)
     if spd > telRec.topSpeed then telRec.topSpeed = spd end
@@ -709,12 +710,12 @@ ac.onChatMessage(function(message, sender)
       if v then targetStartSp = v end
     elseif cmd == "FINISH" then
       local c0 = ac.getCar(0)
-      if c0 and telRec.active and not telRec.sentForRun then
-        if telRec.runElapsed < 5.0 then telRec.runElapsed = 5.1 end
-        telRec.sentForRun = true
+      if c0 and (telRec.active or (telRec.lastPeakTime or 0) >= 5.0) then
+        if telRec.runElapsed < 5.0 then telRec.runElapsed = telRec.lastPeakTime or 5.1 end
         sendRunTelemetry(c0)
+        resetRecorder(c0, false)
         telRec.active = false
-        telRec.runElapsed = 0
+        telRec.lastPeakTime = 0
       end
     elseif cmd == "STAT" and pendingInspectMeta then
       local meta = pendingInspectMeta
