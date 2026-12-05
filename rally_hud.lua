@@ -527,6 +527,9 @@ local function updateHud(dt)
   end
 
   if inPits then
+    if telRec.active or telRec.runElapsed > 0 then
+      resetRecorder(car, false)
+    end
     telRec.active = false
   elseif not telRec.active and delta > startTolerance and delta < 0.15 then
     resetRecorder(car, stageArmed)
@@ -792,6 +795,9 @@ ac.onChatMessage(function(message, sender)
         serverConfirmedArm = false
         hasLaunched = false
         holdTimer = 0
+        local c0 = ac.getCar(0)
+        if c0 then resetRecorder(c0, false) end
+        telRec.active = false
       end
     end
     return true
