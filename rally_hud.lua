@@ -28,7 +28,7 @@ local lastStatKey, statCooldown = "", 0
 -- Launch start state machine
 local stageArmed, hasLaunched, serverConfirmedArm, armDesynced = false, false, false, false
 local holdTimer, armDuration, targetStartSp, startTolerance = 0, 1.5, 0, 0.0045
-local pitExitCooldown, syncPingTimer, awaitingSyncTime, armRetryTimer, prevSp = 0, 0, 0, 0, -1
+local pitExitCooldown, syncPingTimer, awaitingSyncTime, armRetryTimer, prevSp, prevLapMs = 0, 0, 0, 0, -1, 0
 
 -- Silent run telemetry recorder
 local telRec = {
@@ -516,10 +516,13 @@ local function updateHud(dt)
 
   
   local sp = car.splinePosition
+  local lapMs = car.currentLapTimeMs or 0
   local inPits = car.isInPit or car.isInPitlane
-  local teleportedBack = (prevSp > 0.04 and sp < (prevSp - 0.05) and prevSp < 0.92)
+  local lapTimerReset = (prevLapMs > 1500 and lapMs < 500)
+  local spJumpedBack = (prevSp >= 0 and (prevSp - sp) > 0.005 and prevSp < 0.90)
   prevSp = sp
-  local atPits = inPits or teleportedBack
+  prevLapMs = lapMs
+  local atPits = inPits or lapTimerReset or spJumpedBack
   local delta = signedSplineDelta(sp, targetStartSp)
   local inBox = (math.abs(delta) <= startTolerance)
 
@@ -671,7 +674,7 @@ local function updateHud(dt)
         end
       end
     end
-  elseif not inPits and pitExitCooldown <= 0 then
+  elseif not atPits and pitExitCooldown <= 0 then
     if inBox and car.speedKmh < 2 and car.handbrake > 0.75 then
       holdTimer = math.min(armDuration, holdTimer + dt)
       if holdTimer >= armDuration then
