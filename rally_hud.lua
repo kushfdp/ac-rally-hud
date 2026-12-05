@@ -1,0 +1,895 @@
+local lists = { overall = {}, overall_ss = {} }
+local carOrder, carLabels = {}, {}
+local activeTab, selectedCarId = "overall", ""
+local carDropdownOpen, carInitialized, standingFilter, hudVisible, initialSynced = false, false, false, true, false
+local timer, keyCooldown = 0, 0
+
+local function sendCmd(tag)
+  ac.sendChatMessage("!" .. string.lower(tag))
+end
+
+local winPos, winWidth, extraHeight = vec2(30, 180), 520, 0
+local dragging, resizing = false, false
+local dragOffset, resizeStartMouse, resizeStartSize = vec2(0, 0), vec2(0, 0), vec2(520, 120)
+
+local telWinOpen, telWinPos, telDragging = false, vec2(564, 180), false
+local telDragOffset, selectedRunStat, pendingInspectMeta = vec2(0, 0), nil, nil
+local lastStatKey, statCooldown = "", 0
+
+local telRec = {
+  active = false, lastLapCount = -1, runElapsed = 0, distMeters = 0, topSpeed = 0,
+  launchStartActive = false, launchTimer = 0, zeroTo100 = nil,
+  wotTime = 0, brakeTime = 0, coastTime = 0, hbTime = 0, airTime = 0, dirtTime = 0, slideTime = 0,
+  maxLatG = 0, maxBrakeG = 0, spins = 0, spinCooldown = 0,
+  gearShifts = 0, lastGear = nil, maxRpm = 0, limiterTime = 0, startFuel = 0,
+  inputMode = "Wheel",
+  sectors = { 0, 0, 0, 0, 0, 0, 0, 0, 0 }
+}
+
+local function detectInputMode(car)
+  local sim = ac.getSim()
+  if sim and sim.inputMethod ~= nil then
+    if sim.inputMethod == 1 then return "Pad" end
+    if sim.inputMethod == 2 then return "Keyb" end
+    if sim.inputMethod == 0 then return "Wheel" end
+  end
+  return (car and car.steerLock and car.steerLock <= 240) and "Pad" or "Wheel"
+end
+local function getAssistSummary(car)
+  local sim = ac.getSim()
+  local a = {}
+  if car and (car.absMode or 0) > 0 then table.insert(a, "ABS") end
+  if car and (car.tractionControlMode or 0) > 0 then table.insert(a, "TC") end
+  if sim and (sim.stabilityControl or 0) > 0 then table.insert(a, "Stab") end
+  if sim and sim.autoClutch then table.insert(a, "AClutch") end
+  if sim and sim.autoShift then table.insert(a, "AShift") end
+  if sim and sim.idealLine then table.insert(a, "Line") end
+  return (#a > 0) and table.concat(a, "+") or "Raw"
+end
+
+local function resetRecorder(car, isStanding)
+  telRec.active = true
+  telRec.inputMode = detectInputMode(car)
+  telRec.runElapsed = 0
+  telRec.distMeters = 0
+  telRec.topSpeed = 0
+  telRec.launchStartActive = isStanding and true or false
+  telRec.launchTimer = 0
+  telRec.zeroTo100 = nil
+  telRec.wotTime = 0
+  telRec.brakeTime = 0
+  telRec.coastTime = 0
+  telRec.hbTime = 0
+  telRec.airTime = 0
+  telRec.dirtTime = 0
+  telRec.slideTime = 0
+  telRec.maxLatG = 0
+  telRec.maxBrakeG = 0
+  telRec.spins = 0
+  telRec.spinCooldown = 0
+  telRec.gearShifts = 0
+  telRec.lastGear = car and car.gear or nil
+  telRec.maxRpm = 0
+  telRec.limiterTime = 0
+  telRec.startFuel = car and car.fuel or 0
+  telRec.sectors = { 0, 0, 0, 0, 0, 0, 0, 0, 0 }
+end
+
+local wLabels={[0]="Lt. Storm",[1]="Storm",[2]="Hvy. Storm",[3]="Lt. Drizzle",[4]="Drizzle",[5]="Hvy. Drizzle",[6]="Lt. Rain",[7]="Rain",[8]="Hvy. Rain",[9]="Lt. Snow",[10]="Snow",[11]="Hvy. Snow",[12]="Lt. Sleet",[13]="Sleet",[14]="Hvy. Sleet",[15]="Clear",[16]="Few Clouds",[17]="Scattered",[18]="Broken",[19]="Overcast",[20]="Fog",[21]="Mist",[22]="Haze",[23]="Dust",[24]="Smoke",[25]="Sand",[26]="Squalls",[27]="Tornado",[28]="Hurricane",[29]="Cold",[30]="Hot",[31]="Windy",[32]="Hail"}
+
+local function weatherLabel(w)
+  return wLabels[w] or "Dynamic"
+end
+local function sendRunTelemetry(car)
+  if not car or telRec.runElapsed < 5.0 then return end
+  local sim = ac.getSim()
+  local tot = math.max(0.1, telRec.runElapsed)
+  local avgKmh = (telRec.distMeters / tot) * 3.6
+  local dmg, maxDmg, dmgZone = car.damage, 0, ""
+  if dmg then
+    local zones = { { dmg[0] or 0, "Front" }, { dmg[1] or 0, "Rear" }, { dmg[2] or 0, "Left" }, { dmg[3] or 0, "Right" } }
+    for _, z in ipairs(zones) do
+      if z[1] > maxDmg then
+        maxDmg = z[1]
+        dmgZone = z[2]
+      end
+    end
+  end
+  local dmgPct = math.min(100, math.floor(maxDmg + 0.5))
+  local comp = ac.getTyresName(0) or "Rally"
+  local wearSum, tempSum = 0, 0
+  for w = 0, 3 do
+    local wh = car.wheels[w]
+    if wh then
+      local rawW = wh.tyreWear or 1
+      local lifePct = (rawW <= 1.0) and (rawW * 100.0) or (100.0 - rawW)
+      wearSum = wearSum + lifePct
+      tempSum = tempSum + (wh.tyreCoreTemperature or 0)
+    end
+  end
+  local avgLife = math.max(0, math.min(100, math.floor((wearSum / 4) + 0.5)))
+  local avgTemp = math.floor((tempSum / 4) + 0.5)
+  local fuelUsed = math.max(0, telRec.startFuel - (car.fuel or 0))
+  local ambT = sim and math.floor((sim.ambientTemperature or 14) + 0.5) or 14
+  local roadT = sim and math.floor((sim.roadTemperature or 16) + 0.5) or 16
+  local windKmh = sim and math.floor((sim.windSpeedKmh or 0) + 0.5) or 0
+  local windDeg = sim and math.floor((sim.windDirectionDeg or 0) + 0.5) or 0
+  local secParts = {}
+  for s = 1, 9 do
+    table.insert(secParts, string.format("%.2f", telRec.sectors[s] or 0))
+  end
+  local z100 = telRec.zeroTo100 and string.format("%.2f", telRec.zeroTo100) or (telRec.launchStartActive and "-1" or "-2")
+  local payload = table.concat({
+    "!tel",
+    tostring(math.floor(telRec.topSpeed + 0.5)),
+    string.format("%.1f", avgKmh),
+    z100,
+    tostring(math.floor((telRec.wotTime / tot) * 100 + 0.5)),
+    tostring(math.floor((telRec.brakeTime / tot) * 100 + 0.5)),
+    tostring(math.floor((telRec.coastTime / tot) * 100 + 0.5)),
+    string.format("%.1f", telRec.hbTime),
+    string.format("%.1f", telRec.airTime),
+    string.format("%.1f", telRec.dirtTime),
+    string.format("%.1f", telRec.slideTime),
+    string.format("%.2f", telRec.maxLatG),
+    string.format("%.2f", telRec.maxBrakeG),
+    tostring(telRec.spins),
+    tostring(telRec.gearShifts),
+    tostring(math.floor(telRec.maxRpm + 0.5)),
+    string.format("%.1f", telRec.limiterTime),
+    (dmgPct > 0 and dmgZone ~= "") and (dmgPct .. ":" .. dmgZone) or "0",
+    string.sub(comp, 1, 12) .. ":" .. tostring(avgLife),
+    tostring(avgTemp),
+    string.format("%.1f", fuelUsed),
+    getAssistSummary(car) .. ":" .. (telRec.inputMode or detectInputMode(car)),
+    tostring(sim and sim.weatherType or 15),
+    ambT .. ":" .. roadT,
+    windKmh .. ":" .. windDeg,
+    tostring(sim and math.floor(((sim.roadGrip or 1) * 100) + 0.5) or 100),
+    string.format("%02d:%02d", sim and math.floor(sim.timeHours or 12) or 12, sim and math.floor(sim.timeMinutes or 0) or 0),
+    table.concat(secParts, ",")
+  }, "|")
+  ac.sendChatMessage(payload)
+end
+local stageArmed, hasLaunched, serverConfirmedArm, armDesynced = false, false, false, false
+local holdTimer, armDuration, targetStartSp, startTolerance = 0, 1.5, 0, 0.0045
+local pitExitCooldown, syncPingTimer, awaitingSyncTime, armRetryTimer = 0, 0, 0, 0
+
+local function signedSplineDelta(sp, t)
+  local d = sp - t
+  if d > 0.5 then d = d - 1 end
+  if d < -0.5 then d = d + 1 end
+  return d
+end
+
+local function parseLapTimeMs(s)
+  if not s then return nil end
+  local m, sc, ms = string.match(s, "^(%d+):(%d+)%.(%d+)$")
+  if m and sc and ms then
+    return tonumber(m) * 60000 + tonumber(sc) * 1000 + tonumber(ms)
+  end
+  return nil
+end
+
+local function formatGapMs(d)
+  if not d or d <= 0 then return "+0.000" end
+  local ts = math.floor(d / 1000)
+  local ms = d % 1000
+  local mn = math.floor(ts / 60)
+  local sc = ts % 60
+  if mn > 0 then
+    return string.format("+%d:%02d.%03d", mn, sc, ms)
+  end
+  return string.format("+%d.%03d", sc, ms)
+end
+
+local function prettifyCarId(id)
+  if not id or id == "" then return "Unknown Car" end
+  local s = string.gsub(id, "_", " ")
+  return string.gsub(" " .. s, "%s%l", string.upper):sub(2)
+end
+
+local function refreshCarNames()
+  local sim = ac.getSim()
+  if not sim then return end
+  for i = 0, sim.carsCount - 1 do
+    local cid = ac.getCarID(i)
+    if cid and cid ~= "" then
+      local cn = ac.getCarName(i)
+      if cn and cn ~= "" then
+        carLabels[string.lower(cid)] = cn
+      end
+    end
+  end
+end
+
+local function getCarLabel(id)
+  if not id or id == "" then return "Select Car" end
+  local l = string.lower(id)
+  if carLabels[l] and carLabels[l] ~= "" then
+    return carLabels[l]
+  end
+  return prettifyCarId(id)
+end
+
+local function ensureCar(id)
+  if not id or id == "" then return end
+  local l = string.lower(id)
+  for _, e in ipairs(carOrder) do
+    if string.lower(e) == l then return end
+  end
+  table.insert(carOrder, id)
+  if not lists["car_" .. id] then lists["car_" .. id] = {} end
+  if not lists["car_" .. id .. "_ss"] then lists["car_" .. id .. "_ss"] = {} end
+end
+local function isHovered(x, y, w, h)
+  local mp = ui.mousePos()
+  return mp.x >= x and mp.x <= (x + w) and mp.y >= y and mp.y <= (y + h)
+end
+
+local function isClicked(x, y, w, h)
+  return ui.mouseClicked(ui.MouseButton.Left) and isHovered(x, y, w, h)
+end
+
+local function parseProg(raw)
+  local c, f, b, g, h = string.match(raw or "", "^([^;]*);([^;]*);([^;]*);([^;]*);(.*)$")
+  if not c or c == "" then
+    return { count = "1", first = "N/A", best = "N/A", gain = "0.0s", hist = "Loading..." }
+  end
+  return { count = c, first = f, best = b, gain = g, hist = h }
+end
+
+local function makePlaceholderStat(row, rk, fMs, stLbl, isLeg, progRaw)
+  local rMs = parseLapTimeMs(row.time) or 0
+  local secs = {}
+  for i = 1, 9 do
+    secs[i] = { label = "S" .. i, delta = 0 }
+  end
+  return {
+    isLegacy = isLeg and true or false,
+    driver = row.driver, car = row.car, subtitle = row.car .. " | " .. stLbl,
+    time = row.time, gap = (rk == 1) and "LEADER" or formatGapMs(rMs - (fMs or rMs)),
+    launchStart = standingFilter and "Yes" or "No", zeroToHundred = "...",
+    topSpeed = "...", avgSpeed = "...", fullThrottle = "...", braking = "...", coasting = "...",
+    handbrakeTime = "...", airTime = "...", dirtTime = "...", maxLatG = "...", maxBrakeG = "...",
+    slideTime = "...", gearShifts = "...", maxRpm = "...", limiterTime = "...",
+    damage = "...", tireInfo = "...", tireTemp = "...", fuelUsed = "...", assistsInput = "...",
+    weather = "...", temps = "...", wind = "...", grip = "...", spins = "...",
+    runDate = "...", prog = parseProg(progRaw), sectors = secs
+  }
+end
+
+local function drawPair(x, y, cW, lbl, val, vCol)
+  ui.setCursor(vec2(x, y))
+  ui.pushFont(ui.Font.Small)
+  ui.textColored(lbl, rgbm(0.62, 0.67, 0.75, 0.95))
+  ui.setCursor(vec2(x + cW - 96, y))
+  ui.textColored(val, vCol or rgbm(0.95, 0.96, 0.98, 1))
+  ui.popFont()
+end
+
+local function drawBtn(pos, sz, lbl, act)
+  local bg = act and rgbm(0.24, 0.28, 0.36, 0.95) or rgbm(0.12, 0.14, 0.18, 0.90)
+  local bd = act and rgbm(0.65, 0.72, 0.85, 0.90) or rgbm(0.30, 0.34, 0.42, 0.70)
+  ui.drawRectFilled(pos, pos + sz, bg, 4)
+  ui.drawRect(pos, pos + sz, bd, 4, 1)
+  ui.setCursor(pos + vec2(8, 4))
+  ui.textColored(lbl, act and rgbm(1, 1, 1, 1) or rgbm(0.80, 0.82, 0.86, 0.95))
+  return isClicked(pos.x, pos.y, sz.x, sz.y)
+end
+local function drawProgCard(pX, y, cW, lX, rX, hW, pr, title)
+  ui.drawRectFilled(vec2(pX, y), vec2(pX + cW, y + 66), rgbm(0.10, 0.12, 0.16, 0.88), 4)
+  ui.setCursor(vec2(lX, y + 4))
+  ui.pushFont(ui.Font.Small)
+  ui.textColored(title, rgbm(0.55, 0.78, 1, 1))
+  ui.popFont()
+  drawPair(lX, y + 20, hW, "Clean Runs:", pr.count)
+  drawPair(rX, y + 20, hW, "Total Gain:", pr.gain, rgbm(0.55, 0.95, 0.65, 1))
+  drawPair(lX, y + 35, hW, "First Run:", pr.first)
+  drawPair(rX, y + 35, hW, "Personal Best:", pr.best, rgbm(1, 0.88, 0.45, 1))
+  ui.setCursor(vec2(lX, y + 50))
+  ui.pushFont(ui.Font.Small)
+  ui.textColored(pr.hist, rgbm(0.84, 0.88, 0.94, 0.95))
+  ui.popFont()
+end
+
+local function drawTelemetryWindow()
+  if not telWinOpen or not selectedRunStat then return end
+  local st = selectedRunStat
+  local tSz = st.isLegacy and vec2(470, 198) or vec2(470, 506)
+  local mp = ui.mousePos()
+  local inH = mp.x >= telWinPos.x and mp.x <= (telWinPos.x + tSz.x - 32)
+          and mp.y >= telWinPos.y and mp.y <= (telWinPos.y + 28)
+  if inH and ui.mouseClicked(ui.MouseButton.Left) then
+    telDragging = true
+    telDragOffset = mp - telWinPos
+  end
+  if telDragging then
+    if ui.mouseDown(ui.MouseButton.Left) then
+      telWinPos = mp - telDragOffset
+    else
+      telDragging = false
+    end
+  end
+
+  ui.drawRectFilled(telWinPos, telWinPos + tSz, rgbm(0.06, 0.07, 0.09, 0.92), 6)
+  ui.drawRect(telWinPos, telWinPos + tSz, rgbm(0.42, 0.52, 0.68, 0.90), 6, 1.2)
+  ui.setCursor(telWinPos + vec2(12, 6))
+  ui.pushFont(ui.Font.Title)
+  ui.textColored("[RUN TELEMETRY] " .. st.driver, rgbm(1, 0.84, 0.25, 1))
+  ui.popFont()
+
+  ui.setCursor(telWinPos + vec2(12, 26))
+  ui.pushFont(ui.Font.Small)
+  ui.textColored(st.subtitle or st.car, rgbm(0.68, 0.75, 0.86, 0.95))
+  ui.popFont()
+
+  if drawBtn(telWinPos + vec2(tSz.x - 32, 4), vec2(24, 20), "X", false) then
+    telWinOpen = false
+    lastStatKey = ""
+    return
+  end
+
+  local pX, cW = telWinPos.x + 12, tSz.x - 24
+  local hW = math.floor((cW - 16) / 2)
+  local lX, rX = pX + 8, pX + hW + 14
+  local y1 = telWinPos.y + 46
+
+  if st.isLegacy then
+    ui.drawRectFilled(vec2(pX, y1), vec2(pX + cW, y1 + 66), rgbm(0.10, 0.12, 0.16, 0.88), 4)
+    ui.setCursor(vec2(lX, y1 + 4))
+    ui.pushFont(ui.Font.Small)
+    ui.textColored("1. LEGACY RUN SUMMARY", rgbm(0.55, 0.78, 1, 1))
+    ui.popFont()
+    drawPair(lX, y1 + 20, hW, "Stage Time:", st.time, rgbm(1, 0.92, 0.55, 1))
+    drawPair(rX, y1 + 20, hW, "Gap to #1:", st.gap, rgbm(0.95, 0.58, 0.48, 1))
+    drawPair(lX, y1 + 35, hW, "Launch Start:", st.launchStart)
+    ui.setCursor(vec2(lX, y1 + 50))
+    ui.pushFont(ui.Font.Small)
+    ui.textColored("Recorded before telemetry v1.3.0 (sensor metrics unavailable).", rgbm(0.62, 0.67, 0.75, 0.95))
+    ui.popFont()
+    drawProgCard(pX, y1 + 72, cW, lX, rX, hW, st.prog, "2. DRIVER PROGRESSION (THIS CAR)")
+    return
+  end
+  ui.drawRectFilled(vec2(pX, y1), vec2(pX + cW, y1 + 66), rgbm(0.10, 0.12, 0.16, 0.88), 4)
+  ui.setCursor(vec2(lX, y1 + 4))
+  ui.pushFont(ui.Font.Small)
+  ui.textColored("1. PACE & LAUNCH", rgbm(0.55, 0.78, 1, 1))
+  ui.popFont()
+  drawPair(lX, y1 + 20, hW, "Stage Time:", st.time, rgbm(1, 0.92, 0.55, 1))
+  drawPair(rX, y1 + 20, hW, "Gap to #1:", st.gap, rgbm(0.95, 0.58, 0.48, 1))
+  drawPair(lX, y1 + 35, hW, "Launch Start:", st.launchStart)
+  drawPair(rX, y1 + 35, hW, "0-100 km/h:", st.zeroToHundred)
+  drawPair(lX, y1 + 50, hW, "Top Speed:", st.topSpeed)
+  drawPair(rX, y1 + 50, hW, "Avg Speed:", st.avgSpeed)
+
+  local y2 = y1 + 72
+  ui.drawRectFilled(vec2(pX, y2), vec2(pX + cW, y2 + 96), rgbm(0.10, 0.12, 0.16, 0.88), 4)
+  ui.setCursor(vec2(lX, y2 + 4))
+  ui.pushFont(ui.Font.Small)
+  ui.textColored("2. DRIVING STYLE & RALLY TECHNIQUE", rgbm(0.55, 0.78, 1, 1))
+  ui.popFont()
+  drawPair(lX, y2 + 20, hW, "Full Throttle:", st.fullThrottle)
+  drawPair(rX, y2 + 20, hW, "Braking / Coast:", st.braking .. " / " .. st.coasting)
+  drawPair(lX, y2 + 35, hW, "Handbrake:", st.handbrakeTime)
+  drawPair(rX, y2 + 35, hW, "4-Wheel Air:", st.airTime)
+  drawPair(lX, y2 + 50, hW, "Dirt / Cuts:", st.dirtTime)
+  drawPair(rX, y2 + 50, hW, "Slide Time:", st.slideTime)
+  drawPair(lX, y2 + 65, hW, "Max Lat G:", st.maxLatG)
+  drawPair(rX, y2 + 65, hW, "Max Brake G:", st.maxBrakeG)
+  drawPair(lX, y2 + 80, hW, "Spins / Stops:", st.spins)
+
+  local y3 = y2 + 102
+  ui.drawRectFilled(vec2(pX, y3), vec2(pX + cW, y3 + 81), rgbm(0.10, 0.12, 0.16, 0.88), 4)
+  ui.setCursor(vec2(lX, y3 + 4))
+  ui.pushFont(ui.Font.Small)
+  ui.textColored("3. MECHANICAL, ASSISTS & FINISH CONDITION", rgbm(0.55, 0.78, 1, 1))
+  ui.popFont()
+  drawPair(lX, y3 + 20, hW, "Gear Shifts:", st.gearShifts)
+  drawPair(rX, y3 + 20, hW, "Max RPM:", st.maxRpm)
+  drawPair(lX, y3 + 35, hW, "Limiter Time:", st.limiterTime)
+  drawPair(rX, y3 + 35, hW, "Damage:", st.damage)
+  drawPair(lX, y3 + 50, hW, "Tires:", st.tireInfo)
+  drawPair(rX, y3 + 50, hW, "Tire Temp:", st.tireTemp)
+  drawPair(lX, y3 + 65, hW, "Fuel Used:", st.fuelUsed)
+  drawPair(rX, y3 + 65, hW, "Assists/Input:", st.assistsInput)
+
+  local y4 = y3 + 87
+  ui.drawRectFilled(vec2(pX, y4), vec2(pX + cW, y4 + 114), rgbm(0.10, 0.12, 0.16, 0.88), 4)
+  ui.setCursor(vec2(lX, y4 + 4))
+  ui.pushFont(ui.Font.Small)
+  ui.textColored("4. STAGE CONDITIONS & 9-SECTOR SPLITS VS #1", rgbm(0.55, 0.78, 1, 1))
+  ui.popFont()
+  drawPair(lX, y4 + 20, hW, "Weather:", st.weather)
+  drawPair(rX, y4 + 20, hW, "Amb / Road:", st.temps)
+  drawPair(lX, y4 + 35, hW, "Wind:", st.wind)
+  drawPair(rX, y4 + 35, hW, "Track Grip:", st.grip)
+  drawPair(lX, y4 + 50, hW, "Run Date:", st.runDate)
+
+  local secY, boxW = y4 + 68, math.floor((cW - 16 - 32) / 9)
+  for idx, sec in ipairs(st.sectors) do
+    local bx = lX + (idx - 1) * (boxW + 4)
+    local isF = sec.delta <= 0
+    ui.drawRectFilled(vec2(bx, secY), vec2(bx + boxW, secY + 38), isF and rgbm(0.14, 0.42, 0.24, 0.90) or rgbm(0.48, 0.18, 0.18, 0.90), 3)
+    ui.setCursor(vec2(bx + 10, secY + 3))
+    ui.pushFont(ui.Font.Small)
+    ui.textColored(sec.label, rgbm(0.92, 0.94, 0.98, 1))
+    ui.setCursor(vec2(bx + 4, secY + 20))
+    ui.textColored(isF and string.format("%.2f", sec.delta) or string.format("+%.2f", sec.delta), isF and rgbm(0.65, 1, 0.75, 1) or rgbm(1, 0.72, 0.70, 1))
+    ui.popFont()
+  end
+
+  drawProgCard(pX, y4 + 120, cW, lX, rX, hW, st.prog, "5. DRIVER PROGRESSION (THIS CAR)")
+end
+local function updateHud(dt)
+  timer = timer + dt
+  if keyCooldown > 0 then keyCooldown = keyCooldown - dt end
+  if statCooldown > 0 then statCooldown = statCooldown - dt end
+  if ac.isKeyDown(ac.KeyIndex.Menu) and ac.isKeyDown(ac.KeyIndex.L) and keyCooldown <= 0 then
+    hudVisible = not hudVisible
+    keyCooldown = 0.35
+  end
+  refreshCarNames()
+  local car = ac.getCar(0)
+  if car and not carInitialized then
+    local myId = ac.getCarID(0)
+    if myId and myId ~= "" then
+      ensureCar(myId)
+      selectedCarId = myId
+      carInitialized = true
+    end
+  end
+  if not initialSynced and timer > 3.5 then
+    sendCmd("LB")
+    initialSynced = true
+  end
+  if car then
+    local sp = car.splinePosition
+    local inPits = car.isInPit or car.isInPitlane
+    local delta = signedSplineDelta(sp, targetStartSp)
+    local inBox = (math.abs(delta) <= startTolerance)
+
+    if telRec.lastLapCount < 0 then
+      telRec.lastLapCount = car.lapCount
+    elseif car.lapCount > telRec.lastLapCount then
+      telRec.lastLapCount = car.lapCount
+      if telRec.active then
+        sendRunTelemetry(car)
+        resetRecorder(car, false)
+        telRec.active = false
+      end
+    end
+
+    if inPits and telRec.runElapsed < 5.0 then
+      telRec.active = false
+    elseif not telRec.active and not inPits and delta > startTolerance and delta < 0.15 then
+      resetRecorder(car, stageArmed)
+    end
+
+    if telRec.active and not inPits then
+      telRec.runElapsed = telRec.runElapsed + dt
+      local spd = car.speedKmh or 0
+      telRec.distMeters = telRec.distMeters + ((spd / 3.6) * dt)
+      if spd > telRec.topSpeed then telRec.topSpeed = spd end
+      if telRec.launchStartActive and not telRec.zeroTo100 and spd > 1.5 then
+        telRec.launchTimer = telRec.launchTimer + dt
+        if spd >= 100 then telRec.zeroTo100 = telRec.launchTimer end
+      end
+      local gas, brk = car.gas or 0, car.brake or 0
+      if gas > 0.95 then
+        telRec.wotTime = telRec.wotTime + dt
+      elseif brk > 0.05 then
+        telRec.brakeTime = telRec.brakeTime + dt
+      elseif gas < 0.05 and brk < 0.05 then
+        telRec.coastTime = telRec.coastTime + dt
+      end
+      if (car.handbrake or 0) > 0.35 then telRec.hbTime = telRec.hbTime + dt end
+      local airW, maxS = 0, 0
+      for w = 0, 3 do
+        local wh = car.wheels[w]
+        if wh then
+          if (wh.load or 0) <= 1 then airW = airW + 1 end
+          local sl = math.abs(wh.slipAngle or 0)
+          if sl > maxS then maxS = sl end
+        end
+      end
+      if airW == 4 and spd > 15 then telRec.airTime = telRec.airTime + dt end
+      if (car.wheelsOutside or 0) >= 3 and spd > 10 then telRec.dirtTime = telRec.dirtTime + dt end
+      if maxS > 12 and spd > 25 then telRec.slideTime = telRec.slideTime + dt end
+      if car.acceleration and (car.collisionDepth or 0) <= 0.001 then
+        local lG = math.abs(car.acceleration.x or 0) / 9.81
+        local bG = math.max(0, -(car.acceleration.z or 0)) / 9.81
+        if lG > telRec.maxLatG and lG < 2.8 then telRec.maxLatG = lG end
+        if bG > telRec.maxBrakeG and bG < 2.8 then telRec.maxBrakeG = bG end
+      end
+      if telRec.spinCooldown > 0 then telRec.spinCooldown = telRec.spinCooldown - dt end
+      local yaw = car.angularVelocity and math.abs(car.angularVelocity.y or 0) or 0
+      if yaw > 2.6 and spd > 20 and telRec.spinCooldown <= 0 then
+        telRec.spins = telRec.spins + 1
+        telRec.spinCooldown = 4
+      end
+      if telRec.lastGear ~= nil and car.gear ~= telRec.lastGear then
+        telRec.gearShifts = telRec.gearShifts + 1
+      end
+      telRec.lastGear = car.gear
+      local rpm, lim = car.rpm or 0, car.rpmLimiter or 0
+      if rpm > telRec.maxRpm then telRec.maxRpm = rpm end
+      if lim > 0 and rpm >= (lim * 0.98) then
+        telRec.limiterTime = telRec.limiterTime + dt
+      end
+      for s = 1, 9 do
+        local tS = s * 0.10
+        if telRec.sectors[s] == 0 and sp >= tS and sp < (tS + 0.08) then
+          telRec.sectors[s] = telRec.runElapsed
+        end
+      end
+    end
+    if inPits then
+      pitExitCooldown = 1.5
+    elseif pitExitCooldown > 0 then
+      pitExitCooldown = math.max(0, pitExitCooldown - dt)
+    end
+
+    if stageArmed then
+      if not hasLaunched and delta > startTolerance then hasLaunched = true end
+      local rev = (not hasLaunched) and ((car.gear == -1 and car.speedKmh > 2.5) or delta < -startTolerance)
+      if inPits or rev then
+        stageArmed = false
+        hasLaunched = false
+        serverConfirmedArm = false
+        armDesynced = false
+        holdTimer = 0
+        awaitingSyncTime = -1
+        sendCmd("DISARM")
+      else
+        if awaitingSyncTime >= 0 then
+          awaitingSyncTime = awaitingSyncTime + dt
+          if awaitingSyncTime >= 6 then
+            stageArmed = false
+            hasLaunched = false
+            serverConfirmedArm = false
+            armDesynced = true
+            holdTimer = 0
+            awaitingSyncTime = -1
+          end
+        end
+        if stageArmed then
+          if not serverConfirmedArm then
+            armRetryTimer = armRetryTimer + dt
+            if armRetryTimer >= 2.0 then
+              armRetryTimer = 0
+              sendCmd("ARM")
+            end
+          end
+          syncPingTimer = syncPingTimer + dt
+          if syncPingTimer >= 25 then
+            syncPingTimer = 0
+            awaitingSyncTime = 0
+            sendCmd("SYNCARM")
+          end
+        end
+      end
+    elseif not inPits and pitExitCooldown <= 0 then
+      if inBox and car.speedKmh < 2 and car.handbrake > 0.75 then
+        holdTimer = math.min(armDuration, holdTimer + dt)
+        if holdTimer >= armDuration then
+          stageArmed = true
+          hasLaunched = false
+          serverConfirmedArm = false
+          armDesynced = false
+          syncPingTimer = 0
+          awaitingSyncTime = 0
+          armRetryTimer = 0
+          resetRecorder(car, true)
+          sendCmd("ARM")
+        end
+      else
+        holdTimer = math.max(0, holdTimer - dt * 2)
+      end
+    else
+      holdTimer = 0
+    end
+  end
+end
+ac.onChatMessage(function(message, sender)
+  local clean = string.lower(string.gsub(message, "^%s*(.-)%s*$", "%1"))
+  if clean == "!hud" then
+    hudVisible = not hudVisible
+    return true
+  end
+  if clean == "!arm" or clean == "!disarm" or clean == "!syncarm" or clean == "!lb"
+     or string.sub(clean, 1, 5) == "!tel|" or string.sub(clean, 1, 6) == "!stat|" then
+    return true
+  end
+
+  if string.sub(message, 1, 5) == "[HUD]" then
+    local payload = string.sub(message, 6)
+    local cmd = string.match(payload, "^([^|]+)")
+    if cmd == "CARS" then
+      local rL = string.match(payload, "^CARS|(.+)$")
+      if rL then
+        for cid in string.gmatch(rL, "([^,]+)") do
+          ensureCar(cid)
+          if selectedCarId == "" then selectedCarId = cid end
+        end
+      end
+    elseif cmd == "CLEAR" then
+      local b = string.match(payload, "^CLEAR|(.+)$")
+      if b then lists[b] = {} end
+    elseif cmd == "ROW" then
+      local b, rk, dr, cId, lT = string.match(payload, "^ROW|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)$")
+      if b then
+        if not lists[b] then lists[b] = {} end
+        table.insert(lists[b], { rank = rk .. ".", driver = dr, car = getCarLabel(cId), time = lT })
+      end
+    elseif cmd == "START" then
+      local v = tonumber(string.match(payload, "^START|([%d%.]+)$"))
+      if v then targetStartSp = v end
+    elseif cmd == "FINISH" then
+      local c0 = ac.getCar(0)
+      if c0 and telRec.active then
+        sendRunTelemetry(c0)
+        resetRecorder(c0, false)
+        telRec.active = false
+      end
+    elseif cmd == "STAT" and pendingInspectMeta then
+      local meta = pendingInspectMeta
+      if payload == "STAT|NONE" or string.sub(payload, 1, 12) == "STAT|LEGACY|" then
+        local pRaw = string.sub(payload, 13)
+        selectedRunStat = makePlaceholderStat(meta.row, meta.rank, meta.firstMs, "Legacy Run (Pre-v1.3)", true, pRaw)
+      else
+        local f = {}
+        for tok in string.gmatch(payload, "([^|]+)") do
+          table.insert(f, tok)
+        end
+        if #f >= 28 then
+          local rMs = parseLapTimeMs(meta.row.time) or 0
+          local secList, idx = {}, 1
+          for dS in string.gmatch(f[28], "([^,]+)") do
+            table.insert(secList, { label = "S" .. idx, delta = tonumber(dS) or 0 })
+            idx = idx + 1
+          end
+          while #secList < 9 do
+            table.insert(secList, { label = "S" .. (#secList + 1), delta = 0 })
+          end
+          local zR = f[4] or "-2"
+          local zD = (zR == "-2") and "N/A (Rolling)" or ((zR == "-1") and "N/A" or (zR .. " s"))
+          local dP, dZ = string.match(f[18] or "0", "^(%d+):(.+)$")
+          local tC, tL = string.match(f[19] or "", "^([^:]+):(%d+)$")
+          local aV, rV = string.match(f[24] or "", "^([^:]+):([^:]+)$")
+          local wS, wD = string.match(f[25] or "", "^([^:]+):([^:]+)$")
+          selectedRunStat = {
+            driver = meta.row.driver, car = meta.row.car,
+            subtitle = meta.row.car .. " | Recorded " .. (f[27] or ""),
+            time = meta.row.time,
+            gap = (meta.rank == 1) and "LEADER" or formatGapMs(rMs - (meta.firstMs or rMs)),
+            launchStart = meta.standing and "Yes" or "No",
+            topSpeed = (f[2] or "0") .. " km/h",
+            avgSpeed = (f[3] or "0") .. " km/h",
+            zeroToHundred = zD,
+            fullThrottle = (f[5] or "0") .. "%",
+            braking = (f[6] or "0") .. "%",
+            coasting = (f[7] or "0") .. "%",
+            handbrakeTime = (f[8] or "0") .. " s",
+            airTime = (f[9] or "0") .. " s",
+            dirtTime = (f[10] or "0") .. " s",
+            slideTime = (f[11] or "0") .. " s",
+            maxLatG = (f[12] or "0") .. " G",
+            maxBrakeG = (f[13] or "0") .. " G",
+            spins = f[14] or "0",
+            gearShifts = f[15] or "0",
+            maxRpm = (f[16] or "0") .. " rpm",
+            limiterTime = (f[17] or "0") .. " s",
+            damage = (dP and dZ) and (dP .. "% (" .. dZ .. ")") or ((f[18] or "0") .. "%"),
+            tireInfo = (tC and tL) and (tC .. " (" .. tL .. "%)") or (f[19] or "N/A"),
+            tireTemp = (f[20] or "0") .. " C",
+            fuelUsed = (f[21] or "0") .. " L",
+            assistsInput = (string.match(f[22] or "", "^([^:]+)") or "OFF") .. " | " .. (string.match(f[22] or "", ":(.+)$") or "Wheel"),
+            weather = weatherLabel(tonumber(f[23]) or 15),
+            temps = (aV and rV) and (aV .. " C / " .. rV .. " C") or (f[24] or "N/A"),
+            wind = (wS and wD) and (wS .. " km/h (" .. wD .. " deg)") or (f[25] or "N/A"),
+            grip = (f[26] or "100") .. "%",
+            runDate = f[27] or "",
+            sectors = secList,
+            prog = parseProg(f[29])
+          }
+        end
+      end
+    elseif cmd == "ARMED" then
+      local v = string.match(payload, "^ARMED|(%d)$")
+      awaitingSyncTime = -1
+      if v == "1" then
+        serverConfirmedArm = true
+        armDesynced = false
+      else
+        if stageArmed then armDesynced = true end
+        stageArmed = false
+        serverConfirmedArm = false
+        hasLaunched = false
+        holdTimer = 0
+      end
+    end
+    return true
+  end
+
+  if sender == -1 and string.find(message, "finished ") then
+    stageArmed = false
+    hasLaunched = false
+    serverConfirmedArm = false
+    armDesynced = false
+    holdTimer = 0
+  end
+  return false
+end)
+local function drawHudUI()
+  if not hudVisible then return end
+  local isByCar = (activeTab == "car")
+  local baseKey = isByCar and ("car_" .. selectedCarId) or "overall"
+  local key = baseKey .. (standingFilter and "_ss" or "")
+  local currentList = lists[key] or {}
+  local selOff = isByCar and 28 or 0
+  local winSize = vec2(winWidth, 110 + selOff + math.max(1, #currentList) * 22 + extraHeight)
+  local mp = ui.mousePos()
+
+  local inGrip = mp.x >= (winPos.x + winSize.x - 18) and mp.x <= (winPos.x + winSize.x)
+             and mp.y >= (winPos.y + winSize.y - 18) and mp.y <= (winPos.y + winSize.y)
+  if inGrip and ui.mouseClicked(ui.MouseButton.Left) then
+    resizing = true
+    resizeStartMouse = mp
+    resizeStartSize = vec2(winWidth, extraHeight)
+  end
+  if resizing then
+    if ui.mouseDown(ui.MouseButton.Left) then
+      local d = mp - resizeStartMouse
+      winWidth = math.max(490, resizeStartSize.x + d.x)
+      extraHeight = math.max(0, resizeStartSize.y + d.y)
+    else
+      resizing = false
+    end
+  end
+
+  local inHdr = not resizing and mp.x >= winPos.x and mp.x <= (winPos.x + winSize.x - 36)
+            and mp.y >= winPos.y and mp.y <= (winPos.y + 28)
+  if inHdr and ui.mouseClicked(ui.MouseButton.Left) then
+    dragging = true
+    dragOffset = mp - winPos
+  end
+  if dragging then
+    if ui.mouseDown(ui.MouseButton.Left) then
+      winPos = mp - dragOffset
+    else
+      dragging = false
+    end
+  end
+
+  ui.drawRectFilled(winPos, winPos + winSize, rgbm(0.06, 0.07, 0.09, 0.84), 6)
+  ui.drawRect(winPos, winPos + winSize, rgbm(0.35, 0.40, 0.48, 0.85), 6, 1.2)
+  ui.setCursor(winPos + vec2(12, 6))
+  ui.pushFont(ui.Font.Title)
+  ui.textColored("[RACE] OFFICIAL TIMES", rgbm(0.95, 0.96, 0.98, 1))
+  ui.popFont()
+
+  ui.setCursor(winPos + vec2(228, 9))
+  ui.pushFont(ui.Font.Small)
+  ui.textColored("(drag header | !hud or Alt+L)", rgbm(0.55, 0.58, 0.64, 0.85))
+  ui.popFont()
+
+  if drawBtn(winPos + vec2(winSize.x - 32, 4), vec2(24, 20), "X", false) then
+    hudVisible = false
+    return
+  end
+  if drawBtn(winPos + vec2(12, 32), vec2(78, 22), "Overall", activeTab == "overall") then
+    activeTab = "overall"
+    carDropdownOpen = false
+  end
+  if drawBtn(winPos + vec2(96, 32), vec2(78, 22), "By Car", activeTab == "car") then
+    activeTab = "car"
+  end
+  if drawBtn(winPos + vec2(182, 32), vec2(168, 22), standingFilter and "[x] Launch Start Only" or "[ ] Launch Start Only", standingFilter) then
+    standingFilter = not standingFilter
+  end
+
+  local ddPos, ddSize = winPos + vec2(12, 60), vec2(winWidth - 24, 22)
+  if isByCar and drawBtn(ddPos, ddSize, "Car: " .. getCarLabel(selectedCarId) .. (carDropdownOpen and " [v]" or " [>]"), carDropdownOpen) then
+    carDropdownOpen = not carDropdownOpen
+  end
+
+  local barPos, barSize = winPos + vec2(12, 60 + selOff), vec2(winWidth - 24, 20)
+  ui.drawRectFilled(barPos, barPos + barSize, rgbm(0.10, 0.12, 0.15, 0.90), 4)
+  if armDesynced then
+    ui.drawRectFilled(barPos, barPos + barSize, rgbm(0.75, 0.18, 0.18, 0.90), 4)
+    ui.setCursor(barPos + vec2(8, 3))
+    ui.pushFont(ui.Font.Small)
+    ui.textColored("LAUNCH START: SERVER DESYNC - RE-ARM AT START!", rgbm(1, 0.95, 0.95, 1))
+    ui.popFont()
+  elseif stageArmed then
+    ui.drawRectFilled(barPos, barPos + barSize, serverConfirmedArm and rgbm(0.14, 0.55, 0.25, 0.85) or rgbm(0.75, 0.48, 0.10, 0.90), 4)
+    ui.setCursor(barPos + vec2(8, 3))
+    ui.pushFont(ui.Font.Small)
+    ui.textColored(serverConfirmedArm and "SYNCED - LAUNCH START ARMED! GO!" or "LAUNCH START: SYNCING WITH SERVER...", rgbm(0.95, 1, 0.96, 1))
+    ui.popFont()
+  elseif holdTimer > 0 then
+    local pct = math.min(1, holdTimer / armDuration)
+    ui.drawRectFilled(barPos, barPos + vec2(barSize.x * pct, barSize.y), rgbm(0.85, 0.55, 0.12, 0.85), 4)
+    ui.setCursor(barPos + vec2(8, 3))
+    ui.pushFont(ui.Font.Small)
+    ui.textColored(string.format("LAUNCH START: ARMING... %d%%", math.floor(pct * 100)), rgbm(1, 0.96, 0.88, 1))
+    ui.popFont()
+  else
+    local cC = ac.getCar(0)
+    local spS = cC and string.format("sp: %.3f", cC.splinePosition) or "sp: ?"
+    ui.setCursor(barPos + vec2(8, 3))
+    ui.pushFont(ui.Font.Small)
+    ui.textColored("LAUNCH START: DISENGAGED (" .. spS .. " | Handbrake 1.5s at start line)", rgbm(0.65, 0.69, 0.76, 0.95))
+    ui.popFont()
+  end
+
+  local tStartY, cColX, tColX, gColX = 88 + selOff, math.floor(winWidth * 0.31), winWidth - 150, winWidth - 74
+  if #currentList == 0 then
+    ui.setCursor(winPos + vec2(12, tStartY))
+    ui.textColored("No clean times recorded yet for this filter.", rgbm(0.75, 0.75, 0.75, 1))
+  else
+    local firstMs = parseLapTimeMs(currentList[1].time)
+    for i, row in ipairs(currentList) do
+      local y = tStartY + (i - 1) * 22
+      local rX, rY, rW, rH = winPos.x + 8, winPos.y + y - 2, winWidth - 16, 20
+      if isHovered(rX, rY, rW, rH) then
+        ui.drawRectFilled(vec2(rX, rY), vec2(rX + rW, rY + rH), rgbm(0.22, 0.27, 0.36, 0.65), 3)
+      end
+      if isClicked(rX, rY, rW, rH) then
+        local reqKey = key .. "|" .. tostring(i)
+        if not telWinOpen then
+          telWinPos = vec2(winPos.x + winWidth + 12, winPos.y)
+          telWinOpen = true
+        end
+        if reqKey ~= lastStatKey and statCooldown <= 0 then
+          lastStatKey = reqKey
+          statCooldown = 1.5
+          pendingInspectMeta = { row = row, rank = i, firstMs = firstMs, standing = standingFilter }
+          selectedRunStat = makePlaceholderStat(row, i, firstMs, "Loading telemetry...")
+          ac.sendChatMessage("!stat|" .. reqKey)
+        end
+      end
+      local col = (i == 1) and rgbm(1, 0.84, 0.25, 1) or rgbm(0.92, 0.92, 0.92, 1)
+      ui.setCursor(winPos + vec2(12, y))
+      ui.textColored(row.rank .. " " .. row.driver, col)
+      ui.setCursor(winPos + vec2(cColX, y))
+      ui.textColored(row.car, rgbm(0.75, 0.80, 0.88, 1))
+      ui.setCursor(winPos + vec2(tColX, y))
+      ui.textColored(row.time, col)
+      if i > 1 and firstMs then
+        local rMs = parseLapTimeMs(row.time)
+        if rMs then
+          ui.setCursor(winPos + vec2(gColX, y))
+          ui.textColored(formatGapMs(rMs - firstMs), rgbm(0.95, 0.55, 0.45, 0.95))
+        end
+      end
+    end
+  end
+
+  if isByCar and carDropdownOpen and #carOrder > 0 then
+    local mPos, mSize = vec2(ddPos.x, ddPos.y + ddSize.y + 2), vec2(ddSize.x, #carOrder * 22 + 4)
+    ui.drawRectFilled(mPos, mPos + mSize, rgbm(0.08, 0.09, 0.12, 0.98), 4)
+    ui.drawRect(mPos, mPos + mSize, rgbm(0.55, 0.62, 0.75, 0.95), 4, 1.2)
+    for idx, cid in ipairs(carOrder) do
+      if drawBtn(vec2(mPos.x + 2, mPos.y + 2 + (idx - 1) * 22), vec2(mSize.x - 4, 20), getCarLabel(cid), selectedCarId == cid) then
+        selectedCarId = cid
+        carDropdownOpen = false
+      end
+    end
+  end
+
+  local br = winPos + winSize
+  ui.drawLine(br - vec2(12, 3), br - vec2(3, 12), rgbm(0.65, 0.70, 0.78, 0.85), 1.5)
+  ui.drawLine(br - vec2(7, 3), br - vec2(3, 7), rgbm(0.65, 0.70, 0.78, 0.85), 1.5)
+  drawTelemetryWindow()
+end
+
+ui.registerOnlineExtra(ui.Icons.Flag, "[RACE] Official Times", nil, function()
+  hudVisible = not hudVisible
+end)
+
+return {
+  update = updateHud,
+  drawUI = drawHudUI
+}
