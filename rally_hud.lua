@@ -995,11 +995,12 @@ return {
       armed = stageArmed,
       confirmed = serverConfirmedArm,
       desync = armDesynced,
-      telActive = telRec.active,
-      telSec = telRec.runElapsed,
+      hold = holdTimer,
       startSp = targetStartSp,
       cars = #carOrder,
-      rows = #(lists.overall or {})
+      rows = #(lists.overall or {}),
+      rowsSs = #(lists.overall_ss or {}),
+      rec = telRec
     }
   end
 }
