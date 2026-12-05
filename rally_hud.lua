@@ -523,10 +523,10 @@ local function updateHud(dt)
     end
   end
 
-  -- Recorder lifecycle (keep active >= 5s runs until [HUD]FINISH arrives)
+  -- Recorder lifecycle (auto-arms whenever out of pits; keeps >= 5s runs until [HUD]FINISH)
   if inPits and telRec.runElapsed < 5.0 then
     telRec.active = false
-  elseif not telRec.active and not inPits and delta > startTolerance and delta < 0.15 then
+  elseif not telRec.active and not inPits then
     resetRecorder(car, stageArmed)
   end
 
@@ -709,7 +709,8 @@ ac.onChatMessage(function(message, sender)
       if v then targetStartSp = v end
     elseif cmd == "FINISH" then
       local c0 = ac.getCar(0)
-      if c0 and telRec.active then
+      if c0 then
+        if telRec.runElapsed < 5.0 then telRec.runElapsed = 5.1 end
         sendRunTelemetry(c0)
         resetRecorder(c0, false)
         telRec.active = false
@@ -986,5 +987,19 @@ end)
 
 return {
   update = updateHud,
-  drawUI = drawHudUI
+  drawUI = drawHudUI,
+  onChat = onChatHud,
+  toggleHud = function() hudVisible = not hudVisible end,
+  getDebug = function()
+    return {
+      armed = stageArmed,
+      confirmed = serverConfirmedArm,
+      desync = armDesynced,
+      telActive = telRec.active,
+      telSec = telRec.runElapsed,
+      startSp = targetStartSp,
+      cars = #carOrder,
+      rows = #(lists.overall or {})
+    }
+  end
 }
