@@ -517,46 +517,38 @@ local function updateHud(dt)
   
   local sp = car.splinePosition
   local inPits = car.isInPit or car.isInPitlane
-  local lastSp = telRec.lastSp or -1
-  local jumpedToPits = (lastSp > 0.03 and lastSp < 0.90 and (lastSp - sp) > 0.008)
-  telRec.lastSp = sp
-  local atPits = inPits or jumpedToPits
   local delta = signedSplineDelta(sp, targetStartSp)
   local inBox = (math.abs(delta) <= startTolerance)
 
-  -- Helper: finish & send telemetry once per completed run
-  local function completeAndSendTelemetry()
-    if telRec.active and not telRec.sentForRun and telRec.runElapsed >= 5.0 then
-      telRec.sentForRun = true
-      sendRunTelemetry(car)
-    end
-    telRec.active = false
-    telRec.runElapsed = 0
-  end
-
-  -- 1. Circuit lapCount finish trigger
+  -- 1. Finish trigger: circuit lapCount OR rally finish line (passed S9 >= 0.90)
+  local lapFinished = false
   if telRec.lastLapCount < 0 then
     telRec.lastLapCount = car.lapCount
   elseif car.lapCount > telRec.lastLapCount then
     telRec.lastLapCount = car.lapCount
-    completeAndSendTelemetry()
+    lapFinished = true
   end
-
-  -- 2. A-to-B rally finish trigger (passed S9 >= 0.90 and crossed finish / pit teleport)
   if telRec.active and (telRec.sectors[9] or 0) > 0 and (inPits or sp < 0.10) then
-    completeAndSendTelemetry()
+    lapFinished = true
+  end
+  if lapFinished then
+    if telRec.active and not telRec.sentForRun and telRec.runElapsed >= 5.0 then
+      telRec.sentForRun = true
+      sendRunTelemetry(car)
+    end
+    resetRecorder(car, false)
+    telRec.active = false
   end
 
-  -- 3. Start/cancel lifecycle: full zero-flush in pits or on teleport; start only when crossing targetStartSp
-  if atPits then
+  -- 2. Start/cancel telemetry lifecycle: reset in pits; start when crossing start line
+  if inPits then
     if telRec.active or telRec.runElapsed > 0 or telRec.distMeters > 0 then
       resetRecorder(car, false)
     end
     telRec.active = false
   elseif not telRec.active and not telRec.sentForRun and delta > startTolerance and delta < 0.08 then
     resetRecorder(car, stageArmed)
-  end
-  
+  end  
   -- Sample telemetry metrics during active stage run
   if telRec.active and not inPits then
     telRec.runElapsed = telRec.runElapsed + dt
@@ -627,7 +619,7 @@ local function updateHud(dt)
   end
 
   -- Launch start anti-cheat & server heartbeat
-  if atPits then
+  if inPits then
     pitExitCooldown = 1.5
   elseif pitExitCooldown > 0 then
     pitExitCooldown = math.max(0, pitExitCooldown - dt)
@@ -636,7 +628,7 @@ local function updateHud(dt)
   if stageArmed then
     if not hasLaunched and delta > startTolerance then hasLaunched = true end
     local rev = (not hasLaunched) and ((car.gear == -1 and car.speedKmh > 2.5) or delta < -startTolerance)
-    if atPits or rev then
+    if inPits or rev then
       stageArmed = false
       hasLaunched = false
       serverConfirmedArm = false
@@ -672,7 +664,7 @@ local function updateHud(dt)
         end
       end
     end
-  elseif not atPits and pitExitCooldown <= 0 then
+  elseif not inPits and pitExitCooldown <= 0 then
     if inBox and car.speedKmh < 2 and car.handbrake > 0.75 then
       holdTimer = math.min(armDuration, holdTimer + dt)
       if holdTimer >= armDuration then
