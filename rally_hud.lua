@@ -115,6 +115,34 @@ local function resetRecorder(car, isStanding)
   telRec.sectors = { 0, 0, 0, 0, 0, 0, 0, 0, 0 }
 end
 
+local function clearTelemetryData(keepFinishedPeak)
+  telRec.active = false
+  if not keepFinishedPeak then
+    telRec.lastPeakTime = 0
+  end
+  telRec.runElapsed = 0
+  telRec.distMeters = 0
+  telRec.topSpeed = 0
+  telRec.launchStartActive = false
+  telRec.launchTimer = 0
+  telRec.zeroTo100 = nil
+  telRec.wotTime = 0
+  telRec.brakeTime = 0
+  telRec.coastTime = 0
+  telRec.hbTime = 0
+  telRec.airTime = 0
+  telRec.dirtTime = 0
+  telRec.slideTime = 0
+  telRec.maxLatG = 0
+  telRec.maxBrakeG = 0
+  telRec.spins = 0
+  telRec.spinCooldown = 0
+  telRec.gearShifts = 0
+  telRec.maxRpm = 0
+  telRec.limiterTime = 0
+  telRec.sectors = { 0, 0, 0, 0, 0, 0, 0, 0, 0 }
+end
+
 local function sendRunTelemetry(car)
   if not car or telRec.runElapsed < 5.0 then return end
   local sim = ac.getSim()
@@ -527,6 +555,10 @@ local function updateHud(dt)
   end
 
   if inPits then
+    if telRec.active or telRec.runElapsed > 0 or telRec.distMeters > 0 then
+      local passedFinish = (telRec.sectors[9] or 0) > 0
+      clearTelemetryData(passedFinish)
+    end
     telRec.active = false
   elseif not telRec.active and delta > startTolerance and delta < 0.15 then
     resetRecorder(car, stageArmed)
