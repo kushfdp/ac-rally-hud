@@ -1,8 +1,9 @@
 -- ============================================================================
 -- [ADMIN] LIVE SYSTEM MONITOR — 3-TAB DASHBOARD (admin_debug.lua)
 -- ============================================================================
-local dbgVisible, dbgTab = true, "overview"
-local dbgPos, dbgDragging, dbgOffset = vec2(30, 500), false, vec2(0, 0)
+local admStore = ac.storage({ dbgX = 30, dbgY = 500, tab = "overview" })
+local dbgVisible, dbgTab = true, admStore.tab
+local dbgPos, dbgDragging, dbgOffset = vec2(admStore.dbgX, admStore.dbgY), false, vec2(0, 0)
 local keyCd = 0
 local lastTelSent, lastHudPkt, lastReloadStatus = "None yet", "Waiting...", "Synced"
 local pktLog = {}
@@ -70,7 +71,12 @@ local function drawDbg(hudMod, meta)
     dbgOffset = mp - dbgPos
   end
   if dbgDragging then
-    if ui.mouseDown(ui.MouseButton.Left) then dbgPos = mp - dbgOffset else dbgDragging = false end
+    if ui.mouseDown(ui.MouseButton.Left) then
+      dbgPos = mp - dbgOffset
+      admStore.dbgX, admStore.dbgY = dbgPos.x, dbgPos.y
+    else
+      dbgDragging = false
+    end
   end
 
   ui.drawRectFilled(dbgPos, dbgPos + sz, rgbm(0.08, 0.06, 0.10, 0.92), 6)
@@ -86,9 +92,9 @@ local function drawDbg(hudMod, meta)
   end
 
   -- Navigation tabs + action buttons
-  if drawDbgBtn(dbgPos + vec2(10, 28), vec2(74, 20), "Overview", dbgTab == "overview") then dbgTab = "overview" end
-  if drawDbgBtn(dbgPos + vec2(88, 28), vec2(68, 20), "Sensors", dbgTab == "sensors") then dbgTab = "sensors" end
-  if drawDbgBtn(dbgPos + vec2(160, 28), vec2(68, 20), "Packets", dbgTab == "packets") then dbgTab = "packets" end
+  if drawDbgBtn(dbgPos + vec2(10, 28), vec2(74, 20), "Overview", dbgTab == "overview") then dbgTab = "overview"; admStore.tab = dbgTab end
+  if drawDbgBtn(dbgPos + vec2(88, 28), vec2(68, 20), "Sensors", dbgTab == "sensors") then dbgTab = "sensors"; admStore.tab = dbgTab end
+  if drawDbgBtn(dbgPos + vec2(160, 28), vec2(68, 20), "Packets", dbgTab == "packets") then dbgTab = "packets"; admStore.tab = dbgTab end
   if drawDbgBtn(dbgPos + vec2(sz.x - 156, 28), vec2(72, 20), "Sync LB", false) then ac.sendChatMessage("!lb") end
   if drawDbgBtn(dbgPos + vec2(sz.x - 80, 28), vec2(70, 20), "Reload", false) then ac.sendChatMessage("!reload") end
 
