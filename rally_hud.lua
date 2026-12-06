@@ -557,11 +557,17 @@ local function updateHud(dt)
     telRec.lastLapCount = car.lapCount
   elseif car.lapCount > telRec.lastLapCount then
     telRec.lastLapCount = car.lapCount
-    if telRec.active and not telRec.sentForRun and not inPits then
-      telRec.sentForRun = true
+    telRec.pendingSend = true
+  end
+
+  if telRec.pendingSend then
+    telRec.pendingSend = false
+    if telRec.active and not telRec.sentForRun and telRec.runElapsed >= 5.0 then
       sendRunTelemetry(car)
+      clearTelemetryData(false)
+      telRec.sentForRun = true
+      telRec.finishedRun = true
     end
-    resetRecorder(car, false)
   end
 
   if inPits then
@@ -819,13 +825,6 @@ local function onChatHud(message, sender)
         serverConfirmedArm = true
         armDesynced = false
       else
-        local c0 = ac.getCar(0)
-        if c0 and telRec.active and not telRec.sentForRun and telRec.runElapsed >= 5.0 then
-          sendRunTelemetry(c0)
-          clearTelemetryData(false)
-          telRec.sentForRun = true
-          telRec.finishedRun = true
-        end
         if stageArmed then armDesynced = true end
         stageArmed = false
         serverConfirmedArm = false
@@ -836,16 +835,18 @@ local function onChatHud(message, sender)
     return true
   end
 
-  -- Reset local launch start state on stage finish announcement
+  -- Reset local launch start state & flag telemetry send on your stage finish announcement
   if sender == -1 and string.find(message, "finished ") then
+    local myName = ac.getDriverName(0) or ""
+    if myName == "" or string.find(message, myName .. " finished ", 1, true) then
+      telRec.pendingSend = true
+    end
     stageArmed = false
     hasLaunched = false
     serverConfirmedArm = false
     armDesynced = false
     holdTimer = 0
   end
-  return false
-end
 
 -- === 08. MAIN LEADERBOARD UI & MODULE EXPORTS ===============================
 local function drawHudUI()
