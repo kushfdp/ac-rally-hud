@@ -41,7 +41,6 @@ local telRec = {
   sectors = { 0, 0, 0, 0, 0, 0, 0, 0, 0 }
 }
 local finishSnapshot = nil
-local telRetryQueue = nil
 
 -- === 02. INPUT, ASSIST & WEATHER HELPERS ====================================
 local wLabels = {
@@ -89,7 +88,6 @@ local function getAssistSummary(car)
 end
 -- === 03. TELEMETRY RECORDER & PACKET SENDER =================================
 local function resetRecorder(car, isStanding)
-  prevLapMs = 0
   telRec.active = true
   telRec.lastPeakTime = 0
   telRec.inputMode = detectInputMode(car)
@@ -233,7 +231,7 @@ local function sendRunTelemetry(car, src)
   }, "|")
 
   if #payload <= 195 then
-    telRetryQueue = { payload = payload, attemptsLeft = 4, timer = 0.35 }
+    ac.sendChatMessage(payload)
   end
 end
 
@@ -522,19 +520,6 @@ local function updateHud(dt)
   timer = timer + dt
   if keyCooldown > 0 then keyCooldown = keyCooldown - dt end
   if statCooldown > 0 then statCooldown = statCooldown - dt end
-  if telRetryQueue then
-    telRetryQueue.timer = telRetryQueue.timer - dt
-    if telRetryQueue.timer <= 0 then
-      ac.sendChatMessage(telRetryQueue.payload)
-      telRetryQueue.attemptsLeft = telRetryQueue.attemptsLeft - 1
-      if telRetryQueue.attemptsLeft <= 0 then
-        telRetryQueue = nil
-      else
-        telRetryQueue.timer = 1.35
-      end
-    end
-  end
-
   if ac.isKeyDown(ac.KeyIndex.Menu) and ac.isKeyDown(ac.KeyIndex.L) and keyCooldown <= 0 then
     hudVisible = not hudVisible
     keyCooldown = 0.35
@@ -746,11 +731,10 @@ local function onChatHud(message, sender)
     return true
   end
 
-  -- Handle incoming server-to-client [HUD] packets (strip optional "Player: " prefix if SessionId == local car)
+  -- Handle incoming server-to-client [HUD] packets
   local trimmed = string.gsub(message, "^%s*(.-)%s*$", "%1")
-  local hudIdx = string.find(trimmed, "[HUD]", 1, true)
-  if hudIdx and (hudIdx == 1 or string.sub(trimmed, hudIdx - 2, hudIdx - 1) == ": ") then
-    local payload = string.sub(trimmed, hudIdx + 5)
+  if string.sub(trimmed, 1, 5) == "[HUD]" then
+    local payload = string.sub(trimmed, 6)
     local cmd = string.match(payload, "^([^|]+)")
 
     if cmd == "CARS" then
@@ -854,39 +838,23 @@ local function onChatHud(message, sender)
         serverConfirmedArm = true
         armDesynced = false
       else
-        local c0 = ac.getCar(0)
-        if c0 and telRec.active and telRec.runElapsed >= 5.0 then
-          sendRunTelemetry(c0)
-          clearTelemetryData(false)
-        end
+        if stageArmed then armDesynced = true end
         stageArmed = false
         serverConfirmedArm = false
-        armDesynced = false
         hasLaunched = false
         holdTimer = 0
       end
     end
     return true
   end
-    
-  -- Stop telemetry, queue !tel retries & disarm Launch Start on stage finish announcement
-  if string.find(message, "finished ", 1, true) then
-    local c0 = ac.getCar(0)
-    local myName = c0 and ac.getDriverName(0) or ""
-    if myName ~= "" and string.find(message, myName .. " finished ", 1, true) then
-      if c0 and telRec.active and telRec.runElapsed >= 5.0 then
-        sendRunTelemetry(c0)
-        clearTelemetryData(false)
-      elseif c0 and finishSnapshot and finishSnapshot.runElapsed >= 5.0 then
-        sendRunTelemetry(c0, finishSnapshot)
-        finishSnapshot = nil
-      end
-      stageArmed = false
-      hasLaunched = false
-      serverConfirmedArm = false
-      armDesynced = false
-      holdTimer = 0
-    end
+
+  -- Reset local launch start state on stage finish announcement
+  if sender == -1 and string.find(message, "finished ") then
+    stageArmed = false
+    hasLaunched = false
+    serverConfirmedArm = false
+    armDesynced = false
+    holdTimer = 0
   end
   return false
 end
