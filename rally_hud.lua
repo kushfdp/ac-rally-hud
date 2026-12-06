@@ -224,36 +224,55 @@ local function sendRunTelemetry(car, src)
   local z100 = d.zeroTo100 and string.format("%.2f", d.zeroTo100)
     or (d.launchStartActive and "-1" or "-2")
 
-  local payload = table.concat({
-    "!tel",
-    tostring(math.floor((d.topSpeed or 0) + 0.5)),
-    string.format("%.1f", avgKmh),
-    z100,
-    tostring(math.floor(((d.wotTime or 0) / tot) * 100 + 0.5)),
-    tostring(math.floor(((d.brakeTime or 0) / tot) * 100 + 0.5)),
-    tostring(math.floor(((d.coastTime or 0) / tot) * 100 + 0.5)),
-    string.format("%.1f", d.hbTime or 0),
-    string.format("%.1f", d.airTime or 0),
-    string.format("%.1f", d.dirtTime or 0),
-    string.format("%.1f", d.slideTime or 0),
-    string.format("%.2f", d.maxLatG or 0),
-    string.format("%.2f", d.maxBrakeG or 0),
-    tostring(d.spins or 0),
-    tostring(d.gearShifts or 0),
-    tostring(math.floor((d.maxRpm or 0) + 0.5)),
-    string.format("%.1f", d.limiterTime or 0),
-    (dmgPct > 0 and dmgZone ~= "") and (dmgPct .. ":" .. dmgZone) or "0",
-    string.sub(comp, 1, 6) .. ":" .. tostring(avgLife),
-    tostring(avgTemp),
-    string.format("%.1f", fuelUsed),
-    string.sub(getAssistSummary(car), 1, 12) .. ":" .. (d.inputMode or detectInputMode(car)),
-    tostring(sim and sim.weatherType or 15),
-    ambT .. ":" .. roadT,
-    windKmh .. ":" .. windDeg,
-    tostring(sim and math.floor(((sim.roadGrip or 1) * 100) + 0.5) or 100),
-    string.format("%02d:%02d", sim and math.floor(sim.timeHours or 12) or 12, sim and math.floor(sim.timeMinutes or 0) or 0),
-    table.concat(secParts, ",")
-  }, "|")
+  local wType, gripPct, clockStr = 15, 100, "12:00"
+  pcall(function()
+    if sim then
+      wType = sim.weatherType or 15
+      gripPct = math.floor(((sim.roadGrip or 1) * 100) + 0.5)
+      if sim.time then
+        local mins = math.floor((sim.time / 60) % 1440)
+        clockStr = string.format("%02d:%02d", math.floor(mins / 60), mins % 60)
+      end
+    end
+  end)
+
+  local ok, payload = pcall(function()
+    return table.concat({
+      "!tel",
+      tostring(math.floor((d.topSpeed or 0) + 0.5)),
+      string.format("%.1f", avgKmh),
+      z100,
+      tostring(math.floor(((d.wotTime or 0) / tot) * 100 + 0.5)),
+      tostring(math.floor(((d.brakeTime or 0) / tot) * 100 + 0.5)),
+      tostring(math.floor(((d.coastTime or 0) / tot) * 100 + 0.5)),
+      string.format("%.1f", d.hbTime or 0),
+      string.format("%.1f", d.airTime or 0),
+      string.format("%.1f", d.dirtTime or 0),
+      string.format("%.1f", d.slideTime or 0),
+      string.format("%.2f", d.maxLatG or 0),
+      string.format("%.2f", d.maxBrakeG or 0),
+      tostring(d.spins or 0),
+      tostring(d.gearShifts or 0),
+      tostring(math.floor((d.maxRpm or 0) + 0.5)),
+      string.format("%.1f", d.limiterTime or 0),
+      (dmgPct > 0 and dmgZone ~= "") and (dmgPct .. ":" .. dmgZone) or "0",
+      string.sub(comp, 1, 6) .. ":" .. tostring(avgLife),
+      tostring(avgTemp),
+      string.format("%.1f", fuelUsed),
+      string.sub(getAssistSummary(car), 1, 12) .. ":" .. (d.inputMode or detectInputMode(car)),
+      tostring(wType),
+      ambT .. ":" .. roadT,
+      windKmh .. ":" .. windDeg,
+      tostring(gripPct),
+      clockStr,
+      table.concat(secParts, ",")
+    }, "|")
+  end)
+
+  if not ok or not payload then
+    telRec.lastTelStatus = "ERR: " .. tostring(payload)
+    return
+  end
 
   telRec.lastTelStatus = string.format("%dB (%s)", #payload, (#payload <= 198) and "SENT" or "TOO LONG")
   if #payload <= 198 then
