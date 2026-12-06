@@ -865,6 +865,9 @@ local function onChatHud(message, sender)
         hasLaunched = false
         holdTimer = 0
       end
+    end
+    return true
+  end
     
   -- Stop telemetry, queue !tel retries & disarm Launch Start on stage finish announcement
   if string.find(message, "finished ", 1, true) then
