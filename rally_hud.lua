@@ -389,10 +389,18 @@ local function getCarLabel(id)
   return prettifyCarId(id)
 end
 
+local function isKunosBonusCar(l)
+  return string.sub(l, 1, 3) == "ks_"
+end
+
 local function ensureCar(id, grp)
   if not id or id == "" then return end
   local l = string.lower(id)
-  if grp and grp ~= "" then carGroups[l] = grp end
+  if isKunosBonusCar(l) then
+    carGroups[l] = "Bonus Cars"
+  elseif grp and grp ~= "" then
+    carGroups[l] = grp
+  end
   for _, e in ipairs(carOrder) do
     if string.lower(e) == l then return end
   end
