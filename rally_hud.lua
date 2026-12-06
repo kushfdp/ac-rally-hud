@@ -393,10 +393,21 @@ local function isKunosBonusCar(l)
   return string.sub(l, 1, 3) == "ks_"
 end
 
+local bonusCarIds = {
+  abarth500 = true,
+  abarth500_s1 = true,
+  ktm_xbow_r = true
+}
+
+---DELETEMELATER temporary manual fix for kunos cars sorted in other instead of bonus---
+local function isBonusCarId(l)
+  return string.sub(l, 1, 3) == "ks_" or bonusCarIds[l] == true
+end
+
 local function ensureCar(id, grp)
   if not id or id == "" then return end
   local l = string.lower(id)
-  if isKunosBonusCar(l) then
+  if isBonusCarId(l) then
     carGroups[l] = "Bonus Cars"
   elseif grp and grp ~= "" then
     carGroups[l] = grp
@@ -408,6 +419,7 @@ local function ensureCar(id, grp)
   if not lists["car_" .. id] then lists["car_" .. id] = {} end
   if not lists["car_" .. id .. "_ss"] then lists["car_" .. id .. "_ss"] = {} end
 end
+
 
 local function getCarGroupLabel(id)
   if not id or id == "" then return "Other" end
