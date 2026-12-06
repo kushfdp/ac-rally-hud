@@ -6,13 +6,16 @@
 local lists = { overall = {}, overall_ss = {} }
 local carOrder, carLabels = {}, {}
 local activeTab, selectedCarId = "overall", ""
-local carDropdownOpen, carInitialized, standingFilter, hudVisible, initialSynced = false, false, false, true, false
+local carDropdownOpen, carInitialized, standingFilter, hudVisible, initialSynced, settingsOpen = false, false, false, true, false, false
 local timer, keyCooldown = 0, 0
+local refSectorsByBucket, learnedFinishSp, lastRunTimeMs = {}, 1.0, 0
 
 -- Persistent UI layout storage (survives hot-reloads & game restarts)
 local uiStore = ac.storage({
   winX = 30, winY = 180, winW = 520, extraH = 0,
-  telX = 564, telY = 180
+  telX = 564, telY = 180,
+  showLiveStrip = true,
+  finishSpMap = ""
 })
 
 -- Main leaderboard window state
@@ -292,6 +295,49 @@ local function signedSplineDelta(sp, t)
   if d < -0.5 then d = d + 1 end
   return d
 end
+
+local function getTrackKeySafe()
+  local id = "default"
+  pcall(function()
+    if ac.getTrackID then id = ac.getTrackID() or "default" end
+  end)
+  return string.gsub(id, "[^%w_%-]", "_")
+end
+
+local function loadSavedFinishSp()
+  local tk = getTrackKeySafe()
+  local val = string.match(uiStore.finishSpMap or "", tk .. "=([%d%.]+)")
+  local num = tonumber(val)
+  if num and num > 0.05 and num <= 1.0 then
+    learnedFinishSp = num
+  end
+end
+
+local function saveLearnedFinishSp(sp)
+  if not sp or sp <= 0.05 or sp > 1.0 then return end
+  learnedFinishSp = sp
+  local tk = getTrackKeySafe()
+  local cleaned = string.gsub(uiStore.finishSpMap or "", tk .. "=[^;]*;?", "")
+  uiStore.finishSpMap = cleaned .. tk .. "=" .. string.format("%.4f", sp) .. ";"
+end
+
+local function getDynamicSectorTarget(idx)
+  local s0 = targetStartSp or 0
+  local s1 = (learnedFinishSp and learnedFinishSp > 0.05) and learnedFinishSp or 1.0
+  local span = (s1 > s0) and (s1 - s0) or ((1.0 - s0) + s1)
+  if span < 0.05 then span = 1.0 end
+  return (s0 + span * (idx / 10.0)) % 1.0
+end
+
+local function formatLiveTimer(ms)
+  local total = math.max(0, math.floor(ms or 0))
+  local m = math.floor(total / 60000)
+  local s = math.floor((total % 60000) / 1000)
+  local t = math.floor((total % 1000) / 100)
+  return string.format("%02d:%02d.%d", m, s, t)
+end
+
+loadSavedFinishSp()
 
 local function parseLapTimeMs(s)
   if not s then return nil end
@@ -604,6 +650,8 @@ local function updateHud(dt)
   if telRec.triggerFinishSend then
     telRec.triggerFinishSend = false
     if telRec.active and not telRec.sentForRun and telRec.runElapsed >= 5.0 then
+      lastRunTimeMs = math.floor(telRec.runElapsed * 1000)
+      if sp > 0.05 then saveLearnedFinishSp(sp) end
       sendRunTelemetry(car)
       clearTelemetryData(false)
       telRec.sentForRun = true
@@ -614,11 +662,13 @@ local function updateHud(dt)
   if inPits then
     if telRec.active or telRec.runElapsed > 0 or telRec.distMeters > 0 or telRec.finishedRun then
       clearTelemetryData(false)
+      lastRunTimeMs = 0
     end
   elseif not telRec.finishedRun then
     if lapMs > 0 and not telRec.active and delta > startTolerance then
       resetRecorder(car, stageArmed)
       telRec.lastLapMs = lapMs
+      lastRunTimeMs = 0
     elseif telRec.active then
       if lapMs > (telRec.lastLapMs or 0) then
         telRec.lastLapMs = lapMs
@@ -633,6 +683,8 @@ local function updateHud(dt)
           if (telRec.runElapsed or 0) < 5.0 then
             telRec.runElapsed = (telRec.lastLapMs or 0) / 1000.0
           end
+          lastRunTimeMs = math.floor(telRec.runElapsed * 1000)
+          if sp > 0.05 then saveLearnedFinishSp(sp) end
           sendRunTelemetry(car)
           clearTelemetryData(false)
           telRec.sentForRun = true
@@ -703,8 +755,9 @@ local function updateHud(dt)
     end
 
     for s = 1, 9 do
-      local tS = s * 0.10
-      if telRec.sectors[s] == 0 and sp >= tS and sp < (tS + 0.08) then
+      local tS = getDynamicSectorTarget(s)
+      local sDelta = signedSplineDelta(sp, tS)
+      if telRec.sectors[s] == 0 and sDelta >= 0 and sDelta < 0.06 then
         telRec.sectors[s] = telRec.runElapsed
       end
     end
@@ -837,6 +890,12 @@ local function onChatHud(message, sender)
           while #secList < 9 do
             table.insert(secList, { label = "S" .. (#secList + 1), delta = 0 })
           end
+          if meta.rank == 1 and f[28] then
+            local rawSecs = {}
+            for sTok in string.gmatch(f[28], "([^,]+)") do
+              table.insert(rawSecs, tonumber(sTok) or 0)
+            end
+          end
           local zR = f[4] or "-2"
           local zD = (zR == "-2") and "N/A (Rolling)" or ((zR == "-1") and "N/A" or (zR .. " s"))
           local dP, dZ = string.match(f[18] or "0", "^(%d+):(.+)$")
@@ -921,14 +980,7 @@ end
 -- === 08. MAIN LEADERBOARD UI & MODULE EXPORTS ===============================
 local function drawHudUI()
   if not hudVisible then return end
-  local isByCar = (activeTab == "car")
-  local baseKey = isByCar and ("car_" .. selectedCarId) or "overall"
-  local key = baseKey .. (standingFilter and "_ss" or "")
-  local currentList = lists[key] or {}
-  local selOff = isByCar and 28 or 0
-  local winSize = vec2(winWidth, 110 + selOff + math.max(1, #currentList) * 22 + extraHeight)
-  local mp = ui.mousePos()
-
+isByCar = (activeTab == "car
   -- Bottom-right resize grip
   local inGrip = mp.x >= (winPos.x + winSize.x - 18) and mp.x <= (winPos.x + winSize.x)
              and mp.y >= (winPos.y + winSize.y - 18) and mp.y <= (winPos.y + winSize.y)
@@ -976,8 +1028,40 @@ local function drawHudUI()
   ui.textColored("(drag header | !hud or Alt+L)", rgbm(0.55, 0.58, 0.64, 0.85))
   ui.popFont()
 
+  if drawBtn(winPos + vec2(winSize.x - 68, 4), vec2(32, 20), "Opt", settingsOpen) then
+    settingsOpen = not settingsOpen
+    carDropdownOpen = false
+  end
   if drawBtn(winPos + vec2(winSize.x - 32, 4), vec2(24, 20), "X", false) then
     hudVisible = false
+    return
+  end
+
+  -- In-window Settings view
+  if settingsOpen then
+    local sx, sy, sw = winPos.x + 12, winPos.y + 34, winWidth - 24
+    if drawBtn(vec2(sx, sy), vec2(sw, 24), uiStore.showLiveStrip and "[x] Show Time & Sectors (Live Strip)" or "[ ] Show Time & Sectors (Live Strip)", uiStore.showLiveStrip) then
+      uiStore.showLiveStrip = not uiStore.showLiveStrip
+    end
+    ui.setCursor(vec2(sx + 4, sy + 28))
+    ui.pushFont(ui.Font.Small)
+    ui.textColored(string.format("Dynamic Stage Span: Start %.4f -> Finish %.4f (9 equal slices)", targetStartSp or 0, learnedFinishSp or 1), rgbm(0.65, 0.72, 0.82, 0.95))
+    ui.popFont()
+    if drawBtn(vec2(sx, sy + 48), vec2(math.floor((sw - 8) / 2), 24), "Refresh Times (!lb)", false) then
+      sendCmd("LB")
+    end
+    if drawBtn(vec2(sx + math.floor((sw - 8) / 2) + 8, sy + 48), vec2(math.floor((sw - 8) / 2), 24), "Reset Window Positions", false) then
+      winPos = vec2(30, 180)
+      winWidth = 520
+      extraHeight = 0
+      telWinPos = vec2(564, 180)
+      uiStore.winX, uiStore.winY, uiStore.winW, uiStore.extraH = 30, 180, 520, 0
+      uiStore.telX, uiStore.telY = 564, 180
+    end
+    if drawBtn(vec2(sx, sy + 80), vec2(sw, 24), "< Back to Leaderboard", true) then
+      settingsOpen = false
+    end
+    drawTelemetryWindow()
     return
   end
 
@@ -1030,8 +1114,36 @@ local function drawHudUI()
     ui.popFont()
   end
 
+  -- Optional Live Timer & Dynamic 9-Sector Strip
+  if uiStore.showLiveStrip then
+    local stPos, stSize = vec2(winPos.x + 12, winPos.y + 84 + selOff), vec2(winWidth - 24, 50)
+    ui.drawRectFilled(stPos, stPos + stSize, rgbm(0.09, 0.11, 0.14, 0.92), 4)
+    local liveMs = telRec.active and (telRec.runElapsed * 1000) or lastRunTimeMs
+    local stateLbl = telRec.active and "LIVE" or (telRec.finishedRun and "FINISHED" or "READY")
+    local stateCol = telRec.active and rgbm(0.45, 0.95, 0.60, 1) or (telRec.finishedRun and rgbm(1, 0.85, 0.35, 1) or rgbm(0.65, 0.70, 0.78, 0.95))
+    ui.setCursor(stPos + vec2(8, 3))
+    ui.pushFont(ui.Font.Small)
+    ui.textColored("STAGE TIMER: " .. formatLiveTimer(liveMs) .. "  [" .. stateLbl .. "]", stateCol)
+    ui.popFont()
+
+    local boxW = math.floor((stSize.x - 16 - 32) / 9)
+    local bY = stPos.y + 18
+    for s = 1, 9 do
+      local bx = stPos.x + 8 + (s - 1) * (boxW + 4)
+      local val = telRec.sectors[s] or 0
+      local hit = val > 0
+      ui.drawRectFilled(vec2(bx, bY), vec2(bx + boxW, bY + 28), hit and rgbm(0.14, 0.42, 0.24, 0.92) or rgbm(0.14, 0.16, 0.21, 0.90), 3)
+      ui.setCursor(vec2(bx + 4, bY + 2))
+      ui.pushFont(ui.Font.Small)
+      ui.textColored("S" .. s, rgbm(0.90, 0.93, 0.98, 1))
+      ui.setCursor(vec2(bx + 4, bY + 14))
+      ui.textColored(hit and string.format("%.1f", val) or "--", hit and rgbm(0.68, 1, 0.76, 1) or rgbm(0.55, 0.60, 0.68, 0.9))
+      ui.popFont()
+    end
+  end
+
   -- Leaderboard rows
-  local tStartY, cColX, tColX, gColX = 88 + selOff, math.floor(winWidth * 0.31), winWidth - 150, winWidth - 74
+  local tStartY, cColX, tColX, gColX = 88 + selOff + stripOff, math.floor(winWidth * 0.31), winWidth - 150, winWidth - 74
   if #currentList == 0 then
     ui.setCursor(winPos + vec2(12, tStartY))
     ui.textColored("No clean times recorded yet for this filter.", rgbm(0.75, 0.75, 0.75, 1))
