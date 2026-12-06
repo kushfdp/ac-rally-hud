@@ -854,9 +854,9 @@ local function onChatHud(message, sender)
         serverConfirmedArm = true
         armDesynced = false
       else
-        if stageArmed then armDesynced = true end
         stageArmed = false
         serverConfirmedArm = false
+        armDesynced = false
         hasLaunched = false
         holdTimer = 0
       end
@@ -868,7 +868,7 @@ local function onChatHud(message, sender)
   if string.find(message, "finished ", 1, true) then
     local c0 = ac.getCar(0)
     local myName = c0 and ac.getDriverName(0) or ""
-    if myName ~= "" and string.sub(message, 1, #myName + 10) == (myName .. " finished ") then
+    if myName ~= "" and string.find(message, myName .. " finished ", 1, true) then
       if c0 and telRec.active and telRec.runElapsed >= 5.0 then
         sendRunTelemetry(c0)
         clearTelemetryData(false)
