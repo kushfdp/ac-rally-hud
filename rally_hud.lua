@@ -4,9 +4,9 @@
 
 -- === 01. STATE & CONFIGURATION ==============================================
 local lists = { overall = {}, overall_ss = {} }
-local carOrder, carLabels = {}, {}
-local activeTab, selectedCarId = "overall", ""
-local carDropdownOpen, carInitialized, standingFilter, hudVisible, initialSynced, settingsOpen = false, false, false, true, false, false
+local carOrder, carLabels, carGroups = {}, {}, {}
+local activeTab, selectedCarId, selectedGroup, hoveredGroup = "overall", "", "", ""
+local carDropdownOpen, groupDropdownOpen, carInitialized, groupInitialized, standingFilter, hudVisible, initialSynced, settingsOpen = false, false, false, false, false, true, false, false
 local timer, keyCooldown = 0, 0
 local refSectorsByBucket, learnedFinishSp, lastRunTimeMs = {}, 1.0, 0
 
@@ -389,9 +389,10 @@ local function getCarLabel(id)
   return prettifyCarId(id)
 end
 
-local function ensureCar(id)
+local function ensureCar(id, grp)
   if not id or id == "" then return end
   local l = string.lower(id)
+  if grp and grp ~= "" then carGroups[l] = grp end
   for _, e in ipairs(carOrder) do
     if string.lower(e) == l then return end
   end
@@ -400,6 +401,24 @@ local function ensureCar(id)
   if not lists["car_" .. id .. "_ss"] then lists["car_" .. id .. "_ss"] = {} end
 end
 
+local function getCarGroupLabel(id)
+  if not id or id == "" then return "Other" end
+  return carGroups[string.lower(id)] or "Other"
+end
+
+local function getGroupedCars()
+  local grpOrder, byGrp = {}, {}
+  for _, cid in ipairs(carOrder) do
+    local g = getCarGroupLabel(cid)
+    if not byGrp[g] then
+      byGrp[g] = {}
+      table.insert(grpOrder, g)
+    end
+    table.insert(byGrp[g], cid)
+  end
+  table.sort(grpOrder)
+  return grpOrder, byGrp
+end
 local function isHovered(x, y, w, h)
   local mp = ui.mousePos()
   return mp.x >= x and mp.x <= (x + w) and mp.y >= y and mp.y <= (y + h)
@@ -639,6 +658,14 @@ local function updateHud(dt)
     end
   end
 
+  if carInitialized and not groupInitialized then
+    local g = carGroups[string.lower(selectedCarId)]
+    if g and g ~= "" then
+      selectedGroup = g
+      groupInitialized = true
+    end
+  end
+  
   if not initialSynced and timer > 3.5 then
     sendCmd("LB")
     initialSynced = true
@@ -859,8 +886,10 @@ local function onChatHud(message, sender)
     if cmd == "CARS" then
       local rL = string.match(payload, "^CARS|(.+)$")
       if rL then
-        for cid in string.gmatch(rL, "([^,]+)") do
-          ensureCar(cid)
+        for tok in string.gmatch(rL, "([^,]+)") do
+          local cid, grp = string.match(tok, "^([^:]+):(.+)$")
+          if not cid then cid = tok end
+          ensureCar(cid, grp)
           if selectedCarId == "" then selectedCarId = cid end
         end
       end
@@ -1007,10 +1036,10 @@ end
 local function drawHudUI()
   if not hudVisible then return end
   local isByCar = (activeTab == "car")
-  local baseKey = isByCar and ("car_" .. selectedCarId) or "overall"
+  local baseKey = isByCar and ("car_" .. selectedCarId) or ((selectedGroup ~= "") and ("grp_" .. selectedGroup) or "overall")
   local key = baseKey .. (standingFilter and "_ss" or "")
   local currentList = lists[key] or {}
-  local selOff = isByCar and 28 or 0
+  local selOff = 28
   local stripOff = (not settingsOpen and uiStore.showLiveStrip) and 56 or 0
   local bodyH = settingsOpen and 126 or (78 + selOff + stripOff + math.max(1, #currentList) * 22 + extraHeight)
   local winSize = vec2(winWidth, 32 + bodyH)
@@ -1107,17 +1136,25 @@ local function drawHudUI()
   end
   if drawBtn(winPos + vec2(96, 32), vec2(78, 22), "By Car", activeTab == "car") then
     activeTab = "car"
+    groupDropdownOpen = false
   end
   if drawBtn(winPos + vec2(182, 32), vec2(168, 22), standingFilter and "[x] Launch Start Only" or "[ ] Launch Start Only", standingFilter) then
     standingFilter = not standingFilter
   end
 
-  -- By-Car dropdown button
+  -- Group / By-Car selector button
   local ddPos, ddSize = winPos + vec2(12, 60), vec2(winWidth - 24, 22)
-  if isByCar and drawBtn(ddPos, ddSize, "Car: " .. getCarLabel(selectedCarId) .. (carDropdownOpen and " [v]" or " [>]"), carDropdownOpen) then
+  local selGrp = getCarGroupLabel(selectedCarId)
+  if not isByCar then
+    local dispGrp = (selectedGroup ~= "") and selectedGroup or "All Rally"
+    if drawBtn(ddPos, ddSize, "Group: " .. dispGrp .. (groupDropdownOpen and " [v]" or " [>]"), groupDropdownOpen) then
+      groupDropdownOpen = not groupDropdownOpen
+    end
+  elseif drawBtn(ddPos, ddSize, "Car: " .. selGrp .. "  >  " .. getCarLabel(selectedCarId) .. (carDropdownOpen and " [v]" or " [>]"), carDropdownOpen) then
     carDropdownOpen = not carDropdownOpen
+    if carDropdownOpen then hoveredGroup = selGrp end
   end
-
+  
   -- Launch start status bar
   local barPos, barSize = winPos + vec2(12, 60 + selOff), vec2(winWidth - 24, 20)
   ui.drawRectFilled(barPos, barPos + barSize, rgbm(0.10, 0.12, 0.15, 0.90), 4)
@@ -1232,19 +1269,58 @@ local function drawHudUI()
     end
   end
 
-  -- Car dropdown overlay
-  if isByCar and carDropdownOpen and #carOrder > 0 then
-    local mPos, mSize = vec2(ddPos.x, ddPos.y + ddSize.y + 2), vec2(ddSize.x, #carOrder * 22 + 4)
+  -- Overall Group dropdown overlay
+  if not isByCar and groupDropdownOpen and #carOrder > 0 then
+    local grpOrder = getGroupedCars()
+    local mPos, mSize = vec2(ddPos.x, ddPos.y + ddSize.y + 2), vec2(ddSize.x, #grpOrder * 22 + 4)
     ui.drawRectFilled(mPos, mPos + mSize, rgbm(0.08, 0.09, 0.12, 0.98), 4)
     ui.drawRect(mPos, mPos + mSize, rgbm(0.55, 0.62, 0.75, 0.95), 4, 1.2)
-    for idx, cid in ipairs(carOrder) do
-      if drawBtn(vec2(mPos.x + 2, mPos.y + 2 + (idx - 1) * 22), vec2(mSize.x - 4, 20), getCarLabel(cid), selectedCarId == cid) then
-        selectedCarId = cid
-        carDropdownOpen = false
+    for idx, grp in ipairs(grpOrder) do
+      if drawBtn(vec2(mPos.x + 2, mPos.y + 2 + (idx - 1) * 22), vec2(mSize.x - 4, 20), grp, selectedGroup == grp) then
+        selectedGroup = grp
+        groupDropdownOpen = false
       end
     end
   end
 
+  -- Cascading Group > Car dropdown overlay
+  if isByCar and carDropdownOpen and #carOrder > 0 then
+    local grpOrder, byGrp = getGroupedCars()
+    if hoveredGroup == "" or not byGrp[hoveredGroup] then
+      hoveredGroup = byGrp[selGrp] and selGrp or (grpOrder[1] or "")
+    end
+    local gW = math.max(150, math.floor(ddSize.x * 0.38))
+    local gPos = vec2(ddPos.x, ddPos.y + ddSize.y + 2)
+    local gSize = vec2(gW, #grpOrder * 22 + 4)
+    ui.drawRectFilled(gPos, gPos + gSize, rgbm(0.08, 0.09, 0.12, 0.98), 4)
+    ui.drawRect(gPos, gPos + gSize, rgbm(0.55, 0.62, 0.75, 0.95), 4, 1.2)
+    for idx, grp in ipairs(grpOrder) do
+      local bPos = vec2(gPos.x + 2, gPos.y + 2 + (idx - 1) * 22)
+      local bSz = vec2(gSize.x - 4, 20)
+      if isHovered(bPos.x, bPos.y, bSz.x, bSz.y) then
+        hoveredGroup = grp
+      end
+      if drawBtn(bPos, bSz, grp .. "  >", hoveredGroup == grp) then
+        hoveredGroup = grp
+      end
+    end
+
+    local subCars = byGrp[hoveredGroup] or {}
+    if #subCars > 0 then
+      local cW = ddSize.x - gW - 4
+      local cPos = vec2(gPos.x + gW + 4, gPos.y)
+      local cSize = vec2(cW, #subCars * 22 + 4)
+      ui.drawRectFilled(cPos, cPos + cSize, rgbm(0.08, 0.09, 0.12, 0.98), 4)
+      ui.drawRect(cPos, cPos + cSize, rgbm(0.55, 0.62, 0.75, 0.95), 4, 1.2)
+      for idx, cid in ipairs(subCars) do
+        if drawBtn(vec2(cPos.x + 2, cPos.y + 2 + (idx - 1) * 22), vec2(cSize.x - 4, 20), getCarLabel(cid), selectedCarId == cid) then
+          selectedCarId = cid
+          carDropdownOpen = false
+        end
+      end
+    end
+  end
+  
   -- Resize handle lines & telemetry window
   local br = winPos + winSize
   ui.drawLine(br - vec2(12, 3), br - vec2(3, 12), rgbm(0.65, 0.70, 0.78, 0.85), 1.5)
