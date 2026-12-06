@@ -595,11 +595,14 @@ local function drawTelemetryWindow()
   drawPair(rX, y4 + 35, hW, "Track Grip:", st.grip)
   drawPair(lX, y4 + 50, hW, "Run Date:", st.runDate)
 
+  local carPbSplits = st.carId and refSectorsByBucket["car_" .. string.lower(st.carId)] or nil
   local secY, boxW = y4 + 68, math.floor((cW - 16 - 32) / 9)
   for idx, sec in ipairs(st.sectors) do
     local bx = lX + (idx - 1) * (boxW + 4)
     local hasVal = (sec.time or 0) > 0
-    local isF = (sec.delta or 0) <= 0.001
+    local refSp = (carPbSplits and carPbSplits[idx] and carPbSplits[idx] > 0) and carPbSplits[idx] or nil
+    local isF = true
+    if hasVal and refSp and sec.time > (refSp + 0.005) then isF = false end
     local bg = not hasVal and rgbm(0.16, 0.18, 0.24, 0.90) or (isF and rgbm(0.14, 0.42, 0.24, 0.90) or rgbm(0.48, 0.18, 0.18, 0.90))
     local tx = not hasVal and rgbm(0.62, 0.67, 0.75, 0.95) or (isF and rgbm(0.65, 1, 0.75, 1) or rgbm(1, 0.72, 0.70, 1))
     ui.drawRectFilled(vec2(bx, secY), vec2(bx + boxW, secY + 38), bg, 3)
@@ -610,7 +613,7 @@ local function drawTelemetryWindow()
     ui.textColored(hasVal and string.format("%.2f", sec.time) or "--", tx)
     ui.popFont()
   end
-
+  
   -- Card 5: Driver Progression
   drawProgCard(pX, y4 + 120, cW, lX, rX, hW, st.prog, "5. DRIVER PROGRESSION (THIS CAR)")
 end
@@ -873,14 +876,15 @@ local function onChatHud(message, sender)
     elseif cmd == "START" then
       local v = tonumber(string.match(payload, "^START|([%d%.]+)$"))
       if v then targetStartSp = v end
-    elseif cmd == "PBSEC" then
-      local cId, csv = string.match(payload, "^PBSEC|([^|]+)|(.+)$")
-      if cId and csv then
+    elseif cmd == "PBSEC" or cmd == "CARPB" then
+      local tag, cId, csv = string.match(payload, "^([^|]+)|([^|]+)|(.+)$")
+      if tag and cId and csv then
         local arr = {}
         for tok in string.gmatch(csv, "([^,]+)") do
           table.insert(arr, tonumber(tok) or 0)
         end
-        refSectorsByBucket[string.lower(cId)] = arr
+        local keyName = (tag == "CARPB") and ("car_" .. string.lower(cId)) or string.lower(cId)
+        refSectorsByBucket[keyName] = arr
       end
     elseif cmd == "STAT" and pendingInspectMeta then
       local meta = pendingInspectMeta
@@ -896,11 +900,10 @@ local function onChatHud(message, sender)
           local rMs = parseLapTimeMs(meta.row.time) or 0
           local secList, idx = {}, 1
           for dS in string.gmatch(f[28], "([^,]+)") do
-            local spV, dlV = string.match(dS, "^([^:]+):([^:]+)$")
+            local spV = string.match(dS, "^([^:]+)")
             table.insert(secList, {
               label = "S" .. idx,
-              time = tonumber(spV) or 0,
-              delta = tonumber(dlV) or tonumber(dS) or 0
+              time = tonumber(spV) or tonumber(dS) or 0
             })
             idx = idx + 1
           end
@@ -913,8 +916,12 @@ local function onChatHud(message, sender)
           local tC, tL = string.match(f[19] or "", "^([^:]+):(%d+)$")
           local aV, rV = string.match(f[24] or "", "^([^:]+):([^:]+)$")
           local wS, wD = string.match(f[25] or "", "^([^:]+):([^:]+)$")
+          local matchedCarId = nil
+          for _, cid in ipairs(carOrder) do
+            if getCarLabel(cid) == meta.row.car then matchedCarId = cid break end
+          end
           selectedRunStat = {
-            driver = meta.row.driver, car = meta.row.car,
+            driver = meta.row.driver, car = meta.row.car, carId = matchedCarId,
             subtitle = meta.row.car .. " | Recorded " .. (f[27] or ""),
             time = meta.row.time,
             gap = (meta.rank == 1) and "LEADER" or formatGapMs(rMs - (meta.firstMs or rMs)),
@@ -1158,7 +1165,8 @@ local function drawHudUI()
       if hit then prevCum = cum end
       local pbVal = (pbSplits and pbSplits[s] and pbSplits[s] > 0) and pbSplits[s] or nil
       local delta = (hit and pbVal) and (splitVal - pbVal) or nil
-      local isF = delta and (delta <= 0.005) or true
+      local isF = true
+      if delta ~= nil and delta > 0.005 then isF = false end
       local bg = not hit and rgbm(0.14, 0.16, 0.21, 0.90) or (isF and rgbm(0.14, 0.42, 0.24, 0.92) or rgbm(0.48, 0.18, 0.18, 0.92))
       local tx = not hit and rgbm(0.55, 0.60, 0.68, 0.90) or (isF and rgbm(0.68, 1, 0.76, 1) or rgbm(1, 0.72, 0.70, 1))
       local lbl = not hit and "--" or (delta and string.format("%+.2f", delta) or string.format("%.2f", splitVal))
