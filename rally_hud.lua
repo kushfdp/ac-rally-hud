@@ -847,6 +847,8 @@ local function onChatHud(message, sender)
     armDesynced = false
     holdTimer = 0
   end
+  return false
+end
 
 -- === 08. MAIN LEADERBOARD UI & MODULE EXPORTS ===============================
 local function drawHudUI()
