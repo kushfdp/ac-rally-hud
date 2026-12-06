@@ -225,10 +225,10 @@ local function sendRunTelemetry(car, src)
     tostring(math.floor((d.maxRpm or 0) + 0.5)),
     string.format("%.1f", d.limiterTime or 0),
     (dmgPct > 0 and dmgZone ~= "") and (dmgPct .. ":" .. dmgZone) or "0",
-    string.sub(comp, 1, 10) .. ":" .. tostring(avgLife),
+    string.sub(comp, 1, 6) .. ":" .. tostring(avgLife),
     tostring(avgTemp),
     string.format("%.1f", fuelUsed),
-    getAssistSummary(car) .. ":" .. (d.inputMode or detectInputMode(car)),
+    string.sub(getAssistSummary(car), 1, 12) .. ":" .. (d.inputMode or detectInputMode(car)),
     tostring(sim and sim.weatherType or 15),
     ambT .. ":" .. roadT,
     windKmh .. ":" .. windDeg,
@@ -237,7 +237,7 @@ local function sendRunTelemetry(car, src)
     table.concat(secParts, ",")
   }, "|")
 
-  if #payload <= 195 then
+  if #payload <= 198 then
     ac.sendChatMessage(payload)
   end
 end
@@ -571,6 +571,9 @@ local function updateHud(dt)
         telRec.lastLapMs = lapMs
       elseif (telRec.lastLapMs or 0) > 5000 and lapMs < (telRec.lastLapMs or 0) then
         if not telRec.sentForRun then
+          if (telRec.runElapsed or 0) < 5.0 then
+            telRec.runElapsed = (telRec.lastLapMs or 0) / 1000.0
+          end
           sendRunTelemetry(car)
           clearTelemetryData(false)
           telRec.sentForRun = true
@@ -704,7 +707,6 @@ local function updateHud(dt)
         syncPingTimer = 0
         awaitingSyncTime = 0
         armRetryTimer = 0
-        resetRecorder(car, true)
         sendCmd("ARM")
       end
     else
