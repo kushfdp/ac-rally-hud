@@ -560,6 +560,14 @@ local function updateHud(dt)
     telRec.pendingSend = true
   end
 
+  -- Local point-to-point finish detection: passed S8 (sp > 0.80) and crossed finish banner (>= 0.985 or wrapped < 0.05)
+  if telRec.active and not telRec.sentForRun and not inPits and telRec.runElapsed >= 5.0 then
+    if sp > 0.80 then telRec.passedLateStage = true end
+    if telRec.passedLateStage and (sp >= 0.985 or sp < 0.05) then
+      telRec.pendingSend = true
+    end
+  end
+
   if telRec.pendingSend then
     telRec.pendingSend = false
     if telRec.active and not telRec.sentForRun and telRec.runElapsed >= 5.0 then
@@ -836,9 +844,9 @@ local function onChatHud(message, sender)
   end
 
   -- Reset local launch start state & flag telemetry send on your stage finish announcement
-  if sender == -1 and string.find(message, "finished ") then
+  if string.find(message, "finished ") then
     local myName = ac.getDriverName(0) or ""
-    if myName == "" or string.find(message, myName .. " finished ", 1, true) then
+    if myName ~= "" and string.find(message, myName .. " finished ", 1, true) then
       telRec.pendingSend = true
     end
     stageArmed = false
@@ -847,8 +855,6 @@ local function onChatHud(message, sender)
     armDesynced = false
     holdTimer = 0
   end
-  return false
-end
 
 -- === 08. MAIN LEADERBOARD UI & MODULE EXPORTS ===============================
 local function drawHudUI()
