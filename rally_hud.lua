@@ -91,6 +91,8 @@ local function resetRecorder(car, isStanding)
   telRec.active = true
   telRec.sentForRun = false
   telRec.finishedRun = false
+  telRec.passedLateStage = false
+  telRec.pendingSend = false
   telRec.lastPeakTime = 0
   telRec.inputMode = detectInputMode(car)
   telRec.runElapsed = 0
@@ -122,6 +124,8 @@ local function clearTelemetryData(keepFinishedPeak)
   telRec.active = false
   telRec.sentForRun = false
   telRec.finishedRun = false
+  telRec.passedLateStage = false
+  telRec.pendingSend = false
   if not keepFinishedPeak then
     telRec.lastPeakTime = 0
   end
