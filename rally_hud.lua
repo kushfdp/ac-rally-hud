@@ -567,12 +567,10 @@ local function updateHud(dt)
       resetRecorder(car, stageArmed)
       telRec.lastLapMs = lapMs
     elseif telRec.active then
-      if lapMs > (telRec.lastLapMs or 0) then
+      if lapMs >= (telRec.lastLapMs or 0) then
         telRec.lastLapMs = lapMs
-        telRec.frozenTimer = 0
-      elseif lapMs > 5000 and lapMs == (telRec.lastLapMs or 0) then
-        telRec.frozenTimer = (telRec.frozenTimer or 0) + dt
-        if telRec.frozenTimer >= 0.25 and not telRec.sentForRun then
+      elseif (telRec.lastLapMs or 0) > 5000 and lapMs < (telRec.lastLapMs or 0) then
+        if not telRec.sentForRun then
           sendRunTelemetry(car)
           clearTelemetryData(false)
           telRec.sentForRun = true
