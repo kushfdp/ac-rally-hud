@@ -41,6 +41,8 @@ local telRec = {
   sectors = { 0, 0, 0, 0, 0, 0, 0, 0, 0 }
 }
 local finishSnapshot = nil
+local queuedTelPayload = nil
+local telSendDelay = 0
 
 -- === 02. INPUT, ASSIST & WEATHER HELPERS ====================================
 local wLabels = {
@@ -231,9 +233,10 @@ local function sendRunTelemetry(car, src)
   }, "|")
 
   if #payload <= 195 then
-    ac.sendChatMessage(payload)
+    queuedTelPayload = payload
+    telSendDelay = 1.2 -- Wait 1.2s so AssettoServer rate-limiter never drops !tel
   end
-end
+
 
 -- === 04. SPLINE, TIME, CAR ROSTER & UI PRIMITIVES ===========================
 local function signedSplineDelta(sp, t)
