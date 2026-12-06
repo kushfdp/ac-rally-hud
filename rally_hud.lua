@@ -1084,7 +1084,7 @@ local function drawHudUI()
   ui.drawRect(winPos, winPos + winSize, rgbm(0.35, 0.40, 0.48, 0.85), 6, 1.2)
   ui.setCursor(winPos + vec2(12, 6))
   ui.pushFont(ui.Font.Title)
-  ui.textColored("[RACE] OFFICIAL TIMES", rgbm(0.95, 0.96, 0.98, 1))
+  ui.textColored("[RACE] TEST TEST TEST", rgbm(0.95, 0.96, 0.98, 1))
   ui.popFont()
 
   ui.setCursor(winPos + vec2(228, 9))
