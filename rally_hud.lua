@@ -870,14 +870,6 @@ local function onChatHud(message, sender)
 
   -- Reset local launch start state on stage finish announcement
   if sender == -1 and string.find(message, "finished ") then
-    stageArmed = false
-    hasLaunched = false
-    serverConfirmedArm = false
-    armDesynced = false
-    holdTimer = 0
-  end
-  return false
-    if sender == -1 and string.find(message, "finished ") then
     local c0 = ac.getCar(0)
     local myName = c0 and ac.getDriverName(0) or ""
     if myName ~= "" and string.find(message, myName, 1, true) then
@@ -892,6 +884,7 @@ local function onChatHud(message, sender)
     armDesynced = false
     holdTimer = 0
   end
+  return false
 end
 
 -- === 08. MAIN LEADERBOARD UI & MODULE EXPORTS ===============================
