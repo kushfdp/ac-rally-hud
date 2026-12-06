@@ -149,7 +149,7 @@ local function sendRunTelemetry(car, src)
   if not car or (d.runElapsed or 0) < 5.0 then return end
   local sim = ac.getSim()
   local tot = math.max(0.1, d.runElapsed)
-  local avgKmh = (d.distMeters / tot) * 3.6
+  local avgKmh = ((d.distMeters or 0) / tot) * 3.6
 
   -- Highest damage zone
   local dmg, maxDmg, dmgZone = car.damage, 0, ""
@@ -184,43 +184,44 @@ local function sendRunTelemetry(car, src)
   local avgLife = math.max(0, math.min(100, math.floor((wearSum / 4) + 0.5)))
   local avgTemp = math.floor((tempSum / 4) + 0.5)
 
-  local fuelUsed = math.max(0, telRec.startFuel - (car.fuel or 0))
+  local fuelUsed = math.max(0, (d.startFuel or 0) - (car.fuel or 0))
   local ambT = sim and math.floor((sim.ambientTemperature or 14) + 0.5) or 14
   local roadT = sim and math.floor((sim.roadTemperature or 16) + 0.5) or 16
   local windKmh = sim and math.floor((sim.windSpeedKmh or 0) + 0.5) or 0
   local windDeg = sim and math.floor((sim.windDirectionDeg or 0) + 0.5) or 0
 
+  local secs = d.sectors or {}
   local secParts = {}
   for s = 1, 9 do
-    table.insert(secParts, string.format("%.2f", telRec.sectors[s] or 0))
+    table.insert(secParts, string.format("%.2f", secs[s] or 0))
   end
 
-  local z100 = telRec.zeroTo100 and string.format("%.2f", telRec.zeroTo100)
-    or (telRec.launchStartActive and "-1" or "-2")
+  local z100 = d.zeroTo100 and string.format("%.2f", d.zeroTo100)
+    or (d.launchStartActive and "-1" or "-2")
 
   local payload = table.concat({
     "!tel",
-    tostring(math.floor(telRec.topSpeed + 0.5)),
+    tostring(math.floor((d.topSpeed or 0) + 0.5)),
     string.format("%.1f", avgKmh),
     z100,
-    tostring(math.floor((telRec.wotTime / tot) * 100 + 0.5)),
-    tostring(math.floor((telRec.brakeTime / tot) * 100 + 0.5)),
-    tostring(math.floor((telRec.coastTime / tot) * 100 + 0.5)),
-    string.format("%.1f", telRec.hbTime),
-    string.format("%.1f", telRec.airTime),
-    string.format("%.1f", telRec.dirtTime),
-    string.format("%.1f", telRec.slideTime),
-    string.format("%.2f", telRec.maxLatG),
-    string.format("%.2f", telRec.maxBrakeG),
-    tostring(telRec.spins),
-    tostring(telRec.gearShifts),
-    tostring(math.floor(telRec.maxRpm + 0.5)),
-    string.format("%.1f", telRec.limiterTime),
+    tostring(math.floor(((d.wotTime or 0) / tot) * 100 + 0.5)),
+    tostring(math.floor(((d.brakeTime or 0) / tot) * 100 + 0.5)),
+    tostring(math.floor(((d.coastTime or 0) / tot) * 100 + 0.5)),
+    string.format("%.1f", d.hbTime or 0),
+    string.format("%.1f", d.airTime or 0),
+    string.format("%.1f", d.dirtTime or 0),
+    string.format("%.1f", d.slideTime or 0),
+    string.format("%.2f", d.maxLatG or 0),
+    string.format("%.2f", d.maxBrakeG or 0),
+    tostring(d.spins or 0),
+    tostring(d.gearShifts or 0),
+    tostring(math.floor((d.maxRpm or 0) + 0.5)),
+    string.format("%.1f", d.limiterTime or 0),
     (dmgPct > 0 and dmgZone ~= "") and (dmgPct .. ":" .. dmgZone) or "0",
-    string.sub(comp, 1, 12) .. ":" .. tostring(avgLife),
+    string.sub(comp, 1, 10) .. ":" .. tostring(avgLife),
     tostring(avgTemp),
     string.format("%.1f", fuelUsed),
-    getAssistSummary(car) .. ":" .. (telRec.inputMode or detectInputMode(car)),
+    getAssistSummary(car) .. ":" .. (d.inputMode or detectInputMode(car)),
     tostring(sim and sim.weatherType or 15),
     ambT .. ":" .. roadT,
     windKmh .. ":" .. windDeg,
@@ -229,8 +230,11 @@ local function sendRunTelemetry(car, src)
     table.concat(secParts, ",")
   }, "|")
 
-  ac.sendChatMessage(payload)
+  if #payload <= 195 then
+    ac.sendChatMessage(payload)
+  end
 end
+
 -- === 04. SPLINE, TIME, CAR ROSTER & UI PRIMITIVES ===========================
 local function signedSplineDelta(sp, t)
   local d = sp - t
