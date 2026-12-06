@@ -886,6 +886,9 @@ local function onChatHud(message, sender)
         local keyName = (tag == "CARPB") and ("car_" .. string.lower(cId)) or string.lower(cId)
         refSectorsByBucket[keyName] = arr
       end
+    elseif cmd == "PROG" and selectedRunStat then
+      local pRaw = string.match(payload, "^PROG|(.*)$")
+      if pRaw then selectedRunStat.prog = parseProg(pRaw) end
     elseif cmd == "STAT" and pendingInspectMeta then
       local meta = pendingInspectMeta
       if payload == "STAT|NONE" or string.sub(payload, 1, 12) == "STAT|LEGACY|" then
