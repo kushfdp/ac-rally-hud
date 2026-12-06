@@ -237,10 +237,12 @@ local function sendRunTelemetry(car, src)
     table.concat(secParts, ",")
   }, "|")
 
+  telRec.lastTelStatus = string.format("%dB (%s)", #payload, (#payload <= 198) and "SENT" or "TOO LONG")
   if #payload <= 198 then
     ac.sendChatMessage(payload)
   end
 end
+
 
 -- === 04. SPLINE, TIME, CAR ROSTER & UI PRIMITIVES ===========================
 local function signedSplineDelta(sp, t)
@@ -567,10 +569,16 @@ local function updateHud(dt)
       resetRecorder(car, stageArmed)
       telRec.lastLapMs = lapMs
     elseif telRec.active then
-      if lapMs >= (telRec.lastLapMs or 0) then
+      if lapMs > (telRec.lastLapMs or 0) then
         telRec.lastLapMs = lapMs
-      elseif (telRec.lastLapMs or 0) > 5000 and lapMs < (telRec.lastLapMs or 0) then
-        if not telRec.sentForRun then
+        telRec.frozenTimer = 0
+      elseif (telRec.lastLapMs or 0) > 5000 then
+        if lapMs < (telRec.lastLapMs or 0) then
+          telRec.frozenTimer = 1.0
+        else
+          telRec.frozenTimer = (telRec.frozenTimer or 0) + dt
+        end
+        if telRec.frozenTimer >= 0.20 and not telRec.sentForRun then
           if (telRec.runElapsed or 0) < 5.0 then
             telRec.runElapsed = (telRec.lastLapMs or 0) / 1000.0
           end
