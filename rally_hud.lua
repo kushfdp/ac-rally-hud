@@ -886,6 +886,19 @@ local function onChatHud(message, sender)
         local keyName = (tag == "CARPB") and ("car_" .. string.lower(cId)) or string.lower(cId)
         refSectorsByBucket[keyName] = arr
       end
+    elseif cmd == "SECS" and selectedRunStat then
+      local sRaw = string.match(payload, "^SECS|(.*)$")
+      if sRaw then
+        local secList, idx = {}, 1
+        for dS in string.gmatch(sRaw, "([^,]+)") do
+          table.insert(secList, { label = "S" .. idx, time = tonumber(dS) or 0 })
+          idx = idx + 1
+        end
+        while #secList < 9 do
+          table.insert(secList, { label = "S" .. (#secList + 1), time = 0 })
+        end
+        selectedRunStat.sectors = secList
+      end
     elseif cmd == "PROG" and selectedRunStat then
       local pRaw = string.match(payload, "^PROG|(.*)$")
       if pRaw then selectedRunStat.prog = parseProg(pRaw) end
@@ -899,19 +912,11 @@ local function onChatHud(message, sender)
         for tok in string.gmatch(payload, "([^|]+)") do
           table.insert(f, tok)
         end
-        if #f >= 28 then
+        if #f >= 27 then
           local rMs = parseLapTimeMs(meta.row.time) or 0
-          local secList, idx = {}, 1
-          for dS in string.gmatch(f[28], "([^,]+)") do
-            local spV = string.match(dS, "^([^:]+)")
-            table.insert(secList, {
-              label = "S" .. idx,
-              time = tonumber(spV) or tonumber(dS) or 0
-            })
-            idx = idx + 1
-          end
+          local secList = (selectedRunStat and selectedRunStat.sectors) or {}
           while #secList < 9 do
-            table.insert(secList, { label = "S" .. (#secList + 1), time = 0, delta = 0 })
+            table.insert(secList, { label = "S" .. (#secList + 1), time = 0 })
           end
           local zR = f[4] or "-2"
           local zD = (zR == "-2") and "N/A (Rolling)" or ((zR == "-1") and "N/A" or (zR .. " s"))
