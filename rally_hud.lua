@@ -90,6 +90,7 @@ end
 local function resetRecorder(car, isStanding)
   telRec.active = true
   telRec.sentForRun = false
+  telRec.finishedRun = false
   telRec.lastPeakTime = 0
   telRec.inputMode = detectInputMode(car)
   telRec.runElapsed = 0
@@ -120,6 +121,7 @@ end
 local function clearTelemetryData(keepFinishedPeak)
   telRec.active = false
   telRec.sentForRun = false
+  telRec.finishedRun = false
   if not keepFinishedPeak then
     telRec.lastPeakTime = 0
   end
@@ -567,7 +569,7 @@ local function updateHud(dt)
       clearTelemetryData(false)
     end
     telRec.active = false
-  elseif not telRec.active then
+  elseif not telRec.active and not telRec.finishedRun then
     resetRecorder(car, stageArmed)
   end
   if telRec.active and not inPits then
@@ -817,6 +819,13 @@ local function onChatHud(message, sender)
         serverConfirmedArm = true
         armDesynced = false
       else
+        local c0 = ac.getCar(0)
+        if c0 and telRec.active and not telRec.sentForRun and telRec.runElapsed >= 5.0 then
+          sendRunTelemetry(c0)
+          clearTelemetryData(false)
+          telRec.sentForRun = true
+          telRec.finishedRun = true
+        end
         if stageArmed then armDesynced = true end
         stageArmed = false
         serverConfirmedArm = false
