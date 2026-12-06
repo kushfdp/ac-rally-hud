@@ -156,49 +156,65 @@ end
 local function sendRunTelemetry(car, src)
   local d = src or telRec
   if not car or (d.runElapsed or 0) < 5.0 then return end
+  telRec.lastTelStatus = "BUILDING..."
   local sim = ac.getSim()
   local tot = math.max(0.1, d.runElapsed)
   local avgKmh = ((d.distMeters or 0) / tot) * 3.6
 
-  -- Highest damage zone
-  local dmg, maxDmg, dmgZone = car.damage, 0, ""
-  if dmg then
-    local zones = {
-      { dmg[0] or 0, "Front" },
-      { dmg[1] or 0, "Rear" },
-      { dmg[2] or 0, "Left" },
-      { dmg[3] or 0, "Right" }
-    }
-    for _, z in ipairs(zones) do
-      if z[1] > maxDmg then
-        maxDmg = z[1]
-        dmgZone = z[2]
+  -- Highest damage zone (safe vec4 / index read)
+  local maxDmg, dmgZone = 0, ""
+  pcall(function()
+    local dmg = car.damage
+    if dmg then
+      local zones = {
+        { dmg.x or dmg[0] or 0, "Front" },
+        { dmg.y or dmg[1] or 0, "Rear" },
+        { dmg.z or dmg[2] or 0, "Left" },
+        { dmg.w or dmg[3] or 0, "Right" }
+      }
+      for _, z in ipairs(zones) do
+        if z[1] > maxDmg then
+          maxDmg = z[1]
+          dmgZone = z[2]
+        end
       end
     end
-  end
+  end)
   local dmgPct = math.min(100, math.floor(maxDmg + 0.5))
 
-  -- Average tire life & core temperature
-  local comp = ac.getTyresName(0) or "Rally"
-  local wearSum, tempSum = 0, 0
-  for w = 0, 3 do
-    local wh = car.wheels[w]
-    if wh then
-      local rawW = wh.tyreWear or 1
-      local lifePct = (rawW <= 1.0) and (rawW * 100.0) or (100.0 - rawW)
-      wearSum = wearSum + lifePct
-      tempSum = tempSum + (wh.tyreCoreTemperature or 0)
+  -- Average tire life & core temperature (safe CSP call)
+  local comp = "Rally"
+  pcall(function()
+    if ac.getTyresName then
+      comp = ac.getTyresName(0, 0) or ac.getTyresName(0) or "Rally"
     end
-  end
+  end)
+  local wearSum, tempSum = 0, 0
+  pcall(function()
+    for w = 0, 3 do
+      local wh = car.wheels[w]
+      if wh then
+        local rawW = wh.tyreWear or 1
+        local lifePct = (rawW <= 1.0) and (rawW * 100.0) or (100.0 - rawW)
+        wearSum = wearSum + lifePct
+        tempSum = tempSum + (wh.tyreCoreTemperature or 0)
+      end
+    end
+  end)
   local avgLife = math.max(0, math.min(100, math.floor((wearSum / 4) + 0.5)))
   local avgTemp = math.floor((tempSum / 4) + 0.5)
 
   local fuelUsed = math.max(0, (d.startFuel or 0) - (car.fuel or 0))
-  local ambT = sim and math.floor((sim.ambientTemperature or 14) + 0.5) or 14
-  local roadT = sim and math.floor((sim.roadTemperature or 16) + 0.5) or 16
-  local windKmh = sim and math.floor((sim.windSpeedKmh or 0) + 0.5) or 0
-  local windDeg = sim and math.floor((sim.windDirectionDeg or 0) + 0.5) or 0
-
+  local ambT, roadT, windKmh, windDeg = 14, 16, 0, 0
+  pcall(function()
+    if sim then
+      ambT = math.floor((sim.ambientTemperature or 14) + 0.5)
+      roadT = math.floor((sim.roadTemperature or 16) + 0.5)
+      windKmh = math.floor((sim.windSpeedKmh or 0) + 0.5)
+      windDeg = math.floor((sim.windDirectionDeg or 0) + 0.5)
+    end
+  end)
+  
   local secs = d.sectors or {}
   local secParts = {}
   for s = 1, 9 do
