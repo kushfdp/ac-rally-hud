@@ -41,8 +41,6 @@ local telRec = {
   sectors = { 0, 0, 0, 0, 0, 0, 0, 0, 0 }
 }
 local finishSnapshot = nil
-local queuedTelPayload = nil
-local telSendDelay = 0
 
 -- === 02. INPUT, ASSIST & WEATHER HELPERS ====================================
 local wLabels = {
@@ -233,10 +231,10 @@ local function sendRunTelemetry(car, src)
   }, "|")
 
   if #payload <= 195 then
-    queuedTelPayload = payload
-    telSendDelay = 1.2
+    ac.sendChatMessage(payload)
   end
 end
+
 
 -- === 04. SPLINE, TIME, CAR ROSTER & UI PRIMITIVES ===========================
 local function signedSplineDelta(sp, t)
@@ -523,14 +521,6 @@ local function updateHud(dt)
   timer = timer + dt
   if keyCooldown > 0 then keyCooldown = keyCooldown - dt end
   if statCooldown > 0 then statCooldown = statCooldown - dt end
-    if queuedTelPayload then
-    telSendDelay = telSendDelay - dt
-    if telSendDelay <= 0 then
-      ac.sendChatMessage(queuedTelPayload)
-      queuedTelPayload = nil
-    end
-  end
-
   if ac.isKeyDown(ac.KeyIndex.Menu) and ac.isKeyDown(ac.KeyIndex.L) and keyCooldown <= 0 then
     hudVisible = not hudVisible
     keyCooldown = 0.35
@@ -568,15 +558,6 @@ local function updateHud(dt)
       sendRunTelemetry(car)
     end
     resetRecorder(car, false)
-  end
-    if telRec.lastLapMs == nil then
-    telRec.lastLapMs = car.lastLapTimeMs or 0
-  elseif (car.lastLapTimeMs or 0) > 0 and car.lastLapTimeMs ~= telRec.lastLapMs then
-    telRec.lastLapMs = car.lastLapTimeMs
-    if telRec.active and not inPits then
-      sendRunTelemetry(car)
-      clearTelemetryData(false)
-    end
   end
 
   if inPits then
@@ -870,14 +851,6 @@ local function onChatHud(message, sender)
 
   -- Reset local launch start state on stage finish announcement
   if sender == -1 and string.find(message, "finished ") then
-    local c0 = ac.getCar(0)
-    local myName = c0 and ac.getDriverName(0) or ""
-    if myName ~= "" and string.find(message, myName, 1, true) then
-      if c0 and telRec.active and telRec.runElapsed >= 5.0 and not queuedTelPayload then
-        sendRunTelemetry(c0)
-        clearTelemetryData(false)
-      end
-    end
     stageArmed = false
     hasLaunched = false
     serverConfirmedArm = false
