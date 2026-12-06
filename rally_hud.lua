@@ -616,7 +616,7 @@ local function updateHud(dt)
       clearTelemetryData(false)
     end
   elseif not telRec.finishedRun then
-    if lapMs > 0 and not telRec.active then
+    if lapMs > 0 and not telRec.active and delta > startTolerance then
       resetRecorder(car, stageArmed)
       telRec.lastLapMs = lapMs
     elseif telRec.active then
