@@ -91,8 +91,8 @@ local function resetRecorder(car, isStanding)
   telRec.active = true
   telRec.sentForRun = false
   telRec.finishedRun = false
-  telRec.passedLateStage = false
-  telRec.pendingSend = false
+  telRec.lastLapMs = 0
+  telRec.frozenTimer = 0
   telRec.lastPeakTime = 0
   telRec.inputMode = detectInputMode(car)
   telRec.runElapsed = 0
@@ -124,10 +124,9 @@ local function clearTelemetryData(keepFinishedPeak)
   telRec.active = false
   telRec.sentForRun = false
   telRec.finishedRun = false
-  telRec.passedLateStage = false
-  telRec.pendingSend = false
+  telRec.lastLapMs = 0
+  telRec.frozenTimer = 0
   if not keepFinishedPeak then
-    telRec.lastPeakTime = 0
   end
   telRec.runElapsed = 0
   telRec.distMeters = 0
@@ -557,38 +556,30 @@ local function updateHud(dt)
   local delta = signedSplineDelta(sp, targetStartSp)
   local inBox = (math.abs(delta) <= startTolerance)
 
-  if telRec.lastLapCount < 0 then
-    telRec.lastLapCount = car.lapCount
-  elseif car.lapCount > telRec.lastLapCount then
-    telRec.lastLapCount = car.lapCount
-    telRec.pendingSend = true
-  end
-
-  -- Local point-to-point finish detection: passed S8 (sp > 0.80) and crossed finish banner (>= 0.985 or wrapped < 0.05)
-  if telRec.active and not telRec.sentForRun and not inPits and telRec.runElapsed >= 5.0 then
-    if sp > 0.80 then telRec.passedLateStage = true end
-    if telRec.passedLateStage and (sp >= 0.985 or sp < 0.05) then
-      telRec.pendingSend = true
-    end
-  end
-
-  if telRec.pendingSend then
-    telRec.pendingSend = false
-    if telRec.active and not telRec.sentForRun and telRec.runElapsed >= 5.0 then
-      sendRunTelemetry(car)
-      clearTelemetryData(false)
-      telRec.sentForRun = true
-      telRec.finishedRun = true
-    end
-  end
+  local lapMs = car.lapTimeMs or 0
 
   if inPits then
-    if telRec.active or telRec.runElapsed > 0 or telRec.distMeters > 0 then
+    if telRec.active or telRec.runElapsed > 0 or telRec.distMeters > 0 or telRec.finishedRun then
       clearTelemetryData(false)
     end
-    telRec.active = false
-  elseif not telRec.active and not telRec.finishedRun then
-    resetRecorder(car, stageArmed)
+  elseif not telRec.finishedRun then
+    if lapMs > 0 and not telRec.active then
+      resetRecorder(car, stageArmed)
+      telRec.lastLapMs = lapMs
+    elseif telRec.active then
+      if lapMs > (telRec.lastLapMs or 0) then
+        telRec.lastLapMs = lapMs
+        telRec.frozenTimer = 0
+      elseif lapMs > 5000 and lapMs == (telRec.lastLapMs or 0) then
+        telRec.frozenTimer = (telRec.frozenTimer or 0) + dt
+        if telRec.frozenTimer >= 0.25 and not telRec.sentForRun then
+          sendRunTelemetry(car)
+          clearTelemetryData(false)
+          telRec.sentForRun = true
+          telRec.finishedRun = true
+        end
+      end
+    end
   end
   if telRec.active and not inPits then
     telRec.runElapsed = telRec.runElapsed + dt
@@ -847,12 +838,8 @@ local function onChatHud(message, sender)
     return true
   end
 
-  -- Reset local launch start state & flag telemetry send on your stage finish announcement
+  -- Reset local launch start state on stage finish announcement
   if string.find(message, "finished ") then
-    local myName = ac.getDriverName(0) or ""
-    if myName ~= "" and string.find(message, myName .. " finished ", 1, true) then
-      telRec.pendingSend = true
-    end
     stageArmed = false
     hasLaunched = false
     serverConfirmedArm = false
@@ -861,6 +848,7 @@ local function onChatHud(message, sender)
   end
   return false
 end
+
 
 -- === 08. MAIN LEADERBOARD UI & MODULE EXPORTS ===============================
 local function drawHudUI()
