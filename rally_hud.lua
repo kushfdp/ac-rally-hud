@@ -664,9 +664,10 @@ local function updateHud(dt)
       clearTelemetryData(false)
       lastRunTimeMs = 0
     end
-  elseif not telRec.finishedRun then
-    if lapMs > 0 and not telRec.active and delta > startTolerance then
+    elseif not telRec.finishedRun then
+    if lapMs > 0 and not telRec.active and delta > 0.0002 then
       resetRecorder(car, stageArmed)
+      telRec.runElapsed = lapMs / 1000.0
       telRec.lastLapMs = lapMs
       lastRunTimeMs = 0
     elseif telRec.active then
@@ -754,11 +755,12 @@ local function updateHud(dt)
       telRec.limiterTime = telRec.limiterTime + dt
     end
 
+    local exactSec = (lapMs > 0) and (lapMs / 1000.0) or telRec.runElapsed
     for s = 1, 9 do
       local tS = getDynamicSectorTarget(s)
       local sDelta = signedSplineDelta(sp, tS)
       if telRec.sectors[s] == 0 and sDelta >= 0 and sDelta < 0.06 then
-        telRec.sectors[s] = telRec.runElapsed
+        telRec.sectors[s] = exactSec
       end
     end
   end
@@ -1123,11 +1125,12 @@ local function drawHudUI()
     ui.popFont()
   end
 
-  -- Optional Live Timer & Dynamic 9-Sector Strip
+    -- Optional Live Timer & Dynamic 9-Sector Strip
   if uiStore.showLiveStrip then
     local stPos, stSize = vec2(winPos.x + 12, winPos.y + 84 + selOff), vec2(winWidth - 24, 50)
     ui.drawRectFilled(stPos, stPos + stSize, rgbm(0.09, 0.11, 0.14, 0.92), 4)
-    local liveMs = telRec.active and (telRec.runElapsed * 1000) or lastRunTimeMs
+    local cLive = ac.getCar(0)
+    local liveMs = telRec.active and ((cLive and cLive.lapTimeMs and cLive.lapTimeMs > 0) and cLive.lapTimeMs or (telRec.runElapsed * 1000)) or lastRunTimeMs
     local stateLbl = telRec.active and "LIVE" or (telRec.finishedRun and "FINISHED" or "READY")
     local stateCol = telRec.active and rgbm(0.45, 0.95, 0.60, 1) or (telRec.finishedRun and rgbm(1, 0.85, 0.35, 1) or rgbm(0.65, 0.70, 0.78, 0.95))
     ui.setCursor(stPos + vec2(8, 3))
