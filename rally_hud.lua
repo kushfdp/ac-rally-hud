@@ -40,7 +40,7 @@ local telRec = {
   inputMode = "Wheel",
   sectors = { 0, 0, 0, 0, 0, 0, 0, 0, 0 }
 }
-local finishSnapshot = nil
+
 
 -- === 02. INPUT, ASSIST & WEATHER HELPERS ====================================
 local wLabels = {
@@ -89,6 +89,7 @@ end
 -- === 03. TELEMETRY RECORDER & PACKET SENDER =================================
 local function resetRecorder(car, isStanding)
   telRec.active = true
+  telRec.sentForRun = false
   telRec.lastPeakTime = 0
   telRec.inputMode = detectInputMode(car)
   telRec.runElapsed = 0
@@ -118,6 +119,7 @@ end
 
 local function clearTelemetryData(keepFinishedPeak)
   telRec.active = false
+  telRec.sentForRun = false
   if not keepFinishedPeak then
     telRec.lastPeakTime = 0
   end
@@ -553,31 +555,19 @@ local function updateHud(dt)
     telRec.lastLapCount = car.lapCount
   elseif car.lapCount > telRec.lastLapCount then
     telRec.lastLapCount = car.lapCount
-    if telRec.active and not inPits then
+    if telRec.active and not telRec.sentForRun and not inPits then
+      telRec.sentForRun = true
       sendRunTelemetry(car)
     end
     resetRecorder(car, false)
   end
 
   if inPits then
-    if telRec.active and telRec.runElapsed >= 5.0 then
-      finishSnapshot = {
-        runElapsed = telRec.runElapsed, distMeters = telRec.distMeters, topSpeed = telRec.topSpeed,
-        launchStartActive = telRec.launchStartActive, launchTimer = telRec.launchTimer, zeroTo100 = telRec.zeroTo100,
-        wotTime = telRec.wotTime, brakeTime = telRec.brakeTime, coastTime = telRec.coastTime,
-        hbTime = telRec.hbTime, airTime = telRec.airTime, dirtTime = telRec.dirtTime, slideTime = telRec.slideTime,
-        maxLatG = telRec.maxLatG, maxBrakeG = telRec.maxBrakeG, spins = telRec.spins,
-        gearShifts = telRec.gearShifts, maxRpm = telRec.maxRpm, limiterTime = telRec.limiterTime,
-        startFuel = telRec.startFuel, inputMode = telRec.inputMode,
-        sectors = { telRec.sectors[1], telRec.sectors[2], telRec.sectors[3], telRec.sectors[4], telRec.sectors[5], telRec.sectors[6], telRec.sectors[7], telRec.sectors[8], telRec.sectors[9] }
-      }
-    end
     if telRec.active or telRec.runElapsed > 0 or telRec.distMeters > 0 then
       clearTelemetryData(false)
     end
     telRec.active = false
-  elseif not telRec.active and delta > startTolerance and delta < 0.15 then
-    finishSnapshot = nil
+  elseif not telRec.active then
     resetRecorder(car, stageArmed)
   end
   if telRec.active and not inPits then
@@ -757,17 +747,6 @@ local function onChatHud(message, sender)
     elseif cmd == "START" then
       local v = tonumber(string.match(payload, "^START|([%d%.]+)$"))
       if v then targetStartSp = v end
-    elseif cmd == "FINISH" then
-      local c0 = ac.getCar(0)
-      if c0 then
-        if telRec.active and telRec.runElapsed >= 5.0 then
-          sendRunTelemetry(c0, telRec)
-          clearTelemetryData(false)
-        elseif finishSnapshot and finishSnapshot.runElapsed >= 5.0 then
-          sendRunTelemetry(c0, finishSnapshot)
-        end
-        finishSnapshot = nil
-      end
     elseif cmd == "STAT" and pendingInspectMeta then
       local meta = pendingInspectMeta
       if payload == "STAT|NONE" or string.sub(payload, 1, 12) == "STAT|LEGACY|" then
