@@ -854,6 +854,11 @@ local function onChatHud(message, sender)
         serverConfirmedArm = true
         armDesynced = false
       else
+        local c0 = ac.getCar(0)
+        if c0 and telRec.active and telRec.runElapsed >= 5.0 then
+          sendRunTelemetry(c0)
+          clearTelemetryData(false)
+        end
         stageArmed = false
         serverConfirmedArm = false
         armDesynced = false
@@ -861,9 +866,7 @@ local function onChatHud(message, sender)
         holdTimer = 0
       end
     end
-    return true
-  end
-
+    
   -- Stop telemetry, queue !tel retries & disarm Launch Start on stage finish announcement
   if string.find(message, "finished ", 1, true) then
     local c0 = ac.getCar(0)
