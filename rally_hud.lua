@@ -596,14 +596,6 @@ local function updateHud(dt)
     resetRecorder(car, stageArmed)
   end
   if telRec.active and not inPits then
-    local curLapMs = car.lapTimeMs or 0
-    if telRec.runElapsed >= 5.0 and prevLapMs > 1000 and curLapMs < 500 then
-      sendRunTelemetry(car)
-      clearTelemetryData(false)
-      prevLapMs = curLapMs
-      return
-    end
-    prevLapMs = curLapMs
     telRec.runElapsed = telRec.runElapsed + dt
     telRec.lastPeakTime = telRec.runElapsed
     local spd = car.speedKmh or 0
@@ -872,13 +864,24 @@ local function onChatHud(message, sender)
     return true
   end
 
-  -- Reset local launch start state on stage finish announcement
-  if sender == -1 and string.find(message, "finished ") then
-    stageArmed = false
-    hasLaunched = false
-    serverConfirmedArm = false
-    armDesynced = false
-    holdTimer = 0
+  -- Stop telemetry, queue !tel retries & disarm Launch Start on stage finish announcement
+  if string.find(message, "finished ", 1, true) then
+    local c0 = ac.getCar(0)
+    local myName = c0 and ac.getDriverName(0) or ""
+    if myName ~= "" and string.sub(message, 1, #myName + 10) == (myName .. " finished ") then
+      if c0 and telRec.active and telRec.runElapsed >= 5.0 then
+        sendRunTelemetry(c0)
+        clearTelemetryData(false)
+      elseif c0 and finishSnapshot and finishSnapshot.runElapsed >= 5.0 then
+        sendRunTelemetry(c0, finishSnapshot)
+        finishSnapshot = nil
+      end
+      stageArmed = false
+      hasLaunched = false
+      serverConfirmedArm = false
+      armDesynced = false
+      holdTimer = 0
+    end
   end
   return false
 end
