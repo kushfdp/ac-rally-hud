@@ -234,9 +234,9 @@ local function sendRunTelemetry(car, src)
 
   if #payload <= 195 then
     queuedTelPayload = payload
-    telSendDelay = 1.2 -- Wait 1.2s so AssettoServer rate-limiter never drops !tel
+    telSendDelay = 1.2
   end
-
+end
 
 -- === 04. SPLINE, TIME, CAR ROSTER & UI PRIMITIVES ===========================
 local function signedSplineDelta(sp, t)
