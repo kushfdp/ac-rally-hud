@@ -91,6 +91,7 @@ local function resetRecorder(car, isStanding)
   telRec.active = true
   telRec.sentForRun = false
   telRec.finishedRun = false
+  telRec.triggerFinishSend = false
   telRec.lastLapMs = 0
   telRec.frozenTimer = 0
   telRec.lastPeakTime = 0
@@ -124,6 +125,7 @@ local function clearTelemetryData(keepFinishedPeak)
   telRec.active = false
   telRec.sentForRun = false
   telRec.finishedRun = false
+  telRec.triggerFinishSend = false
   telRec.lastLapMs = 0
   telRec.frozenTimer = 0
   if not keepFinishedPeak then
@@ -560,6 +562,16 @@ local function updateHud(dt)
 
   local lapMs = car.lapTimeMs or 0
 
+  if telRec.triggerFinishSend then
+    telRec.triggerFinishSend = false
+    if telRec.active and not telRec.sentForRun and telRec.runElapsed >= 5.0 then
+      sendRunTelemetry(car)
+      clearTelemetryData(false)
+      telRec.sentForRun = true
+      telRec.finishedRun = true
+    end
+  end
+
   if inPits then
     if telRec.active or telRec.runElapsed > 0 or telRec.distMeters > 0 or telRec.finishedRun then
       clearTelemetryData(false)
@@ -836,6 +848,9 @@ local function onChatHud(message, sender)
         serverConfirmedArm = true
         armDesynced = false
       else
+        if telRec.active and not telRec.sentForRun and telRec.runElapsed >= 5.0 then
+          telRec.triggerFinishSend = true
+        end
         if stageArmed then armDesynced = true end
         stageArmed = false
         serverConfirmedArm = false
@@ -846,8 +861,14 @@ local function onChatHud(message, sender)
     return true
   end
 
-  -- Reset local launch start state on stage finish announcement
+  -- Reset local launch start state & flag telemetry send on your stage finish announcement
   if string.find(message, "finished ") then
+    local myName = ac.getDriverName(0) or ""
+    if myName ~= "" and string.find(message, myName .. " finished ", 1, true) then
+      if telRec.active and not telRec.sentForRun and telRec.runElapsed >= 5.0 then
+        telRec.triggerFinishSend = true
+      end
+    end
     stageArmed = false
     hasLaunched = false
     serverConfirmedArm = false
