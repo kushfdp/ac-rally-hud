@@ -76,14 +76,18 @@ local function detectInputMode(car)
 end
 
 local function getAssistSummary(car)
-  local sim = ac.getSim()
   local a = {}
-  if car and (car.absMode or 0) > 0 then table.insert(a, "ABS") end
-  if car and (car.tractionControlMode or 0) > 0 then table.insert(a, "TC") end
-  if sim and (sim.stabilityControl or 0) > 0 then table.insert(a, "Stab") end
-  if sim and sim.autoClutch then table.insert(a, "AClutch") end
-  if sim and sim.autoShift then table.insert(a, "AShift") end
-  if sim and sim.idealLine then table.insert(a, "Line") end
+  pcall(function()
+    if car and (car.absMode or 0) > 0 then table.insert(a, "ABS") end
+    if car and (car.tractionControlMode or 0) > 0 then table.insert(a, "TC") end
+    if car and (car.stabilityControl or 0) > 0 then table.insert(a, "Stab") end
+  end)
+  pcall(function()
+    local sim = ac.getSim()
+    if sim and sim.autoClutch then table.insert(a, "AClutch") end
+    if sim and sim.autoShift then table.insert(a, "AShift") end
+    if sim and sim.idealLine then table.insert(a, "Line") end
+  end)
   return (#a > 0) and table.concat(a, "+") or "Raw"
 end
 -- === 03. TELEMETRY RECORDER & PACKET SENDER =================================
