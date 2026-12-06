@@ -15,6 +15,7 @@ local uiStore = ac.storage({
   winX = 30, winY = 180, winW = 520, extraH = 0,
   telX = 564, telY = 180,
   showLiveStrip = true,
+  liveSplitMode = "delta",
   finishSpMap = ""
 })
 
@@ -595,19 +596,35 @@ local function drawTelemetryWindow()
   drawPair(rX, y4 + 35, hW, "Track Grip:", st.grip)
   drawPair(lX, y4 + 50, hW, "Run Date:", st.runDate)
 
-  local secY, boxW = y4 + 68, math.floor((cW - 16 - 32) / 9)
-  for idx, sec in ipairs(st.sectors) do
-    local bx = lX + (idx - 1) * (boxW + 4)
-    local isF = sec.delta <= 0
-    ui.drawRectFilled(vec2(bx, secY), vec2(bx + boxW, secY + 38), isF and rgbm(0.14, 0.42, 0.24, 0.90) or rgbm(0.48, 0.18, 0.18, 0.90), 3)
-    ui.setCursor(vec2(bx + 10, secY + 3))
-    ui.pushFont(ui.Font.Small)
-    ui.textColored(sec.label, rgbm(0.92, 0.94, 0.98, 1))
-    ui.setCursor(vec2(bx + 4, secY + 20))
-    ui.textColored(isF and string.format("%.2f", sec.delta) or string.format("+%.2f", sec.delta), isF and rgbm(0.65, 1, 0.75, 1) or rgbm(1, 0.72, 0.70, 1))
-    ui.popFont()
-  end
-
+    local myCarId = string.lower(ac.getCarID(0) or "")
+    local pbSplits = refSectorsByBucket[myCarId]
+    local boxW = math.floor((stSize.x - 16 - 32) / 9)
+    local bY = stPos.y + 18
+    local prevCum = 0
+    for s = 1, 9 do
+      local bx = stPos.x + 8 + (s - 1) * (boxW + 4)
+      local cum = telRec.sectors[s] or 0
+      local hit = cum > 0
+      local splitVal = 0
+      if hit then
+        splitVal = math.max(0, cum - prevCum)
+        prevCum = cum
+      end
+      local pbVal = (pbSplits and pbSplits[s] and pbSplits[s] > 0) and pbSplits[s] or nil
+      local deltaVal = (hit and pbVal) and (splitVal - pbVal) or nil
+      local isFaster = deltaVal and (deltaVal <= 0.005) or true
+      local bgCol = not hit and rgbm(0.14, 0.16, 0.21, 0.90) or (isFaster and rgbm(0.14, 0.42, 0.24, 0.92) or rgbm(0.48, 0.18, 0.18, 0.92))
+      local txCol = not hit and rgbm(0.55, 0.60, 0.68, 0.90) or (isFaster and rgbm(0.68, 1, 0.76, 1) or rgbm(1, 0.72, 0.70, 1))
+      local showDelta = (uiStore.liveSplitMode ~= "time") and (deltaVal ~= nil)
+      local valStr = not hit and "--" or (showDelta and string.format("%+.2f", deltaVal) or string.format("%.2f", splitVal))
+      ui.drawRectFilled(vec2(bx, bY), vec2(bx + boxW, bY + 28), bgCol, 3)
+      ui.setCursor(vec2(bx + 4, bY + 2))
+      ui.pushFont(ui.Font.Small)
+      ui.textColored("S" .. s, rgbm(0.90, 0.93, 0.98, 1))
+      ui.setCursor(vec2(bx + 4, bY + 14))
+      ui.textColored(valStr, txCol)
+      ui.popFont()
+    end
   -- Card 5: Driver Progression
   drawProgCard(pX, y4 + 120, cW, lX, rX, hW, st.prog, "5. DRIVER PROGRESSION (THIS CAR)")
 end
@@ -1051,8 +1068,13 @@ local function drawHudUI()
   -- In-window Settings view
   if settingsOpen then
     local sx, sy, sw = winPos.x + 12, winPos.y + 34, winWidth - 24
-    if drawBtn(vec2(sx, sy), vec2(sw, 24), uiStore.showLiveStrip and "[x] Show Time & Sectors (Live Strip)" or "[ ] Show Time & Sectors (Live Strip)", uiStore.showLiveStrip) then
+    local halfW = math.floor((sw - 8) / 2)
+    if drawBtn(vec2(sx, sy), vec2(halfW, 24), uiStore.showLiveStrip and "[x] Live Strip" or "[ ] Live Strip", uiStore.showLiveStrip) then
       uiStore.showLiveStrip = not uiStore.showLiveStrip
+    end
+    local isDelta = (uiStore.liveSplitMode ~= "time")
+    if drawBtn(vec2(sx + halfW + 8, sy), vec2(halfW, 24), isDelta and "Sectors: Delta vs PB" or "Sectors: Split Time", true) then
+      uiStore.liveSplitMode = isDelta and "time" or "delta"
     end
     ui.setCursor(vec2(sx + 4, sy + 28))
     ui.pushFont(ui.Font.Small)
