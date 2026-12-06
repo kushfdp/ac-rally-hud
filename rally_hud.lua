@@ -89,6 +89,7 @@ local function getAssistSummary(car)
 end
 -- === 03. TELEMETRY RECORDER & PACKET SENDER =================================
 local function resetRecorder(car, isStanding)
+  prevLapMs = 0
   telRec.active = true
   telRec.lastPeakTime = 0
   telRec.inputMode = detectInputMode(car)
@@ -595,6 +596,14 @@ local function updateHud(dt)
     resetRecorder(car, stageArmed)
   end
   if telRec.active and not inPits then
+    local curLapMs = car.lapTimeMs or 0
+    if telRec.runElapsed >= 5.0 and prevLapMs > 1000 and curLapMs < 500 then
+      sendRunTelemetry(car)
+      clearTelemetryData(false)
+      prevLapMs = curLapMs
+      return
+    end
+    prevLapMs = curLapMs
     telRec.runElapsed = telRec.runElapsed + dt
     telRec.lastPeakTime = telRec.runElapsed
     local spd = car.speedKmh or 0
