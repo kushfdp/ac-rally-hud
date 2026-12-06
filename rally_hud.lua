@@ -980,7 +980,16 @@ end
 -- === 08. MAIN LEADERBOARD UI & MODULE EXPORTS ===============================
 local function drawHudUI()
   if not hudVisible then return end
-isByCar = (activeTab == "car
+  local isByCar = (activeTab == "car")
+  local baseKey = isByCar and ("car_" .. selectedCarId) or "overall"
+  local key = baseKey .. (standingFilter and "_ss" or "")
+  local currentList = lists[key] or {}
+  local selOff = isByCar and 28 or 0
+  local stripOff = (not settingsOpen and uiStore.showLiveStrip) and 56 or 0
+  local bodyH = settingsOpen and 126 or (78 + selOff + stripOff + math.max(1, #currentList) * 22 + extraHeight)
+  local winSize = vec2(winWidth, 32 + bodyH)
+  local mp = ui.mousePos()
+  
   -- Bottom-right resize grip
   local inGrip = mp.x >= (winPos.x + winSize.x - 18) and mp.x <= (winPos.x + winSize.x)
              and mp.y >= (winPos.y + winSize.y - 18) and mp.y <= (winPos.y + winSize.y)
