@@ -6,6 +6,7 @@ local dbgVisible, dbgTab = true, admStore.tab
 local dbgPos, dbgDragging, dbgOffset = vec2(admStore.dbgX, admStore.dbgY), false, vec2(0, 0)
 local keyCd = 0
 local lastTelSent, lastHudPkt, lastReloadStatus = "None yet", "Waiting...", "Synced"
+local lastUpdateClock = os.clock()
 local pktLog = {}
 
 local function pushLog(line, warn)
@@ -15,7 +16,10 @@ end
 
 local function setReloadStatus(st)
   lastReloadStatus = st
-  pushLog("Reload: " .. st, string.sub(st, 1, 3) == "ERR")
+  if string.sub(st, 1, 3) ~= "ERR" then
+    lastUpdateClock = os.clock()
+  end
+  pushLog("Change detected -> " .. st, string.sub(st, 1, 3) == "ERR")
 end
 
 local function isDbgHov(x, y, w, h)
@@ -114,7 +118,9 @@ local function drawDbg(hudMod, meta)
   end
 
   if dbgTab == "overview" then
-    line("GitHub Sync:", lastReloadStatus .. " (polls: " .. tostring(meta.polls or 0) .. ")", rgbm(0.55, 1, 0.70, 1))
+    local ago = math.max(0, math.floor(os.clock() - lastUpdateClock))
+    local nextStr = meta.nextPoll and (" | next: " .. tostring(meta.nextPoll) .. "s") or ""
+    line("GitHub Sync:", string.format("%s (%ds ago%s)", lastReloadStatus, ago, nextStr), rgbm(0.55, 1, 0.70, 1))
     line("HUD Module:", hudMod and ("Loaded (" .. tostring(meta.hudBytes or 0) .. " B)") or "NOT LOADED", hudMod and rgbm(0.55, 1, 0.70, 1) or rgbm(1, 0.45, 0.45, 1))
     line("Leaderboard Cache:", string.format("Overall: %d | Launch: %d | Cars: %d", st.rows or 0, st.rowsSs or 0, st.cars or 0))
     line("Telemetry State:", rec.active and string.format("RECORDING (%.1fs | %.0fm)", rec.runElapsed or 0, rec.distMeters or 0) or "IDLE (in pits)", rec.active and rgbm(0.55, 1, 0.70, 1) or rgbm(0.85, 0.85, 0.65, 1))
