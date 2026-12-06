@@ -598,13 +598,16 @@ local function drawTelemetryWindow()
   local secY, boxW = y4 + 68, math.floor((cW - 16 - 32) / 9)
   for idx, sec in ipairs(st.sectors) do
     local bx = lX + (idx - 1) * (boxW + 4)
-    local isF = sec.delta <= 0
-    ui.drawRectFilled(vec2(bx, secY), vec2(bx + boxW, secY + 38), isF and rgbm(0.14, 0.42, 0.24, 0.90) or rgbm(0.48, 0.18, 0.18, 0.90), 3)
+    local hasVal = (sec.time or 0) > 0
+    local isF = (sec.delta or 0) <= 0.001
+    local bg = not hasVal and rgbm(0.16, 0.18, 0.24, 0.90) or (isF and rgbm(0.14, 0.42, 0.24, 0.90) or rgbm(0.48, 0.18, 0.18, 0.90))
+    local tx = not hasVal and rgbm(0.62, 0.67, 0.75, 0.95) or (isF and rgbm(0.65, 1, 0.75, 1) or rgbm(1, 0.72, 0.70, 1))
+    ui.drawRectFilled(vec2(bx, secY), vec2(bx + boxW, secY + 38), bg, 3)
     ui.setCursor(vec2(bx + 10, secY + 3))
     ui.pushFont(ui.Font.Small)
     ui.textColored(sec.label, rgbm(0.92, 0.94, 0.98, 1))
     ui.setCursor(vec2(bx + 4, secY + 20))
-    ui.textColored(isF and string.format("%.2f", sec.delta) or string.format("+%.2f", sec.delta), isF and rgbm(0.65, 1, 0.75, 1) or rgbm(1, 0.72, 0.70, 1))
+    ui.textColored(hasVal and string.format("%.2f", sec.time) or "--", tx)
     ui.popFont()
   end
 
@@ -870,6 +873,15 @@ local function onChatHud(message, sender)
     elseif cmd == "START" then
       local v = tonumber(string.match(payload, "^START|([%d%.]+)$"))
       if v then targetStartSp = v end
+    elseif cmd == "PBSEC" then
+      local cId, csv = string.match(payload, "^PBSEC|([^|]+)|(.+)$")
+      if cId and csv then
+        local arr = {}
+        for tok in string.gmatch(csv, "([^,]+)") do
+          table.insert(arr, tonumber(tok) or 0)
+        end
+        refSectorsByBucket[string.lower(cId)] = arr
+      end
     elseif cmd == "STAT" and pendingInspectMeta then
       local meta = pendingInspectMeta
       if payload == "STAT|NONE" or string.sub(payload, 1, 12) == "STAT|LEGACY|" then
@@ -884,17 +896,16 @@ local function onChatHud(message, sender)
           local rMs = parseLapTimeMs(meta.row.time) or 0
           local secList, idx = {}, 1
           for dS in string.gmatch(f[28], "([^,]+)") do
-            table.insert(secList, { label = "S" .. idx, delta = tonumber(dS) or 0 })
+            local spV, dlV = string.match(dS, "^([^:]+):([^:]+)$")
+            table.insert(secList, {
+              label = "S" .. idx,
+              time = tonumber(spV) or 0,
+              delta = tonumber(dlV) or tonumber(dS) or 0
+            })
             idx = idx + 1
           end
           while #secList < 9 do
-            table.insert(secList, { label = "S" .. (#secList + 1), delta = 0 })
-          end
-          if meta.rank == 1 and f[28] then
-            local rawSecs = {}
-            for sTok in string.gmatch(f[28], "([^,]+)") do
-              table.insert(rawSecs, tonumber(sTok) or 0)
-            end
+            table.insert(secList, { label = "S" .. (#secList + 1), time = 0, delta = 0 })
           end
           local zR = f[4] or "-2"
           local zD = (zR == "-2") and "N/A (Rolling)" or ((zR == "-1") and "N/A" or (zR .. " s"))
@@ -1135,18 +1146,28 @@ local function drawHudUI()
     ui.textColored("STAGE TIMER: " .. formatLiveTimer(liveMs) .. "  [" .. stateLbl .. "]", stateCol)
     ui.popFont()
 
+    local pbSplits = refSectorsByBucket[string.lower(ac.getCarID(0) or "")]
     local boxW = math.floor((stSize.x - 16 - 32) / 9)
     local bY = stPos.y + 18
+    local prevCum = 0
     for s = 1, 9 do
       local bx = stPos.x + 8 + (s - 1) * (boxW + 4)
-      local val = telRec.sectors[s] or 0
-      local hit = val > 0
-      ui.drawRectFilled(vec2(bx, bY), vec2(bx + boxW, bY + 28), hit and rgbm(0.14, 0.42, 0.24, 0.92) or rgbm(0.14, 0.16, 0.21, 0.90), 3)
+      local cum = telRec.sectors[s] or 0
+      local hit = cum > 0
+      local splitVal = hit and math.max(0, cum - prevCum) or 0
+      if hit then prevCum = cum end
+      local pbVal = (pbSplits and pbSplits[s] and pbSplits[s] > 0) and pbSplits[s] or nil
+      local delta = (hit and pbVal) and (splitVal - pbVal) or nil
+      local isF = delta and (delta <= 0.005) or true
+      local bg = not hit and rgbm(0.14, 0.16, 0.21, 0.90) or (isF and rgbm(0.14, 0.42, 0.24, 0.92) or rgbm(0.48, 0.18, 0.18, 0.92))
+      local tx = not hit and rgbm(0.55, 0.60, 0.68, 0.90) or (isF and rgbm(0.68, 1, 0.76, 1) or rgbm(1, 0.72, 0.70, 1))
+      local lbl = not hit and "--" or (delta and string.format("%+.2f", delta) or string.format("%.2f", splitVal))
+      ui.drawRectFilled(vec2(bx, bY), vec2(bx + boxW, bY + 28), bg, 3)
       ui.setCursor(vec2(bx + 4, bY + 2))
       ui.pushFont(ui.Font.Small)
       ui.textColored("S" .. s, rgbm(0.90, 0.93, 0.98, 1))
       ui.setCursor(vec2(bx + 4, bY + 14))
-      ui.textColored(hit and string.format("%.1f", val) or "--", hit and rgbm(0.68, 1, 0.76, 1) or rgbm(0.55, 0.60, 0.68, 0.9))
+      ui.textColored(lbl, tx)
       ui.popFont()
     end
   end
