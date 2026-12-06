@@ -41,6 +41,7 @@ local telRec = {
   sectors = { 0, 0, 0, 0, 0, 0, 0, 0, 0 }
 }
 local finishSnapshot = nil
+local telRetryQueue = nil
 
 -- === 02. INPUT, ASSIST & WEATHER HELPERS ====================================
 local wLabels = {
@@ -231,10 +232,9 @@ local function sendRunTelemetry(car, src)
   }, "|")
 
   if #payload <= 195 then
-    ac.sendChatMessage(payload)
+    telRetryQueue = { payload = payload, attemptsLeft = 4, timer = 0.35 }
   end
 end
-
 
 -- === 04. SPLINE, TIME, CAR ROSTER & UI PRIMITIVES ===========================
 local function signedSplineDelta(sp, t)
@@ -521,6 +521,19 @@ local function updateHud(dt)
   timer = timer + dt
   if keyCooldown > 0 then keyCooldown = keyCooldown - dt end
   if statCooldown > 0 then statCooldown = statCooldown - dt end
+  if telRetryQueue then
+    telRetryQueue.timer = telRetryQueue.timer - dt
+    if telRetryQueue.timer <= 0 then
+      ac.sendChatMessage(telRetryQueue.payload)
+      telRetryQueue.attemptsLeft = telRetryQueue.attemptsLeft - 1
+      if telRetryQueue.attemptsLeft <= 0 then
+        telRetryQueue = nil
+      else
+        telRetryQueue.timer = 1.35
+      end
+    end
+  end
+
   if ac.isKeyDown(ac.KeyIndex.Menu) and ac.isKeyDown(ac.KeyIndex.L) and keyCooldown <= 0 then
     hudVisible = not hudVisible
     keyCooldown = 0.35
@@ -732,10 +745,11 @@ local function onChatHud(message, sender)
     return true
   end
 
-  -- Handle incoming server-to-client [HUD] packets
+  -- Handle incoming server-to-client [HUD] packets (strip optional "Player: " prefix if SessionId == local car)
   local trimmed = string.gsub(message, "^%s*(.-)%s*$", "%1")
-  if string.sub(trimmed, 1, 5) == "[HUD]" then
-    local payload = string.sub(trimmed, 6)
+  local hudIdx = string.find(trimmed, "[HUD]", 1, true)
+  if hudIdx and (hudIdx == 1 or string.sub(trimmed, hudIdx - 2, hudIdx - 1) == ": ") then
+    local payload = string.sub(trimmed, hudIdx + 5)
     local cmd = string.match(payload, "^([^|]+)")
 
     if cmd == "CARS" then
