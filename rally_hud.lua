@@ -1433,7 +1433,7 @@ local function drawHudUI()
     hudVisible = false
     return
   end
-  local optClicked = drawBtn(vec2(winPos.x + winSize.x - xW - 46, topBtnY), vec2(34, 20), "☰", settingsOpen, "small")
+  local optClicked = drawBtn(vec2(winPos.x + winSize.x - xW - 46, topBtnY), vec2(34, 20), "Opt", settingsOpen, "small")
 if optClicked then
     settingsOpen = not settingsOpen
     scrollY = 0
