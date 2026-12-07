@@ -1356,6 +1356,25 @@ local function drawHudUI()
     end
   end
   
+-- Close open dropdowns when clicking outside
+  if anyDropdownOpen and ui.mouseClicked(ui.MouseButton.Left) and not isHovered(ddPos.x, ddPos.y, ddSize.x, ddSize.y) then
+    local inMenu = false
+    if not isByCar and groupDropdownOpen then
+      local grpOrder = getGroupedCars()
+      inMenu = isHovered(ddPos.x, ddPos.y + ddSize.y + 2, ddSize.x, #grpOrder * 22 + 4)
+    elseif isByCar and carDropdownOpen then
+      local grpOrder, byGrp = getGroupedCars()
+      local gW = math.max(150, math.floor(ddSize.x * 0.38))
+      local subCars = byGrp[hoveredGroup] or {}
+      inMenu = isHovered(ddPos.x, ddPos.y + ddSize.y + 2, gW, #grpOrder * 22 + 4)
+        or (#subCars > 0 and isHovered(ddPos.x + gW + 4, ddPos.y + ddSize.y + 2, ddSize.x - gW - 4, #subCars * 22 + 4))
+    end
+    if not inMenu then
+      groupDropdownOpen = false
+      carDropdownOpen = false
+    end
+  end
+
   -- Resize handle lines & telemetry window
   local br = winPos + winSize
   ui.drawLine(br - vec2(12, 3), br - vec2(3, 12), rgbm(0.65, 0.70, 0.78, 0.85), 1.5)
