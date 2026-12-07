@@ -1384,30 +1384,26 @@ local function drawHudUI()
     return
   end
 
-  -- Clipped, scrollable viewport below header
   local viewTop = winPos.y + 32
   local viewBot = winPos.y + winSize.y - 8
   local viewH = math.max(40, viewBot - viewTop)
-  local inViewport = isHovered(winPos.x, viewTop, winSize.x, viewH)
-  if inViewport and maxScrollY > 0 and ui.mouseWheel then
-    local mw = ui.mouseWheel()
-    local wy = (type(mw) == "number") and mw or (mw and mw.y or 0)
-    if wy ~= 0 then
-      scrollY = math.max(0, math.min(maxScrollY, scrollY - wy * 28))
-    end
-  end
-  scrollY = math.max(0, math.min(maxScrollY, scrollY))
-
-  local sbPad = (maxScrollY > 0) and 8 or 0
   local padX = winPos.x + 12
-  local contentW = winWidth - 24 - sbPad
   local barRad = math.max(0, t.radius - 2)
-  local curY = viewTop + 2 - scrollY
 
-  ui.pushClipRect(vec2(winPos.x + 2, viewTop), vec2(winPos.x + winSize.x - 2, viewBot), true)
   -- In-window Settings & Theme Customizer view (scales with sc + scrolls smoothly)
   if settingsOpen then
-    local sx, sy, sw = padX, curY, contentW
+    local inOptView = isHovered(winPos.x, viewTop, winSize.x, viewH)
+    if inOptView and maxScrollY > 0 and ui.mouseWheel then
+      local mw = ui.mouseWheel()
+      local wy = (type(mw) == "number") and mw or (mw and mw.y or 0)
+      if wy ~= 0 then
+        scrollY = math.max(0, math.min(maxScrollY, scrollY - wy * 28))
+      end
+    end
+    scrollY = math.max(0, math.min(maxScrollY, scrollY))
+    local sbPad = (maxScrollY > 0) and 8 or 0
+    local sx, sy, sw = padX, viewTop + 2 - scrollY, winWidth - 24 - sbPad
+    ui.pushClipRect(vec2(winPos.x + 2, viewTop), vec2(winPos.x + winSize.x - 2, viewBot), true)
     local curThemeId = uiStore.themeId or "wrc_dark"
     local curFontId = uiStore.fontId or "sans"
     local halfW = math.floor((sw - 6) / 2)
@@ -1587,6 +1583,10 @@ local function drawHudUI()
     drawTelemetryWindow()
     return
   end
+  -- Pinned Top Controls (never scroll out of view)
+  local contentW = winWidth - 24
+  local curY = viewTop + 2
+
   -- Section 1: Filter tabs (scaled button widths & heights so text never clips)
   local tabW = math.floor(82 * sc)
   local ssW = math.floor(178 * sc)
@@ -1719,27 +1719,43 @@ local function drawHudUI()
     end
     curY = curY + stripH + gap
   end
-  -- Section 5: Leaderboard rows
+  -- Section 5: Independent Scrollable Leaderboard Rows
   local anyDropdownOpen = groupDropdownOpen or carDropdownOpen
-  local cColX, tColX, gColX = winPos.x + math.floor(contentW * 0.31), winPos.x + contentW - math.floor(138 * sc), winPos.x + contentW - math.floor(62 * sc)
+  local listTop = curY
+  local listViewH = math.max(24, viewBot - listTop)
+  local totalRowsH = math.max(1, #currentList) * rowH
+  maxScrollY = math.max(0, totalRowsH - listViewH)
+  local inListView = isHovered(winPos.x, listTop, winSize.x, listViewH)
+  if not anyDropdownOpen and inListView and maxScrollY > 0 and ui.mouseWheel then
+    local mw = ui.mouseWheel()
+    local wy = (type(mw) == "number") and mw or (mw and mw.y or 0)
+    if wy ~= 0 then
+      scrollY = math.max(0, math.min(maxScrollY, scrollY - wy * 28))
+    end
+  end
+  scrollY = math.max(0, math.min(maxScrollY, scrollY))
+
+  local listW = contentW - ((maxScrollY > 0) and 8 or 0)
+  local cColX, tColX, gColX = winPos.x + math.floor(listW * 0.31), winPos.x + listW - math.floor(138 * sc), winPos.x + listW - math.floor(62 * sc)
+
+  ui.pushClipRect(vec2(winPos.x + 2, listTop), vec2(winPos.x + winSize.x - 2, viewBot), true)
   if #currentList == 0 then
-    ui.setCursor(vec2(padX, curY))
+    ui.setCursor(vec2(padX, listTop))
     pushFontStyle("main")
     ui.textColored("No clean times recorded yet for this filter.", t.textMuted)
     popFontStyle()
-    curY = curY + rowH
   else
     local firstMs = parseLapTimeMs(currentList[1].time)
     for i, row in ipairs(currentList) do
-      local y = curY + (i - 1) * rowH
-      local rX, rY, rW, rH = winPos.x + 8, y - 2, contentW + 8, rowH - 2
+      local y = listTop - scrollY + (i - 1) * rowH
+      local rX, rY, rW, rH = winPos.x + 8, y - 2, listW + 8, rowH - 2
       if i % 2 == 0 then
         ui.drawRectFilled(vec2(rX, rY), vec2(rX + rW, rY + rH), t.rowAlt, 3)
       end
-      if not anyDropdownOpen and inViewport and isHovered(rX, rY, rW, rH) then
+      if not anyDropdownOpen and inListView and isHovered(rX, rY, rW, rH) then
         ui.drawRectFilled(vec2(rX, rY), vec2(rX + rW, rY + rH), t.rowHover, 3)
       end
-      if not anyDropdownOpen and inViewport and isClicked(rX, rY, rW, rH) then
+      if not anyDropdownOpen and inListView and isClicked(rX, rY, rW, rH) then
         local reqKey = key .. "|" .. tostring(i)
         if not telWinOpen then
           telWinPos = vec2(winPos.x + winWidth + 12, winPos.y)
@@ -1770,21 +1786,17 @@ local function drawHudUI()
       end
       popFontStyle()
     end
-    curY = curY + #currentList * rowH
   end
-
-  local totalLbH = (curY + scrollY) - viewTop
-  lastAutoBodyH = totalLbH + 42
-  maxScrollY = math.max(0, totalLbH - viewH)
-
   ui.popClipRect()
 
-  -- Scrollbar indicator when content overflows window height
+  lastAutoBodyH = (listTop - winPos.y) + totalRowsH + 10
+
+  -- Scrollbar indicator for leaderboard rows
   if maxScrollY > 0 then
     local sbX = winPos.x + winSize.x - 7
-    local thumbH = math.max(18, viewH * (viewH / totalLbH))
-    local thumbY = viewTop + (scrollY / maxScrollY) * (viewH - thumbH)
-    ui.drawRectFilled(vec2(sbX, viewTop), vec2(sbX + 4, viewBot), t.cardBg, 2)
+    local thumbH = math.max(18, listViewH * (listViewH / totalRowsH))
+    local thumbY = listTop + (scrollY / maxScrollY) * (listViewH - thumbH)
+    ui.drawRectFilled(vec2(sbX, listTop), vec2(sbX + 4, viewBot), t.cardBg, 2)
     ui.drawRectFilled(vec2(sbX, thumbY), vec2(sbX + 4, thumbY + thumbH), t.accent, 2)
   end
 
