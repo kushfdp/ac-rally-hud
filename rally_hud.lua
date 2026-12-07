@@ -766,7 +766,7 @@ local function drawTelemetryWindow()
   if not telWinOpen or not selectedRunStat then return end
   local t = getTheme()
   local st = selectedRunStat
-  local tSz = st.isLegacy and vec2(470, 198) or vec2(470, 506)
+  local tSz = st.isLoading and vec2(470, 128) or (st.isLegacy and vec2(470, 198) or vec2(470, 506))
   local mp = ui.mousePos()
 
   -- Drag header
@@ -808,10 +808,25 @@ local function drawTelemetryWindow()
     return
   end
 
-  local pX, cW = telWinPos.x + 12, tSz.x - 24
+local pX, cW = telWinPos.x + 12, tSz.x - 24
   local hW = math.floor((cW - 16) / 2)
   local lX, rX = pX + 8, pX + hW + 14
   local y1 = telWinPos.y + 46
+
+  -- Compact animated loading state while awaiting server packets
+  if st.isLoading then
+    local dots = string.rep(".", (math.floor(timer * 3) % 3) + 1)
+    drawAccentCard(pX, y1, cW, 68, t)
+    ui.setCursor(vec2(lX + 4, y1 + 14))
+    pushFontStyle("main")
+    ui.textColored("Fetching run telemetry" .. dots, t.accent)
+    popFontStyle()
+    ui.setCursor(vec2(lX + 4, y1 + 38))
+    pushFontStyle("small")
+    ui.textColored("Stage Time: " .. (st.time or "--") .. "   |   Gap: " .. (st.gap or "--"), t.textMuted)
+    popFontStyle()
+    return
+  end
 
   -- Compact layout for pre-v1.3 runs
   if st.isLegacy then
