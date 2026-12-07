@@ -1859,11 +1859,28 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     ui.textColored("THEME & APPEARANCE", t.cardTitle)
     popFontStyle()
 
+    local bW = smallBtnH
     local r1Y = sy + cardHdrH
     local thBtnPos, thBtnSz = vec2(tx, r1Y), vec2(tHalf, smallBtnH)
+    local thCenterPos = vec2(thBtnPos.x + bW + 2, thBtnPos.y)
+    local thCenterSz = vec2(thBtnSz.x - (bW * 2) - 4, thBtnSz.y)
     local thName = (THEMES[curThemeId] and THEMES[curThemeId].name) or "WRC Dark"
-    if drawBtn(thBtnPos, thBtnSz, "Preset: " .. thName .. (themeDropdownOpen and " [v]" or " [>]"), themeDropdownOpen, "small") then
+    local thLabel = "Preset: " .. thName .. (themeDropdownOpen and " [v]" or " [>]")
+    local thPrevClk = drawBtn(thBtnPos, vec2(bW, thBtnSz.y), "<", false, "small")
+    if thPrevClk and not anyOptDrop then
+      for i, tid in ipairs(THEME_ORDER) do
+        if tid == curThemeId then uiStore.themeId = THEME_ORDER[((i - 2) % #THEME_ORDER) + 1] break end
+      end
+    end
+    local thMidClk = drawBtn(thCenterPos, thCenterSz, thLabel, themeDropdownOpen, "small")
+    if thMidClk and (not fontDropdownOpen and not bootDropdownOpen) then
       themeDropdownOpen = not themeDropdownOpen
+    end
+    local thNextClk = drawBtn(vec2(thBtnPos.x + thBtnSz.x - bW, thBtnPos.y), vec2(bW, thBtnSz.y), ">", false, "small")
+    if thNextClk and not anyOptDrop then
+      for i, tid in ipairs(THEME_ORDER) do
+        if tid == curThemeId then uiStore.themeId = THEME_ORDER[(i % #THEME_ORDER) + 1] break end
+      end
     end
 
     local slPos, slSz = vec2(tx + tHalf + 6, r1Y), vec2(tHalf, smallBtnH)
