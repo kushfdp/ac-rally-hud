@@ -31,6 +31,7 @@ local lastStatKey, statCooldown = "", 0
 -- Launch start state machine
 local stageArmed, hasLaunched, serverConfirmedArm, armDesynced = false, false, false, false
 local holdTimer, armDuration, targetStartSp, startTolerance = 0, 1.5, 0, 0.0045
+local armedLaunchTimer, armedZeroTo100 = 0, nil
 local pitExitCooldown, syncPingTimer, awaitingSyncTime, armRetryTimer, prevSp, prevLapMs = 0, 0, 0, 0, -1, 0
 
 -- Silent run telemetry recorder
@@ -106,9 +107,12 @@ local function resetRecorder(car, isStanding)
   telRec.runElapsed = 0
   telRec.distMeters = 0
   telRec.topSpeed = 0
-  telRec.launchStartActive = isStanding and true or false
-  telRec.launchTimer = 0
-  telRec.zeroTo100 = nil
+  local wasArmedLaunch = (isStanding or armedLaunchTimer > 0 or armedZeroTo100 ~= nil)
+  telRec.launchStartActive = wasArmedLaunch
+  telRec.launchTimer = wasArmedLaunch and armedLaunchTimer or 0
+  telRec.zeroTo100 = wasArmedLaunch and armedZeroTo100 or nil
+  armedLaunchTimer = 0
+  armedZeroTo100 = nil
   telRec.wotTime = 0
   telRec.brakeTime = 0
   telRec.coastTime = 0
@@ -169,15 +173,14 @@ local function sendRunTelemetry(car, src)
   local avgKmh = ((d.distMeters or 0) / tot) * 3.6
 
   -- Highest damage zone (safe vec4 / index read)
-  local maxDmg, dmgZone = 0, ""
   pcall(function()
     local dmg = car.damage
     if dmg then
       local zones = {
-        { dmg.x or dmg[0] or 0, "Front" },
-        { dmg.y or dmg[1] or 0, "Rear" },
-        { dmg.z or dmg[2] or 0, "Left" },
-        { dmg.w or dmg[3] or 0, "Right" }
+        { tonumber(dmg[0]) or 0, "Front" },
+        { tonumber(dmg[1]) or 0, "Rear" },
+        { tonumber(dmg[2]) or 0, "Left" },
+        { tonumber(dmg[3]) or 0, "Right" }
       }
       for _, z in ipairs(zones) do
         if z[1] > maxDmg then
@@ -807,14 +810,27 @@ local function updateHud(dt)
   end
 
   if stageArmed then
+    local curSpd = car.speedKmh or 0
+    if not armedZeroTo100 then
+      if curSpd > 1.5 then
+        armedLaunchTimer = armedLaunchTimer + dt
+        if curSpd >= 100 then
+          armedZeroTo100 = armedLaunchTimer
+        end
+      else
+        armedLaunchTimer = 0
+      end
+    end
     if not hasLaunched and delta > startTolerance then hasLaunched = true end
-    local rev = (not hasLaunched) and ((car.gear == -1 and car.speedKmh > 2.5) or delta < -startTolerance)
+    local rev = (not hasLaunched) and ((car.gear == -1 and curSpd > 2.5) or delta < -startTolerance)
     if inPits or rev then
       stageArmed = false
       hasLaunched = false
       serverConfirmedArm = false
       armDesynced = false
       holdTimer = 0
+      armedLaunchTimer = 0
+      armedZeroTo100 = nil
       awaitingSyncTime = -1
       sendCmd("DISARM")
     else
@@ -853,6 +869,8 @@ local function updateHud(dt)
         hasLaunched = false
         serverConfirmedArm = false
         armDesynced = false
+        armedLaunchTimer = 0
+        armedZeroTo100 = nil
         syncPingTimer = 0
         awaitingSyncTime = 0
         armRetryTimer = 0
@@ -938,8 +956,11 @@ local function onChatHud(message, sender)
     elseif cmd == "STAT" and pendingInspectMeta then
       local meta = pendingInspectMeta
       if payload == "STAT|NONE" or string.sub(payload, 1, 12) == "STAT|LEGACY|" then
-        local pRaw = string.sub(payload, 13)
-        selectedRunStat = makePlaceholderStat(meta.row, meta.rank, meta.firstMs, "Legacy Run (Pre-v1.3)", true, pRaw)
+        local ssFlag, pRaw = string.match(string.sub(payload, 13), "^([01])|(.*)$")
+        if not ssFlag then pRaw = string.sub(payload, 13) end
+        local legStat = makePlaceholderStat(meta.row, meta.rank, meta.firstMs, "Legacy Run (Pre-v1.3)", true, pRaw)
+        if ssFlag then legStat.launchStart = (ssFlag == "1") and "Yes" or "No" end
+        selectedRunStat = legStat
       else
         local f = {}
         for tok in string.gmatch(payload, "([^|]+)") do
@@ -953,6 +974,7 @@ local function onChatHud(message, sender)
           end
           local zR = f[4] or "-2"
           local zD = (zR == "-2") and "N/A (Rolling)" or ((zR == "-1") and "N/A" or (zR .. " s"))
+          local isLaunch = (f[28] ~= nil) and (f[28] == "1") or meta.standing
           local dP, dZ = string.match(f[18] or "0", "^(%d+):(.+)$")
           local tC, tL = string.match(f[19] or "", "^([^:]+):(%d+)$")
           local aV, rV = string.match(f[24] or "", "^([^:]+):([^:]+)$")
@@ -966,7 +988,7 @@ local function onChatHud(message, sender)
             subtitle = meta.row.car .. " | Recorded " .. (f[27] or ""),
             time = meta.row.time,
             gap = (meta.rank == 1) and "LEADER" or formatGapMs(rMs - (meta.firstMs or rMs)),
-            launchStart = meta.standing and "Yes" or "No",
+            launchStart = isLaunch and "Yes" or "No",
             topSpeed = (f[2] or "0") .. " km/h",
             avgSpeed = (f[3] or "0") .. " km/h",
             zeroToHundred = zD,
