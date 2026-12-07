@@ -179,8 +179,9 @@ local function getTheme()
   activeThemeCache.textMain = activeThemeCache.textPrimary
   activeThemeCache.cardTitle = activeThemeCache.accent
   activeThemeCache.gold = rgbm(1.00, 0.84, 0.25, 1.00)
-  activeThemeCache.silver = rgbm(0.82, 0.86, 0.92, 1.00)
+  activeThemeCache.silver = rgbm(1.00, 1.00, 1.00, 1.00)
   activeThemeCache.bronze = rgbm(0.86, 0.58, 0.36, 1.00)
+  activeThemeCache.rankRest = rgbm(0.73, 0.77, 0.84, 0.96)
   activeThemeCache.gainText = rgbm(0.55, 0.95, 0.65, 1.00)
   activeThemeCache.dropBg = activeThemeCache.menuBg
   activeThemeCache.dropBorder = activeThemeCache.btnHoverBorder
@@ -1863,7 +1864,7 @@ if #currentList == 0 then
           end
         end
       end
-      local col = (i == 1) and t.gold or ((i == 2) and t.silver or ((i == 3) and t.bronze or t.textMain))
+      local col = (i == 1) and t.gold or ((i == 2) and t.silver or ((i == 3) and t.bronze or t.rankRest))
       pushFontStyle("main")
       ui.setCursor(vec2(padX, y))
       ui.textColored(row.rank .. " " .. row.driver, col)
