@@ -701,7 +701,7 @@ local function updateHud(dt)
       lastRunTimeMs = 0
     end
   elseif not telRec.finishedRun then
-    if lapMs > 0 and not telRec.active and delta > 0.0005 and delta < 0.05 then
+    if lapMs > 0 and lapMs < 3000 and not telRec.active and delta > 0.0005 and delta < 0.05 then
       resetRecorder(car, stageArmed)
       telRec.runElapsed = lapMs / 1000.0
       telRec.lastLapMs = lapMs
@@ -1250,7 +1250,7 @@ local function drawHudUI()
         end
         if reqKey ~= lastStatKey and statCooldown <= 0 then
           lastStatKey = reqKey
-          statCooldown = 0.25
+          statCooldown = 0.75
           pendingInspectMeta = { row = row, rank = i, firstMs = firstMs, standing = standingFilter }
           selectedRunStat = makePlaceholderStat(row, i, firstMs, "Loading telemetry...")
           ac.sendChatMessage("!stat|" .. reqKey)
