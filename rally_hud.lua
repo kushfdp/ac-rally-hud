@@ -205,25 +205,11 @@ local function drawWinFrame(pos, sz)
   ui.drawRectFilled(pos + vec2(1, 1), pos + vec2(sz.x - 1, 3.5), t.accent, t.radius)
 end
 
-local function getEffectiveScale()
-  local sc = uiStore.uiScale or 1.0
-  if uiStore.autoScale then
-    sc = (winWidth or 520) / 520.0
-  end
-  return math.max(0.85, math.min(1.45, sc))
-end
-
 local function pushHudFont(role)
   local f = FONTS[uiStore.fontId] or FONTS.sans
-  local sc = getEffectiveScale()
-  local effRole = role
-  if sc >= 1.15 then
-    if role == "small" then effRole = "main"
-    elseif role == "main" then effRole = "title" end
-  end
-  local fontObj = (effRole == "huge") and ui.Font.Huge
-    or ((effRole == "title") and f.title
-    or ((effRole == "small") and f.small or f.main))
+  local fontObj = (role == "huge") and ui.Font.Huge
+    or ((role == "title") and f.title
+    or ((role == "small") and f.small or f.main))
   ui.pushFont(fontObj)
 end
 
@@ -1315,18 +1301,17 @@ end
 local function drawHudUI()
   if not hudVisible then return end
   local t = getTheme()
-  local sc = getEffectiveScale()
-  local rowH = math.floor(22 * sc)
+  local rowH = 22
   local isByCar = (activeTab == "car")
   local baseKey = isByCar and ("car_" .. selectedCarId) or ((selectedGroup ~= "") and ("grp_" .. selectedGroup) or "overall")
   local key = baseKey .. (standingFilter and "_ss" or "")
   local currentList = lists[key] or {}
-  local selOff = math.floor(28 * sc)
+  local selOff = 28
   local tSizeMode = uiStore.timerSize or "medium"
-  local stripH = (tSizeMode == "large") and math.floor(68 * sc) or ((tSizeMode == "medium") and math.floor(58 * sc) or math.floor(50 * sc))
+  local stripH = (tSizeMode == "large") and 78 or ((tSizeMode == "medium") and 62 or 50)
   local stripOff = (not settingsOpen and uiStore.showLiveStrip) and (stripH + 6) or 0
-  local bodyH = settingsOpen and 246 or (math.floor(80 * sc) + selOff + stripOff + math.max(1, #currentList) * rowH + extraHeight)
-  local winSize = vec2(winWidth, math.floor(34 * sc) + bodyH)
+  local bodyH = settingsOpen and 216 or (80 + selOff + stripOff + math.max(1, #currentList) * rowH + extraHeight)
+  local winSize = vec2(winWidth, 34 + bodyH)
   local mp = ui.mousePos()
   
   -- Bottom-right resize grip
@@ -1475,31 +1460,11 @@ local function drawHudUI()
       uiStore.accentIdx = (accIdx + 1) % #ACCENT_SWATCHES
     end)
 
-    -- 2. SCALE & LIVE TIMER CONTROLS
-    local scSteps = { 0.85, 1.0, 1.15, 1.30 }
-    local curSc = uiStore.uiScale or 1.0
-    local scLbl = uiStore.autoScale and string.format("Scale: Auto (%d%%)", math.floor(sc * 100 + 0.5))
-      or string.format("UI Scale: %d%%", math.floor(curSc * 100 + 0.5))
-    drawStepper(vec2(sx, sy + 114), vec2(halfW, 22), scLbl, function()
-      uiStore.autoScale = false
-      for i, v in ipairs(scSteps) do
-        if math.abs(curSc - v) < 0.04 then uiStore.uiScale = scSteps[((i - 2) % #scSteps) + 1] break end
-      end
-    end, function()
-      uiStore.autoScale = false
-      for i, v in ipairs(scSteps) do
-        if math.abs(curSc - v) < 0.04 then uiStore.uiScale = scSteps[(i % #scSteps) + 1] break end
-      end
-    end)
-
-    if not themeDropdownOpen and drawBtn(vec2(sx + halfW + 6, sy + 114), vec2(halfW, 22), uiStore.autoScale and "[x] Scale on Resize" or "[ ] Scale on Resize", uiStore.autoScale) then
-      uiStore.autoScale = not uiStore.autoScale
-    end
-
+    -- 2. LIVE STRIP & TIMER CONTROLS
     local tmModes = { "compact", "medium", "large" }
-    local tmNames = { compact = "Compact", medium = "Medium", large = "Large (Huge)" }
+    local tmNames = { compact = "Compact", medium = "Medium", large = "Large" }
     local curTm = uiStore.timerSize or "medium"
-    drawStepper(vec2(sx, sy + 142), vec2(halfW, 22), "Timer: " .. (tmNames[curTm] or "Medium"), function()
+    drawStepper(vec2(sx, sy + 114), vec2(halfW, 22), "Timer: " .. (tmNames[curTm] or "Medium"), function()
       for i, m in ipairs(tmModes) do
         if m == curTm then uiStore.timerSize = tmModes[((i - 2) % #tmModes) + 1] break end
       end
@@ -1509,19 +1474,19 @@ local function drawHudUI()
       end
     end)
 
-    if not themeDropdownOpen and drawBtn(vec2(sx + halfW + 6, sy + 142), vec2(halfW, 22), uiStore.showLiveStrip and "[x] Live Strip" or "[ ] Live Strip", uiStore.showLiveStrip) then
+    if not themeDropdownOpen and drawBtn(vec2(sx + halfW + 6, sy + 114), vec2(halfW, 22), uiStore.showLiveStrip and "[x] Live Strip" or "[ ] Live Strip", uiStore.showLiveStrip) then
       uiStore.showLiveStrip = not uiStore.showLiveStrip
     end
 
-    ui.setCursor(vec2(sx + 2, sy + 169))
+    ui.setCursor(vec2(sx + 2, sy + 141))
     pushFontStyle("small")
     ui.textColored(string.format("Shortcuts: !hud or Alt+L  |  Stage Span: %.4f -> %.4f", targetStartSp or 0, learnedFinishSp or 1), t.textMuted)
     popFontStyle()
 
-    if not themeDropdownOpen and drawBtn(vec2(sx, sy + 187), vec2(halfW, 22), "Refresh Times (!lb)", false) then
+    if not themeDropdownOpen and drawBtn(vec2(sx, sy + 159), vec2(halfW, 22), "Refresh Times (!lb)", false) then
       sendCmd("LB")
     end
-    if not themeDropdownOpen and drawBtn(vec2(sx + halfW + 6, sy + 187), vec2(halfW, 22), "Reset Style & Layout", false) then
+    if not themeDropdownOpen and drawBtn(vec2(sx + halfW + 6, sy + 159), vec2(halfW, 22), "Reset Style & Layout", false) then
       winPos, winWidth, extraHeight, telWinPos = vec2(30, 180), 520, 0, vec2(564, 180)
       uiStore.winX, uiStore.winY, uiStore.winW, uiStore.extraH = 30, 180, 520, 0
       uiStore.telX, uiStore.telY = 564, 180
@@ -1530,7 +1495,7 @@ local function drawHudUI()
       uiStore.uiScale, uiStore.autoScale, uiStore.timerSize = 1.0, false, "medium"
     end
 
-    if not themeDropdownOpen and drawBtn(vec2(sx, sy + 216), vec2(sw, 24), "< Back to Leaderboard", true) then
+    if not themeDropdownOpen and drawBtn(vec2(sx, sy + 188), vec2(sw, 24), "< Back to Leaderboard", true) then
       settingsOpen = false
       themeDropdownOpen = false
     end
@@ -1555,18 +1520,18 @@ local function drawHudUI()
     drawTelemetryWindow()
     return
   end
+  
   -- Filter tabs
-  local topY = math.floor(34 * sc)
-  local btnH = math.floor(22 * sc)
-  if drawBtn(winPos + vec2(12, topY), vec2(math.floor(78 * sc), btnH), "Overall", activeTab == "overall") then
+  local topY, btnH = 34, 22
+  if drawBtn(winPos + vec2(12, topY), vec2(78, btnH), "Overall", activeTab == "overall") then
     activeTab = "overall"
     carDropdownOpen = false
   end
-  if drawBtn(winPos + vec2(16 + math.floor(78 * sc), topY), vec2(math.floor(78 * sc), btnH), "By Car", activeTab == "car") then
+  if drawBtn(winPos + vec2(96, topY), vec2(78, btnH), "By Car", activeTab == "car") then
     activeTab = "car"
     groupDropdownOpen = false
   end
-  if drawBtn(winPos + vec2(22 + math.floor(156 * sc), topY), vec2(math.floor(168 * sc), btnH), standingFilter and "[x] Launch Start Only" or "[ ] Launch Start Only", standingFilter) then
+  if drawBtn(winPos + vec2(182, topY), vec2(168, btnH), standingFilter and "[x] Launch Start Only" or "[ ] Launch Start Only", standingFilter) then
     standingFilter = not standingFilter
   end
 
@@ -1585,7 +1550,7 @@ local function drawHudUI()
   end
   
   -- Launch start status bar
-  local barY = ddY + btnH + 6
+  local barY, barH = ddY + btnH + 6, 20
   local barH = math.floor(20 * sc)
   local barPos, barSize = winPos + vec2(12, barY), vec2(winWidth - 24, barH)
   local barRad = math.max(0, t.radius - 2)
@@ -1658,9 +1623,9 @@ local function drawHudUI()
 
     local pbSplits = refSectorsByBucket[string.lower(ac.getCarID(0) or "")]
     local boxW = math.floor((stSize.x - 16 - 32) / 9)
-    local secTopOff = (tSizeMode == "large") and math.floor(36 * sc) or ((tSizeMode == "medium") and math.floor(24 * sc) or math.floor(18 * sc))
+    local secTopOff = (tSizeMode == "large") and 42 or ((tSizeMode == "medium") and 26 or 18)
     local bY = stPos.y + secTopOff
-    local bH = math.max(22, stSize.y - secTopOff - 4)
+    local bH = stSize.y - secTopOff - 4
     local sRad = math.max(0, t.radius - 3)
     local prevCum = 0
     for s = 1, 9 do
@@ -1688,7 +1653,7 @@ local function drawHudUI()
   end
   -- Leaderboard rows
   local anyDropdownOpen = groupDropdownOpen or carDropdownOpen
-  local tStartY, cColX, tColX, gColX = afterBarY + 2, math.floor(winWidth * 0.31), winWidth - math.floor(150 * sc), winWidth - math.floor(74 * sc)
+  local tStartY, cColX, tColX, gColX = afterBarY + 2, math.floor(winWidth * 0.31), winWidth - 150, winWidth - 74
   if #currentList == 0 then
     ui.setCursor(winPos + vec2(12, tStartY))
     pushFontStyle("main")
