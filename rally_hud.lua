@@ -1,6 +1,7 @@
 -- ============================================================================
--- [RACE] OFFICIAL TIMES & TELEMETRY HUD (rally_hud.lua)
+-- [RACE] HUD & TELEMETRY SUITE (rally_hud.lua)
 -- ============================================================================
+local HUD_VERSION = "v1.4.4"
 
 -- === 01. STATE & CONFIGURATION ==============================================
 local lists = { overall = {}, overall_ss = {} }
@@ -10,13 +11,189 @@ local carDropdownOpen, groupDropdownOpen, carInitialized, groupInitialized, stan
 local timer, keyCooldown = 0, 0
 local refSectorsByBucket, learnedFinishSp, lastRunTimeMs = {}, 1.0, 0
 
--- Persistent UI layout storage (survives hot-reloads & game restarts)
+-- Persistent UI layout & theme storage (survives hot-reloads & game restarts)
 local uiStore = ac.storage({
   winX = 30, winY = 180, winW = 520, extraH = 0,
   telX = 564, telY = 180,
   showLiveStrip = true,
-  finishSpMap = ""
+  finishSpMap = "",
+  themeId = "wrc_dark",
+  fontId = "sans",
+  accentIdx = 0,
+  bgOpacity = 86
 })
+
+-- === 01B. MODULAR THEME & TYPOGRAPHY ENGINE =================================
+local THEME_ORDER = { "wrc_dark", "night_stage", "motec_cyan", "frosted_glass" }
+local THEMES = {
+  wrc_dark = {
+    name = "WRC Dark",
+    winBg = rgbm(0.06, 0.07, 0.09, 0.88),
+    winBorder = rgbm(0.36, 0.42, 0.52, 0.85),
+    cardBg = rgbm(0.10, 0.12, 0.16, 0.90),
+    rowAltBg = rgbm(1, 1, 1, 0.025),
+    rowHoverBg = rgbm(0.22, 0.27, 0.36, 0.65),
+    menuBg = rgbm(0.08, 0.09, 0.12, 0.98),
+    accent = rgbm(1.00, 0.84, 0.25, 1.00),
+    accentSoft = rgbm(1.00, 0.84, 0.25, 0.18),
+    titleText = rgbm(0.96, 0.97, 0.99, 1.00),
+    textPrimary = rgbm(0.93, 0.95, 0.98, 1.00),
+    textMuted = rgbm(0.62, 0.67, 0.75, 0.95),
+    btnBg = rgbm(0.12, 0.14, 0.19, 0.92),
+    btnHover = rgbm(0.20, 0.25, 0.34, 0.96),
+    btnActive = rgbm(0.25, 0.32, 0.45, 0.98),
+    btnBorder = rgbm(0.30, 0.35, 0.44, 0.72),
+    btnHoverBorder = rgbm(0.56, 0.64, 0.78, 0.90),
+    btnActiveBorder = rgbm(0.75, 0.83, 0.98, 0.96),
+    gapText = rgbm(0.95, 0.56, 0.46, 0.96),
+    fastBg = rgbm(0.14, 0.42, 0.24, 0.92),
+    fastText = rgbm(0.66, 1.00, 0.76, 1.00),
+    slowBg = rgbm(0.48, 0.18, 0.18, 0.92),
+    slowText = rgbm(1.00, 0.72, 0.70, 1.00),
+    idleBoxBg = rgbm(0.14, 0.16, 0.21, 0.90),
+    radius = 6, cardRadius = 4
+  },
+  night_stage = {
+    name = "Night Stage",
+    winBg = rgbm(0.03, 0.03, 0.04, 0.94),
+    winBorder = rgbm(0.45, 0.16, 0.18, 0.85),
+    cardBg = rgbm(0.07, 0.06, 0.08, 0.94),
+    rowAltBg = rgbm(1, 0.25, 0.25, 0.03),
+    rowHoverBg = rgbm(0.34, 0.12, 0.14, 0.65),
+    menuBg = rgbm(0.05, 0.04, 0.06, 0.99),
+    accent = rgbm(0.96, 0.28, 0.30, 1.00),
+    accentSoft = rgbm(0.96, 0.28, 0.30, 0.18),
+    titleText = rgbm(0.96, 0.90, 0.90, 1.00),
+    textPrimary = rgbm(0.92, 0.88, 0.88, 1.00),
+    textMuted = rgbm(0.64, 0.54, 0.56, 0.95),
+    btnBg = rgbm(0.09, 0.08, 0.10, 0.94),
+    btnHover = rgbm(0.22, 0.12, 0.14, 0.96),
+    btnActive = rgbm(0.32, 0.14, 0.16, 0.98),
+    btnBorder = rgbm(0.32, 0.18, 0.20, 0.75),
+    btnHoverBorder = rgbm(0.65, 0.28, 0.30, 0.90),
+    btnActiveBorder = rgbm(0.95, 0.42, 0.44, 0.96),
+    gapText = rgbm(0.98, 0.58, 0.38, 0.96),
+    fastBg = rgbm(0.12, 0.36, 0.22, 0.92),
+    fastText = rgbm(0.62, 0.96, 0.72, 1.00),
+    slowBg = rgbm(0.46, 0.14, 0.16, 0.92),
+    slowText = rgbm(1.00, 0.68, 0.68, 1.00),
+    idleBoxBg = rgbm(0.11, 0.10, 0.12, 0.92),
+    radius = 5, cardRadius = 4
+  },
+  motec_cyan = {
+    name = "Motec Cyan",
+    winBg = rgbm(0.04, 0.07, 0.12, 0.90),
+    winBorder = rgbm(0.22, 0.52, 0.72, 0.88),
+    cardBg = rgbm(0.07, 0.11, 0.18, 0.92),
+    rowAltBg = rgbm(0.22, 0.74, 0.97, 0.03),
+    rowHoverBg = rgbm(0.14, 0.32, 0.48, 0.68),
+    menuBg = rgbm(0.05, 0.09, 0.15, 0.99),
+    accent = rgbm(0.22, 0.76, 0.98, 1.00),
+    accentSoft = rgbm(0.22, 0.76, 0.98, 0.18),
+    titleText = rgbm(0.94, 0.98, 1.00, 1.00),
+    textPrimary = rgbm(0.90, 0.96, 1.00, 1.00),
+    textMuted = rgbm(0.56, 0.68, 0.80, 0.95),
+    btnBg = rgbm(0.08, 0.13, 0.21, 0.94),
+    btnHover = rgbm(0.14, 0.24, 0.38, 0.96),
+    btnActive = rgbm(0.16, 0.34, 0.52, 0.98),
+    btnBorder = rgbm(0.20, 0.36, 0.52, 0.78),
+    btnHoverBorder = rgbm(0.36, 0.68, 0.90, 0.92),
+    btnActiveBorder = rgbm(0.45, 0.84, 1.00, 0.98),
+    gapText = rgbm(0.98, 0.60, 0.46, 0.96),
+    fastBg = rgbm(0.10, 0.42, 0.30, 0.92),
+    fastText = rgbm(0.58, 1.00, 0.82, 1.00),
+    slowBg = rgbm(0.48, 0.18, 0.22, 0.92),
+    slowText = rgbm(1.00, 0.72, 0.74, 1.00),
+    idleBoxBg = rgbm(0.10, 0.15, 0.23, 0.92),
+    radius = 3, cardRadius = 2
+  },
+  frosted_glass = {
+    name = "Frosted Glass",
+    winBg = rgbm(0.09, 0.11, 0.14, 0.68),
+    winBorder = rgbm(0.75, 0.82, 0.92, 0.55),
+    cardBg = rgbm(0.14, 0.17, 0.22, 0.62),
+    rowAltBg = rgbm(1, 1, 1, 0.04),
+    rowHoverBg = rgbm(0.45, 0.55, 0.70, 0.42),
+    menuBg = rgbm(0.10, 0.12, 0.16, 0.95),
+    accent = rgbm(0.45, 0.92, 0.75, 1.00),
+    accentSoft = rgbm(0.45, 0.92, 0.75, 0.20),
+    titleText = rgbm(1.00, 1.00, 1.00, 1.00),
+    textPrimary = rgbm(0.96, 0.98, 1.00, 1.00),
+    textMuted = rgbm(0.74, 0.80, 0.88, 0.95),
+    btnBg = rgbm(0.18, 0.22, 0.28, 0.68),
+    btnHover = rgbm(0.28, 0.34, 0.44, 0.82),
+    btnActive = rgbm(0.32, 0.42, 0.56, 0.90),
+    btnBorder = rgbm(0.62, 0.70, 0.82, 0.48),
+    btnHoverBorder = rgbm(0.82, 0.88, 0.98, 0.78),
+    btnActiveBorder = rgbm(0.95, 0.98, 1.00, 0.92),
+    gapText = rgbm(1.00, 0.64, 0.54, 0.98),
+    fastBg = rgbm(0.16, 0.48, 0.30, 0.82),
+    fastText = rgbm(0.74, 1.00, 0.82, 1.00),
+    slowBg = rgbm(0.54, 0.20, 0.22, 0.82),
+    slowText = rgbm(1.00, 0.78, 0.76, 1.00),
+    idleBoxBg = rgbm(0.18, 0.21, 0.27, 0.65),
+    radius = 8, cardRadius = 6
+  }
+}
+
+local ACCENT_SWATCHES = {
+  { name = "Theme Default", col = nil },
+  { name = "Champ. Gold",   col = rgbm(1.00, 0.84, 0.25, 1.00) },
+  { name = "Rally Crimson", col = rgbm(0.96, 0.28, 0.30, 1.00) },
+  { name = "Motec Cyan",    col = rgbm(0.22, 0.76, 0.98, 1.00) },
+  { name = "Apex Emerald",  col = rgbm(0.30, 0.90, 0.56, 1.00) },
+  { name = "Tarmac Orange", col = rgbm(0.98, 0.54, 0.20, 1.00) },
+  { name = "Hyper Violet",  col = rgbm(0.72, 0.48, 0.98, 1.00) },
+  { name = "Pure White",    col = rgbm(0.96, 0.97, 0.99, 1.00) }
+}
+
+local FONT_ORDER = { "sans", "din", "mono" }
+local FONTS = {
+  sans = { name = "Modern Sans", family = "Segoe UI",   fallback = ui.Font.Main,      sizeMain = 14, sizeSmall = 12, sizeTitle = 16 },
+  din  = { name = "Rally DIN",   family = "Bahnschrift", fallback = ui.Font.Main,      sizeMain = 14, sizeSmall = 12, sizeTitle = 16 },
+  mono = { name = "Tech Mono",   family = "Consolas",    fallback = ui.Font.Monospace, sizeMain = 13, sizeSmall = 11, sizeTitle = 15 }
+}
+
+local activeThemeCache = {}
+local function getTheme()
+  local base = THEMES[uiStore.themeId] or THEMES.wrc_dark
+  for k, v in pairs(base) do activeThemeCache[k] = v end
+  local sw = ACCENT_SWATCHES[(uiStore.accentIdx or 0) + 1]
+  if sw and sw.col then
+    activeThemeCache.accent = sw.col
+    activeThemeCache.accentSoft = rgbm(sw.col.r, sw.col.g, sw.col.b, 0.18)
+  end
+  local op = math.max(0.50, math.min(0.98, (uiStore.bgOpacity or 86) / 100.0))
+  activeThemeCache.winBg = rgbm(base.winBg.r, base.winBg.g, base.winBg.b, op)
+  return activeThemeCache
+end
+
+local pushedDWriteStack = {}
+local function pushHudFont(role)
+  local f = FONTS[uiStore.fontId] or FONTS.sans
+  local sz = (role == "title") and f.sizeTitle or ((role == "small") and f.sizeSmall or f.sizeMain)
+  local fb = (role == "title") and ui.Font.Title or ((role == "small") and ui.Font.Small or ((role == "num") and ui.Font.Monospace or f.fallback))
+  local fam = (role == "num" and uiStore.fontId ~= "din") and "Consolas" or f.family
+  local usedDW = false
+  if ui.pushDWriteFont and ui.popDWriteFont then
+    usedDW = pcall(function()
+      ui.pushDWriteFont(fam .. ";Weight=" .. (role == "title" and "Bold" or "Normal"), sz)
+    end)
+  end
+  if not usedDW then
+    ui.pushFont(fb)
+  end
+  table.insert(pushedDWriteStack, usedDW)
+end
+
+local function popHudFont()
+  local usedDW = table.remove(pushedDWriteStack)
+  if usedDW and ui.popDWriteFont then
+    pcall(ui.popDWriteFont)
+  else
+    ui.popFont()
+  end
+end
 
 -- Main leaderboard window state
 local winPos, winWidth, extraHeight = vec2(uiStore.winX, uiStore.winY), uiStore.winW, uiStore.extraH
@@ -481,47 +658,72 @@ local function makePlaceholderStat(row, rk, fMs, stLbl, isLeg, progRaw)
   }
 end
 
+local function drawAccentCard(pX, y, cW, h, T)
+  ui.drawRectFilled(vec2(pX, y), vec2(pX + cW, y + h), T.cardBg, T.cardRadius)
+  ui.drawRectFilled(vec2(pX, y + 3), vec2(pX + 3, y + h - 3), T.accent, 1.5)
+end
+
+local function drawBadge(pos, sz, txt, bgCol, txCol, rad)
+  ui.drawRectFilled(pos, pos + sz, bgCol, rad or 3)
+  ui.setCursor(pos + vec2(5, 1))
+  pushHudFont("small")
+  ui.textColored(txt, txCol)
+  popHudFont()
+end
+
 local function drawPair(x, y, cW, lbl, val, vCol)
+  local T = getTheme()
   ui.setCursor(vec2(x, y))
-  ui.pushFont(ui.Font.Small)
-  ui.textColored(lbl, rgbm(0.62, 0.67, 0.75, 0.95))
+  pushHudFont("small")
+  ui.textColored(lbl, T.textMuted)
   ui.setCursor(vec2(x + cW - 96, y))
-  ui.textColored(val, vCol or rgbm(0.95, 0.96, 0.98, 1))
-  ui.popFont()
+  ui.textColored(val, vCol or T.textPrimary)
+  popHudFont()
 end
 
 local function drawBtn(pos, sz, lbl, act)
+  local T = getTheme()
   local hov = isHovered(pos.x, pos.y, sz.x, sz.y)
-  local bg = act and rgbm(0.26, 0.32, 0.44, 0.96)
-    or (hov and rgbm(0.20, 0.24, 0.32, 0.95) or rgbm(0.12, 0.14, 0.18, 0.90))
-  local bd = act and rgbm(0.72, 0.80, 0.95, 0.95)
-    or (hov and rgbm(0.55, 0.62, 0.76, 0.88) or rgbm(0.30, 0.34, 0.42, 0.70))
-  local tx = (act or hov) and rgbm(1, 1, 1, 1) or rgbm(0.80, 0.82, 0.86, 0.95)
-  ui.drawRectFilled(pos, pos + sz, bg, 4)
-  ui.drawRect(pos, pos + sz, bd, 4, 1)
+  local bg = act and T.btnActive or (hov and T.btnHover or T.btnBg)
+  local bd = act and T.accent or (hov and T.btnHoverBorder or T.btnBorder)
+  local tx = (act or hov) and T.titleText or T.textPrimary
+  ui.drawRectFilled(pos, pos + sz, bg, T.cardRadius)
+  ui.drawRect(pos, pos + sz, bd, T.cardRadius, act and 1.2 or 1)
   ui.setCursor(pos + vec2(8, 4))
+  pushHudFont("main")
   ui.textColored(lbl, tx)
+  popHudFont()
   return hov and ui.mouseClicked(ui.MouseButton.Left)
 end
+
 -- === 05. TELEMETRY INSPECTOR WINDOW =========================================
-local function drawProgCard(pX, y, cW, lX, rX, hW, pr, title)
-  ui.drawRectFilled(vec2(pX, y), vec2(pX + cW, y + 66), rgbm(0.10, 0.12, 0.16, 0.88), 4)
+local function drawCardBox(pX, y, cW, h, title, lX)
+  local t = getTheme()
+  local r = math.max(0, t.radius - 2)
+  ui.drawRectFilled(vec2(pX, y), vec2(pX + cW, y + h), t.cardBg, r)
+  ui.drawRectFilled(vec2(pX, y + 3), vec2(pX + 2.5, y + h - 3), t.accent, 1)
   ui.setCursor(vec2(lX, y + 4))
-  ui.pushFont(ui.Font.Small)
-  ui.textColored(title, rgbm(0.55, 0.78, 1, 1))
-  ui.popFont()
+  pushFontStyle("small")
+  ui.textColored(title, t.cardTitle)
+  popFontStyle()
+end
+
+local function drawProgCard(pX, y, cW, lX, rX, hW, pr, title)
+  local t = getTheme()
+  drawCardBox(pX, y, cW, 66, title, lX)
   drawPair(lX, y + 20, hW, "Clean Runs:", pr.count)
-  drawPair(rX, y + 20, hW, "Total Gain:", pr.gain, rgbm(0.55, 0.95, 0.65, 1))
+  drawPair(rX, y + 20, hW, "Total Gain:", pr.gain, t.gainText)
   drawPair(lX, y + 35, hW, "First Run:", pr.first)
-  drawPair(rX, y + 35, hW, "Personal Best:", pr.best, rgbm(1, 0.88, 0.45, 1))
+  drawPair(rX, y + 35, hW, "Personal Best:", pr.best, t.gold)
   ui.setCursor(vec2(lX, y + 50))
-  ui.pushFont(ui.Font.Small)
-  ui.textColored(pr.hist, rgbm(0.84, 0.88, 0.94, 0.95))
-  ui.popFont()
+  pushFontStyle("small")
+  ui.textColored(pr.hist, t.textMain)
+  popFontStyle()
 end
 
 local function drawTelemetryWindow()
   if not telWinOpen or not selectedRunStat then return end
+  local t = getTheme()
   local st = selectedRunStat
   local tSz = st.isLegacy and vec2(470, 198) or vec2(470, 506)
   local mp = ui.mousePos()
@@ -543,19 +745,18 @@ local function drawTelemetryWindow()
   end
 
   -- Frame & header
-  ui.drawRectFilled(telWinPos, telWinPos + tSz, rgbm(0.06, 0.07, 0.09, 0.92), 6)
-  ui.drawRect(telWinPos, telWinPos + tSz, rgbm(0.42, 0.52, 0.68, 0.90), 6, 1.2)
+  drawWinFrame(telWinPos, tSz)
   ui.setCursor(telWinPos + vec2(12, 6))
-  ui.pushFont(ui.Font.Title)
-  ui.textColored("[RUN TELEMETRY] " .. st.driver, rgbm(1, 0.84, 0.25, 1))
-  ui.popFont()
+  pushFontStyle("title")
+  ui.textColored("[RUN TELEMETRY] " .. st.driver, t.accent)
+  popFontStyle()
 
   ui.setCursor(telWinPos + vec2(12, 26))
-  ui.pushFont(ui.Font.Small)
-  ui.textColored(st.subtitle or st.car, rgbm(0.68, 0.75, 0.86, 0.95))
-  ui.popFont()
+  pushFontStyle("small")
+  ui.textColored(st.subtitle or st.car, t.textMuted)
+  popFontStyle()
 
-  if drawBtn(telWinPos + vec2(tSz.x - 32, 4), vec2(24, 20), "X", false) then
+  if drawBtn(telWinPos + vec2(tSz.x - 32, 6), vec2(24, 20), "X", false) then
     telWinOpen = false
     lastStatKey = ""
     return
@@ -568,30 +769,22 @@ local function drawTelemetryWindow()
 
   -- Compact layout for pre-v1.3 runs
   if st.isLegacy then
-    ui.drawRectFilled(vec2(pX, y1), vec2(pX + cW, y1 + 66), rgbm(0.10, 0.12, 0.16, 0.88), 4)
-    ui.setCursor(vec2(lX, y1 + 4))
-    ui.pushFont(ui.Font.Small)
-    ui.textColored("1. LEGACY RUN SUMMARY", rgbm(0.55, 0.78, 1, 1))
-    ui.popFont()
-    drawPair(lX, y1 + 20, hW, "Stage Time:", st.time, rgbm(1, 0.92, 0.55, 1))
-    drawPair(rX, y1 + 20, hW, "Gap to #1:", st.gap, rgbm(0.95, 0.58, 0.48, 1))
+    drawCardBox(pX, y1, cW, 66, "1. LEGACY RUN SUMMARY", lX)
+    drawPair(lX, y1 + 20, hW, "Stage Time:", st.time, t.gold)
+    drawPair(rX, y1 + 20, hW, "Gap to #1:", st.gap, t.gapText)
     drawPair(lX, y1 + 35, hW, "Launch Start:", st.launchStart)
     ui.setCursor(vec2(lX, y1 + 50))
-    ui.pushFont(ui.Font.Small)
-    ui.textColored("Recorded before telemetry v1.3.0 (sensor metrics unavailable).", rgbm(0.62, 0.67, 0.75, 0.95))
-    ui.popFont()
+    pushFontStyle("small")
+    ui.textColored("Recorded before telemetry v1.3.0 (sensor metrics unavailable).", t.textMuted)
+    popFontStyle()
     drawProgCard(pX, y1 + 72, cW, lX, rX, hW, st.prog, "2. DRIVER PROGRESSION (THIS CAR)")
     return
   end
 
   -- Card 1: Pace & Launch
-  ui.drawRectFilled(vec2(pX, y1), vec2(pX + cW, y1 + 66), rgbm(0.10, 0.12, 0.16, 0.88), 4)
-  ui.setCursor(vec2(lX, y1 + 4))
-  ui.pushFont(ui.Font.Small)
-  ui.textColored("1. PACE & LAUNCH", rgbm(0.55, 0.78, 1, 1))
-  ui.popFont()
-  drawPair(lX, y1 + 20, hW, "Stage Time:", st.time, rgbm(1, 0.92, 0.55, 1))
-  drawPair(rX, y1 + 20, hW, "Gap to #1:", st.gap, rgbm(0.95, 0.58, 0.48, 1))
+  drawCardBox(pX, y1, cW, 66, "1. PACE & LAUNCH", lX)
+  drawPair(lX, y1 + 20, hW, "Stage Time:", st.time, t.gold)
+  drawPair(rX, y1 + 20, hW, "Gap to #1:", st.gap, t.gapText)
   drawPair(lX, y1 + 35, hW, "Launch Start:", st.launchStart)
   drawPair(rX, y1 + 35, hW, "0-100 km/h:", st.zeroToHundred)
   drawPair(lX, y1 + 50, hW, "Top Speed:", st.topSpeed)
@@ -599,11 +792,7 @@ local function drawTelemetryWindow()
 
   -- Card 2: Driving Style & Rally Technique
   local y2 = y1 + 72
-  ui.drawRectFilled(vec2(pX, y2), vec2(pX + cW, y2 + 96), rgbm(0.10, 0.12, 0.16, 0.88), 4)
-  ui.setCursor(vec2(lX, y2 + 4))
-  ui.pushFont(ui.Font.Small)
-  ui.textColored("2. DRIVING STYLE & RALLY TECHNIQUE", rgbm(0.55, 0.78, 1, 1))
-  ui.popFont()
+  drawCardBox(pX, y2, cW, 96, "2. DRIVING STYLE & RALLY TECHNIQUE", lX)
   drawPair(lX, y2 + 20, hW, "Full Throttle:", st.fullThrottle)
   drawPair(rX, y2 + 20, hW, "Braking / Coast:", st.braking .. " / " .. st.coasting)
   drawPair(lX, y2 + 35, hW, "Handbrake:", st.handbrakeTime)
@@ -616,11 +805,7 @@ local function drawTelemetryWindow()
 
   -- Card 3: Mechanical, Assists & Finish Condition
   local y3 = y2 + 102
-  ui.drawRectFilled(vec2(pX, y3), vec2(pX + cW, y3 + 81), rgbm(0.10, 0.12, 0.16, 0.88), 4)
-  ui.setCursor(vec2(lX, y3 + 4))
-  ui.pushFont(ui.Font.Small)
-  ui.textColored("3. MECHANICAL, ASSISTS & FINISH CONDITION", rgbm(0.55, 0.78, 1, 1))
-  ui.popFont()
+  drawCardBox(pX, y3, cW, 81, "3. MECHANICAL, ASSISTS & FINISH CONDITION", lX)
   drawPair(lX, y3 + 20, hW, "Gear Shifts:", st.gearShifts)
   drawPair(rX, y3 + 20, hW, "Max RPM:", st.maxRpm)
   drawPair(lX, y3 + 35, hW, "Limiter Time:", st.limiterTime)
@@ -632,11 +817,7 @@ local function drawTelemetryWindow()
 
   -- Card 4: Stage Conditions & 9-Sector Splits vs #1
   local y4 = y3 + 87
-  ui.drawRectFilled(vec2(pX, y4), vec2(pX + cW, y4 + 114), rgbm(0.10, 0.12, 0.16, 0.88), 4)
-  ui.setCursor(vec2(lX, y4 + 4))
-  ui.pushFont(ui.Font.Small)
-  ui.textColored("4. STAGE CONDITIONS & 9-SECTOR SPLITS VS #1", rgbm(0.55, 0.78, 1, 1))
-  ui.popFont()
+  drawCardBox(pX, y4, cW, 114, "4. STAGE CONDITIONS & 9-SECTOR SPLITS VS #1", lX)
   drawPair(lX, y4 + 20, hW, "Weather:", st.weather)
   drawPair(rX, y4 + 20, hW, "Amb / Road:", st.temps)
   drawPair(lX, y4 + 35, hW, "Wind:", st.wind)
@@ -645,26 +826,28 @@ local function drawTelemetryWindow()
 
   local carPbSplits = st.carId and refSectorsByBucket["car_" .. string.lower(st.carId)] or nil
   local secY, boxW = y4 + 68, math.floor((cW - 16 - 32) / 9)
+  local sRad = math.max(0, t.radius - 3)
   for idx, sec in ipairs(st.sectors) do
     local bx = lX + (idx - 1) * (boxW + 4)
     local hasVal = (sec.time or 0) > 0
     local refSp = (carPbSplits and carPbSplits[idx] and carPbSplits[idx] > 0) and carPbSplits[idx] or nil
     local isF = true
     if hasVal and refSp and sec.time > (refSp + 0.005) then isF = false end
-    local bg = not hasVal and rgbm(0.16, 0.18, 0.24, 0.90) or (isF and rgbm(0.14, 0.42, 0.24, 0.90) or rgbm(0.48, 0.18, 0.18, 0.90))
-    local tx = not hasVal and rgbm(0.62, 0.67, 0.75, 0.95) or (isF and rgbm(0.65, 1, 0.75, 1) or rgbm(1, 0.72, 0.70, 1))
-    ui.drawRectFilled(vec2(bx, secY), vec2(bx + boxW, secY + 38), bg, 3)
+    local bg = not hasVal and t.secIdleBg or (isF and t.secFastBg or t.secSlowBg)
+    local tx = not hasVal and t.secIdleTx or (isF and t.secFastTx or t.secSlowTx)
+    ui.drawRectFilled(vec2(bx, secY), vec2(bx + boxW, secY + 38), bg, sRad)
     ui.setCursor(vec2(bx + 10, secY + 3))
-    ui.pushFont(ui.Font.Small)
-    ui.textColored(sec.label, rgbm(0.92, 0.94, 0.98, 1))
+    pushFontStyle("small")
+    ui.textColored(sec.label, t.textMain)
     ui.setCursor(vec2(bx + 4, secY + 20))
     ui.textColored(hasVal and string.format("%.2f", sec.time) or "--", tx)
-    ui.popFont()
+    popFontStyle()
   end
   
   -- Card 5: Driver Progression
   drawProgCard(pX, y4 + 120, cW, lX, rX, hW, st.prog, "5. DRIVER PROGRESSION (THIS CAR)")
 end
+
 -- === 06. MAIN UPDATE LOOP: TELEMETRY & LAUNCH START =======================
 local function updateHud(dt)
   timer = timer + dt
@@ -1092,14 +1275,15 @@ end
 -- === 08. MAIN LEADERBOARD UI & MODULE EXPORTS ===============================
 local function drawHudUI()
   if not hudVisible then return end
+  local t = getTheme()
   local isByCar = (activeTab == "car")
   local baseKey = isByCar and ("car_" .. selectedCarId) or ((selectedGroup ~= "") and ("grp_" .. selectedGroup) or "overall")
   local key = baseKey .. (standingFilter and "_ss" or "")
   local currentList = lists[key] or {}
   local selOff = 28
   local stripOff = (not settingsOpen and uiStore.showLiveStrip) and 56 or 0
-  local bodyH = settingsOpen and 126 or (78 + selOff + stripOff + math.max(1, #currentList) * 22 + extraHeight)
-  local winSize = vec2(winWidth, 32 + bodyH)
+  local bodyH = settingsOpen and 236 or (80 + selOff + stripOff + math.max(1, #currentList) * 22 + extraHeight)
+  local winSize = vec2(winWidth, 34 + bodyH)
   local mp = ui.mousePos()
   
   -- Bottom-right resize grip
@@ -1122,8 +1306,8 @@ local function drawHudUI()
   end
 
   -- Top header drag
-  local inHdr = not resizing and mp.x >= winPos.x and mp.x <= (winPos.x + winSize.x - 36)
-            and mp.y >= winPos.y and mp.y <= (winPos.y + 28)
+  local inHdr = not resizing and mp.x >= winPos.x and mp.x <= (winPos.x + winSize.x - 74)
+            and mp.y >= winPos.y and mp.y <= (winPos.y + 30)
   if inHdr and ui.mouseClicked(ui.MouseButton.Left) then
     dragging = true
     dragOffset = mp - winPos
@@ -1136,71 +1320,133 @@ local function drawHudUI()
       dragging = false
     end
   end
-  -- Main frame & title bar
-  ui.drawRectFilled(winPos, winPos + winSize, rgbm(0.06, 0.07, 0.09, 0.84), 6)
-  ui.drawRect(winPos, winPos + winSize, rgbm(0.35, 0.40, 0.48, 0.85), 6, 1.2)
+  -- Main frame & [RACE] HUD title bar
+  drawWinFrame(winPos, winSize)
   ui.setCursor(winPos + vec2(12, 6))
-  ui.pushFont(ui.Font.Title)
-  ui.textColored("[RACE] OFFICIAL TIMES", rgbm(0.95, 0.96, 0.98, 1))
-  ui.popFont()
+  pushFontStyle("title")
+  ui.textColored("[RACE] HUD", t.accent)
+  popFontStyle()
 
-  ui.setCursor(winPos + vec2(228, 9))
-  ui.pushFont(ui.Font.Small)
-  ui.textColored("(drag header | !hud or Alt+L)", rgbm(0.55, 0.58, 0.64, 0.85))
-  ui.popFont()
+  ui.setCursor(winPos + vec2(118, 10))
+  pushFontStyle("small")
+  ui.textColored(HUD_VERSION, t.textMuted)
+  popFontStyle()
 
-  if drawBtn(winPos + vec2(winSize.x - 68, 4), vec2(32, 20), "Opt", settingsOpen) then
+  if drawBtn(winPos + vec2(winSize.x - 68, 6), vec2(32, 20), "Opt", settingsOpen) then
     settingsOpen = not settingsOpen
     carDropdownOpen = false
+    groupDropdownOpen = false
   end
-  if drawBtn(winPos + vec2(winSize.x - 32, 4), vec2(24, 20), "X", false) then
+  if drawBtn(winPos + vec2(winSize.x - 32, 6), vec2(24, 20), "X", false) then
     hudVisible = false
     return
   end
 
-  -- In-window Settings view
+  -- In-window Settings & Theme Customizer view
   if settingsOpen then
-    local sx, sy, sw = winPos.x + 12, winPos.y + 34, winWidth - 24
-    if drawBtn(vec2(sx, sy), vec2(sw, 24), uiStore.showLiveStrip and "[x] Show Time & Sectors (Live Strip)" or "[ ] Show Time & Sectors (Live Strip)", uiStore.showLiveStrip) then
+    local sx, sy, sw = winPos.x + 12, winPos.y + 36, winWidth - 24
+    local curThemeId = uiStore.themeId or "wrc_dark"
+    local curFontId = uiStore.fontId or "segoe"
+
+    ui.setCursor(vec2(sx, sy))
+    pushFontStyle("small")
+    ui.textColored("THEME PRESET", t.cardTitle)
+    popFontStyle()
+    local thW = math.floor((sw - (#THEME_ORDER - 1) * 6) / #THEME_ORDER)
+    for idx, tid in ipairs(THEME_ORDER) do
+      local bx = sx + (idx - 1) * (thW + 6)
+      if drawBtn(vec2(bx, sy + 15), vec2(thW, 22), THEMES[tid].name, curThemeId == tid) then
+        uiStore.themeId = tid
+      end
+    end
+
+    ui.setCursor(vec2(sx, sy + 43))
+    pushFontStyle("small")
+    ui.textColored("TYPOGRAPHY", t.cardTitle)
+    popFontStyle()
+    local fnW = math.floor((sw - (#FONT_ORDER - 1) * 6) / #FONT_ORDER)
+    for idx, fid in ipairs(FONT_ORDER) do
+      local bx = sx + (idx - 1) * (fnW + 6)
+      if drawBtn(vec2(bx, sy + 58), vec2(fnW, 22), FONT_PRESETS[fid].name, curFontId == fid) then
+        uiStore.fontId = fid
+      end
+    end
+    local halfW = math.floor((sw - 6) / 2)
+    local opVal = uiStore.bgAlpha or 0.88
+    local opLabel = string.format("Window Opacity: %d%%", math.floor(opVal * 100 + 0.5))
+    if drawBtn(vec2(sx, sy + 86), vec2(halfW, 22), opLabel, false) then
+      local steps = { 0.65, 0.78, 0.88, 0.96 }
+      local nextOp = steps[1]
+      for i, v in ipairs(steps) do
+        if math.abs(opVal - v) < 0.04 then
+          nextOp = steps[(i % #steps) + 1]
+          break
+        end
+      end
+      uiStore.bgAlpha = nextOp
+    end
+
+    local radOverride = uiStore.cornerRadius or -1
+    local radLabel = (radOverride < 0) and ("Corners: Theme (" .. t.radius .. "px)")
+      or ((radOverride == 0) and "Corners: Sharp (0px)" or ("Corners: Rounded (" .. radOverride .. "px)"))
+    if drawBtn(vec2(sx + halfW + 6, sy + 86), vec2(halfW, 22), radLabel, radOverride >= 0) then
+      local rSteps = { -1, 0, 4, 8 }
+      local nextR = -1
+      for i, v in ipairs(rSteps) do
+        if radOverride == v then
+          nextR = rSteps[(i % #rSteps) + 1]
+          break
+        end
+      end
+      uiStore.cornerRadius = nextR
+    end
+
+    if drawBtn(vec2(sx, sy + 114), vec2(sw, 22), uiStore.showLiveStrip and "[x] Show Time & Sectors (Live Strip)" or "[ ] Show Time & Sectors (Live Strip)", uiStore.showLiveStrip) then
       uiStore.showLiveStrip = not uiStore.showLiveStrip
     end
-    ui.setCursor(vec2(sx + 4, sy + 28))
-    ui.pushFont(ui.Font.Small)
-    ui.textColored(string.format("Dynamic Stage Span: Start %.4f -> Finish %.4f (9 equal slices)", targetStartSp or 0, learnedFinishSp or 1), rgbm(0.65, 0.72, 0.82, 0.95))
-    ui.popFont()
-    if drawBtn(vec2(sx, sy + 48), vec2(math.floor((sw - 8) / 2), 24), "Refresh Times (!lb)", false) then
+
+    ui.setCursor(vec2(sx + 2, sy + 141))
+    pushFontStyle("small")
+    ui.textColored(string.format("Shortcuts: !hud or Alt+L  |  Stage Span: %.4f -> %.4f", targetStartSp or 0, learnedFinishSp or 1), t.textMuted)
+    popFontStyle()
+
+    if drawBtn(vec2(sx, sy + 159), vec2(halfW, 22), "Refresh Times (!lb)", false) then
       sendCmd("LB")
     end
-    if drawBtn(vec2(sx + math.floor((sw - 8) / 2) + 8, sy + 48), vec2(math.floor((sw - 8) / 2), 24), "Reset Window Positions", false) then
+    if drawBtn(vec2(sx + halfW + 6, sy + 159), vec2(halfW, 22), "Reset Style & Layout", false) then
       winPos = vec2(30, 180)
       winWidth = 520
       extraHeight = 0
       telWinPos = vec2(564, 180)
       uiStore.winX, uiStore.winY, uiStore.winW, uiStore.extraH = 30, 180, 520, 0
       uiStore.telX, uiStore.telY = 564, 180
+      uiStore.themeId = "wrc_dark"
+      uiStore.fontId = "segoe"
+      uiStore.bgAlpha = 0.88
+      uiStore.cornerRadius = -1
     end
-    if drawBtn(vec2(sx, sy + 80), vec2(sw, 24), "< Back to Leaderboard", true) then
+
+    if drawBtn(vec2(sx, sy + 189), vec2(sw, 24), "< Back to Leaderboard", true) then
       settingsOpen = false
     end
     drawTelemetryWindow()
     return
   end
-
   -- Filter tabs
-  if drawBtn(winPos + vec2(12, 32), vec2(78, 22), "Overall", activeTab == "overall") then
+  if drawBtn(winPos + vec2(12, 34), vec2(78, 22), "Overall", activeTab == "overall") then
     activeTab = "overall"
     carDropdownOpen = false
   end
-  if drawBtn(winPos + vec2(96, 32), vec2(78, 22), "By Car", activeTab == "car") then
+  if drawBtn(winPos + vec2(96, 34), vec2(78, 22), "By Car", activeTab == "car") then
     activeTab = "car"
     groupDropdownOpen = false
   end
-  if drawBtn(winPos + vec2(182, 32), vec2(168, 22), standingFilter and "[x] Launch Start Only" or "[ ] Launch Start Only", standingFilter) then
+  if drawBtn(winPos + vec2(182, 34), vec2(168, 22), standingFilter and "[x] Launch Start Only" or "[ ] Launch Start Only", standingFilter) then
     standingFilter = not standingFilter
   end
 
   -- Group / By-Car selector button
-  local ddPos, ddSize = winPos + vec2(12, 60), vec2(winWidth - 24, 22)
+  local ddPos, ddSize = winPos + vec2(12, 62), vec2(winWidth - 24, 22)
   local selGrp = getCarGroupLabel(selectedCarId)
   if not isByCar then
     local dispGrp = (selectedGroup ~= "") and selectedGroup or "All Rally"
@@ -1213,51 +1459,53 @@ local function drawHudUI()
   end
   
   -- Launch start status bar
-  local barPos, barSize = winPos + vec2(12, 60 + selOff), vec2(winWidth - 24, 20)
-  ui.drawRectFilled(barPos, barPos + barSize, rgbm(0.10, 0.12, 0.15, 0.90), 4)
+  local barPos, barSize = winPos + vec2(12, 62 + selOff), vec2(winWidth - 24, 20)
+  local barRad = math.max(0, t.radius - 2)
+  ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, barRad)
   if armDesynced then
-    ui.drawRectFilled(barPos, barPos + barSize, rgbm(0.75, 0.18, 0.18, 0.90), 4)
+    ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, barRad)
     ui.setCursor(barPos + vec2(8, 3))
-    ui.pushFont(ui.Font.Small)
+    pushFontStyle("small")
     ui.textColored("LAUNCH START: SERVER DESYNC - RE-ARM AT START!", rgbm(1, 0.95, 0.95, 1))
-    ui.popFont()
+    popFontStyle()
   elseif stageArmed then
-    ui.drawRectFilled(barPos, barPos + barSize, serverConfirmedArm and rgbm(0.14, 0.55, 0.25, 0.85) or rgbm(0.75, 0.48, 0.10, 0.90), 4)
+    ui.drawRectFilled(barPos, barPos + barSize, serverConfirmedArm and t.armedBg or t.syncingBg, barRad)
     ui.setCursor(barPos + vec2(8, 3))
-    ui.pushFont(ui.Font.Small)
+    pushFontStyle("small")
     ui.textColored(serverConfirmedArm and "SYNCED - LAUNCH START ARMED! GO!" or "LAUNCH START: SYNCING WITH SERVER...", rgbm(0.95, 1, 0.96, 1))
-    ui.popFont()
+    popFontStyle()
   elseif holdTimer > 0 then
     local pct = math.min(1, holdTimer / armDuration)
-    ui.drawRectFilled(barPos, barPos + vec2(barSize.x * pct, barSize.y), rgbm(0.85, 0.55, 0.12, 0.85), 4)
+    ui.drawRectFilled(barPos, barPos + vec2(barSize.x * pct, barSize.y), t.syncingBg, barRad)
     ui.setCursor(barPos + vec2(8, 3))
-    ui.pushFont(ui.Font.Small)
+    pushFontStyle("small")
     ui.textColored(string.format("LAUNCH START: ARMING... %d%%", math.floor(pct * 100)), rgbm(1, 0.96, 0.88, 1))
-    ui.popFont()
+    popFontStyle()
   else
     local cC = ac.getCar(0)
     local spS = cC and string.format("sp: %.3f", cC.splinePosition) or "sp: ?"
     ui.setCursor(barPos + vec2(8, 3))
-    ui.pushFont(ui.Font.Small)
-    ui.textColored("LAUNCH START: DISENGAGED (" .. spS .. " | Handbrake 1.5s at start line)", rgbm(0.65, 0.69, 0.76, 0.95))
-    ui.popFont()
+    pushFontStyle("small")
+    ui.textColored("LAUNCH START: DISENGAGED (" .. spS .. " | Handbrake 1.5s at start line)", t.textMuted)
+    popFontStyle()
   end
 
   -- Optional Live Timer & Dynamic 9-Sector Strip
   if uiStore.showLiveStrip then
-    local stPos, stSize = vec2(winPos.x + 12, winPos.y + 84 + selOff), vec2(winWidth - 24, 50)
-    ui.drawRectFilled(stPos, stPos + stSize, rgbm(0.09, 0.11, 0.14, 0.92), 4)
+    local stPos, stSize = vec2(winPos.x + 12, winPos.y + 86 + selOff), vec2(winWidth - 24, 50)
+    ui.drawRectFilled(stPos, stPos + stSize, t.cardBg, barRad)
     local liveMs = telRec.active and (ac.getCar(0) and ac.getCar(0).lapTimeMs or (telRec.runElapsed * 1000)) or lastRunTimeMs
     local stateLbl = telRec.active and "LIVE" or (telRec.finishedRun and "FINISHED" or "READY")
-    local stateCol = telRec.active and rgbm(0.45, 0.95, 0.60, 1) or (telRec.finishedRun and rgbm(1, 0.85, 0.35, 1) or rgbm(0.65, 0.70, 0.78, 0.95))
+    local stateCol = telRec.active and t.gainText or (telRec.finishedRun and t.gold or t.textMuted)
     ui.setCursor(stPos + vec2(8, 3))
-    ui.pushFont(ui.Font.Small)
+    pushFontStyle("small")
     ui.textColored("STAGE TIMER: " .. formatLiveTimer(liveMs) .. "  [" .. stateLbl .. "]", stateCol)
-    ui.popFont()
+    popFontStyle()
 
     local pbSplits = refSectorsByBucket[string.lower(ac.getCarID(0) or "")]
     local boxW = math.floor((stSize.x - 16 - 32) / 9)
     local bY = stPos.y + 18
+    local sRad = math.max(0, t.radius - 3)
     local prevCum = 0
     for s = 1, 9 do
       local bx = stPos.x + 8 + (s - 1) * (boxW + 4)
@@ -1269,32 +1517,37 @@ local function drawHudUI()
       local delta = (hit and pbVal) and (splitVal - pbVal) or nil
       local isF = true
       if delta ~= nil and delta > 0.005 then isF = false end
-      local bg = not hit and rgbm(0.14, 0.16, 0.21, 0.90) or (isF and rgbm(0.14, 0.42, 0.24, 0.92) or rgbm(0.48, 0.18, 0.18, 0.92))
-      local tx = not hit and rgbm(0.55, 0.60, 0.68, 0.90) or (isF and rgbm(0.68, 1, 0.76, 1) or rgbm(1, 0.72, 0.70, 1))
+      local bg = not hit and t.secIdleBg or (isF and t.secFastBg or t.secSlowBg)
+      local tx = not hit and t.secIdleTx or (isF and t.secFastTx or t.secSlowTx)
       local lbl = not hit and "--" or (delta and string.format("%+.2f", delta) or string.format("%.2f", splitVal))
-      ui.drawRectFilled(vec2(bx, bY), vec2(bx + boxW, bY + 28), bg, 3)
+      ui.drawRectFilled(vec2(bx, bY), vec2(bx + boxW, bY + 28), bg, sRad)
       ui.setCursor(vec2(bx + 4, bY + 2))
-      ui.pushFont(ui.Font.Small)
-      ui.textColored("S" .. s, rgbm(0.90, 0.93, 0.98, 1))
+      pushFontStyle("small")
+      ui.textColored("S" .. s, t.textMain)
       ui.setCursor(vec2(bx + 4, bY + 14))
       ui.textColored(lbl, tx)
-      ui.popFont()
+      popFontStyle()
     end
   end
 
   -- Leaderboard rows
   local anyDropdownOpen = groupDropdownOpen or carDropdownOpen
-  local tStartY, cColX, tColX, gColX = 88 + selOff + stripOff, math.floor(winWidth * 0.31), winWidth - 150, winWidth - 74
+  local tStartY, cColX, tColX, gColX = 90 + selOff + stripOff, math.floor(winWidth * 0.31), winWidth - 150, winWidth - 74
   if #currentList == 0 then
     ui.setCursor(winPos + vec2(12, tStartY))
-    ui.textColored("No clean times recorded yet for this filter.", rgbm(0.75, 0.75, 0.75, 1))
+    pushFontStyle("main")
+    ui.textColored("No clean times recorded yet for this filter.", t.textMuted)
+    popFontStyle()
   else
     local firstMs = parseLapTimeMs(currentList[1].time)
     for i, row in ipairs(currentList) do
       local y = tStartY + (i - 1) * 22
       local rX, rY, rW, rH = winPos.x + 8, winPos.y + y - 2, winWidth - 16, 20
+      if i % 2 == 0 then
+        ui.drawRectFilled(vec2(rX, rY), vec2(rX + rW, rY + rH), t.rowAlt, 3)
+      end
       if not anyDropdownOpen and isHovered(rX, rY, rW, rH) then
-        ui.drawRectFilled(vec2(rX, rY), vec2(rX + rW, rY + rH), rgbm(0.22, 0.27, 0.36, 0.65), 3)
+        ui.drawRectFilled(vec2(rX, rY), vec2(rX + rW, rY + rH), t.rowHover, 3)
       end
       if not anyDropdownOpen and isClicked(rX, rY, rW, rH) then
         local reqKey = key .. "|" .. tostring(i)
@@ -1310,20 +1563,22 @@ local function drawHudUI()
           ac.sendChatMessage("!stat|" .. reqKey)
         end
       end
-      local col = (i == 1) and rgbm(1, 0.84, 0.25, 1) or rgbm(0.92, 0.92, 0.92, 1)
+      local col = (i == 1) and t.gold or ((i == 2) and t.silver or ((i == 3) and t.bronze or t.textMain))
+      pushFontStyle("main")
       ui.setCursor(winPos + vec2(12, y))
       ui.textColored(row.rank .. " " .. row.driver, col)
       ui.setCursor(winPos + vec2(cColX, y))
-      ui.textColored(row.car, rgbm(0.75, 0.80, 0.88, 1))
+      ui.textColored(row.car, t.textMuted)
       ui.setCursor(winPos + vec2(tColX, y))
       ui.textColored(row.time, col)
       if i > 1 and firstMs then
         local rMs = parseLapTimeMs(row.time)
         if rMs then
           ui.setCursor(winPos + vec2(gColX, y))
-          ui.textColored(formatGapMs(rMs - firstMs), rgbm(0.95, 0.55, 0.45, 0.95))
+          ui.textColored(formatGapMs(rMs - firstMs), t.gapText)
         end
       end
+      popFontStyle()
     end
   end
 
@@ -1331,8 +1586,8 @@ local function drawHudUI()
   if not isByCar and groupDropdownOpen and #carOrder > 0 then
     local grpOrder = getGroupedCars()
     local mPos, mSize = vec2(ddPos.x, ddPos.y + ddSize.y + 2), vec2(ddSize.x, #grpOrder * 22 + 4)
-    ui.drawRectFilled(mPos, mPos + mSize, rgbm(0.08, 0.09, 0.12, 0.98), 4)
-    ui.drawRect(mPos, mPos + mSize, rgbm(0.55, 0.62, 0.75, 0.95), 4, 1.2)
+    ui.drawRectFilled(mPos, mPos + mSize, t.dropBg, barRad)
+    ui.drawRect(mPos, mPos + mSize, t.dropBorder, barRad, 1.2)
     for idx, grp in ipairs(grpOrder) do
       if drawBtn(vec2(mPos.x + 2, mPos.y + 2 + (idx - 1) * 22), vec2(mSize.x - 4, 20), grp, selectedGroup == grp) then
         selectedGroup = grp
@@ -1350,8 +1605,8 @@ local function drawHudUI()
     local gW = math.max(150, math.floor(ddSize.x * 0.38))
     local gPos = vec2(ddPos.x, ddPos.y + ddSize.y + 2)
     local gSize = vec2(gW, #grpOrder * 22 + 4)
-    ui.drawRectFilled(gPos, gPos + gSize, rgbm(0.08, 0.09, 0.12, 0.98), 4)
-    ui.drawRect(gPos, gPos + gSize, rgbm(0.55, 0.62, 0.75, 0.95), 4, 1.2)
+    ui.drawRectFilled(gPos, gPos + gSize, t.dropBg, barRad)
+    ui.drawRect(gPos, gPos + gSize, t.dropBorder, barRad, 1.2)
     for idx, grp in ipairs(grpOrder) do
       local bPos = vec2(gPos.x + 2, gPos.y + 2 + (idx - 1) * 22)
       local bSz = vec2(gSize.x - 4, 20)
@@ -1368,8 +1623,8 @@ local function drawHudUI()
       local cW = ddSize.x - gW - 4
       local cPos = vec2(gPos.x + gW + 4, gPos.y)
       local cSize = vec2(cW, #subCars * 22 + 4)
-      ui.drawRectFilled(cPos, cPos + cSize, rgbm(0.08, 0.09, 0.12, 0.98), 4)
-      ui.drawRect(cPos, cPos + cSize, rgbm(0.55, 0.62, 0.75, 0.95), 4, 1.2)
+      ui.drawRectFilled(cPos, cPos + cSize, t.dropBg, barRad)
+      ui.drawRect(cPos, cPos + cSize, t.dropBorder, barRad, 1.2)
       for idx, cid in ipairs(subCars) do
         if drawBtn(vec2(cPos.x + 2, cPos.y + 2 + (idx - 1) * 22), vec2(cSize.x - 4, 20), getCarLabel(cid), selectedCarId == cid) then
           selectedCarId = cid
@@ -1378,8 +1633,8 @@ local function drawHudUI()
       end
     end
   end
-  
--- Close open dropdowns when clicking outside
+
+  -- Close open dropdowns when clicking outside
   if anyDropdownOpen and ui.mouseClicked(ui.MouseButton.Left) and not isHovered(ddPos.x, ddPos.y, ddSize.x, ddSize.y) then
     local inMenu = false
     if not isByCar and groupDropdownOpen then
@@ -1400,10 +1655,11 @@ local function drawHudUI()
 
   -- Resize handle lines & telemetry window
   local br = winPos + winSize
-  ui.drawLine(br - vec2(12, 3), br - vec2(3, 12), rgbm(0.65, 0.70, 0.78, 0.85), 1.5)
-  ui.drawLine(br - vec2(7, 3), br - vec2(3, 7), rgbm(0.65, 0.70, 0.78, 0.85), 1.5)
+  ui.drawLine(br - vec2(12, 3), br - vec2(3, 12), t.textMuted, 1.5)
+  ui.drawLine(br - vec2(7, 3), br - vec2(3, 7), t.textMuted, 1.5)
   drawTelemetryWindow()
 end
+
 
 return {
   update = updateHud,
