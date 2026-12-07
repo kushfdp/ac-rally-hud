@@ -1,7 +1,7 @@
 -- ============================================================================
 -- [RACE] HUD & TELEMETRY SUITE (rally_hud.lua)
 -- ============================================================================
-local HUD_VERSION = "v1.4.5"
+local HUD_VERSION = "v1.5.0-beta"
 
 -- === 01. STATE & CONFIGURATION ==============================================
 local lists = { overall = {}, overall_ss = {} }
@@ -25,8 +25,20 @@ local uiStore = ac.storage({
   cornerRadius = -1,
   uiScale = 1.0,
   autoScale = false,
-  timerSize = "medium"
+  timerSize = "medium",
+  animBoot = true,
+  animButtons = true,
+  animLb = true,
+  animTel = true
 })
+
+local animState = {
+  bootTimer = 0,
+  lbReveal = 0,
+  telHeight = 128,
+  telAlpha = 0,
+  btnHover = {}
+}
 
 -- === 01B. MODULAR THEME & TYPOGRAPHY ENGINE =================================
 local THEME_ORDER = { "wrc_dark", "night_stage", "motec_cyan", "frosted_glass" }
@@ -729,10 +741,21 @@ local function drawBtn(pos, sz, lbl, act, role)
   local fW = math.max(sz.x, math.ceil(m.x) + 16)
   local fH = math.max(sz.y, math.ceil(m.y) + 8)
   local hov = isHovered(pos.x, pos.y, fW, fH)
+  local bKey = lbl .. "_" .. tostring(math.floor(pos.x)) .. "_" .. tostring(math.floor(pos.y))
+  local hProg = hov and 1.0 or 0.0
+  if uiStore.animButtons then
+    local prev = animState.btnHover[bKey] or 0
+    local dt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
+    hProg = prev + (hProg - prev) * math.min(1, dt * 16)
+    animState.btnHover[bKey] = hProg
+  end
   local bg = act and T.btnActive or (hov and T.btnHover or T.btnBg)
   local bd = act and T.accent or (hov and T.btnHoverBorder or T.btnBorder)
   local tx = (act or hov) and T.titleText or T.textPrimary
   ui.drawRectFilled(pos, pos + vec2(fW, fH), bg, T.cardRadius)
+  if uiStore.animButtons and not act and hProg > 0.02 then
+    ui.drawRectFilled(pos + vec2(1, 1), pos + vec2(1 + (fW - 2) * hProg, fH - 1), T.accentSoft, T.cardRadius)
+  end
   ui.drawRect(pos, pos + vec2(fW, fH), bd, T.cardRadius, act and 1.2 or 1)
   ui.setCursor(pos + vec2(8, math.max(2, math.floor((fH - m.y) * 0.5))))
   ui.textColored(lbl, tx)
@@ -766,10 +789,21 @@ local function drawProgCard(pX, y, cW, lX, rX, hW, pr, title)
 end
 
 local function drawTelemetryWindow()
-  if not telWinOpen or not selectedRunStat then return end
+  if not telWinOpen or not selectedRunStat then
+    animState.telHeight = 128
+    return
+  end
   local t = getTheme()
   local st = selectedRunStat
-  local tSz = st.isLoading and vec2(470, 128) or (st.isLegacy and vec2(470, 198) or vec2(470, 506))
+  local targetH = st.isLoading and 128 or (st.isLegacy and 198 or 506)
+  if uiStore.animTel then
+    local dt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
+    animState.telHeight = animState.telHeight + (targetH - animState.telHeight) * math.min(1, dt * 14)
+    if math.abs(targetH - animState.telHeight) < 1.5 then animState.telHeight = targetH end
+  else
+    animState.telHeight = targetH
+  end
+  local tSz = vec2(470, math.floor(animState.telHeight))
   local mp = ui.mousePos()
 
   -- Drag header
@@ -1414,8 +1448,44 @@ local function drawHudUI()
     end
   end
 
-  -- Main frame & dynamic [RACE] HUD title bar
+local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
+  if uiStore.animBoot and animState.bootTimer < 1.15 then
+    animState.bootTimer = animState.bootTimer + frameDt
+  end
+  if uiStore.animLb and animState.lbReveal < 1.0 then
+    animState.lbReveal = math.min(1.0, animState.lbReveal + frameDt * 4.5)
+  elseif not uiStore.animLb then
+    animState.lbReveal = 1.0
+  end
+
+  -- Main frame
   drawWinFrame(winPos, winSize)
+
+  -- Optional automotive dash boot sequence (1.15s fade + sweep line)
+  if uiStore.animBoot and animState.bootTimer < 1.15 then
+    local p = animState.bootTimer / 1.15
+    local alpha = (p < 0.25) and (p / 0.25) or ((p > 0.78) and ((1.0 - p) / 0.22) or 1.0)
+    alpha = math.max(0, math.min(1, alpha))
+    local sweepW = (winSize.x - 48) * math.min(1, p * 1.35)
+    local cx = winPos.x + math.floor((winSize.x - titleM.x) * 0.5)
+    local cy = winPos.y + math.floor(winSize.y * 0.5) - 16
+    ui.setCursor(vec2(cx, cy))
+    pushFontStyle("title")
+    ui.textColored("[RACE] HUD", rgbm(t.accent.r, t.accent.g, t.accent.b, alpha))
+    popFontStyle()
+    pushFontStyle("small")
+    local vM = ui.measureText(HUD_VERSION)
+    ui.setCursor(vec2(winPos.x + math.floor((winSize.x - vM.x) * 0.5), cy + titleM.y + 4))
+    ui.textColored(HUD_VERSION, rgbm(t.textMuted.r, t.textMuted.g, t.textMuted.b, alpha))
+    popFontStyle()
+    local barY = cy + titleM.y + vM.y + 12
+    local barX = winPos.x + 24
+    ui.drawRectFilled(vec2(barX, barY), vec2(winPos.x + winSize.x - 24, barY + 2), rgbm(t.cardBg.r, t.cardBg.g, t.cardBg.b, alpha), 1)
+    ui.drawRectFilled(vec2(barX, barY), vec2(barX + sweepW, barY + 2), rgbm(t.accent.r, t.accent.g, t.accent.b, alpha), 1)
+    return
+  end
+
+  -- Dynamic [RACE] HUD title bar
   local titleY = winPos.y + math.max(5, math.floor((hdrH - titleM.y) * 0.5))
   ui.setCursor(vec2(winPos.x + 12, titleY))
   pushFontStyle("title")
@@ -1437,9 +1507,12 @@ local function drawHudUI()
   local optClicked = drawBtn(menuBtnPos, menuBtnSz, "", settingsOpen, "small")
   local menuHov = isHovered(menuBtnPos.x, menuBtnPos.y, menuBtnSz.x, menuBtnSz.y)
   local targetAnim = (menuHov or settingsOpen) and 1.0 or 0.0
-  local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
-  menuHoverAnim = menuHoverAnim + (targetAnim - menuHoverAnim) * math.min(1, frameDt * 14)
-
+  if uiStore.animButtons then
+    menuHoverAnim = menuHoverAnim + (targetAnim - menuHoverAnim) * math.min(1, frameDt * 14)
+  else
+    menuHoverAnim = targetAnim
+  end
+  
   local iconCol = (menuHov or settingsOpen) and t.titleText or t.textPrimary
   local lx1 = menuBtnPos.x + 7
   local fullW = (menuBtnSz.x - 14)
@@ -1604,8 +1677,37 @@ local function drawHudUI()
       end
     end)
 
+    -- 3. ANIMATION TOGGLES CARD
     optY = optY + smallBtnH + gap
-    if not themeDropdownOpen and drawBtn(vec2(sx, optY), vec2(sw, smallBtnH), uiStore.showLiveStrip and "[x] Show Time & Sectors (Live Strip)" or "[ ] Show Time & Sectors (Live Strip)", uiStore.showLiveStrip, "small") then
+    local animCardH = cardHdrH + (smallBtnH * 2) + (gap * 2) + 4
+    drawAccentCard(sx, optY, sw, animCardH, t)
+    ui.setCursor(vec2(tx, optY + 4))
+    pushFontStyle("small")
+    ui.textColored("ANIMATIONS", t.cardTitle)
+    popFontStyle()
+    local aR1 = optY + cardHdrH
+    if not anyOptDrop and drawBtn(vec2(tx, aR1), vec2(tHalf, smallBtnH), uiStore.animButtons and "[x] Buttons" or "[ ] Buttons", uiStore.animButtons, "small") then
+      uiStore.animButtons = not uiStore.animButtons
+    end
+    if not anyOptDrop and drawBtn(vec2(tx + tHalf + 6, aR1), vec2(tHalf, smallBtnH), uiStore.animLb and "[x] Leaderboards" or "[ ] Leaderboards", uiStore.animLb, "small") then
+      uiStore.animLb = not uiStore.animLb
+      if uiStore.animLb then animState.lbReveal = 0 end
+    end
+    local aR2 = aR1 + smallBtnH + gap
+    if not anyOptDrop and drawBtn(vec2(tx, aR2), vec2(tHalf, smallBtnH), uiStore.animTel and "[x] Telemetry" or "[ ] Telemetry", uiStore.animTel, "small") then
+      uiStore.animTel = not uiStore.animTel
+    end
+    local bootW = math.floor(tHalf * 0.64)
+    if not anyOptDrop and drawBtn(vec2(tx + tHalf + 6, aR2), vec2(bootW, smallBtnH), uiStore.animBoot and "[x] Boot" or "[ ] Boot", uiStore.animBoot, "small") then
+      uiStore.animBoot = not uiStore.animBoot
+    end
+    if not anyOptDrop and drawBtn(vec2(tx + tHalf + 10 + bootW, aR2), vec2(tHalf - bootW - 4, smallBtnH), "Play", false, "small") then
+      animState.bootTimer = 0
+      settingsOpen = false
+    end
+    optY = optY + animCardH + gap
+
+    if not anyOptDrop and drawBtn(vec2(sx, optY), vec2(sw, smallBtnH), uiStore.showLiveStrip and "[x] Show Time & Sectors (Live Strip)" or "[ ] Show Time & Sectors (Live Strip)", uiStore.showLiveStrip, "small") then
       uiStore.showLiveStrip = not uiStore.showLiveStrip
     end
 
@@ -1697,6 +1799,7 @@ local function drawHudUI()
   if ovClicked then
     activeTab = "overall"
     carDropdownOpen = false
+    animState.lbReveal = 0
   end
   tabX = tabX + ovW + gap
 
@@ -1704,13 +1807,16 @@ local function drawHudUI()
   if carClicked then
     activeTab = "car"
     groupDropdownOpen = false
+    animState.lbReveal = 0
   end
   tabX = tabX + carW + gap
 
   local ssClicked = drawBtn(vec2(tabX, curY), vec2(150, btnH), standingFilter and "[x] Launch Start Only" or "[ ] Launch Start Only", standingFilter)
   if ssClicked then
     standingFilter = not standingFilter
+    animState.lbReveal = 0
   end
+  
   curY = curY + ovH + gap
 
   -- Section 2: Group / By-Car selector button
@@ -1911,18 +2017,20 @@ if #currentList == 0 then
           end
         end
       end
+      local rowP = uiStore.animLb and math.max(0, math.min(1, (animState.lbReveal * 1.4) - (i - 1) * 0.06)) or 1.0
+      local slideX = math.floor((1.0 - rowP) * 14)
       local col = (i == 1) and t.gold or ((i == 2) and t.silver or ((i == 3) and t.bronze or t.rankRest))
       pushFontStyle("main")
-      ui.setCursor(vec2(padX, y))
+      ui.setCursor(vec2(padX + slideX, y))
       ui.textColored(row.rank .. " " .. row.driver, col)
-      ui.setCursor(vec2(cColX, y))
+      ui.setCursor(vec2(cColX + slideX, y))
       ui.textColored(row.car, t.textMuted)
-      ui.setCursor(vec2(tColX, y))
+      ui.setCursor(vec2(tColX + slideX, y))
       ui.textColored(row.time, col)
       if i > 1 and firstMs then
         local rMs = parseLapTimeMs(row.time)
         if rMs then
-          ui.setCursor(vec2(gColX, y))
+          ui.setCursor(vec2(gColX + slideX, y))
           ui.textColored(formatGapMs(rMs - firstMs), t.gapText)
         end
       end
