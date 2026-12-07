@@ -8,7 +8,7 @@ local lists = { overall = {}, overall_ss = {} }
 local carOrder, carLabels, carGroups = {}, {}, {}
 local activeTab, selectedCarId, selectedGroup, hoveredGroup = "overall", "", "", ""
 local carDropdownOpen, groupDropdownOpen, themeDropdownOpen, fontDropdownOpen, carInitialized, groupInitialized, standingFilter, hudVisible, initialSynced, lbReceived, settingsOpen = false, false, false, false, false, false, false, true, false, false, false
-local timer, keyCooldown = 0, 0
+local timer, keyCooldown, menuHoverAnim = 0, 0, 0
 local refSectorsByBucket, learnedFinishSp, lastRunTimeMs = {}, 1.0, 0
 
 -- Persistent UI layout & theme storage (survives hot-reloads & game restarts)
@@ -1435,11 +1435,22 @@ local function drawHudUI()
   end
   local menuBtnPos, menuBtnSz = vec2(winPos.x + winSize.x - xW - 36, topBtnY), vec2(26, 20)
   local optClicked = drawBtn(menuBtnPos, menuBtnSz, "", settingsOpen, "small")
-  local iconCol = (settingsOpen or isHovered(menuBtnPos.x, menuBtnPos.y, menuBtnSz.x, menuBtnSz.y)) and t.titleText or t.textPrimary
-  local lx1, lx2 = menuBtnPos.x + 7, menuBtnPos.x + menuBtnSz.x - 7
-  for lineIdx = 0, 2 do
-    local ly = menuBtnPos.y + 6 + lineIdx * 4
-    ui.drawLine(vec2(lx1, ly), vec2(lx2, ly), iconCol, 1.5)
+  local menuHov = isHovered(menuBtnPos.x, menuBtnPos.y, menuBtnSz.x, menuBtnSz.y)
+  local targetAnim = (menuHov or settingsOpen) and 1.0 or 0.0
+  local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
+  menuHoverAnim = menuHoverAnim + (targetAnim - menuHoverAnim) * math.min(1, frameDt * 14)
+
+  local iconCol = (menuHov or settingsOpen) and t.titleText or t.textPrimary
+  local lx1 = menuBtnPos.x + 7
+  local fullW = (menuBtnSz.x - 14)
+  local lineScales = {
+    0.50 + 0.50 * menuHoverAnim,
+    0.75 + 0.25 * menuHoverAnim,
+    1.00
+  }
+  for lineIdx = 1, 3 do
+    local ly = menuBtnPos.y + 6 + (lineIdx - 1) * 4
+    ui.drawLine(vec2(lx1, ly), vec2(lx1 + fullW * lineScales[lineIdx], ly), iconCol, 1.5)
   end
   if optClicked then
     settingsOpen = not settingsOpen
@@ -1449,7 +1460,6 @@ local function drawHudUI()
     themeDropdownOpen = false
     fontDropdownOpen = false
   end
-
   local viewTop = winPos.y + hdrH
   local viewBot = winPos.y + winSize.y - 8
   local viewH = math.max(40, viewBot - viewTop)
