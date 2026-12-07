@@ -238,7 +238,7 @@ local dragOffset, resizeStartMouse, resizeStartSize = vec2(0, 0), vec2(0, 0), ve
 
 -- Telemetry inspector window state
 local telWinOpen, telWinPos, telDragging = false, vec2(uiStore.telX, uiStore.telY), false
-local telDragOffset, selectedRunStat, pendingInspectMeta = vec2(0, 0), nil, nil
+local telDragOffset, selectedRunStat, pendingInspectMeta, queuedStatReq = vec2(0, 0), nil, nil, nil
 local lastStatKey, statCooldown = "", 0
 
 -- Launch start state machine
@@ -682,6 +682,7 @@ local function makePlaceholderStat(row, rk, fMs, stLbl, isLeg, progRaw)
   end
   return {
     isLegacy = isLeg and true or false,
+    isLoading = not isLeg,
     driver = row.driver, car = row.car, subtitle = row.car .. " | " .. stLbl,
     time = row.time, gap = (rk == 1) and "LEADER" or formatGapMs(rMs - (fMs or rMs)),
     launchStart = standingFilter and "Yes" or "No", zeroToHundred = "...",
@@ -791,9 +792,14 @@ local function drawTelemetryWindow()
   ui.textColored("[RUN TELEMETRY] " .. st.driver, t.accent)
   popFontStyle()
 
+  local dispSub = st.subtitle or st.car
+  if st.isLoading then
+    local dots = string.rep(".", (math.floor(timer * 3) % 3) + 1)
+    dispSub = st.car .. " | Loading telemetry" .. dots
+  end
   ui.setCursor(telWinPos + vec2(12, 26))
   pushFontStyle("small")
-  ui.textColored(st.subtitle or st.car, t.textMuted)
+  ui.textColored(dispSub, st.isLoading and t.accent or t.textMuted)
   popFontStyle()
 
   if drawBtn(telWinPos + vec2(tSz.x - 32, 6), vec2(24, 20), "X", false) then
@@ -892,7 +898,16 @@ end
 local function updateHud(dt)
   timer = timer + dt
   if keyCooldown > 0 then keyCooldown = keyCooldown - dt end
-  if statCooldown > 0 then statCooldown = statCooldown - dt end
+  if statCooldown > 0 then
+    statCooldown = statCooldown - dt
+  elseif queuedStatReq then
+    local q = queuedStatReq
+    queuedStatReq = nil
+    lastStatKey = q.key
+    statCooldown = 1.6
+    pendingInspectMeta = q.meta
+    ac.sendChatMessage("!stat|" .. q.key)
+  end
   if ac.isKeyDown(ac.KeyIndex.Menu) and ac.isKeyDown(ac.KeyIndex.L) and keyCooldown <= 0 then
     hudVisible = not hudVisible
     keyCooldown = 0.35
@@ -1812,12 +1827,18 @@ local function drawHudUI()
           telWinPos = vec2(winPos.x + winWidth + 12, winPos.y)
           telWinOpen = true
         end
-        if reqKey ~= lastStatKey and statCooldown <= 0 then
-          lastStatKey = reqKey
-          statCooldown = 0.75
-          pendingInspectMeta = { row = row, rank = i, firstMs = firstMs, standing = standingFilter }
+        if reqKey ~= lastStatKey then
+          local meta = { row = row, rank = i, firstMs = firstMs, standing = standingFilter }
           selectedRunStat = makePlaceholderStat(row, i, firstMs, "Loading telemetry...")
-          ac.sendChatMessage("!stat|" .. reqKey)
+          if statCooldown <= 0 then
+            lastStatKey = reqKey
+            statCooldown = 1.6
+            pendingInspectMeta = meta
+            queuedStatReq = nil
+            ac.sendChatMessage("!stat|" .. reqKey)
+          else
+            queuedStatReq = { key = reqKey, meta = meta }
+          end
         end
       end
       local col = (i == 1) and t.gold or ((i == 2) and t.silver or ((i == 3) and t.bronze or t.textMain))
