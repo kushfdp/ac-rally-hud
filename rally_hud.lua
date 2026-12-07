@@ -1369,6 +1369,8 @@ return {
       cars = #carOrder,
       rows = #(lists.overall or {}),
       rowsSs = #(lists.overall_ss or {}),
+      armedZeroTo100 = armedZeroTo100,
+      armedLaunchTimer = armedLaunchTimer,
       rec = telRec
     }
   end
