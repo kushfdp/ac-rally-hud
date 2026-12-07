@@ -147,11 +147,11 @@ local ACCENT_SWATCHES = {
   { name = "Pure White",    col = rgbm(0.96, 0.97, 0.99, 1.00) }
 }
 
-local FONT_ORDER = { "sans", "din", "mono" }
+local FONT_ORDER = { "sans", "mono", "italic" }
 local FONTS = {
-  sans = { name = "Modern Sans", family = "Segoe UI",   fallback = ui.Font.Main,      sizeMain = 14, sizeSmall = 12, sizeTitle = 16 },
-  din  = { name = "Rally DIN",   family = "Bahnschrift", fallback = ui.Font.Main,      sizeMain = 14, sizeSmall = 12, sizeTitle = 16 },
-  mono = { name = "Tech Mono",   family = "Consolas",    fallback = ui.Font.Monospace, sizeMain = 13, sizeSmall = 11, sizeTitle = 15 }
+  sans   = { name = "Modern Sans", main = ui.Font.Main,      small = ui.Font.Small, title = ui.Font.Title },
+  mono   = { name = "Tech Mono",   main = ui.Font.Monospace, small = ui.Font.Small, title = ui.Font.Monospace },
+  italic = { name = "Sport Italic", main = ui.Font.Italic,   small = ui.Font.Small, title = ui.Font.Title }
 }
 
 local FONT_PRESETS = FONTS
@@ -200,31 +200,14 @@ local function drawWinFrame(pos, sz)
   ui.drawRectFilled(pos + vec2(1, 1), pos + vec2(sz.x - 1, 3.5), t.accent, t.radius)
 end
 
-local pushedDWriteStack = {}
 local function pushHudFont(role)
   local f = FONTS[uiStore.fontId] or FONTS.sans
-  local sz = (role == "title") and f.sizeTitle or ((role == "small") and f.sizeSmall or f.sizeMain)
-  local fb = (role == "title") and ui.Font.Title or ((role == "small") and ui.Font.Small or ((role == "num") and ui.Font.Monospace or f.fallback))
-  local fam = (role == "num" and uiStore.fontId ~= "din") and "Consolas" or f.family
-  local usedDW = false
-  if ui.pushDWriteFont and ui.popDWriteFont then
-    usedDW = pcall(function()
-      ui.pushDWriteFont(fam .. ";Weight=" .. (role == "title" and "Bold" or "Normal"), sz)
-    end)
-  end
-  if not usedDW then
-    ui.pushFont(fb)
-  end
-  table.insert(pushedDWriteStack, usedDW)
+  local fontObj = (role == "title") and f.title or ((role == "small") and f.small or f.main)
+  ui.pushFont(fontObj)
 end
 
 local function popHudFont()
-  local usedDW = table.remove(pushedDWriteStack)
-  if usedDW and ui.popDWriteFont then
-    pcall(ui.popDWriteFont)
-  else
-    ui.popFont()
-  end
+  ui.popFont()
 end
 
 local pushFontStyle = pushHudFont
