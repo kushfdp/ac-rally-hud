@@ -7,7 +7,7 @@ local HUD_VERSION = "v1.5.0-beta"
 local lists = { overall = {}, overall_ss = {} }
 local carOrder, carLabels, carGroups = {}, {}, {}
 local activeTab, selectedCarId, selectedGroup, hoveredGroup = "overall", "", "", ""
-local carDropdownOpen, groupDropdownOpen, themeDropdownOpen, fontDropdownOpen, carInitialized, groupInitialized, standingFilter, hudVisible, initialSynced, lbReceived, settingsOpen = false, false, false, false, false, false, false, true, false, false, false
+local carDropdownOpen, groupDropdownOpen, themeDropdownOpen, fontDropdownOpen, bootDropdownOpen, carInitialized, groupInitialized, standingFilter, hudVisible, initialSynced, lbReceived, settingsOpen = false, false, false, false, false, false, false, false, true, false, false, false
 local timer, keyCooldown, menuHoverAnim = 0, 0, 0
 local refSectorsByBucket, learnedFinishSp, lastRunTimeMs = {}, 1.0, 0
 
@@ -34,8 +34,13 @@ local uiStore = ac.storage({
   animTel = true
 })
 
+local function nextBootDuration()
+  return 1.20 + math.random() * 1.10
+end
+
 local animState = {
   bootTimer = 0,
+  bootDur = nextBootDuration(),
   lbReveal = 0,
   telHeight = 128,
   telAlpha = 0,
@@ -964,7 +969,10 @@ local function updateHud(dt)
   end
   if ac.isKeyDown(ac.KeyIndex.Menu) and ac.isKeyDown(ac.KeyIndex.L) and keyCooldown <= 0 then
     hudVisible = not hudVisible
-    if hudVisible and uiStore.bootOnReopen then animState.bootTimer = 0 end
+    if hudVisible and uiStore.bootOnReopen then
+      animState.bootTimer = 0
+      animState.bootDur = nextBootDuration()
+    end
     keyCooldown = 0.35
   end
 
@@ -1214,7 +1222,10 @@ local function onChatHud(message, sender)
   -- Toggle HUD via !hud
   if clean == "!hud" then
     hudVisible = not hudVisible
-    if hudVisible and uiStore.bootOnReopen then animState.bootTimer = 0 end
+    if hudVisible and uiStore.bootOnReopen then
+      animState.bootTimer = 0
+      animState.bootDur = nextBootDuration()
+    end
     return true
   end
 
@@ -1453,7 +1464,7 @@ local function drawHudUI()
   end
 
 local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
-  local bootDur = 1.30
+  local bootDur = animState.bootDur or 1.65
   if uiStore.animBoot and animState.bootTimer < bootDur then
     animState.bootTimer = animState.bootTimer + frameDt
   end
@@ -1476,6 +1487,8 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     local cxMid = winPos.x + math.floor(winSize.x * 0.5)
     local cyMid = winPos.y + math.floor(winSize.y * 0.5)
 
+    local bootBrand = "[RACE] HUD 2.0"
+    local bootBrand = "[RACE] HUD 2.0"
     if bStyle == "alpine" then
       -- 90s ALPINE VFD Car Audio / Rally Co-Driver Head Unit Boot
       local alpBlue = rgbm(0.18, 0.78, 1.00, alpha)
@@ -1486,12 +1499,11 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
       ui.drawRectFilled(vec2(bx, by), vec2(bx + boxW, by + 56), rgbm(0.02, 0.04, 0.08, 0.92 * alpha), 3)
       ui.drawRect(vec2(bx, by), vec2(bx + boxW, by + 56), alpBlue, 3, 1.2)
       ui.pushFont(ui.Font.Monospace)
-      local hTxt = "[RACE] HUD  //  " .. HUD_VERSION
+      local hTxt = bootBrand .. "  //  ALPINE DSP"
       local hW = ui.measureText(hTxt).x
       ui.setCursor(vec2(cxMid - math.floor(hW * 0.5), by + 8))
       ui.textColored(hTxt, alpBlue)
       ui.popFont()
-      -- 14 stepped VFD segments lighting up left-to-right
       local segs = 14
       local lit = math.floor(math.min(1, p * 1.35) * segs)
       local segW = math.floor((boxW - 24 - (segs - 1) * 3) / segs)
@@ -1512,13 +1524,76 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
       ui.drawRect(vec2(bx, by), vec2(bx + boxW, by + 60), lcdFg, 2, 1.2)
       ui.pushFont(ui.Font.Monospace)
       ui.setCursor(vec2(bx + 12, by + 7))
-      ui.textColored("[RACE] HUD " .. HUD_VERSION .. "  [ADL-90]", lcdFg)
-      local chk = (p < 0.30) and "MEM CHECK..." or ((p < 0.60) and "MEM OK | SENSORS..." or "MEM OK | SENSORS OK | READY")
+      ui.textColored(bootBrand .. "  [MoTeC ADL]", lcdFg)
+      local chk = (p < 0.30) and "MEM CHECK..." or ((p < 0.60) and "MEM OK | CAN BUS..." or "MEM OK | CAN OK | READY")
       ui.setCursor(vec2(bx + 12, by + 25))
       ui.textColored(chk, lcdDim)
       local pBar = math.floor((boxW - 24) * math.min(1, p * 1.25))
       ui.drawRectFilled(vec2(bx + 12, by + 45), vec2(bx + 12 + pBar, by + 51), lcdFg, 1)
       ui.popFont()
+    elseif bStyle == "hks" then
+      -- Late-90s HKS CAMP JDM Telemetry OSD Splash
+      local hksMag = rgbm(0.92, 0.24, 0.72, alpha)
+      local hksCyn = rgbm(0.20, 0.92, 0.98, alpha)
+      local boxW = math.min(winSize.x - 40, 340)
+      local bx = cxMid - math.floor(boxW * 0.5)
+      local by = cyMid - 30
+      ui.drawRectFilled(vec2(bx, by), vec2(bx + boxW, by + 60), rgbm(0.05, 0.02, 0.08, 0.94 * alpha), 2)
+      ui.drawRect(vec2(bx, by), vec2(bx + boxW, by + 60), hksMag, 2, 1.2)
+      ui.drawRectFilled(vec2(bx + 1, by + 1), vec2(bx + boxW - 1, by + 4), hksCyn, 1)
+      ui.pushFont(ui.Font.Monospace)
+      ui.setCursor(vec2(bx + 12, by + 10))
+      ui.textColored(bootBrand .. " // HKS CAMP", hksCyn)
+      local sub = (p < 0.45) and "F-CON / SENSOR LINK..." or "TELEMETRY OSD: ONLINE"
+      ui.setCursor(vec2(bx + 12, by + 29))
+      ui.textColored(sub, hksMag)
+      local sweep = math.floor((boxW - 24) * math.min(1, p * 1.3))
+      ui.drawRectFilled(vec2(bx + 12, by + 48), vec2(bx + 12 + sweep, by + 52), hksCyn, 1)
+      ui.popFont()
+    elseif bStyle == "defi" then
+      -- Early-2000s Defi-Link BF Opening Ceremony Sweep
+      local dWht = rgbm(0.96, 0.98, 1.00, alpha)
+      local dAmb = rgbm(1.00, 0.48, 0.14, alpha)
+      local boxW = math.min(winSize.x - 40, 340)
+      local bx = cxMid - math.floor(boxW * 0.5)
+      local by = cyMid - 30
+      ui.drawRectFilled(vec2(bx, by), vec2(bx + boxW, by + 60), rgbm(0.03, 0.03, 0.04, 0.95 * alpha), 4)
+      ui.drawRect(vec2(bx, by), vec2(bx + boxW, by + 60), rgbm(0.45, 0.48, 0.55, 0.8 * alpha), 4, 1.2)
+      ui.pushFont(ui.Font.Monospace)
+      ui.setCursor(vec2(bx + 12, by + 8))
+      ui.textColored(bootBrand .. "  [Defi-Link]", dWht)
+      ui.popFont()
+      -- Opening ceremony sweep up & return
+      local cer = (p < 0.55) and (p / 0.55) or (1.0 - ((p - 0.55) / 0.45) * 0.85)
+      cer = math.max(0, math.min(1, cer))
+      local trackX, trackW = bx + 12, boxW - 24
+      for tk = 0, 10 do
+        local tx = trackX + math.floor((trackW / 10) * tk)
+        ui.drawLine(vec2(tx, by + 30), vec2(tx, by + 35), (tk >= 8) and dAmb or dWht, 1.2)
+      end
+      ui.drawRectFilled(vec2(trackX, by + 39), vec2(trackX + math.floor(trackW * cer), by + 47), (cer > 0.78) and dAmb or dWht, 1)
+    elseif bStyle == "apexi" then
+      -- Early-2000s APEXi RSM Blue VFD Rev/Speed Meter
+      local apxGlow = rgbm(0.25, 0.95, 0.88, alpha)
+      local apxDim = rgbm(0.12, 0.48, 0.46, alpha)
+      local boxW = math.min(winSize.x - 40, 340)
+      local bx = cxMid - math.floor(boxW * 0.5)
+      local by = cyMid - 30
+      ui.drawRectFilled(vec2(bx, by), vec2(bx + boxW, by + 60), rgbm(0.01, 0.06, 0.07, 0.95 * alpha), 3)
+      ui.drawRect(vec2(bx, by), vec2(bx + boxW, by + 60), apxGlow, 3, 1.2)
+      ui.pushFont(ui.Font.Monospace)
+      ui.setCursor(vec2(bx + 12, by + 8))
+      ui.textColored(bootBrand .. "  [APEXi RSM]", apxGlow)
+      ui.popFont()
+      local bars = 16
+      local lit = math.floor(math.min(1, p * 1.35) * bars)
+      local bW = math.floor((boxW - 24 - (bars - 1) * 2) / bars)
+      for b = 1, bars do
+        local sx = bx + 12 + (b - 1) * (bW + 2)
+        local bh = 6 + math.floor((b / bars) * 14)
+        local col = (b <= lit) and apxGlow or apxDim
+        ui.drawRectFilled(vec2(sx, by + 50 - bh), vec2(sx + bW, by + 50), col, 1)
+      end
     elseif bStyle == "trip" then
       -- 90s Halda / Brantz Rally Stage Trip Computer Boot
       local amb = rgbm(1.00, 0.72, 0.18, alpha)
@@ -1530,34 +1605,41 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
       ui.drawRect(vec2(bx, by), vec2(bx + boxW, by + 56), dim, 3, 1.2)
       ui.pushFont(ui.Font.Monospace)
       ui.setCursor(vec2(bx + 12, by + 8))
-      ui.textColored("[RACE] HUD  " .. HUD_VERSION, amb)
+      ui.textColored(bootBrand .. "  // TRIP-90", amb)
       local blink = (math.floor(p * 10) % 2 == 0) and "_" or " "
-      local distTxt = string.format("TRIP 00.00   STAGE SYS%s", blink)
+      local distTxt = string.format("CAL 00.00   STAGE SYS%s", blink)
       ui.setCursor(vec2(bx + 12, by + 30))
       ui.textColored(distTxt, dim)
       ui.popFont()
     else
       -- Modern Automotive Sweep (Default)
       local sweepW = (winSize.x - 48) * math.min(1, p * 1.35)
-      local cx = cxMid - math.floor(titleM.x * 0.5)
+      pushFontStyle("title")
+      local bM = ui.measureText(bootBrand)
+      local cx = cxMid - math.floor(bM.x * 0.5)
       local cy = cyMid - 16
       ui.setCursor(vec2(cx, cy))
-      pushFontStyle("title")
-      ui.textColored("[RACE] HUD", rgbm(t.accent.r, t.accent.g, t.accent.b, alpha))
+      ui.textColored(bootBrand, rgbm(t.accent.r, t.accent.g, t.accent.b, alpha))
       popFontStyle()
       pushFontStyle("small")
       local vM = ui.measureText(HUD_VERSION)
-      ui.setCursor(vec2(cxMid - math.floor(vM.x * 0.5), cy + titleM.y + 4))
+      ui.setCursor(vec2(cxMid - math.floor(vM.x * 0.5), cy + bM.y + 4))
       ui.textColored(HUD_VERSION, rgbm(t.textMuted.r, t.textMuted.g, t.textMuted.b, alpha))
       popFontStyle()
-      local barY = cy + titleM.y + vM.y + 12
+      local barY = cy + bM.y + vM.y + 12
       local barX = winPos.x + 24
       ui.drawRectFilled(vec2(barX, barY), vec2(winPos.x + winSize.x - 24, barY + 2), rgbm(t.cardBg.r, t.cardBg.g, t.cardBg.b, alpha), 1)
       ui.drawRectFilled(vec2(barX, barY), vec2(barX + sweepW, barY + 2), rgbm(t.accent.r, t.accent.g, t.accent.b, alpha), 1)
     end
+    ui.pushFont(ui.Font.Small)
+    local sigTxt = "DBWorks"
+    local sigW = ui.measureText(sigTxt).x
+    ui.setCursor(vec2(winPos.x + winSize.x - sigW - 12, winPos.y + winSize.y - 20))
+    ui.textColored(sigTxt, rgbm(t.textMuted.r, t.textMuted.g, t.textMuted.b, alpha * 0.75))
+    ui.popFont()
     return
   end
-
+    
   -- Dynamic [RACE] HUD title bar
   local titleY = winPos.y + math.max(5, math.floor((hdrH - titleM.y) * 0.5))
   ui.setCursor(vec2(winPos.x + 12, titleY))
@@ -1615,6 +1697,7 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     groupDropdownOpen = false
     themeDropdownOpen = false
     fontDropdownOpen = false
+    bootDropdownOpen = false
   end
   local viewTop = winPos.y + hdrH
   local viewBot = winPos.y + winSize.y - 8
@@ -1694,7 +1777,7 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     local bW = smallBtnH
     local fnCenterPos = vec2(fnPos.x + bW + 2, fnPos.y)
     local fnCenterSz = vec2(fnSz.x - (bW * 2) - 4, fnSz.y)
-    local anyOptDrop = themeDropdownOpen or fontDropdownOpen
+    local anyOptDrop = themeDropdownOpen or fontDropdownOpen or bootDropdownOpen
     local fLabel = "Font: " .. ((FONTS[curFontId] and FONTS[curFontId].name) or "Modern Sans") .. (fontDropdownOpen and " [v]" or " [>]")
     if not anyOptDrop and drawBtn(fnPos, vec2(bW, fnSz.y), "<", false, "small") then
       for i, fid in ipairs(FONT_ORDER) do
@@ -1786,22 +1869,34 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     end
     if not anyOptDrop and drawBtn(vec2(tx + tHalf + 10 + bootW, aR2), vec2(tHalf - bootW - 4, smallBtnH), "Play", false, "small") then
       animState.bootTimer = 0
+      animState.bootDur = nextBootDuration()
       settingsOpen = false
     end
     local aR3 = aR2 + smallBtnH + gap
-    local bStyles = { "modern", "alpine", "motec", "trip" }
-    local bNames = { modern = "Modern Sweep", alpine = "ALPINE 90s", motec = "MoTeC ADL", trip = "Rally Trip 90s" }
+    local bStyles = { "modern", "alpine", "motec", "hks", "defi", "apexi", "trip" }
+    local bNames = {
+      modern = "Modern Sweep", alpine = "ALPINE 90s", motec = "MoTeC ADL",
+      hks = "HKS CAMP", defi = "Defi-Link", apexi = "APEXi RSM", trip = "Rally Trip 90s"
+    }
     local curBStyle = uiStore.bootStyle or "modern"
     local styleW = math.floor(tw * 0.62)
-    drawStepper(vec2(tx, aR3), vec2(styleW, smallBtnH), "Boot: " .. (bNames[curBStyle] or "Modern Sweep"), function()
+    local btPos, btSz = vec2(tx, aR3), vec2(styleW, smallBtnH)
+    local btCenterPos = vec2(btPos.x + bW + 2, btPos.y)
+    local btCenterSz = vec2(btSz.x - (bW * 2) - 4, btSz.y)
+    local btLabel = "Boot: " .. (bNames[curBStyle] or "Modern Sweep") .. (bootDropdownOpen and " [v]" or " [>]")
+    if not anyOptDrop and drawBtn(btPos, vec2(bW, btSz.y), "<", false, "small") then
       for i, bs in ipairs(bStyles) do
         if bs == curBStyle then uiStore.bootStyle = bStyles[((i - 2) % #bStyles) + 1] break end
       end
-    end, function()
+    end
+    if (not themeDropdownOpen and not fontDropdownOpen) and drawBtn(btCenterPos, btCenterSz, btLabel, bootDropdownOpen, "small") then
+      bootDropdownOpen = not bootDropdownOpen
+    end
+    if not anyOptDrop and drawBtn(vec2(btPos.x + btSz.x - bW, btPos.y), vec2(bW, btSz.y), ">", false, "small") then
       for i, bs in ipairs(bStyles) do
         if bs == curBStyle then uiStore.bootStyle = bStyles[(i % #bStyles) + 1] break end
       end
-    end)
+    end
     if not anyOptDrop and drawBtn(vec2(tx + styleW + 6, aR3), vec2(tw - styleW - 6, smallBtnH), uiStore.bootOnReopen and "[x] On Re-open" or "[ ] On Re-open", uiStore.bootOnReopen, "small") then
       uiStore.bootOnReopen = not uiStore.bootOnReopen
     end
@@ -1872,6 +1967,23 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
          and not isHovered(fnPos.x, fnPos.y, fnSz.x, fnSz.y)
          and not isHovered(mPos.x, mPos.y, mSize.x, mSize.y) then
         fontDropdownOpen = false
+      end
+    end
+
+    if bootDropdownOpen then
+      local mPos, mSize = vec2(btPos.x, btPos.y + btSz.y + 2), vec2(btSz.x, #bStyles * smallBtnH + 4)
+      ui.drawRectFilled(mPos, mPos + mSize, t.dropBg, barRad)
+      ui.drawRect(mPos, mPos + mSize, t.dropBorder, barRad, 1.2)
+      for idx, bs in ipairs(bStyles) do
+        if drawBtn(vec2(mPos.x + 2, mPos.y + 2 + (idx - 1) * smallBtnH), vec2(mSize.x - 4, smallBtnH - 2), bNames[bs], curBStyle == bs, "small") then
+          uiStore.bootStyle = bs
+          bootDropdownOpen = false
+        end
+      end
+      if ui.mouseClicked(ui.MouseButton.Left)
+         and not isHovered(btPos.x, btPos.y, btSz.x, btSz.y)
+         and not isHovered(mPos.x, mPos.y, mSize.x, mSize.y) then
+        bootDropdownOpen = false
       end
     end
 
@@ -2232,7 +2344,10 @@ return {
   onChat = onChatHud,
   toggleHud = function()
     hudVisible = not hudVisible
-    if hudVisible and uiStore.bootOnReopen then animState.bootTimer = 0 end
+    if hudVisible and uiStore.bootOnReopen then
+      animState.bootTimer = 0
+      animState.bootDur = nextBootDuration()
+    end
   end,
   getDebug = function()
     return {
