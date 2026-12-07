@@ -7,7 +7,7 @@ local HUD_VERSION = "v1.4.5"
 local lists = { overall = {}, overall_ss = {} }
 local carOrder, carLabels, carGroups = {}, {}, {}
 local activeTab, selectedCarId, selectedGroup, hoveredGroup = "overall", "", "", ""
-local carDropdownOpen, groupDropdownOpen, themeDropdownOpen, carInitialized, groupInitialized, standingFilter, hudVisible, initialSynced, lbReceived, settingsOpen = false, false, false, false, false, false, true, false, false, false
+local carDropdownOpen, groupDropdownOpen, themeDropdownOpen, fontDropdownOpen, carInitialized, groupInitialized, standingFilter, hudVisible, initialSynced, lbReceived, settingsOpen = false, false, false, false, false, false, false, false, true, false, false, false
 local timer, keyCooldown = 0, 0
 local refSectorsByBucket, learnedFinishSp, lastRunTimeMs = {}, 1.0, 0
 
@@ -152,11 +152,13 @@ local ACCENT_SWATCHES = {
   { name = "Pure White",    col = rgbm(0.96, 0.97, 0.99, 1.00) }
 }
 
-local FONT_ORDER = { "sans", "mono", "italic" }
+local FONT_ORDER = { "sans", "mono", "bold", "compact", "italic" }
 local FONTS = {
-  sans   = { name = "Modern Sans", main = ui.Font.Main,      small = ui.Font.Small, title = ui.Font.Title },
-  mono   = { name = "Tech Mono",   main = ui.Font.Monospace, small = ui.Font.Small, title = ui.Font.Monospace },
-  italic = { name = "Sport Italic", main = ui.Font.Italic,   small = ui.Font.Small, title = ui.Font.Title }
+  sans    = { name = "Modern Sans",   main = ui.Font.Main,      small = ui.Font.Small, title = ui.Font.Title },
+  mono    = { name = "Tech Mono",     main = ui.Font.Monospace, small = ui.Font.Small, title = ui.Font.Monospace },
+  bold    = { name = "Bold Display",  main = ui.Font.Title,     small = ui.Font.Main,  title = ui.Font.Title },
+  compact = { name = "Compact Dense", main = ui.Font.Small,     small = ui.Font.Small, title = ui.Font.Main },
+  italic  = { name = "Sport Italic",  main = ui.Font.Italic,    small = ui.Font.Small, title = ui.Font.Title }
 }
 
 local FONT_PRESETS = FONTS
@@ -1431,13 +1433,14 @@ local function drawHudUI()
     hudVisible = false
     return
   end
-  local optClicked = drawBtn(vec2(winPos.x + winSize.x - xW - 46, topBtnY), vec2(34, 20), "Opt", settingsOpen, "small")
-  if optClicked then
+  local optClicked = drawBtn(vec2(winPos.x + winSize.x - xW - 46, topBtnY), vec2(34, 20), "☰", settingsOpen, "small")
+if optClicked then
     settingsOpen = not settingsOpen
     scrollY = 0
     carDropdownOpen = false
     groupDropdownOpen = false
     themeDropdownOpen = false
+    fontDropdownOpen = false
   end
 
   local viewTop = winPos.y + hdrH
@@ -1514,16 +1517,25 @@ local function drawHudUI()
     end
 
     local r2Y = r1Y + smallBtnH + gap
-    local fLabel = "Font: " .. ((FONTS[curFontId] and FONTS[curFontId].name) or "Modern Sans")
-    drawStepper(vec2(tx, r2Y), vec2(tHalf, smallBtnH), fLabel, function()
+    local fnPos, fnSz = vec2(tx, r2Y), vec2(tHalf, smallBtnH)
+    local bW = smallBtnH
+    local fnCenterPos = vec2(fnPos.x + bW + 2, fnPos.y)
+    local fnCenterSz = vec2(fnSz.x - (bW * 2) - 4, fnSz.y)
+    local anyOptDrop = themeDropdownOpen or fontDropdownOpen
+    local fLabel = "Font: " .. ((FONTS[curFontId] and FONTS[curFontId].name) or "Modern Sans") .. (fontDropdownOpen and " [v]" or " [>]")
+    if not anyOptDrop and drawBtn(fnPos, vec2(bW, fnSz.y), "<", false, "small") then
       for i, fid in ipairs(FONT_ORDER) do
         if fid == curFontId then uiStore.fontId = FONT_ORDER[((i - 2) % #FONT_ORDER) + 1] break end
       end
-    end, function()
+    end
+    if (not themeDropdownOpen) and drawBtn(fnCenterPos, fnCenterSz, fLabel, fontDropdownOpen, "small") then
+      fontDropdownOpen = not fontDropdownOpen
+    end
+    if not anyOptDrop and drawBtn(vec2(fnPos.x + fnSz.x - bW, fnPos.y), vec2(bW, fnSz.y), ">", false, "small") then
       for i, fid in ipairs(FONT_ORDER) do
         if fid == curFontId then uiStore.fontId = FONT_ORDER[(i % #FONT_ORDER) + 1] break end
       end
-    end)
+    end
 
     local rSteps = { -1, 0, 4, 8 }
     local radOverride = uiStore.cornerRadius or -1
@@ -1600,9 +1612,10 @@ local function drawHudUI()
     end
 
     optY = optY + smallBtnH + gap
-    if not themeDropdownOpen and drawBtn(vec2(sx, optY), vec2(sw, btnH), "< Back to Leaderboard", true, "main") then
+    if not anyOptDrop and drawBtn(vec2(sx, optY), vec2(sw, btnH), "< Back to Leaderboard", true, "main") then
       settingsOpen = false
       themeDropdownOpen = false
+      fontDropdownOpen = false
       scrollY = 0
     end
 
@@ -1623,6 +1636,23 @@ local function drawHudUI()
          and not isHovered(thBtnPos.x, thBtnPos.y, thBtnSz.x, thBtnSz.y)
          and not isHovered(mPos.x, mPos.y, mSize.x, mSize.y) then
         themeDropdownOpen = false
+      end
+    end
+
+    if fontDropdownOpen then
+      local mPos, mSize = vec2(fnPos.x, fnPos.y + fnSz.y + 2), vec2(fnSz.x, #FONT_ORDER * smallBtnH + 4)
+      ui.drawRectFilled(mPos, mPos + mSize, t.dropBg, barRad)
+      ui.drawRect(mPos, mPos + mSize, t.dropBorder, barRad, 1.2)
+      for idx, fid in ipairs(FONT_ORDER) do
+        if drawBtn(vec2(mPos.x + 2, mPos.y + 2 + (idx - 1) * smallBtnH), vec2(mSize.x - 4, smallBtnH - 2), FONTS[fid].name, curFontId == fid, "small") then
+          uiStore.fontId = fid
+          fontDropdownOpen = false
+        end
+      end
+      if ui.mouseClicked(ui.MouseButton.Left)
+         and not isHovered(fnPos.x, fnPos.y, fnSz.x, fnSz.y)
+         and not isHovered(mPos.x, mPos.y, mSize.x, mSize.y) then
+        fontDropdownOpen = false
       end
     end
 
