@@ -7,7 +7,7 @@ local HUD_VERSION = "v1.4.5"
 local lists = { overall = {}, overall_ss = {} }
 local carOrder, carLabels, carGroups = {}, {}, {}
 local activeTab, selectedCarId, selectedGroup, hoveredGroup = "overall", "", "", ""
-local carDropdownOpen, groupDropdownOpen, themeDropdownOpen, fontDropdownOpen, carInitialized, groupInitialized, standingFilter, hudVisible, initialSynced, lbReceived, settingsOpen = false, false, false, false, false, false, false, false, true, false, false, false
+local carDropdownOpen, groupDropdownOpen, themeDropdownOpen, fontDropdownOpen, carInitialized, groupInitialized, standingFilter, hudVisible, initialSynced, lbReceived, settingsOpen = false, false, false, false, false, false, false, true, false, false, false
 local timer, keyCooldown = 0, 0
 local refSectorsByBucket, learnedFinishSp, lastRunTimeMs = {}, 1.0, 0
 
@@ -1433,8 +1433,15 @@ local function drawHudUI()
     hudVisible = false
     return
   end
-  local optClicked = drawBtn(vec2(winPos.x + winSize.x - xW - 46, topBtnY), vec2(34, 20), "Opt", settingsOpen, "small")
-if optClicked then
+  local menuBtnPos, menuBtnSz = vec2(winPos.x + winSize.x - xW - 36, topBtnY), vec2(26, 20)
+  local optClicked = drawBtn(menuBtnPos, menuBtnSz, "", settingsOpen, "small")
+  local iconCol = (settingsOpen or isHovered(menuBtnPos.x, menuBtnPos.y, menuBtnSz.x, menuBtnSz.y)) and t.titleText or t.textPrimary
+  local lx1, lx2 = menuBtnPos.x + 7, menuBtnPos.x + menuBtnSz.x - 7
+  for lineIdx = 0, 2 do
+    local ly = menuBtnPos.y + 6 + lineIdx * 4
+    ui.drawLine(vec2(lx1, ly), vec2(lx2, ly), iconCol, 1.5)
+  end
+  if optClicked then
     settingsOpen = not settingsOpen
     scrollY = 0
     carDropdownOpen = false
