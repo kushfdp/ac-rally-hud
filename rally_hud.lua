@@ -168,19 +168,21 @@ local function sendRunTelemetry(car, src)
   local d = src or telRec
   if not car or (d.runElapsed or 0) < 5.0 then return end
   telRec.lastTelStatus = "BUILDING..."
+  local outerOk, outerErr = pcall(function()
   local sim = ac.getSim()
   local tot = math.max(0.1, d.runElapsed)
   local avgKmh = ((d.distMeters or 0) / tot) * 3.6
 
   -- Highest damage zone (safe vec4 / index read)
+  local maxDmg, dmgZone = 0, ""
   pcall(function()
     local dmg = car.damage
-    if dmg then
+    if dmg ~= nil then
       local zones = {
-        { tonumber(dmg[0]) or 0, "Front" },
-        { tonumber(dmg[1]) or 0, "Rear" },
-        { tonumber(dmg[2]) or 0, "Left" },
-        { tonumber(dmg[3]) or 0, "Right" }
+        { (dmg[0] + 0), "Front" },
+        { (dmg[1] + 0), "Rear" },
+        { (dmg[2] + 0), "Left" },
+        { (dmg[3] + 0), "Right" }
       }
       for _, z in ipairs(zones) do
         if z[1] > maxDmg then
@@ -288,8 +290,11 @@ local function sendRunTelemetry(car, src)
   if #payload <= 198 then
     ac.sendChatMessage(payload)
   end
+  end)
+  if not outerOk then
+    telRec.lastTelStatus = "ERR: " .. tostring(outerErr)
+  end
 end
-
 
 -- === 04. SPLINE, TIME, CAR ROSTER & UI PRIMITIVES ===========================
 local function signedSplineDelta(sp, t)
