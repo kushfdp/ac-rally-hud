@@ -1389,10 +1389,11 @@ local function drawHudUI()
   local viewBot = winPos.y + winSize.y - 8
   local viewH = math.max(40, viewBot - viewTop)
   local inViewport = isHovered(winPos.x, viewTop, winSize.x, viewH)
-  if inViewport and maxScrollY > 0 then
-    local wh = ui.mouseWheel()
-    if wh ~= 0 then
-      scrollY = math.max(0, math.min(maxScrollY, scrollY - wh * 28))
+  if inViewport and maxScrollY > 0 and ui.mouseWheel then
+    local mw = ui.mouseWheel()
+    local wy = (type(mw) == "number") and mw or (mw and mw.y or 0)
+    if wy ~= 0 then
+      scrollY = math.max(0, math.min(maxScrollY, scrollY - wy * 28))
     end
   end
   scrollY = math.max(0, math.min(maxScrollY, scrollY))
