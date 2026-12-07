@@ -701,8 +701,9 @@ local function updateHud(dt)
       lastRunTimeMs = 0
     end
   elseif not telRec.finishedRun then
-    if lapMs > 0 and not telRec.active and delta > startTolerance then
+    if lapMs > 0 and not telRec.active and delta > 0.0005 and delta < 0.05 then
       resetRecorder(car, stageArmed)
+      telRec.runElapsed = lapMs / 1000.0
       telRec.lastLapMs = lapMs
       lastRunTimeMs = 0
     elseif telRec.active then
@@ -831,7 +832,7 @@ local function updateHud(dt)
       if stageArmed then
         if not serverConfirmedArm then
           armRetryTimer = armRetryTimer + dt
-          if armRetryTimer >= 2.0 then
+          if armRetryTimer >= 0.6 then
             armRetryTimer = 0
             sendCmd("ARM")
           end
@@ -1193,7 +1194,7 @@ local function drawHudUI()
   if uiStore.showLiveStrip then
     local stPos, stSize = vec2(winPos.x + 12, winPos.y + 84 + selOff), vec2(winWidth - 24, 50)
     ui.drawRectFilled(stPos, stPos + stSize, rgbm(0.09, 0.11, 0.14, 0.92), 4)
-    local liveMs = telRec.active and (telRec.runElapsed * 1000) or lastRunTimeMs
+    local liveMs = telRec.active and (ac.getCar(0) and ac.getCar(0).lapTimeMs or (telRec.runElapsed * 1000)) or lastRunTimeMs
     local stateLbl = telRec.active and "LIVE" or (telRec.finishedRun and "FINISHED" or "READY")
     local stateCol = telRec.active and rgbm(0.45, 0.95, 0.60, 1) or (telRec.finishedRun and rgbm(1, 0.85, 0.35, 1) or rgbm(0.65, 0.70, 0.78, 0.95))
     ui.setCursor(stPos + vec2(8, 3))
@@ -1249,7 +1250,7 @@ local function drawHudUI()
         end
         if reqKey ~= lastStatKey and statCooldown <= 0 then
           lastStatKey = reqKey
-          statCooldown = 1.5
+          statCooldown = 0.25
           pendingInspectMeta = { row = row, rank = i, firstMs = firstMs, standing = standingFilter }
           selectedRunStat = makePlaceholderStat(row, i, firstMs, "Loading telemetry...")
           ac.sendChatMessage("!stat|" .. reqKey)
