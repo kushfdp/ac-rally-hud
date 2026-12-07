@@ -700,8 +700,9 @@ local function updateHud(dt)
 
   local lapJustStarted = (lapMs > 0) and (prevLapMs == 0 or lapMs < prevLapMs)
   prevLapMs = lapMs
+  local backedUpAtStart = telRec.active and math.abs(delta) < 0.02 and (delta < -startTolerance or (car.gear == -1 and (car.speedKmh or 0) > 2.5))
 
-  if inPits then
+  if inPits or backedUpAtStart then
     if telRec.active or telRec.runElapsed > 0 or telRec.distMeters > 0 or telRec.finishedRun then
       clearTelemetryData(false)
       lastRunTimeMs = 0
