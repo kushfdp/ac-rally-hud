@@ -95,6 +95,19 @@ local function getAssistSummary(car)
   return (#a > 0) and table.concat(a, "+") or "Raw"
 end
 -- === 03. TELEMETRY RECORDER & PACKET SENDER =================================
+local function getCarFuelLiters(car)
+  if not car then return 0 end
+  local f = 0
+  pcall(function()
+    if car.fuel ~= nil and (car.fuel + 0) > 0 then
+      f = car.fuel + 0
+    elseif car.fuelLevel ~= nil and (car.fuelLevel + 0) > 0 then
+      f = car.fuelLevel + 0
+    end
+  end)
+  return f
+end
+
 local function resetRecorder(car, isStanding)
   telRec.active = true
   telRec.sentForRun = false
@@ -128,7 +141,7 @@ local function resetRecorder(car, isStanding)
   telRec.lastGear = car and car.gear or nil
   telRec.maxRpm = 0
   telRec.limiterTime = 0
-  telRec.startFuel = car and car.fuel or 0
+  telRec.startFuel = getCarFuelLiters(car)
   telRec.sectors = { 0, 0, 0, 0, 0, 0, 0, 0, 0 }
 end
 
@@ -216,7 +229,8 @@ local function sendRunTelemetry(car, src)
   local avgLife = math.max(0, math.min(100, math.floor((wearSum / 4) + 0.5)))
   local avgTemp = math.floor((tempSum / 4) + 0.5)
 
-  local fuelUsed = math.max(0, (d.startFuel or 0) - (car.fuel or 0))
+    local curFuel = getCarFuelLiters(car)
+  local fuelUsed = (d.startFuel and d.startFuel > 0 and curFuel > 0) and math.max(0, d.startFuel - curFuel) or 0
   local ambT, roadT, windKmh, windDeg = 14, 16, 0, 0
   pcall(function()
     if sim then
@@ -747,6 +761,10 @@ local function updateHud(dt)
     end
   end
   if telRec.active and not inPits then
+    local fNow = getCarFuelLiters(car)
+    if fNow > 0 and ((telRec.startFuel or 0) <= 0 or (telRec.runElapsed < 1.0 and fNow > telRec.startFuel)) then
+      telRec.startFuel = fNow
+    end
     telRec.runElapsed = telRec.runElapsed + dt
     telRec.lastPeakTime = telRec.runElapsed
     local spd = car.speedKmh or 0
