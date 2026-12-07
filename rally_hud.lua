@@ -281,11 +281,14 @@ local ACCENT_SWATCHES = {
 
 local FONT_ORDER = { "sans", "mono", "bold", "compact", "italic" }
 local FONTS = {
-  sans    = { name = "Modern Sans",   main = ui.Font.Main,      small = ui.Font.Small, title = ui.Font.Title },
-  mono    = { name = "Tech Mono",     main = ui.Font.Monospace, small = ui.Font.Small, title = ui.Font.Monospace },
-  bold    = { name = "Bold Display",  main = ui.Font.Title,     small = ui.Font.Main,  title = ui.Font.Title },
-  compact = { name = "Compact Dense", main = ui.Font.Small,     small = ui.Font.Small, title = ui.Font.Main },
-  italic  = { name = "Sport Italic",  main = ui.Font.Italic,    small = ui.Font.Small, title = ui.Font.Title }
+  sans    = { name = "Modern Sans",   main = ui.Font.Main,                      small = ui.Font.Small,               title = ui.Font.Title },
+  mono    = { name = "Tech Mono",     main = ui.Font.Monospace,                 small = ui.Font.Small,               title = ui.Font.Monospace },
+  bold    = { name = "Bold Display",  main = ui.Font.Title,                     small = ui.Font.Main,                title = ui.Font.Title },
+  compact = { name = "Compact Dense", main = ui.Font.Small,                     small = ui.Font.Small,               title = ui.Font.Main },
+  italic  = { name = ui.Font.Italic and "Sport Italic" or "Micro Rally",
+              main = ui.Font.Italic or ui.Font.Tiny or ui.Font.Small,
+              small = ui.Font.Tiny or ui.Font.Small,
+              title = ui.Font.Italic or ui.Font.Main }
 }
 
 local FONT_PRESETS = FONTS
@@ -299,7 +302,7 @@ local function getTheme()
     activeThemeCache.accent = sw.col
     activeThemeCache.accentSoft = rgbm(sw.col.r, sw.col.g, sw.col.b, 0.18)
   end
-  local op = uiStore.bgAlpha or math.max(0.50, math.min(0.98, (uiStore.bgOpacity or 86) / 100.0))
+  local op = math.max(0.0, math.min(1.0, uiStore.bgAlpha ~= nil and uiStore.bgAlpha or ((uiStore.bgOpacity or 88) / 100.0)))
   activeThemeCache.winBg = rgbm(base.winBg.r, base.winBg.g, base.winBg.b, op)
   if uiStore.cornerRadius ~= nil and uiStore.cornerRadius >= 0 then
     activeThemeCache.radius = uiStore.cornerRadius
@@ -1884,21 +1887,21 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     end
 
     local slPos, slSz = vec2(tx + tHalf + 6, r1Y), vec2(tHalf, smallBtnH)
-    local opVal = math.max(0.50, math.min(0.98, uiStore.bgAlpha or 0.88))
-    local opNorm = (opVal - 0.50) / 0.48
-    local slHov = not themeDropdownOpen and isHovered(slPos.x, slPos.y, slSz.x, slSz.y)
+    local opVal = math.max(0.0, math.min(1.0, uiStore.bgAlpha ~= nil and uiStore.bgAlpha or 0.88))
+    local opNorm = opVal
+    local slHov = (not anyOptDrop) and isHovered(slPos.x, slPos.y, slSz.x, slSz.y)
     ui.drawRectFilled(slPos, slPos + slSz, t.btnBg, barRad)
     ui.drawRectFilled(slPos + vec2(1, 1), vec2(slPos.x + 1 + (slSz.x - 2) * opNorm, slPos.y + slSz.y - 1), t.accentSoft, barRad)
     ui.drawRectFilled(vec2(slPos.x + (slSz.x - 4) * opNorm, slPos.y + 2), vec2(slPos.x + (slSz.x - 4) * opNorm + 3, slPos.y + slSz.y - 2), t.accent, 1)
     ui.drawRect(slPos, slPos + slSz, slHov and t.btnHoverBorder or t.btnBorder, barRad, 1)
-    ui.setCursor(vec2(slPos.x + 8, slPos.y + math.max(2, math.floor((slSz.y - smallLineH) * 0.5))))
+    ui.setCursor(slPos + vec2(8, math.max(2, math.floor((slSz.y - smallLineH) * 0.5))))
     pushFontStyle("small")
     ui.textColored(string.format("Opacity: %d%%", math.floor(opVal * 100 + 0.5)), t.textPrimary)
     popFontStyle()
     if slHov and ui.mouseDown(ui.MouseButton.Left) then
-      local pct = math.max(0, math.min(1, (mp.x - slPos.x) / slSz.x))
-      uiStore.bgAlpha = 0.50 + pct * 0.48
+      uiStore.bgAlpha = math.max(0, math.min(1, (mp.x - slPos.x) / slSz.x))
     end
+
 
     local r2Y = r1Y + smallBtnH + gap
     local fnPos, fnSz = vec2(tx, r2Y), vec2(tHalf, smallBtnH)
