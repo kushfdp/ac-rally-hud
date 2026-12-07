@@ -27,6 +27,7 @@ local uiStore = ac.storage({
   autoScale = false,
   timerSize = "medium",
   animBoot = true,
+  bootOnReopen = true,
   bootStyle = "modern",
   animButtons = true,
   animLb = true,
@@ -963,6 +964,7 @@ local function updateHud(dt)
   end
   if ac.isKeyDown(ac.KeyIndex.Menu) and ac.isKeyDown(ac.KeyIndex.L) and keyCooldown <= 0 then
     hudVisible = not hudVisible
+    if hudVisible and uiStore.bootOnReopen then animState.bootTimer = 0 end
     keyCooldown = 0.35
   end
 
@@ -1212,6 +1214,7 @@ local function onChatHud(message, sender)
   -- Toggle HUD via !hud
   if clean == "!hud" then
     hudVisible = not hudVisible
+    if hudVisible and uiStore.bootOnReopen then animState.bootTimer = 0 end
     return true
   end
 
@@ -1574,6 +1577,16 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     return
   end
   local menuBtnPos, menuBtnSz = vec2(winPos.x + winSize.x - xW - 36, topBtnY), vec2(26, 20)
+  pushFontStyle("small")
+  local verEndX = winPos.x + 24 + titleM.x + ui.measureText(HUD_VERSION).x
+  local hintTxt = "(Alt+L)"
+  local hintW = ui.measureText(hintTxt).x
+  local hintX = menuBtnPos.x - hintW - 8
+  if hintX > verEndX + 8 then
+    ui.setCursor(vec2(hintX, winPos.y + math.max(7, math.floor((hdrH - smallLineH) * 0.5))))
+    ui.textColored(hintTxt, t.textMuted)
+  end
+  popFontStyle()
   local optClicked = drawBtn(menuBtnPos, menuBtnSz, "", settingsOpen, "small")
   local menuHov = isHovered(menuBtnPos.x, menuBtnPos.y, menuBtnSz.x, menuBtnSz.y)
   local targetAnim = (menuHov or settingsOpen) and 1.0 or 0.0
@@ -1779,7 +1792,8 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     local bStyles = { "modern", "alpine", "motec", "trip" }
     local bNames = { modern = "Modern Sweep", alpine = "ALPINE 90s", motec = "MoTeC ADL", trip = "Rally Trip 90s" }
     local curBStyle = uiStore.bootStyle or "modern"
-    drawStepper(vec2(tx, aR3), vec2(tw, smallBtnH), "Boot Screen: " .. (bNames[curBStyle] or "Modern Sweep"), function()
+    local styleW = math.floor(tw * 0.62)
+    drawStepper(vec2(tx, aR3), vec2(styleW, smallBtnH), "Boot: " .. (bNames[curBStyle] or "Modern Sweep"), function()
       for i, bs in ipairs(bStyles) do
         if bs == curBStyle then uiStore.bootStyle = bStyles[((i - 2) % #bStyles) + 1] break end
       end
@@ -1788,8 +1802,11 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
         if bs == curBStyle then uiStore.bootStyle = bStyles[(i % #bStyles) + 1] break end
       end
     end)
+    if not anyOptDrop and drawBtn(vec2(tx + styleW + 6, aR3), vec2(tw - styleW - 6, smallBtnH), uiStore.bootOnReopen and "[x] On Re-open" or "[ ] On Re-open", uiStore.bootOnReopen, "small") then
+      uiStore.bootOnReopen = not uiStore.bootOnReopen
+    end
     optY = optY + animCardH + gap
-
+    
     if not anyOptDrop and drawBtn(vec2(sx, optY), vec2(sw, smallBtnH), uiStore.showLiveStrip and "[x] Show Time & Sectors (Live Strip)" or "[ ] Show Time & Sectors (Live Strip)", uiStore.showLiveStrip, "small") then
       uiStore.showLiveStrip = not uiStore.showLiveStrip
     end
@@ -2213,7 +2230,10 @@ return {
   update = updateHud,
   drawUI = drawHudUI,
   onChat = onChatHud,
-  toggleHud = function() hudVisible = not hudVisible end,
+  toggleHud = function()
+    hudVisible = not hudVisible
+    if hudVisible and uiStore.bootOnReopen then animState.bootTimer = 0 end
+  end,
   getDebug = function()
     return {
       armed = stageArmed,
