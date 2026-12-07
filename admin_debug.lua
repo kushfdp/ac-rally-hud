@@ -142,7 +142,9 @@ local function drawDbg(hudMod, meta)
   elseif dbgTab == "sensors" then
     local tot = math.max(0.1, rec.runElapsed or 0)
     line("Run / Distance:", string.format("%.1fs | %.0fm | Input: %s", rec.runElapsed or 0, rec.distMeters or 0, tostring(rec.inputMode or "?")))
-    line("Speed / Peak:", car and string.format("%.1f km/h | Peak: %.1f km/h | 0-100: %s", car.speedKmh or 0, rec.topSpeed or 0, rec.zeroTo100 and string.format("%.2fs", rec.zeroTo100) or "N/A") or "N/A")
+    local z100Val = rec.zeroTo100 or st.armedZeroTo100
+    local z100Str = z100Val and string.format("%.2fs", z100Val) or ((st.armed and (st.armedLaunchTimer or 0) > 0) and string.format("%.1fs...", st.armedLaunchTimer) or "N/A")
+    line("Speed / Peak:", car and string.format("%.1f km/h | Peak: %.1f km/h | 0-100: %s", car.speedKmh or 0, rec.topSpeed or 0, z100Str) or "N/A")
     line("Pedals (WOT/Brk/Cst):", string.format("%d%% / %d%% / %d%% | HB: %.1fs", math.floor(((rec.wotTime or 0) / tot) * 100), math.floor(((rec.brakeTime or 0) / tot) * 100), math.floor(((rec.coastTime or 0) / tot) * 100), rec.hbTime or 0))
     line("Surface & Drift:", string.format("WheelsOut=%d | Dirt=%.1fs | Air=%.1fs | Slide=%.1fs", car and (car.wheelsOutside or 0) or 0, rec.dirtTime or 0, rec.airTime or 0, rec.slideTime or 0))
     line("Peak G & Spins:", string.format("Lat: %.2fG | Brake: %.2fG | Spins: %d", rec.maxLatG or 0, rec.maxBrakeG or 0, rec.spins or 0))
