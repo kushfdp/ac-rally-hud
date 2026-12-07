@@ -698,13 +698,16 @@ local function updateHud(dt)
     end
   end
 
+  local lapJustStarted = (lapMs > 0) and (prevLapMs == 0 or lapMs < prevLapMs)
+  prevLapMs = lapMs
+
   if inPits then
     if telRec.active or telRec.runElapsed > 0 or telRec.distMeters > 0 or telRec.finishedRun then
       clearTelemetryData(false)
       lastRunTimeMs = 0
     end
   elseif not telRec.finishedRun then
-    if lapMs > 0 and lapMs < 3000 and not telRec.active and delta > 0.0005 and delta < 0.05 then
+    if lapJustStarted and not telRec.active then
       resetRecorder(car, stageArmed)
       telRec.runElapsed = lapMs / 1000.0
       telRec.lastLapMs = lapMs
