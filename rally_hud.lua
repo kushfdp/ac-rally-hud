@@ -22,7 +22,10 @@ local uiStore = ac.storage({
   accentIdx = 0,
   bgOpacity = 86,
   bgAlpha = 0.88,
-  cornerRadius = -1
+  cornerRadius = -1,
+  uiScale = 1.0,
+  autoScale = false,
+  timerSize = "medium"
 })
 
 -- === 01B. MODULAR THEME & TYPOGRAPHY ENGINE =================================
@@ -202,9 +205,25 @@ local function drawWinFrame(pos, sz)
   ui.drawRectFilled(pos + vec2(1, 1), pos + vec2(sz.x - 1, 3.5), t.accent, t.radius)
 end
 
+local function getEffectiveScale()
+  local sc = uiStore.uiScale or 1.0
+  if uiStore.autoScale then
+    sc = (winWidth or 520) / 520.0
+  end
+  return math.max(0.85, math.min(1.45, sc))
+end
+
 local function pushHudFont(role)
   local f = FONTS[uiStore.fontId] or FONTS.sans
-  local fontObj = (role == "title") and f.title or ((role == "small") and f.small or f.main)
+  local sc = getEffectiveScale()
+  local effRole = role
+  if sc >= 1.15 then
+    if role == "small" then effRole = "main"
+    elseif role == "main" then effRole = "title" end
+  end
+  local fontObj = (effRole == "huge") and ui.Font.Huge
+    or ((effRole == "title") and f.title
+    or ((effRole == "small") and f.small or f.main))
   ui.pushFont(fontObj)
 end
 
@@ -1296,14 +1315,18 @@ end
 local function drawHudUI()
   if not hudVisible then return end
   local t = getTheme()
+  local sc = getEffectiveScale()
+  local rowH = math.floor(22 * sc)
   local isByCar = (activeTab == "car")
   local baseKey = isByCar and ("car_" .. selectedCarId) or ((selectedGroup ~= "") and ("grp_" .. selectedGroup) or "overall")
   local key = baseKey .. (standingFilter and "_ss" or "")
   local currentList = lists[key] or {}
-  local selOff = 28
-  local stripOff = (not settingsOpen and uiStore.showLiveStrip) and 56 or 0
-  local bodyH = settingsOpen and 188 or (80 + selOff + stripOff + math.max(1, #currentList) * 22 + extraHeight)
-  local winSize = vec2(winWidth, 34 + bodyH)
+  local selOff = math.floor(28 * sc)
+  local tSizeMode = uiStore.timerSize or "medium"
+  local stripH = (tSizeMode == "large") and math.floor(68 * sc) or ((tSizeMode == "medium") and math.floor(58 * sc) or math.floor(50 * sc))
+  local stripOff = (not settingsOpen and uiStore.showLiveStrip) and (stripH + 6) or 0
+  local bodyH = settingsOpen and 246 or (math.floor(80 * sc) + selOff + stripOff + math.max(1, #currentList) * rowH + extraHeight)
+  local winSize = vec2(winWidth, math.floor(34 * sc) + bodyH)
   local mp = ui.mousePos()
   
   -- Bottom-right resize grip
@@ -1317,7 +1340,7 @@ local function drawHudUI()
   if resizing then
     if ui.mouseDown(ui.MouseButton.Left) then
       local d = mp - resizeStartMouse
-      winWidth = math.max(490, resizeStartSize.x + d.x)
+      winWidth = math.max(460, resizeStartSize.x + d.x)
       extraHeight = math.max(0, resizeStartSize.y + d.y)
       uiStore.winW, uiStore.extraH = winWidth, extraHeight
     else
@@ -1340,6 +1363,7 @@ local function drawHudUI()
       dragging = false
     end
   end
+
   -- Main frame & [RACE] HUD title bar
   drawWinFrame(winPos, winSize)
   ui.setCursor(winPos + vec2(12, 6))
@@ -1362,7 +1386,6 @@ local function drawHudUI()
     hudVisible = false
     return
   end
-
   -- In-window Settings & Theme Customizer view
   if settingsOpen then
     local sx, sy, sw = winPos.x + 12, winPos.y + 36, winWidth - 24
@@ -1371,17 +1394,29 @@ local function drawHudUI()
     local halfW = math.floor((sw - 6) / 2)
     local barRad = math.max(0, t.radius - 2)
 
-    -- THEME SECTION CARD
-    drawAccentCard(sx, sy, sw, 82, t)
+    local function drawStepper(pos, sz, label, onPrev, onNext)
+      local bW = 22
+      ui.drawRectFilled(pos, pos + sz, t.btnBg, barRad)
+      ui.drawRect(pos, pos + sz, t.btnBorder, barRad, 1)
+      if not themeDropdownOpen and drawBtn(pos, vec2(bW, sz.y), "<", false) then onPrev() end
+      if not themeDropdownOpen and drawBtn(vec2(pos.x + sz.x - bW, pos.y), vec2(bW, sz.y), ">", false) then onNext() end
+      ui.setCursor(pos + vec2(bW + 6, 4))
+      pushFontStyle("small")
+      ui.textColored(label, t.textPrimary)
+      popFontStyle()
+    end
+
+    -- 1. THEME SECTION CARD
+    drawAccentCard(sx, sy, sw, 108, t)
     local tx, tw = sx + 10, sw - 18
     local tHalf = math.floor((tw - 6) / 2)
 
     ui.setCursor(vec2(tx, sy + 4))
     pushFontStyle("small")
-    ui.textColored("THEME", t.cardTitle)
+    ui.textColored("THEME & APPEARANCE", t.cardTitle)
     popFontStyle()
 
-    -- Row 1: Theme Preset Dropdown (Left) + Opacity Slider (Right)
+    -- Row 1: Theme Preset Dropdown + Opacity Slider
     local thBtnPos, thBtnSz = vec2(tx, sy + 20), vec2(tHalf, 22)
     local thName = (THEMES[curThemeId] and THEMES[curThemeId].name) or "WRC Dark"
     if drawBtn(thBtnPos, thBtnSz, "Preset: " .. thName .. (themeDropdownOpen and " [v]" or " [>]"), themeDropdownOpen) then
@@ -1405,33 +1440,15 @@ local function drawHudUI()
       uiStore.bgAlpha = 0.50 + pct * 0.48
     end
 
-    -- Row 2: Typography Stepper (< Font >) + Corners Stepper (< Corners >)
-    local function drawStepper(pos, sz, label, onPrev, onNext)
-      local bW = 22
-      ui.drawRectFilled(pos, pos + sz, t.btnBg, barRad)
-      ui.drawRect(pos, pos + sz, t.btnBorder, barRad, 1)
-      if not themeDropdownOpen and drawBtn(pos, vec2(bW, sz.y), "<", false) then onPrev() end
-      if not themeDropdownOpen and drawBtn(vec2(pos.x + sz.x - bW, pos.y), vec2(bW, sz.y), ">", false) then onNext() end
-      ui.setCursor(pos + vec2(bW + 6, 4))
-      pushFontStyle("small")
-      ui.textColored(label, t.textPrimary)
-      popFontStyle()
-    end
-
+    -- Row 2: Font Stepper + Corners Stepper
     local fLabel = "Font: " .. ((FONTS[curFontId] and FONTS[curFontId].name) or "Modern Sans")
     drawStepper(vec2(tx, sy + 48), vec2(tHalf, 22), fLabel, function()
       for i, fid in ipairs(FONT_ORDER) do
-        if fid == curFontId then
-          uiStore.fontId = FONT_ORDER[((i - 2) % #FONT_ORDER) + 1]
-          break
-        end
+        if fid == curFontId then uiStore.fontId = FONT_ORDER[((i - 2) % #FONT_ORDER) + 1] break end
       end
     end, function()
       for i, fid in ipairs(FONT_ORDER) do
-        if fid == curFontId then
-          uiStore.fontId = FONT_ORDER[(i % #FONT_ORDER) + 1]
-          break
-        end
+        if fid == curFontId then uiStore.fontId = FONT_ORDER[(i % #FONT_ORDER) + 1] break end
       end
     end)
 
@@ -1441,52 +1458,83 @@ local function drawHudUI()
       or ((radOverride == 0) and "Corners: Sharp (0px)" or ("Corners: " .. radOverride .. "px"))
     drawStepper(vec2(tx + tHalf + 6, sy + 48), vec2(tHalf, 22), radLabel, function()
       for i, v in ipairs(rSteps) do
-        if radOverride == v then
-          uiStore.cornerRadius = rSteps[((i - 2) % #rSteps) + 1]
-          break
-        end
+        if radOverride == v then uiStore.cornerRadius = rSteps[((i - 2) % #rSteps) + 1] break end
       end
     end, function()
       for i, v in ipairs(rSteps) do
-        if radOverride == v then
-          uiStore.cornerRadius = rSteps[(i % #rSteps) + 1]
-          break
-        end
+        if radOverride == v then uiStore.cornerRadius = rSteps[(i % #rSteps) + 1] break end
       end
     end)
 
-    -- HUD & Utility Controls
-    if not themeDropdownOpen and drawBtn(vec2(sx, sy + 88), vec2(sw, 22), uiStore.showLiveStrip and "[x] Show Time & Sectors (Live Strip)" or "[ ] Show Time & Sectors (Live Strip)", uiStore.showLiveStrip) then
+    -- Row 3: Accent Swatch Stepper
+    local accIdx = uiStore.accentIdx or 0
+    local accName = (ACCENT_SWATCHES[accIdx + 1] and ACCENT_SWATCHES[accIdx + 1].name) or "Theme Default"
+    drawStepper(vec2(tx, sy + 76), vec2(tw, 22), "Accent Color: " .. accName, function()
+      uiStore.accentIdx = (accIdx - 1) % #ACCENT_SWATCHES
+    end, function()
+      uiStore.accentIdx = (accIdx + 1) % #ACCENT_SWATCHES
+    end)
+
+    -- 2. SCALE & LIVE TIMER CONTROLS
+    local scSteps = { 0.85, 1.0, 1.15, 1.30 }
+    local curSc = uiStore.uiScale or 1.0
+    local scLbl = uiStore.autoScale and string.format("Scale: Auto (%d%%)", math.floor(sc * 100 + 0.5))
+      or string.format("UI Scale: %d%%", math.floor(curSc * 100 + 0.5))
+    drawStepper(vec2(sx, sy + 114), vec2(halfW, 22), scLbl, function()
+      uiStore.autoScale = false
+      for i, v in ipairs(scSteps) do
+        if math.abs(curSc - v) < 0.04 then uiStore.uiScale = scSteps[((i - 2) % #scSteps) + 1] break end
+      end
+    end, function()
+      uiStore.autoScale = false
+      for i, v in ipairs(scSteps) do
+        if math.abs(curSc - v) < 0.04 then uiStore.uiScale = scSteps[(i % #scSteps) + 1] break end
+      end
+    end)
+
+    if not themeDropdownOpen and drawBtn(vec2(sx + halfW + 6, sy + 114), vec2(halfW, 22), uiStore.autoScale and "[x] Scale on Resize" or "[ ] Scale on Resize", uiStore.autoScale) then
+      uiStore.autoScale = not uiStore.autoScale
+    end
+
+    local tmModes = { "compact", "medium", "large" }
+    local tmNames = { compact = "Compact", medium = "Medium", large = "Large (Huge)" }
+    local curTm = uiStore.timerSize or "medium"
+    drawStepper(vec2(sx, sy + 142), vec2(halfW, 22), "Timer: " .. (tmNames[curTm] or "Medium"), function()
+      for i, m in ipairs(tmModes) do
+        if m == curTm then uiStore.timerSize = tmModes[((i - 2) % #tmModes) + 1] break end
+      end
+    end, function()
+      for i, m in ipairs(tmModes) do
+        if m == curTm then uiStore.timerSize = tmModes[(i % #tmModes) + 1] break end
+      end
+    end)
+
+    if not themeDropdownOpen and drawBtn(vec2(sx + halfW + 6, sy + 142), vec2(halfW, 22), uiStore.showLiveStrip and "[x] Live Strip" or "[ ] Live Strip", uiStore.showLiveStrip) then
       uiStore.showLiveStrip = not uiStore.showLiveStrip
     end
 
-    ui.setCursor(vec2(sx + 2, sy + 114))
+    ui.setCursor(vec2(sx + 2, sy + 169))
     pushFontStyle("small")
     ui.textColored(string.format("Shortcuts: !hud or Alt+L  |  Stage Span: %.4f -> %.4f", targetStartSp or 0, learnedFinishSp or 1), t.textMuted)
     popFontStyle()
 
-    if not themeDropdownOpen and drawBtn(vec2(sx, sy + 131), vec2(halfW, 22), "Refresh Times (!lb)", false) then
+    if not themeDropdownOpen and drawBtn(vec2(sx, sy + 187), vec2(halfW, 22), "Refresh Times (!lb)", false) then
       sendCmd("LB")
     end
-    if not themeDropdownOpen and drawBtn(vec2(sx + halfW + 6, sy + 131), vec2(halfW, 22), "Reset Style & Layout", false) then
-      winPos = vec2(30, 180)
-      winWidth = 520
-      extraHeight = 0
-      telWinPos = vec2(564, 180)
+    if not themeDropdownOpen and drawBtn(vec2(sx + halfW + 6, sy + 187), vec2(halfW, 22), "Reset Style & Layout", false) then
+      winPos, winWidth, extraHeight, telWinPos = vec2(30, 180), 520, 0, vec2(564, 180)
       uiStore.winX, uiStore.winY, uiStore.winW, uiStore.extraH = 30, 180, 520, 0
       uiStore.telX, uiStore.telY = 564, 180
-      uiStore.themeId = "wrc_dark"
-      uiStore.fontId = "sans"
-      uiStore.bgAlpha = 0.88
-      uiStore.cornerRadius = -1
+      uiStore.themeId, uiStore.fontId, uiStore.accentIdx = "wrc_dark", "sans", 0
+      uiStore.bgAlpha, uiStore.cornerRadius = 0.88, -1
+      uiStore.uiScale, uiStore.autoScale, uiStore.timerSize = 1.0, false, "medium"
     end
 
-    if not themeDropdownOpen and drawBtn(vec2(sx, sy + 159), vec2(sw, 24), "< Back to Leaderboard", true) then
+    if not themeDropdownOpen and drawBtn(vec2(sx, sy + 216), vec2(sw, 24), "< Back to Leaderboard", true) then
       settingsOpen = false
       themeDropdownOpen = false
     end
 
-    -- Theme Preset Dropdown Overlay (rendered last so it stays on top)
     if themeDropdownOpen then
       local mPos, mSize = vec2(thBtnPos.x, thBtnPos.y + thBtnSz.y + 2), vec2(thBtnSz.x, #THEME_ORDER * 22 + 4)
       ui.drawRectFilled(mPos, mPos + mSize, t.dropBg, barRad)
@@ -1507,22 +1555,24 @@ local function drawHudUI()
     drawTelemetryWindow()
     return
   end
-  
   -- Filter tabs
-  if drawBtn(winPos + vec2(12, 34), vec2(78, 22), "Overall", activeTab == "overall") then
+  local topY = math.floor(34 * sc)
+  local btnH = math.floor(22 * sc)
+  if drawBtn(winPos + vec2(12, topY), vec2(math.floor(78 * sc), btnH), "Overall", activeTab == "overall") then
     activeTab = "overall"
     carDropdownOpen = false
   end
-  if drawBtn(winPos + vec2(96, 34), vec2(78, 22), "By Car", activeTab == "car") then
+  if drawBtn(winPos + vec2(16 + math.floor(78 * sc), topY), vec2(math.floor(78 * sc), btnH), "By Car", activeTab == "car") then
     activeTab = "car"
     groupDropdownOpen = false
   end
-  if drawBtn(winPos + vec2(182, 34), vec2(168, 22), standingFilter and "[x] Launch Start Only" or "[ ] Launch Start Only", standingFilter) then
+  if drawBtn(winPos + vec2(22 + math.floor(156 * sc), topY), vec2(math.floor(168 * sc), btnH), standingFilter and "[x] Launch Start Only" or "[ ] Launch Start Only", standingFilter) then
     standingFilter = not standingFilter
   end
 
   -- Group / By-Car selector button
-  local ddPos, ddSize = winPos + vec2(12, 62), vec2(winWidth - 24, 22)
+  local ddY = topY + btnH + 6
+  local ddPos, ddSize = winPos + vec2(12, ddY), vec2(winWidth - 24, btnH)
   local selGrp = getCarGroupLabel(selectedCarId)
   if not isByCar then
     local dispGrp = (selectedGroup ~= "") and selectedGroup or "All Rally"
@@ -1535,7 +1585,9 @@ local function drawHudUI()
   end
   
   -- Launch start status bar
-  local barPos, barSize = winPos + vec2(12, 62 + selOff), vec2(winWidth - 24, 20)
+  local barY = ddY + btnH + 6
+  local barH = math.floor(20 * sc)
+  local barPos, barSize = winPos + vec2(12, barY), vec2(winWidth - 24, barH)
   local barRad = math.max(0, t.radius - 2)
   ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, barRad)
   if armDesynced then
@@ -1565,22 +1617,50 @@ local function drawHudUI()
     ui.textColored("LAUNCH START: DISENGAGED (" .. spS .. " | Handbrake 1.5s at start line)", t.textMuted)
     popFontStyle()
   end
-
-  -- Optional Live Timer & Dynamic 9-Sector Strip
+  -- Optional Live Timer & Dynamic 9-Sector Strip (with Compact / Medium / Large timer sizing)
+  local afterBarY = barY + barH + 6
   if uiStore.showLiveStrip then
-    local stPos, stSize = vec2(winPos.x + 12, winPos.y + 86 + selOff), vec2(winWidth - 24, 50)
+    local stPos, stSize = vec2(winPos.x + 12, winPos.y + afterBarY), vec2(winWidth - 24, stripH)
     ui.drawRectFilled(stPos, stPos + stSize, t.cardBg, barRad)
     local liveMs = telRec.active and (ac.getCar(0) and ac.getCar(0).lapTimeMs or (telRec.runElapsed * 1000)) or lastRunTimeMs
     local stateLbl = telRec.active and "LIVE" or (telRec.finishedRun and "FINISHED" or "READY")
     local stateCol = telRec.active and t.gainText or (telRec.finishedRun and t.gold or t.textMuted)
-    ui.setCursor(stPos + vec2(8, 3))
-    pushFontStyle("small")
-    ui.textColored("STAGE TIMER: " .. formatLiveTimer(liveMs) .. "  [" .. stateLbl .. "]", stateCol)
-    popFontStyle()
+    local timeStr = formatLiveTimer(liveMs)
+
+    if tSizeMode == "large" then
+      ui.setCursor(stPos + vec2(8, 3))
+      pushFontStyle("huge")
+      ui.textColored(timeStr, stateCol)
+      popFontStyle()
+      ui.setCursor(vec2(stPos.x + stSize.x - 86, stPos.y + 8))
+      pushFontStyle("small")
+      ui.textColored("[" .. stateLbl .. "]", stateCol)
+      popFontStyle()
+    elseif tSizeMode == "medium" then
+      ui.setCursor(stPos + vec2(8, 4))
+      pushFontStyle("small")
+      ui.textColored("STAGE TIMER", t.textMuted)
+      popFontStyle()
+      ui.setCursor(stPos + vec2(92, 2))
+      pushFontStyle("title")
+      ui.textColored(timeStr, stateCol)
+      popFontStyle()
+      ui.setCursor(vec2(stPos.x + stSize.x - 82, stPos.y + 5))
+      pushFontStyle("small")
+      ui.textColored("[" .. stateLbl .. "]", stateCol)
+      popFontStyle()
+    else
+      ui.setCursor(stPos + vec2(8, 3))
+      pushFontStyle("small")
+      ui.textColored("STAGE TIMER: " .. timeStr .. "  [" .. stateLbl .. "]", stateCol)
+      popFontStyle()
+    end
 
     local pbSplits = refSectorsByBucket[string.lower(ac.getCarID(0) or "")]
     local boxW = math.floor((stSize.x - 16 - 32) / 9)
-    local bY = stPos.y + 18
+    local secTopOff = (tSizeMode == "large") and math.floor(36 * sc) or ((tSizeMode == "medium") and math.floor(24 * sc) or math.floor(18 * sc))
+    local bY = stPos.y + secTopOff
+    local bH = math.max(22, stSize.y - secTopOff - 4)
     local sRad = math.max(0, t.radius - 3)
     local prevCum = 0
     for s = 1, 9 do
@@ -1596,19 +1676,19 @@ local function drawHudUI()
       local bg = not hit and t.secIdleBg or (isF and t.secFastBg or t.secSlowBg)
       local tx = not hit and t.secIdleTx or (isF and t.secFastTx or t.secSlowTx)
       local lbl = not hit and "--" or (delta and string.format("%+.2f", delta) or string.format("%.2f", splitVal))
-      ui.drawRectFilled(vec2(bx, bY), vec2(bx + boxW, bY + 28), bg, sRad)
+      ui.drawRectFilled(vec2(bx, bY), vec2(bx + boxW, bY + bH), bg, sRad)
       ui.setCursor(vec2(bx + 4, bY + 2))
       pushFontStyle("small")
       ui.textColored("S" .. s, t.textMain)
-      ui.setCursor(vec2(bx + 4, bY + 14))
+      ui.setCursor(vec2(bx + 4, bY + math.floor(bH * 0.48)))
       ui.textColored(lbl, tx)
       popFontStyle()
     end
+    afterBarY = afterBarY + stripH + 6
   end
-
   -- Leaderboard rows
   local anyDropdownOpen = groupDropdownOpen or carDropdownOpen
-  local tStartY, cColX, tColX, gColX = 90 + selOff + stripOff, math.floor(winWidth * 0.31), winWidth - 150, winWidth - 74
+  local tStartY, cColX, tColX, gColX = afterBarY + 2, math.floor(winWidth * 0.31), winWidth - math.floor(150 * sc), winWidth - math.floor(74 * sc)
   if #currentList == 0 then
     ui.setCursor(winPos + vec2(12, tStartY))
     pushFontStyle("main")
@@ -1617,8 +1697,8 @@ local function drawHudUI()
   else
     local firstMs = parseLapTimeMs(currentList[1].time)
     for i, row in ipairs(currentList) do
-      local y = tStartY + (i - 1) * 22
-      local rX, rY, rW, rH = winPos.x + 8, winPos.y + y - 2, winWidth - 16, 20
+      local y = tStartY + (i - 1) * rowH
+      local rX, rY, rW, rH = winPos.x + 8, winPos.y + y - 2, winWidth - 16, rowH - 2
       if i % 2 == 0 then
         ui.drawRectFilled(vec2(rX, rY), vec2(rX + rW, rY + rH), t.rowAlt, 3)
       end
