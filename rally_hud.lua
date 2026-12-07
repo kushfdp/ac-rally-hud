@@ -1650,50 +1650,61 @@ local function drawHudUI()
   end
   curY = curY + barH + gap
 
-  -- Section 4: Optional Live Timer & Dynamic 9-Sector Strip (zero overlap on Large/Medium)
+  -- Section 4: Optional Live Timer & Dynamic 9-Sector Strip (measured text bounds = zero overlap)
   if uiStore.showLiveStrip then
-    local stripH = (tSizeMode == "large") and math.floor(88 * sc) or ((tSizeMode == "medium") and math.floor(66 * sc) or math.floor(50 * sc))
-    local stPos, stSize = vec2(padX, curY), vec2(contentW, stripH)
-    ui.drawRectFilled(stPos, stPos + stSize, t.cardBg, barRad)
     local liveMs = telRec.active and (ac.getCar(0) and ac.getCar(0).lapTimeMs or (telRec.runElapsed * 1000)) or lastRunTimeMs
     local stateLbl = telRec.active and "LIVE" or (telRec.finishedRun and "FINISHED" or "READY")
     local stateCol = telRec.active and t.gainText or (telRec.finishedRun and t.gold or t.textMuted)
     local timeStr = formatLiveTimer(liveMs)
 
+    local timerRole = (tSizeMode == "large") and "huge" or ((tSizeMode == "medium") and "title" or "small")
+    pushFontStyle(timerRole)
+    local timerTextH = ui.measureText(timeStr).y
+    popFontStyle()
+
+    pushFontStyle("small")
+    local lblSize = ui.measureText("STAGE TIMER")
+    local badgeW = ui.measureText("[" .. stateLbl .. "]").x
+    local splitLineH = lblSize.y
+    popFontStyle()
+
+    local secTopOff = math.ceil(timerTextH) + 8
+    local bH = math.max(24, math.ceil(splitLineH * 2) + 6)
+    local stripH = secTopOff + bH + 6
+    local stPos, stSize = vec2(padX, curY), vec2(contentW, stripH)
+    ui.drawRectFilled(stPos, stPos + stSize, t.cardBg, barRad)
+
     if tSizeMode == "large" then
-      ui.setCursor(stPos + vec2(8, 2))
+      ui.setCursor(stPos + vec2(8, 3))
       pushFontStyle("huge")
       ui.textColored(timeStr, stateCol)
       popFontStyle()
-      ui.setCursor(vec2(stPos.x + stSize.x - 86, stPos.y + 10))
-      pushFontStyle("small")
-      ui.textColored("[" .. stateLbl .. "]", stateCol)
-      popFontStyle()
     elseif tSizeMode == "medium" then
-      ui.setCursor(stPos + vec2(8, 6))
+      local lblY = stPos.y + 4 + math.max(0, math.floor((timerTextH - splitLineH) * 0.5))
+      ui.setCursor(vec2(stPos.x + 8, lblY))
       pushFontStyle("small")
       ui.textColored("STAGE TIMER", t.textMuted)
       popFontStyle()
-      ui.setCursor(stPos + vec2(math.floor(96 * sc), 3))
+      ui.setCursor(vec2(stPos.x + 14 + lblSize.x, stPos.y + 4))
       pushFontStyle("title")
       ui.textColored(timeStr, stateCol)
       popFontStyle()
-      ui.setCursor(vec2(stPos.x + stSize.x - 82, stPos.y + 6))
-      pushFontStyle("small")
-      ui.textColored("[" .. stateLbl .. "]", stateCol)
-      popFontStyle()
     else
-      ui.setCursor(stPos + vec2(8, 3))
+      ui.setCursor(stPos + vec2(8, 4))
       pushFontStyle("small")
-      ui.textColored("STAGE TIMER: " .. timeStr .. "  [" .. stateLbl .. "]", stateCol)
+      ui.textColored("STAGE TIMER: " .. timeStr, stateCol)
       popFontStyle()
     end
 
+    local badgeY = stPos.y + 4 + math.max(0, math.floor((timerTextH - splitLineH) * 0.5))
+    ui.setCursor(vec2(stPos.x + stSize.x - badgeW - 10, badgeY))
+    pushFontStyle("small")
+    ui.textColored("[" .. stateLbl .. "]", stateCol)
+    popFontStyle()
+
     local pbSplits = refSectorsByBucket[string.lower(ac.getCarID(0) or "")]
     local boxW = math.floor((stSize.x - 16 - 32) / 9)
-    local secTopOff = (tSizeMode == "large") and math.floor(50 * sc) or ((tSizeMode == "medium") and math.floor(28 * sc) or math.floor(18 * sc))
     local bY = stPos.y + secTopOff
-    local bH = stSize.y - secTopOff - 4
     local sRad = math.max(0, t.radius - 3)
     local prevCum = 0
     for s = 1, 9 do
