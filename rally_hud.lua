@@ -1769,7 +1769,7 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
   local menuBtnPos, menuBtnSz = vec2(winPos.x + winSize.x - xW - 36, topBtnY), vec2(26, 20)
   pushFontStyle("small")
   local verEndX = winPos.x + 24 + titleM.x + ui.measureText(HUD_VERSION).x
-  local hintTxt = "(Alt+L)"
+  local hintTxt = "(Open/Close HUD shortcut: Alt+L)"
   local hintW = ui.measureText(hintTxt).x
   local hintX = menuBtnPos.x - hintW - 8
   if hintX > verEndX + 8 then
