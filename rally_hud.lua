@@ -7,7 +7,7 @@ local HUD_VERSION = "v1.4.5"
 local lists = { overall = {}, overall_ss = {} }
 local carOrder, carLabels, carGroups = {}, {}, {}
 local activeTab, selectedCarId, selectedGroup, hoveredGroup = "overall", "", "", ""
-local carDropdownOpen, groupDropdownOpen, themeDropdownOpen, carInitialized, groupInitialized, standingFilter, hudVisible, initialSynced, settingsOpen = false, false, false, false, false, false, true, false, false
+local carDropdownOpen, groupDropdownOpen, themeDropdownOpen, carInitialized, groupInitialized, standingFilter, hudVisible, initialSynced, lbReceived, settingsOpen = false, false, false, false, false, false, true, false, false, false
 local timer, keyCooldown = 0, 0
 local refSectorsByBucket, learnedFinishSp, lastRunTimeMs = {}, 1.0, 0
 
@@ -1200,9 +1200,11 @@ local function onChatHud(message, sender)
         end
       end
     elseif cmd == "CLEAR" then
+      lbReceived = true
       local b = string.match(payload, "^CLEAR|(.+)$")
       if b then lists[b] = {} end
     elseif cmd == "ROW" then
+      lbReceived = true
       local b, rk, dr, cId, lT = string.match(payload, "^ROW|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)$")
       if b then
         if not lists[b] then lists[b] = {} end
@@ -1820,10 +1822,15 @@ local function drawHudUI()
   local cColX = winPos.x + math.floor(listW * 0.31)
 
   ui.pushClipRect(vec2(winPos.x + 2, listTop), vec2(winPos.x + winSize.x - 2, viewBot), true)
-  if #currentList == 0 then
+if #currentList == 0 then
     ui.setCursor(vec2(padX, listTop))
     pushFontStyle("main")
-    ui.textColored("No clean times recorded yet for this filter.", t.textMuted)
+    if not lbReceived then
+      local dots = string.rep(".", (math.floor(timer * 3) % 3) + 1)
+      ui.textColored("Syncing leaderboards from server" .. dots, t.accent)
+    else
+      ui.textColored("No clean times recorded yet for this filter.", t.textMuted)
+    end
     popFontStyle()
   else
     local firstMs = parseLapTimeMs(currentList[1].time)
