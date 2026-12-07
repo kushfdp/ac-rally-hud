@@ -20,7 +20,9 @@ local uiStore = ac.storage({
   themeId = "wrc_dark",
   fontId = "sans",
   accentIdx = 0,
-  bgOpacity = 86
+  bgOpacity = 86,
+  bgAlpha = 0.88,
+  cornerRadius = -1
 })
 
 -- === 01B. MODULAR THEME & TYPOGRAPHY ENGINE =================================
