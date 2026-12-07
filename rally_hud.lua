@@ -472,13 +472,17 @@ local function drawPair(x, y, cW, lbl, val, vCol)
 end
 
 local function drawBtn(pos, sz, lbl, act)
-  local bg = act and rgbm(0.24, 0.28, 0.36, 0.95) or rgbm(0.12, 0.14, 0.18, 0.90)
-  local bd = act and rgbm(0.65, 0.72, 0.85, 0.90) or rgbm(0.30, 0.34, 0.42, 0.70)
+  local hov = isHovered(pos.x, pos.y, sz.x, sz.y)
+  local bg = act and rgbm(0.26, 0.32, 0.44, 0.96)
+    or (hov and rgbm(0.20, 0.24, 0.32, 0.95) or rgbm(0.12, 0.14, 0.18, 0.90))
+  local bd = act and rgbm(0.72, 0.80, 0.95, 0.95)
+    or (hov and rgbm(0.55, 0.62, 0.76, 0.88) or rgbm(0.30, 0.34, 0.42, 0.70))
+  local tx = (act or hov) and rgbm(1, 1, 1, 1) or rgbm(0.80, 0.82, 0.86, 0.95)
   ui.drawRectFilled(pos, pos + sz, bg, 4)
   ui.drawRect(pos, pos + sz, bd, 4, 1)
   ui.setCursor(pos + vec2(8, 4))
-  ui.textColored(lbl, act and rgbm(1, 1, 1, 1) or rgbm(0.80, 0.82, 0.86, 0.95))
-  return isClicked(pos.x, pos.y, sz.x, sz.y)
+  ui.textColored(lbl, tx)
+  return hov and ui.mouseClicked(ui.MouseButton.Left)
 end
 -- === 05. TELEMETRY INSPECTOR WINDOW =========================================
 local function drawProgCard(pX, y, cW, lX, rX, hW, pr, title)
@@ -1256,6 +1260,7 @@ local function drawHudUI()
   end
 
   -- Leaderboard rows
+  local anyDropdownOpen = groupDropdownOpen or carDropdownOpen
   local tStartY, cColX, tColX, gColX = 88 + selOff + stripOff, math.floor(winWidth * 0.31), winWidth - 150, winWidth - 74
   if #currentList == 0 then
     ui.setCursor(winPos + vec2(12, tStartY))
@@ -1265,10 +1270,10 @@ local function drawHudUI()
     for i, row in ipairs(currentList) do
       local y = tStartY + (i - 1) * 22
       local rX, rY, rW, rH = winPos.x + 8, winPos.y + y - 2, winWidth - 16, 20
-      if isHovered(rX, rY, rW, rH) then
+      if not anyDropdownOpen and isHovered(rX, rY, rW, rH) then
         ui.drawRectFilled(vec2(rX, rY), vec2(rX + rW, rY + rH), rgbm(0.22, 0.27, 0.36, 0.65), 3)
       end
-      if isClicked(rX, rY, rW, rH) then
+      if not anyDropdownOpen and isClicked(rX, rY, rW, rH) then
         local reqKey = key .. "|" .. tostring(i)
         if not telWinOpen then
           telWinPos = vec2(winPos.x + winWidth + 12, winPos.y)
