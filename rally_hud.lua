@@ -154,6 +154,8 @@ local FONTS = {
   mono = { name = "Tech Mono",   family = "Consolas",    fallback = ui.Font.Monospace, sizeMain = 13, sizeSmall = 11, sizeTitle = 15 }
 }
 
+local FONT_PRESETS = FONTS
+
 local activeThemeCache = {}
 local function getTheme()
   local base = THEMES[uiStore.themeId] or THEMES.wrc_dark
@@ -163,9 +165,39 @@ local function getTheme()
     activeThemeCache.accent = sw.col
     activeThemeCache.accentSoft = rgbm(sw.col.r, sw.col.g, sw.col.b, 0.18)
   end
-  local op = math.max(0.50, math.min(0.98, (uiStore.bgOpacity or 86) / 100.0))
+  local op = uiStore.bgAlpha or math.max(0.50, math.min(0.98, (uiStore.bgOpacity or 86) / 100.0))
   activeThemeCache.winBg = rgbm(base.winBg.r, base.winBg.g, base.winBg.b, op)
+  if uiStore.cornerRadius ~= nil and uiStore.cornerRadius >= 0 then
+    activeThemeCache.radius = uiStore.cornerRadius
+    activeThemeCache.cardRadius = math.max(0, uiStore.cornerRadius - 2)
+  end
+  activeThemeCache.textMain = activeThemeCache.textPrimary
+  activeThemeCache.cardTitle = activeThemeCache.accent
+  activeThemeCache.gold = rgbm(1.00, 0.84, 0.25, 1.00)
+  activeThemeCache.silver = rgbm(0.82, 0.86, 0.92, 1.00)
+  activeThemeCache.bronze = rgbm(0.86, 0.58, 0.36, 1.00)
+  activeThemeCache.gainText = rgbm(0.55, 0.95, 0.65, 1.00)
+  activeThemeCache.dropBg = activeThemeCache.menuBg
+  activeThemeCache.dropBorder = activeThemeCache.btnHoverBorder
+  activeThemeCache.rowAlt = activeThemeCache.rowAltBg
+  activeThemeCache.rowHover = activeThemeCache.rowHoverBg
+  activeThemeCache.secIdleBg = activeThemeCache.idleBoxBg
+  activeThemeCache.secFastBg = activeThemeCache.fastBg
+  activeThemeCache.secSlowBg = activeThemeCache.slowBg
+  activeThemeCache.secIdleTx = activeThemeCache.textMuted
+  activeThemeCache.secFastTx = activeThemeCache.fastText
+  activeThemeCache.secSlowTx = activeThemeCache.slowText
+  activeThemeCache.armedBg = rgbm(0.14, 0.55, 0.25, 0.85)
+  activeThemeCache.syncingBg = rgbm(0.75, 0.48, 0.10, 0.90)
+  activeThemeCache.desyncBg = rgbm(0.75, 0.18, 0.18, 0.90)
   return activeThemeCache
+end
+
+local function drawWinFrame(pos, sz)
+  local t = getTheme()
+  ui.drawRectFilled(pos, pos + sz, t.winBg, t.radius)
+  ui.drawRect(pos, pos + sz, t.winBorder, t.radius, 1.2)
+  ui.drawRectFilled(pos + vec2(1, 1), pos + vec2(sz.x - 1, 3.5), t.accent, t.radius)
 end
 
 local pushedDWriteStack = {}
@@ -194,6 +226,9 @@ local function popHudFont()
     ui.popFont()
   end
 end
+
+local pushFontStyle = pushHudFont
+local popFontStyle = popHudFont
 
 -- Main leaderboard window state
 local winPos, winWidth, extraHeight = vec2(uiStore.winX, uiStore.winY), uiStore.winW, uiStore.extraH
@@ -1421,7 +1456,7 @@ local function drawHudUI()
       uiStore.winX, uiStore.winY, uiStore.winW, uiStore.extraH = 30, 180, 520, 0
       uiStore.telX, uiStore.telY = 564, 180
       uiStore.themeId = "wrc_dark"
-      uiStore.fontId = "segoe"
+      uiStore.fontId = "sans"
       uiStore.bgAlpha = 0.88
       uiStore.cornerRadius = -1
     end
