@@ -285,10 +285,7 @@ local FONTS = {
   mono    = { name = "Tech Mono",     main = ui.Font.Monospace,                 small = ui.Font.Small,               title = ui.Font.Monospace },
   bold    = { name = "Bold Display",  main = ui.Font.Title,                     small = ui.Font.Main,                title = ui.Font.Title },
   compact = { name = "Compact Dense", main = ui.Font.Small,                     small = ui.Font.Small,               title = ui.Font.Main },
-  italic  = { name = ui.Font.Italic and "Sport Italic" or "Micro Rally",
-              main = ui.Font.Italic or ui.Font.Tiny or ui.Font.Small,
-              small = ui.Font.Tiny or ui.Font.Small,
-              title = ui.Font.Italic or ui.Font.Main }
+  italic  = { name = "Sport Italic", main = ui.Font.Italic, small = ui.Font.Italic, title = ui.Font.Title }
 }
 
 local FONT_PRESETS = FONTS
@@ -302,7 +299,7 @@ local function getTheme()
     activeThemeCache.accent = sw.col
     activeThemeCache.accentSoft = rgbm(sw.col.r, sw.col.g, sw.col.b, 0.18)
   end
-  local op = math.max(0.0, math.min(1.0, uiStore.bgAlpha ~= nil and uiStore.bgAlpha or ((uiStore.bgOpacity or 88) / 100.0)))
+  local op = math.max(0.10, math.min(1.0, uiStore.bgAlpha ~= nil and uiStore.bgAlpha or ((uiStore.bgOpacity or 88) / 100.0)))
   activeThemeCache.winBg = rgbm(base.winBg.r, base.winBg.g, base.winBg.b, op)
   if uiStore.cornerRadius ~= nil and uiStore.cornerRadius >= 0 then
     activeThemeCache.radius = uiStore.cornerRadius
@@ -1887,8 +1884,8 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     end
 
     local slPos, slSz = vec2(tx + tHalf + 6, r1Y), vec2(tHalf, smallBtnH)
-    local opVal = math.max(0.0, math.min(1.0, uiStore.bgAlpha ~= nil and uiStore.bgAlpha or 0.88))
-    local opNorm = opVal
+    local opVal = math.max(0.10, math.min(1.0, uiStore.bgAlpha ~= nil and uiStore.bgAlpha or 0.88))
+    local opNorm = (opVal - 0.10) / 0.90
     local slHov = (not anyOptDrop) and isHovered(slPos.x, slPos.y, slSz.x, slSz.y)
     ui.drawRectFilled(slPos, slPos + slSz, t.btnBg, barRad)
     ui.drawRectFilled(slPos + vec2(1, 1), vec2(slPos.x + 1 + (slSz.x - 2) * opNorm, slPos.y + slSz.y - 1), t.accentSoft, barRad)
@@ -1899,7 +1896,8 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     ui.textColored(string.format("Opacity: %d%%", math.floor(opVal * 100 + 0.5)), t.textPrimary)
     popFontStyle()
     if slHov and ui.mouseDown(ui.MouseButton.Left) then
-      uiStore.bgAlpha = math.max(0, math.min(1, (mp.x - slPos.x) / slSz.x))
+      local pct = math.max(0, math.min(1, (mp.x - slPos.x) / slSz.x))
+      uiStore.bgAlpha = 0.10 + pct * 0.90
     end
 
 
