@@ -78,7 +78,7 @@ local THEMES = {
     radius = 6, cardRadius = 4
   },
   alpine = {
-    name = "ALPINE 90s",
+    name = "ALPINE CVA-1005",
     winBg = rgbm(0.03, 0.05, 0.10, 0.92),
     winBorder = rgbm(0.18, 0.66, 0.92, 0.88),
     cardBg = rgbm(0.05, 0.09, 0.16, 0.92),
@@ -213,7 +213,7 @@ local THEMES = {
     radius = 3, cardRadius = 2
   },
   trip = {
-    name = "Rally Trip 90s",
+    name = "Nakamichi CD-45z",
     winBg = rgbm(0.07, 0.05, 0.02, 0.93),
     winBorder = rgbm(0.68, 0.48, 0.16, 0.86),
     cardBg = rgbm(0.11, 0.08, 0.04, 0.93),
@@ -1607,7 +1607,7 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
       ui.drawRectFilled(vec2(bx, by), vec2(bx + boxW, by + 56), rgbm(0.02, 0.04, 0.08, 0.92 * alpha), 3)
       ui.drawRect(vec2(bx, by), vec2(bx + boxW, by + 56), alpBlue, 3, 1.2)
       ui.pushFont(ui.Font.Monospace)
-      local hTxt = bootBrand .. "  //  ALPINE DSP"
+      local hTxt = bootBrand .. "  //  ALPINE CVA-1005"
       local hW = ui.measureText(hTxt).x
       ui.setCursor(vec2(cxMid - math.floor(hW * 0.5), by + 8))
       ui.textColored(hTxt, alpBlue)
@@ -1713,7 +1713,7 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
       ui.drawRect(vec2(bx, by), vec2(bx + boxW, by + 56), dim, 3, 1.2)
       ui.pushFont(ui.Font.Monospace)
       ui.setCursor(vec2(bx + 12, by + 8))
-      ui.textColored(bootBrand .. "  // TRIP-90", amb)
+      ui.textColored(bootBrand .. "  // Nakamichi CD-45z", amb)
       local blink = (math.floor(p * 10) % 2 == 0) and "_" or " "
       local distTxt = string.format("CAL 00.00   STAGE SYS%s", blink)
       ui.setCursor(vec2(bx + 12, by + 30))
@@ -2010,8 +2010,8 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     local aR3 = aR2 + smallBtnH + gap
     local bStyles = { "modern", "alpine", "motec", "hks", "defi", "apexi", "trip" }
     local bNames = {
-      modern = "Modern Sweep", alpine = "ALPINE 90s", motec = "MoTeC ADL",
-      hks = "HKS CAMP", defi = "Defi-Link", apexi = "APEXi RSM", trip = "Rally Trip 90s"
+      modern = "Modern Sweep", alpine = "ALPINE CVA-1005", motec = "MoTeC ADL",
+      hks = "HKS CAMP", defi = "Defi-Link", apexi = "APEXi RSM", trip = "Nakamichi CD-45z"
     }
     local curBStyle = uiStore.bootStyle or "modern"
     local styleW = math.floor(tw * 0.62)
