@@ -27,6 +27,7 @@ local uiStore = ac.storage({
   autoScale = false,
   timerSize = "medium",
   animBoot = true,
+  bootStyle = "modern",
   animButtons = true,
   animLb = true,
   animTel = true
@@ -1449,9 +1450,11 @@ local function drawHudUI()
   end
 
 local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
-  if uiStore.animBoot and animState.bootTimer < 1.15 then
+  local bootDur = 1.30
+  if uiStore.animBoot and animState.bootTimer < bootDur then
     animState.bootTimer = animState.bootTimer + frameDt
   end
+
   if uiStore.animLb and animState.lbReveal < 1.0 then
     animState.lbReveal = math.min(1.0, animState.lbReveal + frameDt * 4.5)
   elseif not uiStore.animLb then
@@ -1461,27 +1464,94 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
   -- Main frame
   drawWinFrame(winPos, winSize)
 
-  -- Optional automotive dash boot sequence (1.15s fade + sweep line)
-  if uiStore.animBoot and animState.bootTimer < 1.15 then
-    local p = animState.bootTimer / 1.15
-    local alpha = (p < 0.25) and (p / 0.25) or ((p > 0.78) and ((1.0 - p) / 0.22) or 1.0)
+  -- Optional 90s / Modern automotive dash boot sequence
+  if uiStore.animBoot and animState.bootTimer < bootDur then
+    local p = animState.bootTimer / bootDur
+    local alpha = (p < 0.18) and (p / 0.18) or ((p > 0.82) and ((1.0 - p) / 0.18) or 1.0)
     alpha = math.max(0, math.min(1, alpha))
-    local sweepW = (winSize.x - 48) * math.min(1, p * 1.35)
-    local cx = winPos.x + math.floor((winSize.x - titleM.x) * 0.5)
-    local cy = winPos.y + math.floor(winSize.y * 0.5) - 16
-    ui.setCursor(vec2(cx, cy))
-    pushFontStyle("title")
-    ui.textColored("[RACE] HUD", rgbm(t.accent.r, t.accent.g, t.accent.b, alpha))
-    popFontStyle()
-    pushFontStyle("small")
-    local vM = ui.measureText(HUD_VERSION)
-    ui.setCursor(vec2(winPos.x + math.floor((winSize.x - vM.x) * 0.5), cy + titleM.y + 4))
-    ui.textColored(HUD_VERSION, rgbm(t.textMuted.r, t.textMuted.g, t.textMuted.b, alpha))
-    popFontStyle()
-    local barY = cy + titleM.y + vM.y + 12
-    local barX = winPos.x + 24
-    ui.drawRectFilled(vec2(barX, barY), vec2(winPos.x + winSize.x - 24, barY + 2), rgbm(t.cardBg.r, t.cardBg.g, t.cardBg.b, alpha), 1)
-    ui.drawRectFilled(vec2(barX, barY), vec2(barX + sweepW, barY + 2), rgbm(t.accent.r, t.accent.g, t.accent.b, alpha), 1)
+    local bStyle = uiStore.bootStyle or "modern"
+    local cxMid = winPos.x + math.floor(winSize.x * 0.5)
+    local cyMid = winPos.y + math.floor(winSize.y * 0.5)
+
+    if bStyle == "alpine" then
+      -- 90s ALPINE VFD Car Audio / Rally Co-Driver Head Unit Boot
+      local alpBlue = rgbm(0.18, 0.78, 1.00, alpha)
+      local alpAmb = rgbm(1.00, 0.62, 0.15, alpha)
+      local boxW = math.min(winSize.x - 40, 340)
+      local bx = cxMid - math.floor(boxW * 0.5)
+      local by = cyMid - 28
+      ui.drawRectFilled(vec2(bx, by), vec2(bx + boxW, by + 56), rgbm(0.02, 0.04, 0.08, 0.92 * alpha), 3)
+      ui.drawRect(vec2(bx, by), vec2(bx + boxW, by + 56), alpBlue, 3, 1.2)
+      ui.pushFont(ui.Font.Monospace)
+      local hTxt = "[RACE] HUD  //  " .. HUD_VERSION
+      local hW = ui.measureText(hTxt).x
+      ui.setCursor(vec2(cxMid - math.floor(hW * 0.5), by + 8))
+      ui.textColored(hTxt, alpBlue)
+      ui.popFont()
+      -- 14 stepped VFD segments lighting up left-to-right
+      local segs = 14
+      local lit = math.floor(math.min(1, p * 1.35) * segs)
+      local segW = math.floor((boxW - 24 - (segs - 1) * 3) / segs)
+      for s = 1, segs do
+        local sx = bx + 12 + (s - 1) * (segW + 3)
+        local c = (s <= lit) and ((s > 10) and alpAmb or alpBlue) or rgbm(0.10, 0.18, 0.26, 0.5 * alpha)
+        ui.drawRectFilled(vec2(sx, by + 30), vec2(sx + segW, by + 44), c, 1)
+      end
+    elseif bStyle == "motec" then
+      -- 90s MoTeC ADL Pit-Lane Data Logger LCD Self-Test
+      local lcdBg = rgbm(0.06, 0.11, 0.07, 0.94 * alpha)
+      local lcdFg = rgbm(0.45, 0.98, 0.52, alpha)
+      local lcdDim = rgbm(0.24, 0.56, 0.30, alpha)
+      local boxW = math.min(winSize.x - 40, 340)
+      local bx = cxMid - math.floor(boxW * 0.5)
+      local by = cyMid - 30
+      ui.drawRectFilled(vec2(bx, by), vec2(bx + boxW, by + 60), lcdBg, 2)
+      ui.drawRect(vec2(bx, by), vec2(bx + boxW, by + 60), lcdFg, 2, 1.2)
+      ui.pushFont(ui.Font.Monospace)
+      ui.setCursor(vec2(bx + 12, by + 7))
+      ui.textColored("[RACE] HUD " .. HUD_VERSION .. "  [ADL-90]", lcdFg)
+      local chk = (p < 0.30) and "MEM CHECK..." or ((p < 0.60) and "MEM OK | SENSORS..." or "MEM OK | SENSORS OK | READY")
+      ui.setCursor(vec2(bx + 12, by + 25))
+      ui.textColored(chk, lcdDim)
+      local pBar = math.floor((boxW - 24) * math.min(1, p * 1.25))
+      ui.drawRectFilled(vec2(bx + 12, by + 45), vec2(bx + 12 + pBar, by + 51), lcdFg, 1)
+      ui.popFont()
+    elseif bStyle == "trip" then
+      -- 90s Halda / Brantz Rally Stage Trip Computer Boot
+      local amb = rgbm(1.00, 0.72, 0.18, alpha)
+      local dim = rgbm(0.65, 0.45, 0.12, alpha)
+      local boxW = math.min(winSize.x - 40, 330)
+      local bx = cxMid - math.floor(boxW * 0.5)
+      local by = cyMid - 28
+      ui.drawRectFilled(vec2(bx, by), vec2(bx + boxW, by + 56), rgbm(0.08, 0.05, 0.02, 0.94 * alpha), 3)
+      ui.drawRect(vec2(bx, by), vec2(bx + boxW, by + 56), dim, 3, 1.2)
+      ui.pushFont(ui.Font.Monospace)
+      ui.setCursor(vec2(bx + 12, by + 8))
+      ui.textColored("[RACE] HUD  " .. HUD_VERSION, amb)
+      local blink = (math.floor(p * 10) % 2 == 0) and "_" or " "
+      local distTxt = string.format("TRIP 00.00   STAGE SYS%s", blink)
+      ui.setCursor(vec2(bx + 12, by + 30))
+      ui.textColored(distTxt, dim)
+      ui.popFont()
+    else
+      -- Modern Automotive Sweep (Default)
+      local sweepW = (winSize.x - 48) * math.min(1, p * 1.35)
+      local cx = cxMid - math.floor(titleM.x * 0.5)
+      local cy = cyMid - 16
+      ui.setCursor(vec2(cx, cy))
+      pushFontStyle("title")
+      ui.textColored("[RACE] HUD", rgbm(t.accent.r, t.accent.g, t.accent.b, alpha))
+      popFontStyle()
+      pushFontStyle("small")
+      local vM = ui.measureText(HUD_VERSION)
+      ui.setCursor(vec2(cxMid - math.floor(vM.x * 0.5), cy + titleM.y + 4))
+      ui.textColored(HUD_VERSION, rgbm(t.textMuted.r, t.textMuted.g, t.textMuted.b, alpha))
+      popFontStyle()
+      local barY = cy + titleM.y + vM.y + 12
+      local barX = winPos.x + 24
+      ui.drawRectFilled(vec2(barX, barY), vec2(winPos.x + winSize.x - 24, barY + 2), rgbm(t.cardBg.r, t.cardBg.g, t.cardBg.b, alpha), 1)
+      ui.drawRectFilled(vec2(barX, barY), vec2(barX + sweepW, barY + 2), rgbm(t.accent.r, t.accent.g, t.accent.b, alpha), 1)
+    end
     return
   end
 
@@ -1679,7 +1749,7 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
 
     -- 3. ANIMATION TOGGLES CARD
     optY = optY + smallBtnH + gap
-    local animCardH = cardHdrH + (smallBtnH * 2) + (gap * 2) + 4
+    local animCardH = cardHdrH + (smallBtnH * 3) + (gap * 3) + 4
     drawAccentCard(sx, optY, sw, animCardH, t)
     ui.setCursor(vec2(tx, optY + 4))
     pushFontStyle("small")
@@ -1705,6 +1775,19 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
       animState.bootTimer = 0
       settingsOpen = false
     end
+    local aR3 = aR2 + smallBtnH + gap
+    local bStyles = { "modern", "alpine", "motec", "trip" }
+    local bNames = { modern = "Modern Sweep", alpine = "ALPINE 90s", motec = "MoTeC ADL", trip = "Rally Trip 90s" }
+    local curBStyle = uiStore.bootStyle or "modern"
+    drawStepper(vec2(tx, aR3), vec2(tw, smallBtnH), "Boot Screen: " .. (bNames[curBStyle] or "Modern Sweep"), function()
+      for i, bs in ipairs(bStyles) do
+        if bs == curBStyle then uiStore.bootStyle = bStyles[((i - 2) % #bStyles) + 1] break end
+      end
+    end, function()
+      for i, bs in ipairs(bStyles) do
+        if bs == curBStyle then uiStore.bootStyle = bStyles[(i % #bStyles) + 1] break end
+      end
+    end)
     optY = optY + animCardH + gap
 
     if not anyOptDrop and drawBtn(vec2(sx, optY), vec2(sw, smallBtnH), uiStore.showLiveStrip and "[x] Show Time & Sectors (Live Strip)" or "[ ] Show Time & Sectors (Live Strip)", uiStore.showLiveStrip, "small") then
