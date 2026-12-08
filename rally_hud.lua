@@ -240,7 +240,7 @@ local THEMES = {
     radius = 3, cardRadius = 2
   },
 sony = {
-    name = "SONY Mobile ES",
+    name = "SONY XTL",
     winBg = rgbm(0.04, 0.11, 0.11, 0.76),
     winBorder = rgbm(0.32, 0.86, 0.72, 0.72),
     cardBg = rgbm(0.06, 0.16, 0.16, 0.70),
@@ -1741,7 +1741,7 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
 
       ui.pushFont(ui.Font.Title)
       ui.setCursor(vec2(bx + 12, by + 7))
-      ui.textColored("SONY", vfdBright)
+      ui.textColored("[RACE] HUD 2.0", vfdBright)
       ui.popFont()
 
       ui.pushFont(ui.Font.Monospace)
