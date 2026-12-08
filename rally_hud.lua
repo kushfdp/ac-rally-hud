@@ -2102,6 +2102,326 @@ THEME_RENDERERS.alpine = {
   end
 }
 
+    ui.setCursor(vec2(lX, y + 4))
+    pushFontStyle("small")
+    ui.textColored(title, t.cardTitle)
+    popFontStyle()
+  end,
+  socialBg = function(pos, sz, t)
+    local alpAmb = rgbm(1.00, 0.62, 0.14, 0.35)
+    local x0, y1 = pos.x + 8, pos.y + sz.y - 6
+    local cols = 20
+    local step = math.max(6, math.floor((sz.x - 16) / cols))
+    for c = 1, cols do
+      local w = math.abs(math.sin((timer or 0) * 2.4 + c * 0.55))
+      local bh = 2 + math.floor(w * 9)
+      ui.drawRectFilled(vec2(x0 + (c - 1) * step, y1 - bh), vec2(x0 + (c - 1) * step + step - 3, y1), (w > 0.75) and alpAmb or rgbm(t.accent.r, t.accent.g, t.accent.b, 0.25), 0)
+    end
+  end,
+  menuPage = function(pos, sz, sections, onSelect, t)
+    local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
+    local alpAmb = rgbm(1.00, 0.62, 0.14, 1.0)
+    local okM, media = pcall(function() return ac.currentlyPlaying and ac.currentlyPlaying() end)
+    local musicOn = (okM and media and media.isPlaying) and true or false
+
+    -- Top Now-Playing Media / Tuner Deck Header
+    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 30), rgbm(0.02, 0.05, 0.11, 0.90), 3)
+    ui.drawRect(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 30), t.btnBorder, 3, 1.0)
+    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + 4, y0 + 30), alpAmb, 0)
+    pushFontStyle("small")
+    local trackTxt = (musicOn and (media.title or "") ~= "")
+      and ("MEDIA // " .. (((media.artist and media.artist ~= "") and (media.artist .. " - ") or "") .. media.title))
+      or "TUNER FM1 98.5 MHz  //  CVA-1014R SOURCE SELECT"
+    if #trackTxt > 56 then trackTxt = string.sub(trackTxt, 1, 54) .. ".." end
+    ui.setCursor(vec2(x0 + 12, y0 + 9))
+    ui.textColored(trackTxt, musicOn and t.accent or t.textPrimary)
+    popFontStyle()
+
+    -- 2x3 Slanted-Accent Source Tiles
+    local gridY = y0 + 36
+    local gridH = h - 94
+    local colW = math.floor((w - 8) / 2)
+    local rowH = math.max(34, math.floor((gridH - 12) / 3))
+    for idx, sec in ipairs(sections) do
+      local cIdx = (idx - 1) % 2
+      local rIdx = math.floor((idx - 1) / 2)
+      local cx = x0 + cIdx * (colW + 8)
+      local cy = gridY + rIdx * (rowH + 6)
+      local hov = isHovered(cx, cy, colW, rowH)
+      ui.drawRectFilled(vec2(cx, cy), vec2(cx + colW, cy + rowH), hov and t.btnHover or t.cardBg, 3)
+      ui.drawRect(vec2(cx, cy), vec2(cx + colW, cy + rowH), hov and t.accent or (sec.primary and alpAmb or t.btnBorder), 3, hov and 1.2 or 0.9)
+      -- Slanted Alpine chevron badge
+      ui.pathClear()
+      ui.pathLineTo(vec2(cx + 4, cy + 3))
+      ui.pathLineTo(vec2(cx + 12, cy + 3))
+      ui.pathLineTo(vec2(cx + 8, cy + rowH - 3))
+      ui.pathLineTo(vec2(cx, cy + rowH - 3))
+      ui.pathFillConvex((hov or sec.primary) and alpAmb or t.accent)
+
+      pushFontStyle("main")
+      ui.setCursor(vec2(cx + 18, cy + 5))
+      ui.textColored("SRC " .. sec.code .. "  " .. sec.title, hov and t.titleText or t.textPrimary)
+      popFontStyle()
+      pushFontStyle("small")
+      ui.setCursor(vec2(cx + 18, cy + 23))
+      ui.textColored(sec.desc, t.textMuted)
+      popFontStyle()
+      if hov and ui.mouseClicked(ui.MouseButton.Left) then onSelect(sec.target) end
+    end
+
+    -- Soft-Key Strip + Music-Reactive 24-Band DSP Spectrum EQ
+    local skY = y0 + h - 52
+    local qW = math.floor((w - 12) / 3)
+    if drawBtn(vec2(x0, skY), vec2(qW, 22), "SYNC (!lb)", false, "small") then sendCmd("LB"); navigateToPage("hud") end
+    if drawBtn(vec2(x0 + qW + 6, skY), vec2(qW, 22), "GATE SYNC", false, "small") then sendCmd("SYNCARM"); navigateToPage("hud") end
+    if drawBtn(vec2(x0 + (qW + 6) * 2, skY), vec2(w - (qW + 6) * 2, 22), "DEMO BOOT", false, "small") then
+      animState.previewBootStyle = "alpine"; animState.bootReturnPage = "menu"; animState.bootTimer = 0; animState.bootDur = nextBootDuration()
+    end
+
+    local eqBase = y0 + h - 4
+    local cols = 24
+    local step = math.floor((w - 8) / cols)
+    local phase = musicOn and ((media.trackProgress or 0) * 420.0 + (timer or 0) * 6.5) or ((timer or 0) * 2.2)
+    for c = 1, cols do
+      local ex = x0 + 4 + (c - 1) * step
+      local wv = musicOn and math.min(1, math.abs(math.sin(phase + c * 0.55)) * 0.65 + math.abs(math.cos(phase * 1.4 - c * 0.9)) * 0.45) or (0.14 + 0.08 * math.abs(math.sin(phase + c * 0.4)))
+      local bh = 2 + math.floor(wv * 16)
+      ui.drawRectFilled(vec2(ex, eqBase - bh), vec2(ex + math.max(2, step - 2), eqBase), (wv > 0.76) and alpAmb or t.accent, 0)
+    end
+  end,
+  appLoaderPage = function(pos, sz, registry, t)
+    local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
+    local alpAmb = rgbm(1.00, 0.62, 0.14, 1.0)
+    if appLoaderState.activeBuiltin == "react_tree" then
+      drawBuiltinReactTree(x0, y0 + 4, w, 22, 14, 6, t); maxScrollY = 0; return
+    elseif appLoaderState.activeBuiltin == "boot_bench" then
+      drawBuiltinBootBench(x0, y0 + 4, w, 22, 6, t); maxScrollY = 0; return
+    end
+
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 4, y0 + 4))
+    ui.textColored("ALPINE AI-NET // 6-DISC UTILITY CHANGER", alpAmb)
+    popFontStyle()
+
+    local curY = y0 + 24
+    for idx, app in ipairs(registry) do
+      local itemH = 44
+      local hov = isHovered(x0, curY, w, itemH)
+      ui.drawRectFilled(vec2(x0, curY), vec2(x0 + w, curY + itemH), hov and t.btnHover or t.cardBg, 3)
+      ui.drawRect(vec2(x0, curY), vec2(x0 + w, curY + itemH), hov and t.accent or t.btnBorder, 3, 1.0)
+      ui.drawRectFilled(vec2(x0, curY + 2), vec2(x0 + 3.5, curY + itemH - 2), (app.kind == "builtin") and alpAmb or t.accent, 0)
+
+      pushFontStyle("small")
+      ui.setCursor(vec2(x0 + 12, curY + 5))
+      ui.textColored("DISC 0" .. idx .. "  |  " .. app.title, t.titleText)
+      ui.setCursor(vec2(x0 + 12, curY + 23))
+      ui.textColored(app.desc, t.textMuted)
+      if drawBtn(vec2(x0 + w - 74, curY + 10), vec2(66, 24), "LOAD", false, "small") then
+        if app.kind == "builtin" then
+          appLoaderState.activeBuiltin = app.id; appLoaderState.treePhase = "idle"
+        else
+          loadExternalApplet(app.module); activeAppletId = app.module; activeAppletTitle = app.title; navigateToPage("applet")
+        end
+      end
+      popFontStyle()
+      curY = curY + itemH + 6
+    end
+
+    if drawBtn(vec2(x0, curY + 2), vec2(w, 26), "< EJECT TO SOURCE MENU", true, "small") then navigateToPage("menu") end
+    maxScrollY = 0
+  end,
+  trackInfoPage = function(pos, sz, info, t)
+    local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
+    local alpAmb = rgbm(1.00, 0.62, 0.14, 1.0)
+
+    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 102), t.cardBg, 3)
+    ui.drawRect(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 102), t.winBorder, 3, 1.0)
+    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 4), alpAmb, 0)
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 10, y0 + 8))
+    ui.textColored("GPS NAV // " .. string.upper(info.trackName), t.accent)
+    local clkTxt = "TIME " .. info.clock
+    ui.setCursor(vec2(x0 + w - ui.measureText(clkTxt).x - 10, y0 + 8))
+    ui.textColored(clkTxt, alpAmb)
+    popFontStyle()
+
+    local kW = math.floor((w - 38) / 4)
+    local gripCol = (info.grip >= 96) and t.gainText or ((info.grip >= 90) and t.accent or t.gapText)
+    for idx, k in ipairs({
+      { lbl = "GRIP", val = tostring(info.grip) .. "%", col = gripCol },
+      { lbl = "ROAD", val = tostring(info.roadTemp) .. "C", col = t.titleText },
+      { lbl = "AIR",  val = tostring(info.ambTemp) .. "C", col = t.textPrimary },
+      { lbl = "WIND", val = string.format("%d %s", info.windSpeed, info.windDir), col = alpAmb }
+    }) do
+      local kx = x0 + 10 + (idx - 1) * (kW + 6)
+      ui.drawRectFilled(vec2(kx, y0 + 26), vec2(kx + kW, y0 + 72), t.btnBg, 2)
+      ui.drawRectFilled(vec2(kx, y0 + 26), vec2(kx + kW, y0 + 28), k.col, 0)
+      pushFontStyle("title")
+      ui.setCursor(vec2(kx + math.max(3, math.floor((kW - ui.measureText(k.val).x) * 0.5)), y0 + 30))
+      ui.textColored(k.val, k.col)
+      popFontStyle()
+      pushFontStyle("small")
+      ui.setCursor(vec2(kx + math.max(3, math.floor((kW - ui.measureText(k.lbl).x) * 0.5)), y0 + 54))
+      ui.textColored(k.lbl, t.textMuted)
+      popFontStyle()
+    end
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 10, y0 + 80))
+    ui.textColored("SECTOR GATE: " .. info.node.gate, t.textMuted)
+    popFontStyle()
+
+    local wy = y0 + 108
+    ui.drawRectFilled(vec2(x0, wy), vec2(x0 + w, wy + 96), t.cardBg, 3)
+    ui.drawRect(vec2(x0, wy), vec2(x0 + w, wy + 96), t.winBorder, 3, 1.0)
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 10, wy + 6))
+    ui.textColored("RDS-TMC // WEATHER BULLETIN", alpAmb)
+    if drawBtn(vec2(x0 + w - 84, wy + 4), vec2(74, 20), "Re-Scan", false, "small") then rollMarkovForecast(info.curWeather, true) end
+    popFontStyle()
+
+    local isBlending = (info.transition > 0.02 and info.nextWeather ~= info.curWeather)
+    local nextId = isBlending and info.nextWeather or info.forecast.predictedId
+    local riskCol = (info.node.risk == "HIGH") and t.gapText or ((info.node.risk == "MED") and alpAmb or t.gainText)
+    local halfW = math.floor((w - 26) / 2)
+    ui.drawRectFilled(vec2(x0 + 10, wy + 28), vec2(x0 + 10 + halfW, wy + 72), t.btnBg, 2)
+    ui.drawRectFilled(vec2(x0 + 16 + halfW, wy + 28), vec2(x0 + w - 10, wy + 72), t.btnBg, 2)
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 16, wy + 31)); ui.textColored("CURRENT", t.textMuted)
+    ui.setCursor(vec2(x0 + 22 + halfW, wy + 31)); ui.textColored(isBlending and "INCOMING" or "FORECAST", riskCol)
+    popFontStyle()
+    pushFontStyle("title")
+    ui.setCursor(vec2(x0 + 16, wy + 46)); ui.textColored(weatherLabel(info.curWeather), t.titleText)
+    ui.setCursor(vec2(x0 + 22 + halfW, wy + 46)); ui.textColored(weatherLabel(nextId), riskCol)
+    popFontStyle()
+
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 10, wy + 76))
+    if isBlending then
+      ui.textColored(string.format("RDS ALERT: FRONT %d%% COMPLETE", math.floor(info.transition * 100)), t.textPrimary)
+    else
+      local fc = info.forecast
+      ui.textColored(string.format("OUTLOOK (~%dm): %s (%d%%)  |  ALT: %s (%d%%)", fc.etaMins, weatherLabel(nextId), fc.predictedProb, weatherLabel(fc.runnerUpId), fc.runnerUpProb), t.textPrimary)
+    end
+    if drawBtn(vec2(x0, wy + 104), vec2(w, 26), "< BACK TO SOURCE MENU", true, "small") then navigateToPage("menu") end
+    popFontStyle()
+    maxScrollY = 0
+  end,
+  optionsPage = function(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, smallLineH, gap, t)
+    local alpAmb = rgbm(1.00, 0.62, 0.14, 1.0)
+    local inView = isHovered(winPos.x, viewTop, winSize.x, viewH)
+    if inView and maxScrollY > 0 and ui.mouseWheel then
+      local mw = ui.mouseWheel()
+      local wy = (type(mw) == "number") and mw or (mw and mw.y or 0)
+      if wy ~= 0 then scrollY = math.max(0, math.min(maxScrollY, scrollY - wy * 28)) end
+    end
+    scrollY = math.max(0, math.min(maxScrollY, scrollY))
+    local sbPad = (maxScrollY > 0) and 8 or 0
+    local sx, sy, sw = winPos.x + 12, viewTop + 2 - scrollY, winWidth - 24 - sbPad
+    local curThemeId = uiStore.themeId or "alpine"
+    local curFontId = uiStore.fontId or "sans"
+    local accIdx = uiStore.accentIdx or 0
+    local rSteps, scSteps = { -1, 0, 4, 8 }, { 0.85, 1.0, 1.15, 1.30 }
+    local tmModes = { "compact", "medium", "large" }
+    local tmNames = { compact = "Compact", medium = "Medium", large = "Large" }
+    local fxOn, isBootLinked = isThemeFxEnabled(), isBootLinkedToTheme()
+
+    local rows = {
+      { k = "HEAD UNIT SKIN",  v = (THEMES[curThemeId] and THEMES[curThemeId].name) or "ALPINE CVA", id = 1 },
+      { k = "DISPLAY FONT",    v = (FONTS[curFontId] and FONTS[curFontId].name) or "Modern Sans", id = 2 },
+      { k = "ILLUMINATION",    v = (ACCENT_SWATCHES[accIdx + 1] and ACCENT_SWATCHES[accIdx + 1].name) or "Theme Default", id = 3 },
+      { k = "DIMMER LEVEL",    v = string.format("%d%%", math.floor((uiStore.bgAlpha or 0.92) * 100 + 0.5)), id = 4 },
+      { k = "BEZEL RADIUS",    v = ((uiStore.cornerRadius or -1) < 0) and "Default" or (tostring(uiStore.cornerRadius) .. "px"), id = 5 },
+      { k = "SCREEN ZOOM",     v = string.format("%d%%", math.floor((uiStore.uiScale or 1.0) * 100 + 0.5)), id = 6 },
+      { k = "CHRONO DISPLAY",  v = tmNames[uiStore.timerSize or "medium"] or "Medium", id = 7 },
+      { k = "DYNAMIC SKINS",   v = fxOn and "ON" or "OFF", id = 8 },
+      { k = "MOTORIZED BOOT",  v = uiStore.animBoot and "ON" or "OFF", id = 9 },
+      { k = "BOOT ON REOPEN",  v = uiStore.bootOnReopen and "ON" or "OFF", id = 10 },
+      { k = "LINK BOOT DECK",  v = isBootLinked and "LINKED" or "MANUAL", id = 11 },
+      { k = "DSP SECTOR BAR",  v = uiStore.showLiveStrip and "ON" or "OFF", id = 12 }
+    }
+
+    ui.pushClipRect(vec2(winPos.x + 2, viewTop), vec2(winPos.x + winSize.x - 2, viewBot), true)
+    pushFontStyle("small")
+    ui.setCursor(vec2(sx + 4, sy + 2))
+    ui.textColored("CVA-1014R // DSP & ILLUMINATION SETUP", alpAmb)
+
+    local rowH, curY = 24, sy + 22
+    for _, r in ipairs(rows) do
+      local hov = inView and isHovered(sx, curY, sw, rowH - 2)
+      ui.drawRectFilled(vec2(sx, curY), vec2(sx + sw, curY + rowH - 2), hov and t.btnHover or t.cardBg, 2)
+      ui.drawRectFilled(vec2(sx, curY), vec2(sx + 3, curY + rowH - 2), hov and alpAmb or t.accent, 0)
+      ui.setCursor(vec2(sx + 12, curY + 4))
+      ui.textColored(r.k, hov and t.titleText or t.textPrimary)
+      local vTxt = "< " .. r.v .. " >"
+      ui.setCursor(vec2(sx + sw - ui.measureText(vTxt).x - 10, curY + 4))
+      ui.textColored(vTxt, hov and alpAmb or t.accent)
+      if hov and ui.mouseClicked(ui.MouseButton.Left) then
+        if r.id == 1 then for i, tid in ipairs(THEME_ORDER) do if tid == curThemeId then uiStore.themeId = THEME_ORDER[(i % #THEME_ORDER) + 1] break end end
+        elseif r.id == 2 then for i, fid in ipairs(FONT_ORDER) do if fid == curFontId then uiStore.fontId = FONT_ORDER[(i % #FONT_ORDER) + 1] break end end
+        elseif r.id == 3 then uiStore.accentIdx = (accIdx + 1) % #ACCENT_SWATCHES
+        elseif r.id == 4 then local nxt = (uiStore.bgAlpha or 0.92) + 0.12; uiStore.bgAlpha = (nxt > 1.01) and 0.40 or math.min(1.0, nxt)
+        elseif r.id == 5 then local curR = uiStore.cornerRadius or -1; for i, v in ipairs(rSteps) do if curR == v then uiStore.cornerRadius = rSteps[(i % #rSteps) + 1] break end end
+        elseif r.id == 6 then local curS = uiStore.uiScale or 1.0; for i, v in ipairs(scSteps) do if math.abs(curS - v) < 0.04 then uiStore.uiScale = scSteps[(i % #scSteps) + 1] break end end
+        elseif r.id == 7 then local curM = uiStore.timerSize or "medium"; for i, m in ipairs(tmModes) do if m == curM then uiStore.timerSize = tmModes[(i % #tmModes) + 1] break end end
+        elseif r.id == 8 then setThemeFxEnabled(not fxOn)
+        elseif r.id == 9 then uiStore.animBoot = not uiStore.animBoot
+        elseif r.id == 10 then uiStore.bootOnReopen = not uiStore.bootOnReopen
+        elseif r.id == 11 then setBootLinkedToTheme(not isBootLinked)
+        elseif r.id == 12 then uiStore.showLiveStrip = not uiStore.showLiveStrip
+        end
+      end
+      curY = curY + rowH
+    end
+
+    curY = curY + 4
+    local hW = math.floor((sw - gap) / 2)
+    if drawBtn(vec2(sx, curY), vec2(hW, 24), "Play Boot Demo", false, "small") then
+      animState.previewBootStyle = nil; animState.bootReturnPage = "options"; animState.bootTimer = 0; animState.bootDur = nextBootDuration()
+    end
+    if drawBtn(vec2(sx + hW + gap, curY), vec2(sw - hW - gap, 24), "Factory Reset", false, "small") then
+      winPos, winWidth, customWinH, telWinPos = vec2(30, 180), 520, 0, vec2(564, 180)
+      uiStore.winX, uiStore.winY, uiStore.winW, uiStore.winH, uiStore.extraH = 30, 180, 520, 0, 0
+      uiStore.telX, uiStore.telY = 564, 180; uiStore.themeId, uiStore.fontId, uiStore.accentIdx = "wrc_dark", "sans", 0
+      uiStore.bgAlpha, uiStore.cornerRadius = 0.88, -1; uiStore.uiScale, uiStore.timerSize = 1.0, "medium"
+    end
+    curY = curY + 30
+    if drawBtn(vec2(sx, curY), vec2(sw, btnH), "< BACK TO SOURCE MENU", true, "main") then navigateToPage("menu") end
+    popFontStyle()
+    maxScrollY = math.max(0, (curY + btnH + 8 + scrollY) - viewTop - viewH)
+    ui.popClipRect()
+    drawPageChrome(winSize, t)
+  end,
+  helpPage = function(pos, sz, hInfo, t)
+    local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
+    local alpAmb = rgbm(1.00, 0.62, 0.14, 1.0)
+    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + w, y0 + h - 34), t.cardBg, 3)
+    ui.drawRect(vec2(x0, y0 + 2), vec2(x0 + w, y0 + h - 34), t.winBorder, 3, 1.0)
+    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + 4, y0 + h - 34), alpAmb, 0)
+
+    pushFontStyle("title")
+    ui.setCursor(vec2(x0 + 14, y0 + 10))
+    ui.textColored("ALPINE CVA-1014R // MOBILE MEDIA STATION", t.titleText)
+    popFontStyle()
+
+    local specs = {
+      { k = "FIRMWARE",   v = hInfo.version .. "  (" .. hInfo.author .. " Ai-NET)" },
+      { k = "AUDIO DSP",  v = "24-Band Realtime Media Spectrum Analyzer" },
+      { k = "RDS TUNER",  v = "Markov WeatherFX Bulletin & Surface Telemetry" },
+      { k = "ACTIVE DISC",v = hInfo.trackName },
+      { k = "NETWORK",    v = hInfo.serverName },
+      { k = "HOTKEYS",    v = "Alt+L / !hud (Power)  |  Handbrake 1.5s (Start Gate)" }
+    }
+    pushFontStyle("small")
+    local sH = ui.measureText("Ag").y
+    for i, sp in ipairs(specs) do
+      local ry = y0 + 40 + (i - 1) * (sH + 8)
+      ui.setCursor(vec2(x0 + 16, ry)); ui.textColored(sp.k, alpAmb)
+      ui.setCursor(vec2(x0 + 118, ry)); ui.textColored(sp.v, t.textPrimary)
+    end
+    if drawBtn(vec2(x0, y0 + h - 28), vec2(w, 26), "< BACK TO SOURCE MENU", true, "small") then navigateToPage("menu") end
+    popFontStyle()
+  end
+}
 
 -- MoTeC ADL (motec) 80s/90s Reflective Supertwist LCD + Live Engineer Telemetry Suite (Pass 2)
 THEME_RENDERERS.motec = {
