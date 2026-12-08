@@ -3852,7 +3852,6 @@ local function drawAvatarBox(pos, sz, avUrl, isZoomed, hoverAlphaKey, inBounds, 
       imgShown = true
     end)
   end
- end
 
   if not imgShown then
     local hc = vec2(pos.x + math.floor(sz * 0.5), pos.y + math.floor(sz * 0.40))
