@@ -242,33 +242,33 @@ local THEMES = {
   },
 
 sony = {
-    name = "SONY XTL",
-    winBg = rgbm(0.04, 0.11, 0.11, 0.76),
-    winBorder = rgbm(0.32, 0.86, 0.72, 0.72),
-    cardBg = rgbm(0.06, 0.16, 0.16, 0.70),
-    rowAltBg = rgbm(0.38, 0.96, 0.80, 0.04),
-    rowHoverBg = rgbm(0.16, 0.44, 0.42, 0.52),
-    menuBg = rgbm(0.04, 0.12, 0.12, 0.96),
-    accent = rgbm(0.38, 0.96, 0.80, 1.00),
-    accentSoft = rgbm(0.38, 0.96, 0.80, 0.20),
+    name = "Sony XTL",
+    winBg = rgbm(0.03, 0.10, 0.10, 0.76),
+    winBorder = rgbm(0.32, 0.98, 0.82, 0.78),
+    cardBg = rgbm(0.05, 0.15, 0.15, 0.72),
+    rowAltBg = rgbm(0.32, 0.98, 0.82, 0.04),
+    rowHoverBg = rgbm(0.14, 0.42, 0.40, 0.54),
+    menuBg = rgbm(0.03, 0.11, 0.11, 0.96),
+    accent = rgbm(0.32, 0.98, 0.82, 1.00),
+    accentSoft = rgbm(0.32, 0.98, 0.82, 0.22),
     titleText = rgbm(0.92, 1.00, 0.98, 1.00),
-    textPrimary = rgbm(0.86, 0.98, 0.94, 1.00),
-    textMuted = rgbm(0.48, 0.76, 0.70, 0.95),
-    btnBg = rgbm(0.07, 0.19, 0.19, 0.78),
-    btnHover = rgbm(0.12, 0.30, 0.30, 0.88),
-    btnActive = rgbm(0.16, 0.40, 0.38, 0.94),
-    btnBorder = rgbm(0.28, 0.68, 0.60, 0.60),
-    btnHoverBorder = rgbm(0.45, 0.96, 0.82, 0.88),
-    btnActiveBorder = rgbm(0.65, 1.00, 0.90, 0.96),
-    gapText = rgbm(1.00, 0.64, 0.48, 0.98),
-    fastBg = rgbm(0.12, 0.48, 0.34, 0.86),
-    fastText = rgbm(0.68, 1.00, 0.84, 1.00),
-    slowBg = rgbm(0.52, 0.20, 0.22, 0.86),
-    slowText = rgbm(1.00, 0.76, 0.74, 1.00),
-    idleBoxBg = rgbm(0.08, 0.20, 0.20, 0.74),
+    textPrimary = rgbm(0.86, 0.98, 0.95, 1.00),
+    textMuted = rgbm(0.46, 0.78, 0.72, 0.95),
+    btnBg = rgbm(0.06, 0.18, 0.18, 0.78),
+    btnHover = rgbm(0.11, 0.30, 0.30, 0.88),
+    btnActive = rgbm(0.15, 0.42, 0.40, 0.94),
+    btnBorder = rgbm(0.24, 0.68, 0.60, 0.64),
+    btnHoverBorder = rgbm(0.42, 1.00, 0.86, 0.90),
+    btnActiveBorder = rgbm(0.68, 1.00, 0.92, 0.98),
+    gapText = rgbm(1.00, 0.62, 0.44, 0.98),
+    fastBg = rgbm(0.10, 0.48, 0.34, 0.86),
+    fastText = rgbm(0.64, 1.00, 0.84, 1.00),
+    slowBg = rgbm(0.52, 0.18, 0.22, 0.86),
+    slowText = rgbm(1.00, 0.74, 0.74, 1.00),
+    idleBoxBg = rgbm(0.07, 0.19, 0.19, 0.74),
     radius = 4, cardRadius = 3
-  }
-}
+  },
+
 
 local ACCENT_SWATCHES = {
   { name = "Theme Default", col = nil },
@@ -2055,39 +2055,66 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
       ui.popFont()
 
     elseif bStyle == "sony" then
-      local vfdBright = rgbm(0.38, 0.98, 0.82, alpha)
-      local vfdDim    = rgbm(0.14, 0.44, 0.38, alpha * 0.60)
-      local vfdAmber  = rgbm(1.00, 0.68, 0.22, alpha)
-      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.02, 0.08, 0.08, 0.94 * alpha), 4)
+      -- 90s SONY XTL Racing Telemetry: Translucent VFD Glass + 3-2-1-GO Gate + Slipstream Sweep
+      local vfdBright = rgbm(0.32, 0.98, 0.82, alpha)
+      local vfdWht    = rgbm(0.92, 1.00, 0.98, alpha)
+      local vfdDim    = rgbm(0.12, 0.40, 0.36, alpha * 0.60)
+      local vfdAmber  = rgbm(1.00, 0.66, 0.18, alpha)
+
+      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.02, 0.08, 0.08, 0.88 * alpha), 4)
       ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), vfdBright, 4, 1.4)
-      ui.drawRectFilled(vec2(ix + 1, iy + 1), vec2(ix + iw - 1, iy + 4), vfdBright, 1)
+
+      -- Vector Sony racing diamond emblem + SONY XTL header
+      local dC = vec2(ix + 22, iy + 18)
+      ui.drawQuad(vec2(dC.x, dC.y - 7), vec2(dC.x + 9, dC.y), vec2(dC.x, dC.y + 7), vec2(dC.x - 9, dC.y), vfdBright, 1.6)
+      ui.drawCircleFilled(dC, 2.5, vfdWht, 10)
       ui.pushFont(ui.Font.Title)
-      ui.setCursor(vec2(ix + 14, iy + 10))
-      ui.textColored("SONY", vfdBright)
+      ui.setCursor(vec2(ix + 36, iy + 8))
+      ui.textColored("SONY", vfdWht)
       ui.popFont()
+
       ui.pushFont(ui.Font.Monospace)
-      ui.setCursor(vec2(ix + 78, iy + 13))
-      ui.textColored(bootBrand .. " // SONY XTL", vfdDim)
-      local statusTxt = (p < 0.35) and "VFD CHECK  [DSP / D-BASS ON]"
-        or ((p < 0.72) and "STAGE TUNER  LOCKED" or "SYSTEM READY")
-      ui.setCursor(vec2(ix + 14, iy + 36))
-      ui.textColored(statusTxt, vfdBright)
-      ui.popFont()
-      local eqBands = 14
-      local bW = math.max(6, math.floor((iw - 28 - (eqBands - 1) * 4) / eqBands))
-      local eqBot = iy + ih - 22
-      local segs = math.max(4, math.floor(math.max(20, eqBot - (iy + 60)) / 5))
-      for b = 1, eqBands do
-        local phase = (p * 7.5) - (b * 0.38)
-        local wave = (phase > 0) and math.abs(math.sin(phase)) * math.max(0.15, 1.15 - p * 0.65) or 0
-        local litSegs = math.min(segs, math.floor(wave * (segs + 1) + 0.5))
-        for seg = 1, segs do
-          local sx = ix + 14 + (b - 1) * (bW + 4)
-          local sy = eqBot - (seg * 5)
-          local col = (seg <= litSegs) and ((seg >= segs - 1) and vfdAmber or vfdBright) or vfdDim
-          ui.drawRectFilled(vec2(sx, sy), vec2(sx + bW, sy + 3), col, 0.5)
-        end
+      ui.setCursor(vec2(ix + 96, iy + 11))
+      ui.textColored(bootBrand .. " // XTL VFD", vfdBright)
+      local modeTag = (p >= 0.72) and "[STAGE LIVE]" or "[VFD SYNC]"
+      ui.setCursor(vec2(ix + iw - ui.measureText(modeTag).x - 14, iy + 11))
+      ui.textColored(modeTag, (p >= 0.72) and vfdBright or vfdAmber)
+
+      -- Scalable 4-Stage Racing Start Gate: [ 3 ] -> [ 2 ] -> [ 1 ] -> [ GO! ]
+      local midTop = iy + 36
+      local midBot = iy + ih - 32
+      local midH = math.max(36, midBot - midTop)
+      local gates = {
+        { lbl = "3",   t = 0.12, col = vfdAmber },
+        { lbl = "2",   t = 0.30, col = vfdAmber },
+        { lbl = "1",   t = 0.48, col = vfdAmber },
+        { lbl = "GO!", t = 0.66, col = vfdBright }
+      }
+      local gapG = 8
+      local gW = math.floor((iw - 28 - gapG * 3) / 4)
+      local gH = math.min(44, math.max(26, midH - 12))
+      local gY = midTop + math.floor((midH - gH) * 0.5)
+      for idx, gt in ipairs(gates) do
+        local gx = ix + 14 + (idx - 1) * (gW + gapG)
+        local lit = p >= gt.t
+        local isGo = (idx == 4 and lit)
+        ui.drawRectFilled(vec2(gx, gY), vec2(gx + gW, gY + gH), isGo and rgbm(0.14, 0.52, 0.44, 0.85 * alpha) or (lit and rgbm(0.18, 0.24, 0.14, 0.75 * alpha) or rgbm(0.04, 0.13, 0.13, 0.70 * alpha)), 3)
+        ui.drawRect(vec2(gx, gY), vec2(gx + gW, gY + gH), lit and gt.col or vfdDim, 3, lit and 1.5 or 1.0)
+        local lM = ui.measureText(gt.lbl)
+        ui.setCursor(vec2(gx + math.floor((gW - lM.x) * 0.5), gY + math.floor((gH - lM.y) * 0.5)))
+        ui.textColored(gt.lbl, isGo and vfdWht or (lit and gt.col or vfdDim))
       end
+
+      -- Bottom high-velocity VFD slipstream trail across the glass
+      local trailY = iy + ih - 20
+      local tW = iw - 28
+      local head = math.floor(tW * math.min(1, p * 1.35))
+      ui.drawRectFilled(vec2(ix + 14, trailY), vec2(ix + 14 + tW, trailY + 4), vfdDim, 1)
+      ui.drawRectFilled(vec2(ix + 14, trailY), vec2(ix + 14 + head, trailY + 4), vfdBright, 1)
+      if head > 6 then
+        ui.drawRectFilled(vec2(ix + 14 + head - 6, trailY - 1), vec2(ix + 14 + head, trailY + 5), vfdWht, 1)
+      end
+      ui.popFont()
 
 else
       -- [RACE] Flagship Boot — Precision Bracket Lock-In & 9-Sector Timing Pulse
