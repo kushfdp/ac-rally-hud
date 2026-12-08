@@ -2208,6 +2208,150 @@ THEME_RENDERERS.hks = {
   end
 }
 
+-- Defi-Link (defi) 90s Stealth Obsidian Dot-Matrix & Daisy-Chain Bus Suite
+THEME_RENDERERS.defi = {
+  hoverRate = 30,
+  cascadeRate = 8.0,
+  frame = function(pos, sz, t)
+    local x0, y0, x1, y1 = pos.x, pos.y, pos.x + sz.x, pos.y + sz.y
+    ui.drawRectFilled(pos, pos + sz, t.winBg, 1)
+    ui.drawRect(pos, pos + sz, t.winBorder, 1, 1.3)
+    ui.drawRectFilled(vec2(x0 + 1, y0 + 1), vec2(x1 - 1, y0 + 3), t.accent, 0)
+    -- Corner daisy-chain hardware pin nodes
+    ui.drawRectFilled(vec2(x0 + 3, y1 - 6), vec2(x0 + 7, y1 - 3), t.accent, 0)
+    ui.drawRectFilled(vec2(x1 - 7, y1 - 6), vec2(x1 - 3, y1 - 3), t.accent, 0)
+  end,
+  header = function(winPos, winSize, hdrH, verEndX, rightLimitX, t)
+    local gx = verEndX + 10
+    if gx + 88 < rightLimitX then
+      local gy = winPos.y + math.floor((hdrH - 8) * 0.5)
+      local cC = ac.getCar(0)
+      local rpm = (cC and cC.rpm) or 0
+      local lim = (cC and cC.rpmLimiter and cC.rpmLimiter > 0) and cC.rpmLimiter or 8000
+      local warnOn = (rpm / lim) >= 0.94 or armDesynced
+      local ledCol = warnOn and rgbm(1.0, 0.22, 0.14, 1.0) or rgbm(0.28, 0.10, 0.08, 0.85)
+      ui.drawCircleFilled(vec2(gx + 4, gy + 4), 3.5, ledCol, 10)
+      ui.setCursor(vec2(gx + 12, winPos.y + math.max(7, math.floor((hdrH - ui.measureText("Ag").y) * 0.5))))
+      ui.textColored(warnOn and "WARN PEAK" or "LINK UNIT", warnOn and t.accent or t.textMuted)
+    end
+  end,
+  launchBar = function(barPos, barSize, smallLineH, t)
+    local x0, y0, x1, y1 = barPos.x, barPos.y, barPos.x + barSize.x, barPos.y + barSize.y
+    local textY = y0 + math.max(2, math.floor((barSize.y - smallLineH) * 0.5))
+    ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, 1)
+    ui.drawRect(barPos, barPos + barSize, t.btnBorder, 1, 1.0)
+    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + 3, y1), t.accent, 0)
+    pushFontStyle("small")
+    if armDesynced then
+      ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, 1)
+      ui.setCursor(vec2(x0 + 9, textY))
+      ui.textColored("BUS ERR // RE-ARM AT START", rgbm(1, 0.95, 0.95, 1))
+    elseif stageArmed then
+      ui.drawRectFilled(barPos, barPos + barSize, serverConfirmedArm and t.armedBg or t.syncingBg, 1)
+      ui.setCursor(vec2(x0 + 9, textY))
+      ui.textColored(serverConfirmedArm and "DEFI-BUS: LAUNCH ARMED [OK]" or "DEFI-BUS: SYNCING NODE...", rgbm(0.95, 1, 0.96, 1))
+    elseif holdTimer > 0 then
+      local pct = math.min(1, holdTimer / armDuration)
+      ui.drawRectFilled(barPos, vec2(x0 + barSize.x * pct, y1), t.syncingBg, 1)
+      ui.setCursor(vec2(x0 + 9, textY))
+      ui.textColored(string.format("LOCKING NODE 01... %d%%", math.floor(pct * 100)), rgbm(1, 0.96, 0.88, 1))
+    else
+      local cC = ac.getCar(0)
+      local sp = cC and cC.splinePosition or 0
+      local inZone = math.abs(signedSplineDelta(sp, targetStartSp or 0)) <= (startTolerance or 0.0045)
+      ui.setCursor(vec2(x0 + 9, textY))
+      ui.textColored(inZone and "01:START BOX [READY] (HB 1.5s)" or string.format("01:START // SP %.3f -> %.3f", sp, targetStartSp or 0), inZone and t.accent or t.textMuted)
+      -- 6-Node Daisy-Chain Bus Status Blocks
+      local spd = (cC and cC.speedKmh) or 0
+      local activeNodes = math.max(1, math.min(6, math.floor((spd / 180) * 6) + 1))
+      for n = 1, 6 do
+        local nx = x1 - 66 + (n - 1) * 10
+        local on = n <= activeNodes
+        ui.drawRectFilled(vec2(nx, y0 + 5), vec2(nx + 7, y1 - 5), on and ((n >= 5) and t.accent or t.titleText) or t.btnBg, 0)
+      end
+    end
+    popFontStyle()
+  end,
+  timerStrip = function(stPos, contentW, tSizeMode, t)
+    local liveMs = telRec.active and (ac.getCar(0) and ac.getCar(0).lapTimeMs or (telRec.runElapsed * 1000)) or lastRunTimeMs
+    local stateLbl = telRec.active and "RUN" or (telRec.finishedRun and "END" or "STBY")
+    local stateCol = telRec.active and t.titleText or (telRec.finishedRun and t.accent or t.textMuted)
+    local timeStr = formatLiveTimer(liveMs)
+
+    pushFontStyle("small")
+    local smallH = ui.measureText("Ag").y
+    popFontStyle()
+    local topH = math.max(24, math.ceil(smallH) + 8)
+    local botH = math.max(24, math.ceil(smallH * 2) + 6)
+    local stripH = topH + botH + 8
+    local x0, y0 = stPos.x, stPos.y
+
+    ui.drawRectFilled(stPos, stPos + vec2(contentW, stripH), t.cardBg, 1)
+    ui.drawRect(stPos, stPos + vec2(contentW, stripH), t.winBorder, 1, 1.0)
+
+    -- Left: Dot-matrix timer readout
+    ui.setCursor(vec2(x0 + 8, y0 + 4))
+    pushFontStyle((tSizeMode == "small") and "small" or "main")
+    ui.textColored("TIME // " .. timeStr, stateCol)
+    local tEndW = ui.measureText("TIME // " .. timeStr).x
+    popFontStyle()
+
+    -- Middle: Live 16-block ASCII / Dot-Matrix Speed & Throttle Waveform Bar
+    pushFontStyle("small")
+    local bW = ui.measureText("[" .. stateLbl .. "]").x
+    ui.setCursor(vec2(x0 + contentW - bW - 8, y0 + 5))
+    ui.textColored("[" .. stateLbl .. "]", telRec.active and t.accent or stateCol)
+
+    local wfX0 = x0 + tEndW + 18
+    local wfX1 = x0 + contentW - bW - 16
+    if wfX1 - wfX0 >= 48 then
+      local cC = ac.getCar(0)
+      local spdFrac = math.max(0, math.min(1, ((cC and cC.speedKmh) or 0) / 220))
+      local blocks = math.min(16, math.floor((wfX1 - wfX0) / 6))
+      local stepW = math.floor((wfX1 - wfX0) / blocks)
+      local lit = math.floor(spdFrac * blocks + 0.5)
+      for b = 1, blocks do
+        local bx = wfX0 + (b - 1) * stepW
+        local col = (b <= lit) and ((b > math.floor(blocks * 0.75)) and t.accent or t.titleText) or t.btnBg
+        ui.drawRectFilled(vec2(bx, y0 + 6), vec2(bx + math.max(2, stepW - 2), y0 + topH - 5), col, 0)
+      end
+    end
+
+    -- Bottom: 9 Dot-Matrix Daisy-Chain Sector Registers (01 .. 09)
+    local pbSplits = refSectorsByBucket[string.lower(ac.getCarID(0) or "")]
+    local boxW = math.floor((contentW - 44) / 9)
+    local bY, prevCum = y0 + topH + 3, 0
+    for s = 1, 9 do
+      local bx = x0 + 6 + (s - 1) * (boxW + 4)
+      local cum = telRec.sectors[s] or 0
+      local hit = cum > 0
+      local splitVal = hit and math.max(0, cum - prevCum) or 0
+      if hit then prevCum = cum end
+      local pbVal = (pbSplits and pbSplits[s] and pbSplits[s] > 0) and pbSplits[s] or nil
+      local delta = (hit and pbVal) and (splitVal - pbVal) or nil
+      local isF = not (delta ~= nil and delta > 0.005)
+      ui.drawRectFilled(vec2(bx, bY), vec2(bx + boxW, bY + botH), not hit and t.secIdleBg or (isF and t.secFastBg or t.secSlowBg), 1)
+      ui.drawRect(vec2(bx, bY), vec2(bx + boxW, bY + botH), hit and t.accent or t.btnBorder, 1, 1.0)
+      ui.setCursor(vec2(bx + 3, bY + 2))
+      ui.textColored("0" .. s, hit and t.accent or t.textMuted)
+      ui.setCursor(vec2(bx + 3, bY + 2 + smallH))
+      ui.textColored(not hit and "--" or (delta and string.format("%+.2f", delta) or string.format("%.2f", splitVal)), not hit and t.secIdleTx or (isF and t.secFastTx or t.secSlowTx))
+    end
+    popFontStyle()
+    return stripH
+  end,
+  telCard = function(pX, y, cW, h, title, lX, t)
+    ui.drawRectFilled(vec2(pX, y), vec2(pX + cW, y + h), t.cardBg, 1)
+    ui.drawRect(vec2(pX, y), vec2(pX + cW, y + h), t.btnBorder, 1, 1.0)
+    ui.drawRectFilled(vec2(pX + 3, y + 4), vec2(pX + 7, y + 13), t.accent, 0)
+    ui.setCursor(vec2(lX + 4, y + 3))
+    pushFontStyle("small")
+    ui.textColored(title, t.titleText)
+    popFontStyle()
+  end
+}
+
+
 
 
 local function drawCornerSignature(winPos, winSize, t)
