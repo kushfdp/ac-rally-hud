@@ -1611,7 +1611,7 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     local bootBrand = "[RACE] HUD 2.0"
 
     if bStyle == "alpine" then
-      -- 90s/2000s ALPINE CVA-1014R: Full-Window Hero Emblem + Italic Bar-Free A + Dynamic F&F1 EQ
+      -- 90s/2000s ALPINE CVA-1014R: Motorized Flip-Out LCD + Unified ///// ALPINE Emblem + Dynamic EQ
       local alpBlue = rgbm(0.16, 0.76, 1.00, alpha)
       local alpDeep = rgbm(0.05, 0.24, 0.46, alpha * 0.70)
       local alpWht  = rgbm(0.95, 0.98, 1.00, alpha)
@@ -1631,70 +1631,53 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
         ui.drawRectFilled(vec2(ix + 6, scrTop), vec2(ix + iw - 6, scrBot), rgbm(0.03, 0.08, 0.16, 0.96 * alpha), 3)
         ui.drawRect(vec2(ix + 6, scrTop), vec2(ix + iw - 6, scrBot), alpBlue, 3, 1.4)
 
-        -- Phase 2 (0.28 -> 1.0): Full-Window Scaled Hero ///// ALPINE Emblem + Dynamic EQ
+        -- Phase 2 (0.28 -> 1.0): Unified ///// ALPINE Hero Emblem + Dynamic F&F1 EQ
         if p > 0.28 then
-          local uiP = math.min(1, (p - 0.28) / 0.42)
+          local uiP = math.min(1, (p - 0.28) / 0.36)
           local uiEase = 1.0 - math.pow(1.0 - uiP, 3)
+          local uAlpha = alpha * uiEase
           local scrH = scrBot - scrTop
-          local sc = math.max(1.0, math.min((iw - 48) / 185, scrH / 68))
-          local logoH = math.floor(24 * sc)
-          local totalW = math.floor(172 * sc)
-          local bx = cxMid - math.floor(totalW * 0.5)
-          local logoY = scrTop + math.max(10, math.floor(scrH * 0.22))
 
-          -- 5 Bold Slanted Alpine Parallelogram Speed-Stripes lighting up 1 -> 5
-          local stStep = 10 * sc
-          local stW = 6.5 * sc
-          local slant = 7 * sc
+          -- Anti-aliased native Huge/Title font for crisp ALPINE typography
+          local useHuge = (scrH >= 96 and iw >= 340)
+          ui.pushFont(useHuge and ui.Font.Huge or ui.Font.Title)
+          local txtM = ui.measureText("ALPINE")
+          local logoH = math.max(18, math.floor(txtM.y * 0.78))
+          local stStep = math.max(7, math.floor(logoH * 0.34))
+          local stW = math.max(4, math.floor(stStep * 0.62))
+          local slant = math.max(5, math.floor(logoH * 0.30))
+          local chevSpan = (4 * stStep) + stW + slant + math.max(8, math.floor(logoH * 0.35))
+          local totalW = chevSpan + txtM.x
+          local bx = cxMid - math.floor(totalW * 0.5)
+          local txtY = scrTop + math.max(8, math.floor(scrH * 0.20))
+          local barTop = txtY + math.floor((txtM.y - logoH) * 0.5)
+
+          -- All 5 slanted Alpine speed-parallelograms fade in/out together in unison
           for ch = 0, 4 do
-            local stLit = (uiP * 5.6) > ch
             local sx = bx + ch * stStep
-            local c = stLit and ((ch == 0) and alpAmb or alpBlue) or alpDeep
-            ui.drawQuadFilled(vec2(sx + slant, logoY), vec2(sx + slant + stW, logoY), vec2(sx + stW, logoY + logoH), vec2(sx, logoY + logoH), rgbm(c.r, c.g, c.b, alpha * uiEase))
+            local c = (ch == 0) and alpAmb or alpBlue
+            ui.drawQuadFilled(vec2(sx + slant, barTop), vec2(sx + slant + stW, barTop), vec2(sx + stW, barTop + logoH), vec2(sx, barTop + logoH), rgbm(c.r, c.g, c.b, uAlpha))
           end
 
-          -- Crisp Italic Bar-Free A + ALPINE Geometric Wordmark
-          local wx = bx + 56 * sc
-          local wCol = rgbm(alpWht.r, alpWht.g, alpWht.b, alpha * uiEase)
-          local th = math.max(2.4, 3.0 * sc)
-          local y0, y1 = logoY + 1, logoY + logoH - 1
-          -- Italic Bar-Free A (slanted inverted V)
-          ui.drawLine(vec2(wx, y1), vec2(wx + 11 * sc, y0), wCol, th)
-          ui.drawLine(vec2(wx + 11 * sc, y0), vec2(wx + 16 * sc, y1), wCol, th)
-          -- L
-          ui.drawLine(vec2(wx + 23 * sc, y0), vec2(wx + 23 * sc, y1), wCol, th)
-          ui.drawLine(vec2(wx + 22 * sc, y1), vec2(wx + 34 * sc, y1), wCol, th)
-          -- P
-          ui.drawLine(vec2(wx + 40 * sc, y0), vec2(wx + 40 * sc, y1), wCol, th)
-          ui.drawLine(vec2(wx + 39 * sc, y0), vec2(wx + 51 * sc, y0), wCol, th)
-          ui.drawLine(vec2(wx + 51 * sc, y0), vec2(wx + 51 * sc, y0 + 11 * sc), wCol, th)
-          ui.drawLine(vec2(wx + 40 * sc, y0 + 11 * sc), vec2(wx + 52 * sc, y0 + 11 * sc), wCol, th)
-          -- I
-          ui.drawLine(vec2(wx + 59 * sc, y0), vec2(wx + 59 * sc, y1), wCol, th)
-          -- N
-          ui.drawLine(vec2(wx + 67 * sc, y1), vec2(wx + 67 * sc, y0), wCol, th)
-          ui.drawLine(vec2(wx + 67 * sc, y0), vec2(wx + 80 * sc, y1), wCol, th)
-          ui.drawLine(vec2(wx + 80 * sc, y1), vec2(wx + 80 * sc, y0), wCol, th)
-          -- E
-          ui.drawLine(vec2(wx + 88 * sc, y0), vec2(wx + 88 * sc, y1), wCol, th)
-          ui.drawLine(vec2(wx + 87 * sc, y0), vec2(wx + 100 * sc, y0), wCol, th)
-          ui.drawLine(vec2(wx + 88 * sc, y0 + 10 * sc), vec2(wx + 98 * sc, y0 + 10 * sc), wCol, th)
-          ui.drawLine(vec2(wx + 87 * sc, y1), vec2(wx + 100 * sc, y1), wCol, th)
+          ui.setCursor(vec2(bx + chevSpan, txtY))
+          ui.textColored("ALPINE", rgbm(alpWht.r, alpWht.g, alpWht.b, uAlpha))
+          ui.popFont()
 
           ui.pushFont(ui.Font.Monospace)
           local sub = bootBrand .. "  //  CVA-1014R MOBILE MEDIA"
-          ui.setCursor(vec2(cxMid - math.floor(ui.measureText(sub).x * 0.5), y1 + math.max(6, math.floor(8 * sc))))
-          ui.textColored(sub, rgbm(alpBlue.r, alpBlue.g, alpBlue.b, alpha * uiEase))
+          local subY = txtY + txtM.y + 4
+          ui.setCursor(vec2(cxMid - math.floor(ui.measureText(sub).x * 0.5), subY))
+          ui.textColored(sub, rgbm(alpBlue.r, alpBlue.g, alpBlue.b, uAlpha))
           ui.popFont()
 
           -- Dynamic Multi-Harmonic F&F1 Spectrum EQ with Amber Peak-Hold Caps
-          local eqTopMax = y1 + math.max(22, math.floor(24 * sc))
+          local eqTopMax = subY + 18
           local eqAvail = (scrBot - 6) - eqTopMax
           if eqAvail > 8 then
             local eqCols = 24
             local eqW = math.max(3, math.floor((iw - 28 - (eqCols - 1) * 3) / eqCols))
             local eqBase = scrBot - 5
-            local maxH = math.min(24, eqAvail)
+            local maxH = math.min(26, eqAvail)
             for c = 1, eqCols do
               local ex = ix + 14 + (c - 1) * (eqW + 3)
               local b1 = math.abs(math.sin((p * 11.5) + c * 0.48))
@@ -1702,13 +1685,23 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
               local level = math.min(1, (b1 * 0.65 + b2 * 0.45)) * uiEase
               local bh = math.max(2, math.floor(level * maxH))
               local eCol = (level > 0.76) and alpAmb or alpBlue
-              ui.drawRectFilled(vec2(ex, eqBase - bh), vec2(ex + eqW, eqBase), rgbm(eCol.r, eCol.g, eCol.b, 0.72 * alpha * uiEase), 0.5)
+              ui.drawRectFilled(vec2(ex, eqBase - bh), vec2(ex + eqW, eqBase), rgbm(eCol.r, eCol.g, eCol.b, 0.72 * uAlpha), 0.5)
               if bh > 5 then
-                ui.drawRectFilled(vec2(ex, eqBase - bh - 2), vec2(ex + eqW, eqBase - bh - 1), rgbm(alpAmb.r, alpAmb.g, alpAmb.b, 0.85 * alpha * uiEase), 0)
+                ui.drawRectFilled(vec2(ex, eqBase - bh - 2), vec2(ex + eqW, eqBase - bh - 1), rgbm(alpAmb.r, alpAmb.g, alpAmb.b, 0.85 * uAlpha), 0)
               end
             end
           end
         end
+      end
+
+      -- Bottom single-DIN faceplate bezel with classic Alpine square backlit keys
+      local dinY = iy + ih - slotH
+      ui.drawRectFilled(vec2(ix + 4, dinY), vec2(ix + iw - 4, iy + ih - 3), rgbm(0.02, 0.05, 0.11, alpha), 2)
+      local keys = 6
+      local kW = math.min(36, math.floor((iw - 24 - (keys - 1) * 6) / keys))
+      for k = 1, keys do
+        local kx = ix + 12 + (k - 1) * (kW + 6)
+        ui.drawRectFilled(vec2(kx, dinY + 3), vec2(kx + kW, dinY + 9), (k == 1) and alpAmb or alpBlue, 1)
       end
 
       -- Bottom single-DIN faceplate bezel with classic Alpine square backlit keys
