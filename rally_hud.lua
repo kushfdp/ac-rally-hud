@@ -110,6 +110,7 @@ local pfpState = {
   editOpen = false,
   inputDraft = "",
   quoteDraft = "",
+  zoomModalUrl = nil,
   myZoomed = false,
   rivalZoomed = false,
   myHoverAlpha = 0,
@@ -6356,7 +6357,7 @@ local function drawAvatarBox(pos, sz, avUrl, isZoomed, hoverAlphaKey, inBounds, 
 
 
   local hov = inBounds and isHovered(pos.x, pos.y, sz, sz)
-  local targetA = (hov and not isZoomed) and 1.0 or 0.0
+  local targetA = hov and 1.0 or 0.0
   local dt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
   local curA = pfpState[hoverAlphaKey] or 0
   curA = curA + (targetA - curA) * math.min(1, dt * 12)
@@ -6374,9 +6375,41 @@ local function drawAvatarBox(pos, sz, avUrl, isZoomed, hoverAlphaKey, inBounds, 
   end
 
   if hov and ui.mouseClicked(ui.MouseButton.Left) then
-    isZoomed = not isZoomed
+    pfpState.zoomModalUrl = (pfpState.zoomModalUrl == safeUrl) and nil or safeUrl
   end
-  return true, isZoomed
+  return true, false
+end
+
+local function drawPfpZoomModal()
+  local safeUrl = sanitizeImgurUrl(pfpState.zoomModalUrl)
+  if not safeUrl then
+    pfpState.zoomModalUrl = nil
+    return
+  end
+  local t = getTheme()
+  local boxSz = 168
+  local mSz = vec2(boxSz + 20, boxSz + 42)
+  local mPos = vec2(math.floor(winPos.x + (winWidth - mSz.x) * 0.5), math.floor(winPos.y + 44))
+  drawWinFrame(mPos, mSz)
+  pushFontStyle("small")
+  ui.setCursor(mPos + vec2(10, 6))
+  ui.textColored("DRIVER AVATAR PREVIEW", t.accent)
+  popFontStyle()
+  if drawBtn(mPos + vec2(mSz.x - 30, 4), vec2(22, 18), "X", false, "small") then
+    pfpState.zoomModalUrl = nil
+    return
+  end
+  local imgP0 = vec2(mPos.x + 10, mPos.y + 28)
+  local imgP1 = vec2(imgP0.x + boxSz, imgP0.y + boxSz)
+  ui.drawRect(imgP0 - vec2(1, 1), imgP1 + vec2(1, 1), t.accent, 2, 1.2)
+  local isRdy = false
+  pcall(function() isRdy = ui.isImageReady and ui.isImageReady(safeUrl) end)
+  if isRdy and timer > 1.2 and pfpState.firstReadyAt[safeUrl] and (timer - pfpState.firstReadyAt[safeUrl]) >= 0.4 then
+    pcall(function() ui.drawImage(safeUrl, imgP0, imgP1) end)
+  end
+  if ui.mouseClicked(ui.MouseButton.Left) and not isHovered(mPos.x, mPos.y, mSz.x, mSz.y) then
+    pfpState.zoomModalUrl = nil
+  end
 end
 
 local function openLicenseViewer(driverName, carId)
@@ -6478,7 +6511,7 @@ local function drawLicenseViewerWindow()
     curY = curY + 78
   else
     -- Rival Hero Nameplate (PFP — Huge Name — Rank + Quote)
-    local rAvSz = pfpState.rivalZoomed and 96 or 52
+    local rAvSz = 52
     local hasRImg, nextRZoom = drawAvatarBox(vec2(pX, curY), rAvSz, p.pfpUrl, pfpState.rivalZoomed, "rivalHoverAlpha", inView, t)
     pfpState.rivalZoomed = hasRImg and nextRZoom or false
 
@@ -6657,7 +6690,7 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
 
   -- 1. EMBEDDED FULL DRIVER LICENSE (HERO PFP — NAME — RANK + QUOTE BELOW)
   local avUrl = getActiveMyAvatarUrl()
-  local photoSz = pfpState.myZoomed and 112 or 56
+  local photoSz = 56
   local plateH = math.max(photoSz, 56)
   local editDrawerH = pfpState.editOpen and 54 or 0
   local kpiH, barH, sigH, detH = 48, 24, 84, 42
@@ -8168,6 +8201,7 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     drawTelemetryWindow()
     drawLicenseViewerWindow()
     drawAppPopoutWindow(frameDt)
+    drawPfpZoomModal()
     return
   end
 
