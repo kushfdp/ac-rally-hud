@@ -3434,8 +3434,263 @@ THEME_RENDERERS.hks = {
     pushFontStyle("small")
     ui.textColored(title, hksCyn)
     popFontStyle()
+  end,
+  socialBg = function(pos, sz, t)
+    local hksMag, hksCyn = rgbm(0.92, 0.18, 0.52, 0.45), rgbm(0.16, 0.90, 0.96, 0.45)
+    ui.drawLine(vec2(pos.x + 2, pos.y + 2), vec2(pos.x + 18, pos.y + 2), hksCyn, 1.5)
+    ui.drawLine(vec2(pos.x + 2, pos.y + 2), vec2(pos.x + 2, pos.y + 18), hksCyn, 1.5)
+    ui.drawLine(vec2(pos.x + sz.x - 18, pos.y + sz.y - 4), vec2(pos.x + sz.x - 2, pos.y + sz.y - 4), hksMag, 1.5)
+    ui.drawLine(vec2(pos.x + sz.x - 2, pos.y + sz.y - 18), vec2(pos.x + sz.x - 2, pos.y + sz.y - 4), hksMag, 1.5)
+  end,
+  optionsBounds = function(wPos, wSz, vTop, vBot, vH, t)
+    local x0, y0, w = wPos.x + 12, vTop + 2, wSz.x - 24
+    local hksMag, hksCyn, hksLime = rgbm(0.92, 0.18, 0.52, 1.0), rgbm(0.16, 0.90, 0.96, 1.0), rgbm(0.74, 0.96, 0.20, 1.0)
+    local sideW = math.floor(w * 0.28)
+    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + sideW, y0 + vH - 4), t.cardBg, 2)
+    ui.drawRect(vec2(x0, y0), vec2(x0 + sideW, y0 + vH - 4), t.winBorder, 2, 1.1)
+    local s3 = math.floor(sideW / 3)
+    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + s3, y0 + 3), t.accent, 0)
+    ui.drawRectFilled(vec2(x0 + s3, y0), vec2(x0 + s3 * 2, y0 + 3), hksMag, 0)
+    ui.drawRectFilled(vec2(x0 + s3 * 2, y0), vec2(x0 + sideW, y0 + 3), hksCyn, 0)
+
+    pushFontStyle("title")
+    ui.setCursor(vec2(x0 + 8, y0 + 8)); ui.textColored("CAMP", t.accent)
+    ui.setCursor(vec2(x0 + 8, y0 + 28)); ui.textColored("OSD", hksCyn)
+    popFontStyle()
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 8, y0 + 54)); ui.textColored("NTSC VIDEO", hksMag)
+    ui.setCursor(vec2(x0 + 8, y0 + 68)); ui.textColored("EVC-IV BUS", t.textMuted)
+
+    local bars = { { k = "BST", c = hksCyn }, { k = "WTR", c = t.accent }, { k = "OIL", c = hksLime }, { k = "EGT", c = hksMag } }
+    local bTop = y0 + vH - 64
+    for i, b in ipairs(bars) do
+      local ry = bTop + (i - 1) * 14
+      local pct = 0.25 + 0.65 * math.abs(math.sin((timer or 0) * 2.2 + i * 1.3))
+      ui.setCursor(vec2(x0 + 8, ry)); ui.textColored(b.k, hksCyn)
+      local bx0, bw = x0 + 34, math.max(12, sideW - 42)
+      ui.drawRectFilled(vec2(bx0, ry + 3), vec2(bx0 + bw, ry + 9), t.btnBg, 1)
+      ui.drawRectFilled(vec2(bx0, ry + 3), vec2(bx0 + math.floor(bw * pct), ry + 9), b.c, 1)
+    end
+    popFontStyle()
+    return { x = x0 + sideW + 6, y = y0, w = w - sideW - 6, backLabel = "< EXIT OSD SETUP" }
+  end,
+  optionsCard = function(cx, cy, cw, ch, t)
+    local hksMag, hksCyn = rgbm(0.92, 0.18, 0.52, 1.0), rgbm(0.16, 0.90, 0.96, 1.0)
+    ui.drawRectFilled(vec2(cx, cy), vec2(cx + cw, cy + ch), t.cardBg, 2)
+    local w3 = math.floor(cw / 3)
+    ui.drawRectFilled(vec2(cx, cy), vec2(cx + w3, cy + 2.5), t.accent, 0)
+    ui.drawRectFilled(vec2(cx + w3, cy), vec2(cx + w3 * 2, cy + 2.5), hksMag, 0)
+    ui.drawRectFilled(vec2(cx + w3 * 2, cy), vec2(cx + cw, cy + 2.5), hksCyn, 0)
+  end,
+  menuPage = function(pos, sz, sections, onSelect, t)
+    local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
+    local hksMag, hksCyn, hksLime = rgbm(0.92, 0.18, 0.52, 1.0), rgbm(0.16, 0.90, 0.96, 1.0), rgbm(0.74, 0.96, 0.20, 1.0)
+    local pulse = 0.45 + 0.55 * math.abs(math.sin((timer or 0) * 4.5))
+
+    -- Top NTSC Composite Video OSD Header
+    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 26), t.cardBg, 2)
+    ui.drawRect(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 26), t.winBorder, 2, 1.0)
+    ui.drawCircleFilled(vec2(x0 + 12, y0 + 14), 3.8, rgbm(0.92, 0.18, 0.52, pulse), 10)
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 22, y0 + 7))
+    ui.textColored("NTSC VIDEO OSD // CHANNEL SELECTOR", hksCyn)
+    local chTag = "F-CON V PRO"
+    ui.setCursor(vec2(x0 + w - ui.measureText(chTag).x - 10, y0 + 7))
+    ui.textColored(chTag, hksLime)
+    popFontStyle()
+
+    -- 2x3 TV Channel Overlay Cards (CH-01 .. CH-06)
+    local gridY = y0 + 32
+    local gridH = h - 64
+    local colW = math.floor((w - 8) / 2)
+    local rowH = math.max(38, math.floor((gridH - 12) / 3))
+    for idx, sec in ipairs(sections) do
+      local cx = x0 + ((idx - 1) % 2) * (colW + 8)
+      local cy = gridY + math.floor((idx - 1) / 2) * (rowH + 6)
+      local hov = isHovered(cx, cy, colW, rowH)
+      ui.drawRectFilled(vec2(cx, cy), vec2(cx + colW, cy + rowH), hov and t.btnHover or t.cardBg, 2)
+      ui.drawRect(vec2(cx, cy), vec2(cx + colW, cy + rowH), hov and hksMag or (sec.primary and hksCyn or t.btnBorder), 2, hov and 1.3 or 1.0)
+      ui.drawRectFilled(vec2(cx, cy), vec2(cx + 3.5, cy + rowH), (hov or sec.primary) and hksMag or hksCyn, 0)
+
+      pushFontStyle("main")
+      ui.setCursor(vec2(cx + 12, cy + 5))
+      ui.textColored("CH-" .. sec.code .. "  " .. sec.title, hov and hksLime or t.titleText)
+      popFontStyle()
+      pushFontStyle("small")
+      ui.setCursor(vec2(cx + 12, cy + 23))
+      ui.textColored(sec.desc, hksCyn)
+      popFontStyle()
+      if hov and ui.mouseClicked(ui.MouseButton.Left) then onSelect(sec.target) end
+    end
+
+    -- Bottom OSD Remote Keys
+    local bY = y0 + h - 24
+    local qW = math.floor((w - 12) / 3)
+    if drawBtn(vec2(x0, bY), vec2(qW, 22), "SYNC (!lb)", false, "small") then sendCmd("LB"); navigateToPage("hud") end
+    if drawBtn(vec2(x0 + qW + 6, bY), vec2(qW, 22), "EVC GATE", false, "small") then sendCmd("SYNCARM"); navigateToPage("hud") end
+    if drawBtn(vec2(x0 + (qW + 6) * 2, bY), vec2(w - (qW + 6) * 2, 22), "OSD BOOT", false, "small") then
+      animState.previewBootStyle = "hks"; animState.bootReturnPage = "menu"; animState.bootTimer = 0; animState.bootDur = nextBootDuration()
+    end
+  end,
+  appLoaderPage = function(pos, sz, registry, t)
+    local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
+    local hksMag, hksCyn, hksLime = rgbm(0.92, 0.18, 0.52, 1.0), rgbm(0.16, 0.90, 0.96, 1.0), rgbm(0.74, 0.96, 0.20, 1.0)
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 4, y0 + 4))
+    ui.textColored("HKS CAMP // AUXILIARY VIDEO INPUTS (AV-1..AV-5)", hksCyn)
+    popFontStyle()
+
+    local curY = y0 + 22
+    for idx, app in ipairs(registry) do
+      local itemH = 44
+      local hov = isHovered(x0, curY, w, itemH)
+      ui.drawRectFilled(vec2(x0, curY), vec2(x0 + w, curY + itemH), hov and t.btnHover or t.cardBg, 2)
+      ui.drawRect(vec2(x0, curY), vec2(x0 + w, curY + itemH), hov and hksMag or t.btnBorder, 2, 1.0)
+      ui.drawRectFilled(vec2(x0, curY), vec2(x0 + 4, curY + itemH), (app.kind == "builtin") and hksLime or hksCyn, 0)
+
+      pushFontStyle("small")
+      ui.setCursor(vec2(x0 + 12, curY + 5))
+      ui.textColored("AV-" .. idx .. "  //  " .. app.title, t.titleText)
+      ui.setCursor(vec2(x0 + 12, curY + 23))
+      ui.textColored(app.desc, hksCyn)
+      local isBuiltin = (app.kind == "builtin")
+      local isOpen = appLoaderState.winOpen and ((isBuiltin and appLoaderState.activeBuiltin == app.id) or (not isBuiltin and activeAppletId == app.module))
+      if drawBtn(vec2(x0 + w - 74, curY + 10), vec2(66, 24), isOpen and "ON AIR" or "SELECT", isOpen, "small") then
+        openAppPopout(app)
+      end
+      popFontStyle()
+      curY = curY + itemH + 6
+    end
+
+    if drawBtn(vec2(x0, curY + 2), vec2(w, 26), "< EXIT TO OSD CHANNELS", true, "small") then navigateToPage("menu") end
+    maxScrollY = 0
+  end,
+  trackInfoPage = function(pos, sz, info, t)
+    local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
+    local hksMag, hksCyn, hksLime = rgbm(0.92, 0.18, 0.52, 1.0), rgbm(0.16, 0.90, 0.96, 1.0), rgbm(0.74, 0.96, 0.20, 1.0)
+
+    -- Top Card with Circular HKS Analog Grip Pod on Left
+    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 104), t.cardBg, 2)
+    ui.drawRect(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 104), t.winBorder, 2, 1.0)
+    local podC = vec2(x0 + 46, y0 + 54)
+    local podR = 34
+    local gFrac = math.max(0, math.min(1, (info.grip - 75) / 25))
+    local a0, aSpan = math.rad(135), math.rad(270)
+    for tk = 0, 10 do
+      local ang = a0 + aSpan * (tk / 10)
+      ui.drawLine(podC + vec2(math.cos(ang) * (podR - 5), math.sin(ang) * (podR - 5)), podC + vec2(math.cos(ang) * podR, math.sin(ang) * podR), ((tk / 10) <= gFrac) and ((tk >= 8) and hksLime or hksCyn) or t.btnBorder, 1.8)
+    end
+    local nAng = a0 + aSpan * gFrac
+    ui.drawLine(podC, podC + vec2(math.cos(nAng) * (podR - 7), math.sin(nAng) * (podR - 7)), hksMag, 2.0)
+    pushFontStyle("small")
+    local gTxt = tostring(info.grip) .. "%"
+    ui.setCursor(vec2(podC.x - math.floor(ui.measureText(gTxt).x * 0.5), podC.y + 4))
+    ui.textColored(gTxt, hksLime)
+    ui.setCursor(vec2(podC.x - math.floor(ui.measureText("GRIP").x * 0.5), podC.y + 16))
+    ui.textColored("GRIP", hksCyn)
+
+    local rx = x0 + 96
+    local rw = w - 104
+    ui.setCursor(vec2(rx, y0 + 7))
+    ui.textColored("CAMP OSD // " .. string.upper(info.trackName), hksCyn)
+    local clkTxt = info.clock
+    ui.setCursor(vec2(x0 + w - ui.measureText(clkTxt).x - 10, y0 + 7))
+    ui.textColored(clkTxt, hksLime)
+    popFontStyle()
+
+    local kW = math.floor((rw - 12) / 3)
+    for idx, k in ipairs({
+      { lbl = "ROAD", val = tostring(info.roadTemp) .. "C", col = t.titleText },
+      { lbl = "AIR",  val = tostring(info.ambTemp) .. "C", col = hksCyn },
+      { lbl = "WIND", val = string.format("%d %s", info.windSpeed, info.windDir), col = hksMag }
+    }) do
+      local kx = rx + (idx - 1) * (kW + 6)
+      ui.drawRectFilled(vec2(kx, y0 + 26), vec2(kx + kW, y0 + 72), t.btnBg, 2)
+      pushFontStyle("title")
+      ui.setCursor(vec2(kx + math.max(3, math.floor((kW - ui.measureText(k.val).x) * 0.5)), y0 + 30))
+      ui.textColored(k.val, k.col)
+      popFontStyle()
+      pushFontStyle("small")
+      ui.setCursor(vec2(kx + math.max(3, math.floor((kW - ui.measureText(k.lbl).x) * 0.5)), y0 + 54))
+      ui.textColored(k.lbl, t.textMuted)
+      popFontStyle()
+    end
+    pushFontStyle("small")
+    ui.setCursor(vec2(rx, y0 + 80))
+    ui.textColored("GATE: " .. info.node.gate, t.textMuted)
+    popFontStyle()
+
+    local wy = y0 + 110
+    ui.drawRectFilled(vec2(x0, wy), vec2(x0 + w, wy + 96), t.cardBg, 2)
+    ui.drawRect(vec2(x0, wy), vec2(x0 + w, wy + 96), t.winBorder, 2, 1.0)
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 10, wy + 6))
+    ui.textColored("NTSC WEATHER RADAR // MARKOV FORECAST", hksMag)
+    if drawBtn(vec2(x0 + w - 84, wy + 4), vec2(74, 20), "Re-Scan", false, "small") then rollMarkovForecast(info.curWeather, true) end
+    popFontStyle()
+
+    local isBlending = (info.transition > 0.02 and info.nextWeather ~= info.curWeather)
+    local nextId = isBlending and info.nextWeather or info.forecast.predictedId
+    local riskCol = (info.node.risk == "HIGH") and hksMag or ((info.node.risk == "MED") and t.accent or hksLime)
+    local halfW = math.floor((w - 26) / 2)
+    ui.drawRectFilled(vec2(x0 + 10, wy + 28), vec2(x0 + 10 + halfW, wy + 72), t.btnBg, 2)
+    ui.drawRectFilled(vec2(x0 + 16 + halfW, wy + 28), vec2(x0 + w - 10, wy + 72), t.btnBg, 2)
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 16, wy + 31)); ui.textColored("NOW", hksCyn)
+    ui.setCursor(vec2(x0 + 22 + halfW, wy + 31)); ui.textColored(isBlending and "INCOMING" or "NEXT UP", riskCol)
+    popFontStyle()
+    pushFontStyle("title")
+    ui.setCursor(vec2(x0 + 16, wy + 46)); ui.textColored(weatherLabel(info.curWeather), t.titleText)
+    ui.setCursor(vec2(x0 + 22 + halfW, wy + 46)); ui.textColored(weatherLabel(nextId), riskCol)
+    popFontStyle()
+
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 10, wy + 76))
+    if isBlending then
+      ui.textColored(string.format("FRONT SHIFT: %d%% COMPLETE", math.floor(info.transition * 100)), t.textPrimary)
+    else
+      local fc = info.forecast
+      ui.textColored(string.format("OUTLOOK (~%dm): %s (%d%%)  |  ALT: %s (%d%%)", fc.etaMins, weatherLabel(nextId), fc.predictedProb, weatherLabel(fc.runnerUpId), fc.runnerUpProb), t.textPrimary)
+    end
+    if drawBtn(vec2(x0, wy + 104), vec2(w, 26), "< EXIT TO OSD CHANNELS", true, "small") then navigateToPage("menu") end
+    popFontStyle()
+    maxScrollY = 0
+  end,
+  helpPage = function(pos, sz, hInfo, t)
+    local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
+    local hksMag, hksCyn, hksLime = rgbm(0.92, 0.18, 0.52, 1.0), rgbm(0.16, 0.90, 0.96, 1.0), rgbm(0.74, 0.96, 0.20, 1.0)
+    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + w, y0 + h - 34), t.cardBg, 2)
+    ui.drawRect(vec2(x0, y0 + 2), vec2(x0 + w, y0 + h - 34), t.winBorder, 2, 1.0)
+    local w3 = math.floor(w / 3)
+    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + w3, y0 + 4.5), t.accent, 0)
+    ui.drawRectFilled(vec2(x0 + w3, y0 + 2), vec2(x0 + w3 * 2, y0 + 4.5), hksMag, 0)
+    ui.drawRectFilled(vec2(x0 + w3 * 2, y0 + 2), vec2(x0 + w, y0 + 4.5), hksCyn, 0)
+
+    pushFontStyle("title")
+    ui.setCursor(vec2(x0 + 14, y0 + 10))
+    ui.textColored("HKS CAMP // 1998 VIDEO OSD SYSTEM MANUAL", hksCyn)
+    popFontStyle()
+
+    local specs = {
+      { k = "SYSTEM",     v = "HKS CAMP Video Overlay (" .. hInfo.version .. " • " .. hInfo.author .. ")" },
+      { k = "ECU LINK",   v = "F-CON V Pro + EVC-IV Boost & Knock Telemetry" },
+      { k = "ACTIVE CH",  v = hInfo.trackName },
+      { k = "SERVER",     v = hInfo.serverName },
+      { k = "LAUNCH",     v = "Stop in Start Box + Handbrake 1.5s -> [F-CON ARMED]" },
+      { k = "CONTROLS",   v = "Alt+L / !hud (OSD Power)  |  !lb (Sync)  |  !syncarm" }
+    }
+    pushFontStyle("small")
+    local sH = ui.measureText("Ag").y
+    for i, sp in ipairs(specs) do
+      local ry = y0 + 40 + (i - 1) * (sH + 8)
+      ui.setCursor(vec2(x0 + 16, ry)); ui.textColored(sp.k, hksMag)
+      ui.setCursor(vec2(x0 + 114, ry)); ui.textColored(sp.v, (i == 2) and hksLime or t.textPrimary)
+    end
+    if drawBtn(vec2(x0, y0 + h - 28), vec2(w, 26), "< EXIT TO OSD CHANNELS", true, "small") then navigateToPage("menu") end
+    popFontStyle()
   end
 }
+
 
 -- Defi-Link (defi) 90s Stealth Obsidian Dot-Matrix Instrument Display Suite (Pass 3)
 THEME_RENDERERS.defi = {
