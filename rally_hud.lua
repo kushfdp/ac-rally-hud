@@ -1839,37 +1839,73 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
       ui.textColored("F-CON V PRO  |  EVC-IV  |  KNOCK AMP: ONLINE", hksPurp)
       ui.popFont()
       
-    elseif bStyle == "defi" then
-      local dWht = rgbm(0.96, 0.98, 1.00, alpha)
-      local dAmb = rgbm(1.00, 0.48, 0.14, alpha)
-      local dDim = rgbm(0.32, 0.35, 0.42, alpha * 0.65)
-      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.03, 0.03, 0.04, 0.95 * alpha), 6)
-      ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), dDim, 6, 1.4)
-      local cer = (p < 0.55) and (p / 0.55) or (1.0 - ((p - 0.55) / 0.45))
-      cer = math.max(0, math.min(1, cer))
-      local dialR = math.max(32, math.min(math.floor(ih * 0.40), 58))
-      local dialC = vec2(ix + dialR + 24, cyMid)
-      local aStart, aSpan = math.rad(135), math.rad(270)
-      for tk = 0, 12 do
-        local ang = aStart + aSpan * (tk / 12)
-        local rIn = (tk % 3 == 0) and (dialR - 10) or (dialR - 6)
-        ui.drawLine(dialC + vec2(math.cos(ang) * rIn, math.sin(ang) * rIn), dialC + vec2(math.cos(ang) * dialR, math.sin(ang) * dialR), (tk >= 9) and dAmb or dWht, (tk % 3 == 0) and 2.0 or 1.2)
-      end
-      local nAng = aStart + aSpan * cer
-      ui.drawLine(dialC, dialC + vec2(math.cos(nAng) * (dialR - 4), math.sin(nAng) * (dialR - 4)), dAmb, 2.4)
-      ui.drawCircleFilled(dialC, 4, dWht, 12)
-      local rx = dialC.x + dialR + 24
+        elseif bStyle == "defi" then
+      -- Early-2000s Defi-Link BF "Black Face" Smoked-Glass Opening Ceremony
+      local glassP = math.min(1, p / 0.22)
+      local dWht   = rgbm(0.96, 0.98, 1.00, alpha * glassP)
+      local dRed   = rgbm(1.00, 0.22, 0.16, alpha * glassP)
+      local dAmb   = rgbm(1.00, 0.52, 0.14, alpha * glassP)
+      local dDim   = rgbm(0.24, 0.26, 0.30, alpha * glassP * 0.70)
+
+      -- Pitch-black smoked glass faceplate
+      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.015, 0.015, 0.02, 0.96 * alpha), 5)
+      ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.45, 0.48, 0.55, 0.75 * alpha), 5, 1.4)
+
+      -- Header bar
       ui.pushFont(ui.Font.Title)
-      ui.setCursor(vec2(rx, cyMid - 28))
-      ui.textColored("Defi-Link", dWht)
+      ui.setCursor(vec2(ix + 14, iy + 9))
+      ui.textColored("Defi-Link BF", dWht)
       ui.popFont()
       ui.pushFont(ui.Font.Monospace)
-      ui.setCursor(vec2(rx, cyMid - 4))
-      ui.textColored(bootBrand .. "  //  BF OPENING", dAmb)
-      ui.setCursor(vec2(rx, cyMid + 16))
-      ui.textColored(string.format("PEAK CHECK: %04d RPM", math.floor(cer * 9000)), dWht)
-      ui.popFont()
+      ui.setCursor(vec2(ix + 138, iy + 12))
+      ui.textColored(bootBrand .. " // BLACK FACE", dAmb)
 
+      -- Ceremonial sweep up (0.15 -> 0.58) and smooth return to zero (0.58 -> 0.90)
+      local rawCer = 0
+      if p >= 0.12 and p < 0.56 then
+        rawCer = (p - 0.12) / 0.44
+      elseif p >= 0.56 and p < 0.90 then
+        rawCer = 1.0 - ((p - 0.56) / 0.34)
+      end
+      local cer = rawCer * rawCer * (3.0 - 2.0 * rawCer) -- Smooth mechanical stepper curve
+
+      -- Twin full-height scalable analog BF dials (BOOST & TACHO)
+      local midTop = iy + 36
+      local midBot = iy + ih - 28
+      local midH = math.max(38, midBot - midTop)
+      local dialR = math.max(24, math.min(math.floor(midH * 0.46), math.floor(iw * 0.19)))
+      local dialY = midTop + math.floor(midH * 0.5)
+      local dials = {
+        { cx = ix + math.floor(iw * 0.28), lbl = "BOOST", val = string.format("%.2f b", cer * 2.00) },
+        { cx = ix + math.floor(iw * 0.72), lbl = "TACHO", val = string.format("%04d", math.floor(cer * 9000)) }
+      }
+      local aStart, aSpan = math.rad(135), math.rad(270)
+      for _, d in ipairs(dials) do
+        local cPos = vec2(d.cx, dialY)
+        ui.drawCircle(cPos, dialR + 2, dDim, 28, 1.2)
+        for tk = 0, 12 do
+          local frac = tk / 12
+          local ang = aStart + aSpan * frac
+          local rIn = (tk % 3 == 0) and (dialR - 8) or (dialR - 5)
+          ui.drawLine(cPos + vec2(math.cos(ang) * rIn, math.sin(ang) * rIn), cPos + vec2(math.cos(ang) * dialR, math.sin(ang) * dialR), (tk >= 9) and dRed or dWht, (tk % 3 == 0) and 2.0 or 1.2)
+        end
+        local nAng = aStart + aSpan * cer
+        ui.drawLine(cPos, cPos + vec2(math.cos(nAng) * (dialR - 4), math.sin(nAng) * (dialR - 4)), dRed, 2.4)
+        ui.drawCircleFilled(cPos, 4, dWht, 12)
+        ui.setCursor(vec2(d.cx - math.floor(ui.measureText(d.val).x * 0.5), dialY + 6))
+        ui.textColored(d.val, dWht)
+        ui.setCursor(vec2(d.cx - math.floor(ui.measureText(d.lbl).x * 0.5), dialY + 18))
+        ui.textColored(d.lbl, dAmb)
+      end
+
+      -- Bottom Defi-Link Control Unit II status bar + glowing red WARN LED at peak
+      local warnOn = (cer > 0.82)
+      local ledCol = warnOn and dRed or rgbm(0.28, 0.08, 0.08, alpha * glassP)
+      ui.drawCircleFilled(vec2(ix + 18, iy + ih - 14), 4, ledCol, 10)
+      ui.setCursor(vec2(ix + 28, iy + ih - 20))
+      ui.textColored(warnOn and "CONTROL UNIT II  [WARN PEAK]" or "CONTROL UNIT II  //  OPENING CEREMONY", warnOn and dRed or dDim)
+      ui.popFont()
+      
     elseif bStyle == "apexi" then
       local apxGlow = rgbm(0.25, 0.95, 0.88, alpha)
       local apxDim  = rgbm(0.10, 0.36, 0.36, alpha * 0.55)
