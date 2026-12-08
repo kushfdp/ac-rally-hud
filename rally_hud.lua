@@ -243,31 +243,32 @@ local THEMES = {
 
   sony = {
     name = "Sony GT / ES",
-    winBg = rgbm(0.03, 0.05, 0.12, 0.82),
-    winBorder = rgbm(0.32, 0.58, 1.00, 0.85),
-    cardBg = rgbm(0.05, 0.08, 0.19, 0.80),
-    rowAltBg = rgbm(0.32, 0.58, 1.00, 0.04),
-    rowHoverBg = rgbm(0.14, 0.26, 0.54, 0.58),
-    menuBg = rgbm(0.03, 0.05, 0.13, 0.97),
-    accent = rgbm(0.34, 0.62, 1.00, 1.00),
-    accentSoft = rgbm(0.34, 0.62, 1.00, 0.22),
-    titleText = rgbm(0.96, 0.98, 1.00, 1.00),
-    textPrimary = rgbm(0.90, 0.94, 1.00, 1.00),
-    textMuted = rgbm(0.54, 0.68, 0.90, 0.95),
-    btnBg = rgbm(0.06, 0.10, 0.22, 0.84),
-    btnHover = rgbm(0.12, 0.20, 0.40, 0.90),
-    btnActive = rgbm(0.18, 0.30, 0.58, 0.95),
-    btnBorder = rgbm(0.24, 0.42, 0.78, 0.72),
-    btnHoverBorder = rgbm(0.45, 0.70, 1.00, 0.92),
-    btnActiveBorder = rgbm(0.68, 0.84, 1.00, 0.98),
-    gapText = rgbm(1.00, 0.54, 0.44, 0.98),
-    fastBg = rgbm(0.10, 0.44, 0.36, 0.88),
-    fastText = rgbm(0.58, 1.00, 0.84, 1.00),
-    slowBg = rgbm(0.52, 0.18, 0.26, 0.88),
-    slowText = rgbm(1.00, 0.72, 0.76, 1.00),
-    idleBoxBg = rgbm(0.07, 0.12, 0.25, 0.80),
-    radius = 4, cardRadius = 3
+    winBg = rgbm(0.08, 0.09, 0.11, 0.78),
+    winBorder = rgbm(0.84, 0.88, 0.94, 0.82),
+    cardBg = rgbm(0.13, 0.15, 0.18, 0.76),
+    rowAltBg = rgbm(1, 1, 1, 0.045),
+    rowHoverBg = rgbm(0.38, 0.42, 0.48, 0.55),
+    menuBg = rgbm(0.09, 0.10, 0.12, 0.97),
+    accent = rgbm(0.92, 0.95, 1.00, 1.00),
+    accentSoft = rgbm(0.92, 0.95, 1.00, 0.20),
+    titleText = rgbm(1.00, 1.00, 1.00, 1.00),
+    textPrimary = rgbm(0.94, 0.96, 0.99, 1.00),
+    textMuted = rgbm(0.68, 0.72, 0.78, 0.95),
+    btnBg = rgbm(0.15, 0.17, 0.20, 0.82),
+    btnHover = rgbm(0.25, 0.28, 0.33, 0.90),
+    btnActive = rgbm(0.34, 0.38, 0.45, 0.95),
+    btnBorder = rgbm(0.56, 0.60, 0.68, 0.68),
+    btnHoverBorder = rgbm(0.86, 0.90, 0.96, 0.92),
+    btnActiveBorder = rgbm(1.00, 1.00, 1.00, 0.98),
+    gapText = rgbm(1.00, 0.52, 0.46, 0.98),
+    fastBg = rgbm(0.12, 0.46, 0.32, 0.88),
+    fastText = rgbm(0.64, 1.00, 0.82, 1.00),
+    slowBg = rgbm(0.52, 0.18, 0.22, 0.88),
+    slowText = rgbm(1.00, 0.74, 0.76, 1.00),
+    idleBoxBg = rgbm(0.16, 0.18, 0.22, 0.78),
+    radius = 5, cardRadius = 3
   }
+
 }
 
 local ACCENT_SWATCHES = {
@@ -2054,27 +2055,27 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
       end
       ui.popFont()
 
-        elseif bStyle == "sony" then
-      -- SONY / PlayStation Gran Turismo Spec: Cobalt Glass + Rising Light Pillars + Vector △ ○ × □
-      local sBlue = rgbm(0.32, 0.60, 1.00, alpha)
-      local sWht  = rgbm(0.96, 0.98, 1.00, alpha)
-      local sDim  = rgbm(0.14, 0.24, 0.48, alpha * 0.60)
+            elseif bStyle == "sony" then
+      -- SONY / PlayStation Gran Turismo Spec: Smoked Platinum Glass + Rising Silver Pillars + Vector △ ○ × □
+      local sBlue = rgbm(0.86, 0.90, 0.96, alpha)
+      local sWht  = rgbm(1.00, 1.00, 1.00, alpha)
+      local sDim  = rgbm(0.32, 0.35, 0.40, alpha * 0.60)
       local psGrn = rgbm(0.24, 0.88, 0.64, alpha)
       local psRed = rgbm(0.98, 0.34, 0.36, alpha)
       local psBlu = rgbm(0.36, 0.64, 1.00, alpha)
       local psPnk = rgbm(0.94, 0.46, 0.76, alpha)
 
-      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.02, 0.035, 0.09, 0.94 * alpha), 4)
-      ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), sBlue, 4, 1.4)
+      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.06, 0.07, 0.09, 0.90 * alpha), 5)
+      ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), sBlue, 5, 1.4)
 
-      -- Subtle PS2-inspired translucent cobalt light pillars rising in the background
+      -- Subtle PS1/PS2-inspired translucent silver-platinum light pillars rising in the background
       local pillars = 7
       local pSpan = math.floor((iw - 28) / pillars)
       for k = 1, pillars do
         local px = ix + 14 + (k - 1) * pSpan + math.floor(pSpan * 0.25)
         local pWave = math.sin((p * 3.5) + k * 0.9) * 0.5 + 0.5
         local pH = math.floor((ih - 24) * (0.35 + 0.55 * pWave) * math.min(1, p * 1.6))
-        ui.drawRectFilled(vec2(px, iy + ih - 8 - pH), vec2(px + math.max(6, math.floor(pSpan * 0.4)), iy + ih - 8), rgbm(0.24, 0.48, 0.96, 0.14 * alpha), 2)
+        ui.drawRectFilled(vec2(px, iy + ih - 8 - pH), vec2(px + math.max(6, math.floor(pSpan * 0.4)), iy + ih - 8), rgbm(0.82, 0.86, 0.94, 0.12 * alpha), 2)
       end
 
       -- Classic Sony Diamond Emblem + SONY Typography Header
