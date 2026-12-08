@@ -3746,7 +3746,7 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     if lsClk and not anyOptDrop then
       uiStore.showLiveStrip = not uiStore.showLiveStrip
     end
-    local fxClk = drawBtn(vec2(sx + lsW + 6, optY), vec2(sw - lsW - 6, smallBtnH), fxOn and "[x] Theme HUD Layout" or "[ ] Theme HUD Layout", fxOn, "small")
+    local fxClk = drawBtn(vec2(sx + lsW + 6, optY), vec2(sw - lsW - 6, smallBtnH), fxOn and "[x] Legacy Theme (Pre 1.5.0)" or "[ ] Legacy Theme (Pre 1.5.0)", fxOn, "small")
     if fxClk and not anyOptDrop then
       setThemeFxEnabled(not fxOn)
     end
