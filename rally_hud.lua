@@ -2249,7 +2249,7 @@ THEME_RENDERERS.hks = {
   end
 }
 
--- Defi-Link (defi) 90s Stealth Obsidian Dot-Matrix & Daisy-Chain Bus Suite
+-- Defi-Link (defi) 90s Stealth Obsidian Dot-Matrix + Live Peak-Hold & Warning Suite (Pass 2)
 THEME_RENDERERS.defi = {
   hoverRate = 30,
   cascadeRate = 8.0,
@@ -2258,7 +2258,6 @@ THEME_RENDERERS.defi = {
     ui.drawRectFilled(pos, pos + sz, t.winBg, 1)
     ui.drawRect(pos, pos + sz, t.winBorder, 1, 1.3)
     ui.drawRectFilled(vec2(x0 + 1, y0 + 1), vec2(x1 - 1, y0 + 3), t.accent, 0)
-    -- Corner daisy-chain hardware pin nodes
     ui.drawRectFilled(vec2(x0 + 3, y1 - 6), vec2(x0 + 7, y1 - 3), t.accent, 0)
     ui.drawRectFilled(vec2(x1 - 7, y1 - 6), vec2(x1 - 3, y1 - 3), t.accent, 0)
   end,
@@ -2287,7 +2286,7 @@ THEME_RENDERERS.defi = {
       ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, 1)
       ui.setCursor(vec2(x0 + 9, textY))
       ui.textColored("BUS ERR // RE-ARM AT START", rgbm(1, 0.95, 0.95, 1))
-    elseif stageArmed then
+    elseif stageArmed and not telRec.active then
       ui.drawRectFilled(barPos, barPos + barSize, serverConfirmedArm and t.armedBg or t.syncingBg, 1)
       ui.setCursor(vec2(x0 + 9, textY))
       ui.textColored(serverConfirmedArm and "DEFI-BUS: LAUNCH ARMED [OK]" or "DEFI-BUS: SYNCING NODE...", rgbm(0.95, 1, 0.96, 1))
@@ -2300,9 +2299,11 @@ THEME_RENDERERS.defi = {
       local cC = ac.getCar(0)
       local sp = cC and cC.splinePosition or 0
       local inZone = math.abs(signedSplineDelta(sp, targetStartSp or 0)) <= (startTolerance or 0.0045)
+      local leftStr = (telRec.active or telRec.finishedRun)
+        and string.format("PEAK // %dkm/h | %.2fG LAT | %.2fG BRK", math.floor((telRec.topSpeed or 0) + 0.5), telRec.maxLatG or 0, telRec.maxBrakeG or 0)
+        or (inZone and "01:START BOX [READY] (HB 1.5s)" or string.format("01:START // SP %.3f -> %.3f", sp, targetStartSp or 0))
       ui.setCursor(vec2(x0 + 9, textY))
-      ui.textColored(inZone and "01:START BOX [READY] (HB 1.5s)" or string.format("01:START // SP %.3f -> %.3f", sp, targetStartSp or 0), inZone and t.accent or t.textMuted)
-      -- 6-Node Daisy-Chain Bus Status Blocks
+      ui.textColored(leftStr, (telRec.active or inZone) and t.titleText or t.textMuted)
       local spd = (cC and cC.speedKmh) or 0
       local activeNodes = math.max(1, math.min(6, math.floor((spd / 180) * 6) + 1))
       for n = 1, 6 do
@@ -2319,10 +2320,17 @@ THEME_RENDERERS.defi = {
     local stateCol = telRec.active and t.titleText or (telRec.finishedRun and t.accent or t.textMuted)
     local timeStr = formatLiveTimer(liveMs)
 
+    local timerRole = (tSizeMode == "large") and "huge" or ((tSizeMode == "medium") and "title" or "small")
+    local dispTimer = (tSizeMode == "small") and ("TIME // " .. timeStr) or timeStr
+    pushFontStyle(timerRole)
+    local timerM = ui.measureText(dispTimer)
+    popFontStyle()
     pushFontStyle("small")
     local smallH = ui.measureText("Ag").y
+    local bW = ui.measureText("[" .. stateLbl .. "]").x
     popFontStyle()
-    local topH = math.max(24, math.ceil(smallH) + 8)
+
+    local topH = math.max(math.ceil(timerM.y) + 8, math.ceil(smallH) + 8)
     local botH = math.max(24, math.ceil(smallH * 2) + 6)
     local stripH = topH + botH + 8
     local x0, y0 = stPos.x, stPos.y
@@ -2330,31 +2338,32 @@ THEME_RENDERERS.defi = {
     ui.drawRectFilled(stPos, stPos + vec2(contentW, stripH), t.cardBg, 1)
     ui.drawRect(stPos, stPos + vec2(contentW, stripH), t.winBorder, 1, 1.0)
 
-    -- Left: Dot-matrix timer readout
-    ui.setCursor(vec2(x0 + 8, y0 + 4))
-    pushFontStyle((tSizeMode == "small") and "small" or "main")
-    ui.textColored("TIME // " .. timeStr, stateCol)
-    local tEndW = ui.measureText("TIME // " .. timeStr).x
+    ui.setCursor(vec2(x0 + 8, y0 + 3))
+    pushFontStyle(timerRole)
+    ui.textColored(dispTimer, stateCol)
     popFontStyle()
 
-    -- Middle: Live 16-block ASCII / Dot-Matrix Speed & Throttle Waveform Bar
     pushFontStyle("small")
-    local bW = ui.measureText("[" .. stateLbl .. "]").x
-    ui.setCursor(vec2(x0 + contentW - bW - 8, y0 + 5))
+    ui.setCursor(vec2(x0 + contentW - bW - 8, y0 + 4 + math.max(0, math.floor((timerM.y - smallH) * 0.5))))
     ui.textColored("[" .. stateLbl .. "]", telRec.active and t.accent or stateCol)
 
-    local wfX0 = x0 + tEndW + 18
+    -- Live ASCII / Block-Matrix Load Waveform with Peak-Hold Block
+    local wfX0 = x0 + math.ceil(timerM.x) + 18
     local wfX1 = x0 + contentW - bW - 16
-    if wfX1 - wfX0 >= 48 then
+    if wfX1 - wfX0 >= 44 then
       local cC = ac.getCar(0)
       local spdFrac = math.max(0, math.min(1, ((cC and cC.speedKmh) or 0) / 220))
+      local peakFrac = math.max(spdFrac, math.min(1, (telRec.topSpeed or 0) / 220))
       local blocks = math.min(16, math.floor((wfX1 - wfX0) / 6))
       local stepW = math.floor((wfX1 - wfX0) / blocks)
       local lit = math.floor(spdFrac * blocks + 0.5)
+      local pkBlk = math.floor(peakFrac * blocks + 0.5)
+      local barTop = y0 + math.max(5, math.floor((topH - 12) * 0.5))
       for b = 1, blocks do
         local bx = wfX0 + (b - 1) * stepW
-        local col = (b <= lit) and ((b > math.floor(blocks * 0.75)) and t.accent or t.titleText) or t.btnBg
-        ui.drawRectFilled(vec2(bx, y0 + 6), vec2(bx + math.max(2, stepW - 2), y0 + topH - 5), col, 0)
+        local isPk = (pkBlk > 1 and b == pkBlk)
+        local col = isPk and t.accent or ((b <= lit) and ((b > math.floor(blocks * 0.75)) and t.accent or t.titleText) or t.btnBg)
+        ui.drawRectFilled(vec2(bx, barTop), vec2(bx + math.max(2, stepW - 2), barTop + 11), col, 0)
       end
     end
 
@@ -2391,6 +2400,7 @@ THEME_RENDERERS.defi = {
     popFontStyle()
   end
 }
+
 
 -- APEXi RSM (apexi) Aggressive Crimson & Gunmetal 2D G-Sensor / Stepped-Tach Suite
 THEME_RENDERERS.apexi = {
