@@ -1741,6 +1741,7 @@ end
 
 
 -- === 08. MAIN LEADERBOARD UI & MODULE EXPORTS ===============================
+local openAppPopout
 THEME_RENDERERS.wrc_dark = {
   hoverRate = 14,
   cascadeRate = 4.2,
@@ -5749,7 +5750,7 @@ local function drawBuiltinBootBench(sx, sy, sw, smallBtnH, gap, t)
   return cardH + gap
 end
 
-local function openAppPopout(app)
+openAppPopout = function(app)
   if not app then return end
   if not appLoaderState.winOpen then
     appLoaderState.winPos = vec2(winPos.x + winWidth + 12, winPos.y)
@@ -5896,8 +5897,6 @@ local function drawAppLoaderPage(winSize, viewTop, viewBot, viewH, btnH, smallLi
   end
 
   if drawBtn(vec2(sx, curY), vec2(sw, btnH), "< Back to [RACE] MENU", true, "main") then
-    appLoaderState.activeBuiltin = nil
-    appLoaderState.treePhase = "idle"
     navigateToPage("menu")
   end
 
