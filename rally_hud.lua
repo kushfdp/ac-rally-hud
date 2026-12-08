@@ -16,6 +16,7 @@ local licWinOpen, licWinPos, licDragging, licDragOffset = false, vec2(564, 180),
 local licCompareMode, selectedLicenseProf, myCachedProf = false, nil, nil
 local profCooldown, queuedProfReq = 0, nil
 local profByDriver = {}
+local allServerDrivers = {}
 local timer, keyCooldown, menuHoverAnim = 0, 0, 0
 local refSectorsByBucket, learnedFinishSp, lastRunTimeMs = {}, 1.0, 0
 
@@ -1439,6 +1440,16 @@ local function onChatHud(message, sender)
           if not cid then cid = tok end
           ensureCar(cid, grp)
           if selectedCarId == "" then selectedCarId = cid end
+        end
+      end
+    elseif cmd == "DRIVERS" then
+      local rL = string.match(payload, "^DRIVERS|(.+)$")
+      if rL then
+        for tok in string.gmatch(rL, "([^,]+)") do
+          local dName, cid = string.match(tok, "^([^:]+):(.*)$")
+          if dName and dName ~= "" then
+            allServerDrivers[string.lower(dName)] = { name = dName, carId = cid or "" }
+          end
         end
       end
     elseif cmd == "CLEAR" then
@@ -3930,29 +3941,49 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
     openLicenseViewer(myName, myCarId)
   end
 
-  -- 2. OTHER PLAYERS' LICENSES (FRIENDS SORTED TO TOP + ADD FRIEND + VIEWER)
+  -- 2. ALL SERVER DRIVERS (ONLINE FRIENDS -> ONLINE -> OFFLINE FRIENDS -> OFFLINE)
   local curY = sy + licH + gap
   local sim = ac.getSim()
   local totalCars = (sim and sim.carsCount) or 1
-  local otherDrivers = {}
+  local myLow = string.lower(myName)
+  local rosterMap, onlineCount = {}, 0
+
+  for kLow, info in pairs(allServerDrivers) do
+    if kLow ~= myLow then
+      rosterMap[kLow] = {
+        name = info.name, carId = info.carId, carName = getCarLabel(info.carId),
+        isOnline = false, status = "OFFLINE", statusCol = t.textMuted,
+        isFriend = isFriendDriver(info.name)
+      }
+    end
+  end
+
   for i = 1, totalCars - 1 do
     local c = ac.getCar(i)
     local dName = ac.getDriverName and ac.getDriverName(i) or ""
-    if c and dName ~= "" then
+    if c and dName ~= "" and string.lower(dName) ~= myLow then
+      onlineCount = onlineCount + 1
       local cid = (ac.getCarID and ac.getCarID(i)) or ""
       local inPit = (c.isInPit or c.isInPitlane) and true or false
       local spd = c.speedKmh or 0
       local stTxt = inPit and "IN PITS" or ((spd > 12) and "ON STAGE" or "STAGED")
       local stCol = inPit and t.textMuted or ((spd > 12) and t.gainText or t.accent)
-      table.insert(otherDrivers, {
-        idx = i, name = dName, carId = cid, carName = getCarLabel(cid),
-        status = stTxt, statusCol = stCol, isFriend = isFriendDriver(dName)
-      })
+      rosterMap[string.lower(dName)] = {
+        name = dName, carId = cid, carName = getCarLabel(cid),
+        isOnline = true, status = stTxt, statusCol = stCol,
+        isFriend = isFriendDriver(dName)
+      }
     end
   end
+
+  local otherDrivers = {}
+  for _, entry in pairs(rosterMap) do
+    table.insert(otherDrivers, entry)
+  end
   table.sort(otherDrivers, function(a, b)
+    if a.isOnline ~= b.isOnline then return a.isOnline end
     if a.isFriend ~= b.isFriend then return a.isFriend end
-    return a.name < b.name
+    return string.lower(a.name) < string.lower(b.name)
   end)
 
   local rowH = math.max(24, smallBtnH + 2)
@@ -3962,12 +3993,12 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
 
   ui.setCursor(vec2(sx + 10, curY + 5))
   pushFontStyle("small")
-  ui.textColored(string.format("PADDOCK DRIVERS (%d ONLINE) — CLICK LICENSE TO INSPECT / COMPARE", #otherDrivers), t.cardTitle)
+  ui.textColored(string.format("PADDOCK DRIVERS (%d ONLINE / %d TOTAL) — CLICK TO INSPECT / COMPARE", onlineCount, #otherDrivers), t.cardTitle)
 
   local listY = curY + feedHdrH
   if #otherDrivers == 0 then
     ui.setCursor(vec2(sx + 10, listY + 3))
-    ui.textColored("No other drivers currently on server. Click your License above to inspect career stats.", t.textMuted)
+    ui.textColored("No other server drivers logged yet. Click your License above to inspect career stats.", t.textMuted)
   else
     for rIdx, drv in ipairs(otherDrivers) do
       local ry = listY + (rIdx - 1) * rowH
