@@ -1622,7 +1622,12 @@ local function onChatHud(message, sender)
           slide = tonumber(f[9]) or 0,
           air = tonumber(f[10]) or 0,
           latG = tonumber(f[11]) or 0,
-          dmg = tonumber(f[12]) or 0
+          dmg = tonumber(f[12]) or 0,
+          coast = tonumber(f[13]) or 0,
+          hb = tonumber(f[14]) or 0,
+          dirt = tonumber(f[15]) or 0,
+          brkG = tonumber(f[16]) or 0,
+          spins = tonumber(f[17]) or 0
         }
         local lowKey = string.lower(prof.driver)
         profByDriver[lowKey] = prof
@@ -3618,13 +3623,34 @@ end
 
 local function classifyDrivingStyle(p)
   if not p or (p.runs or 0) == 0 then return "UNRANKED", "No stage runs logged yet." end
-  if (p.dmg or 0) >= 22 then return "CARELESS", "High bodywork wear & aggressive wall/off-track hits." end
-  if (p.air or 0) >= 2.2 then return "AIRBORNE", "Attacks crests flat-out with big airtime." end
-  if (p.slide or 0) >= 6.0 then return "DRIFTER", "High slip-angle control & sideways rotation." end
-  if (p.wot or 0) >= 68 and (p.dmg or 0) <= 5 then return "FLAT OUT", "Maximum full-throttle commitment with clean lines." end
-  if (p.latG or 0) >= 1.15 and (p.slide or 0) < 3.5 then return "GRIP RACER", "High lateral G-load with planted apex traction." end
-  if (p.dmg or 0) <= 2 and (p.wot or 0) < 52 then return "CAUTIOUS", "Measured throttle & smooth, low-risk braking." end
-  return "CLEAN DRIVER", "Balanced throttle, tidy apexes & consistent pace."
+  if (p.spins or 0) >= 0.8 or (p.dmg or 0) >= 22 then
+    return "CARELESS", string.format("Heavy impacts (%d%% avg dmg) & high-risk recovery.", p.dmg or 0)
+  end
+  if (p.hb or 0) >= 1.8 and (p.slide or 0) >= 4.0 then
+    return "HANDBRAKE HERO", string.format("Aggressive hairpin rotation (%.1fs HB, %.1fs slide).", p.hb or 0, p.slide or 0)
+  end
+  if (p.air or 0) >= 2.0 then
+    return "AIRBORNE", string.format("Sends crests flat-out (%.1fs avg 4-wheel airtime).", p.air or 0)
+  end
+  if (p.slide or 0) >= 5.5 then
+    return "DRIFTER", string.format("Sustained slip-angle attack (%.1fs avg drift/slide).", p.slide or 0)
+  end
+  if (p.dirt or 0) >= 3.5 then
+    return "GRAVEL CUTTER", string.format("Hugs inner ditches & loose surfaces (%.1fs off-line).", p.dirt or 0)
+  end
+  if (p.wot or 0) >= 66 and (p.dmg or 0) <= 6 then
+    return "FLAT OUT", string.format("Relentless %d%% full-throttle commitment with clean lines.", p.wot or 0)
+  end
+  if (p.brkG or 0) >= 1.25 and (p.brk or 0) >= 20 then
+    return "LATE BRAKER", string.format("Deep threshold braking (%.2fG peak) into tight corners.", p.brkG or 0)
+  end
+  if (p.latG or 0) >= 1.12 and (p.slide or 0) < 3.5 then
+    return "GRIP RACER", string.format("Planted apex traction (%.2fG peak lateral load).", p.latG or 0)
+  end
+  if (p.coast or 0) >= 24 or ((p.dmg or 0) <= 2 and (p.wot or 0) < 52) then
+    return "CAUTIOUS", string.format("Smooth, low-risk pacing (%d%% WOT, %d%% coast).", p.wot or 0, p.coast or 0)
+  end
+  return "CLEAN DRIVER", string.format("Balanced %d%% WOT, tidy apexes & %d%% avg wear.", p.wot or 0, p.dmg or 0)
 end
 
 local function findBestDriverStatKey(driverName)
@@ -3966,19 +3992,31 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
   local curY = sy + hdrStripH
 
   if pfpState.editOpen then
-    ui.setCursor(vec2(ix, curY))
     pushFontStyle("small")
-    local inpW = iw - 118
-    ui.setNextItemWidth(inpW)
-    pfpState.inputDraft = ui.inputText("##pfpUrl", pfpState.inputDraft or "", ui.InputTextFlags.None) or pfpState.inputDraft
-    if drawBtn(vec2(ix + inpW + 4, curY - 1), vec2(54, 22), "Save", true, "small") then
+    local btnRowW = 196
+    local inpW = math.max(120, iw - btnRowW)
+    local inpPos = vec2(ix, curY)
+    ui.setCursor(inpPos)
+    local updated = ui.inputText("##pfpUrl", pfpState.inputDraft or "", ui.InputTextFlags.None, vec2(inpW, 22))
+    if updated ~= nil then pfpState.inputDraft = updated end
+    if (pfpState.inputDraft or "") == "" then
+      ui.setCursor(inpPos + vec2(6, 4))
+      ui.textColored("e.g. https://discordapp.com", t.textMuted)
+    end
+    local bx = ix + inpW + 4
+    if drawBtn(vec2(bx, curY), vec2(48, 22), "Paste", false, "small") then
+      local clip = (ac.getClipboardText and ac.getClipboardText()) or ""
+      if clip ~= "" then pfpState.inputDraft = clip end
+    end
+    if drawBtn(vec2(bx + 52, curY), vec2(46, 22), "Save", true, "small") then
       setSavedCustomPfp(pfpState.inputDraft)
       pfpState.editOpen = false
     end
-    if drawBtn(vec2(ix + inpW + 62, curY - 1), vec2(56, 22), "Steam", false, "small") then
+    if drawBtn(vec2(bx + 102, curY), vec2(86, 22), "Use Steam", false, "small") then
       setSavedCustomPfp("")
       pfpState.inputDraft = ""
       pfpState.steamFetched = false
+      ensureMyAvatarFetched()
       pfpState.editOpen = false
     end
     popFontStyle()
