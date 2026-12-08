@@ -2256,10 +2256,10 @@ THEME_RENDERERS.hks = {
   end
 }
 
--- Defi-Link (defi) 90s Stealth Obsidian Dot-Matrix + Live Peak-Hold & Warning Suite (Pass 2)
+-- Defi-Link (defi) 90s Stealth Obsidian Dot-Matrix Instrument Display Suite (Pass 3)
 THEME_RENDERERS.defi = {
-  hoverRate = 30,
-  cascadeRate = 8.0,
+  hoverRate = 26,
+  cascadeRate = 7.0,
   frame = function(pos, sz, t)
     local x0, y0, x1, y1 = pos.x, pos.y, pos.x + sz.x, pos.y + sz.y
     ui.drawRectFilled(pos, pos + sz, t.winBg, 1)
@@ -2279,7 +2279,7 @@ THEME_RENDERERS.defi = {
       local ledCol = warnOn and rgbm(1.0, 0.22, 0.14, 1.0) or rgbm(0.28, 0.10, 0.08, 0.85)
       ui.drawCircleFilled(vec2(gx + 4, gy + 4), 3.5, ledCol, 10)
       ui.setCursor(vec2(gx + 12, winPos.y + math.max(7, math.floor((hdrH - ui.measureText("Ag").y) * 0.5))))
-      ui.textColored(warnOn and "WARN PEAK" or "LINK UNIT", warnOn and t.accent or t.textMuted)
+      ui.textColored(warnOn and "WARN PEAK" or "DEFI-LINK", warnOn and t.accent or t.textMuted)
     end
   end,
   launchBar = function(barPos, barSize, smallLineH, t)
@@ -2306,17 +2306,18 @@ THEME_RENDERERS.defi = {
       local cC = ac.getCar(0)
       local sp = cC and cC.splinePosition or 0
       local inZone = math.abs(signedSplineDelta(sp, targetStartSp or 0)) <= (startTolerance or 0.0045)
-      local leftStr = (telRec.active or telRec.finishedRun)
-        and string.format("PEAK // %dkm/h | %.2fG LAT | %.2fG BRK", math.floor((telRec.topSpeed or 0) + 0.5), telRec.maxLatG or 0, telRec.maxBrakeG or 0)
-        or (inZone and "01:START BOX [READY] (HB 1.5s)" or string.format("01:START // SP %.3f -> %.3f", sp, targetStartSp or 0))
+      local g = (cC and cC.gear) or 1
+      local gStr = (g == 0) and "R" or ((g == 1) and "N" or tostring(g - 1))
+      local spd = math.floor((cC and cC.speedKmh or 0) + 0.5)
+      local rpm = math.floor((cC and cC.rpm or 0) + 0.5)
+      local rTxt = string.format("G:%s | %03d km/h | %d rpm", gStr, spd, rpm)
+      local rW = ui.measureText(rTxt).x
+      local leftTxt = inZone and "START BOX: READY (HB 1.5s)" or string.format("SP: %.3f -> %.3f", sp, targetStartSp or 0)
       ui.setCursor(vec2(x0 + 9, textY))
-      ui.textColored(leftStr, (telRec.active or inZone) and t.titleText or t.textMuted)
-      local spd = (cC and cC.speedKmh) or 0
-      local activeNodes = math.max(1, math.min(6, math.floor((spd / 180) * 6) + 1))
-      for n = 1, 6 do
-        local nx = x1 - 66 + (n - 1) * 10
-        local on = n <= activeNodes
-        ui.drawRectFilled(vec2(nx, y0 + 5), vec2(nx + 7, y1 - 5), on and ((n >= 5) and t.accent or t.titleText) or t.btnBg, 0)
+      ui.textColored(leftTxt, inZone and t.accent or t.textMuted)
+      if (x0 + 18 + ui.measureText(leftTxt).x + rW) < x1 then
+        ui.setCursor(vec2(x1 - rW - 8, textY))
+        ui.textColored(rTxt, t.titleText)
       end
     end
     popFontStyle()
@@ -2328,7 +2329,7 @@ THEME_RENDERERS.defi = {
     local timeStr = formatLiveTimer(liveMs)
 
     local timerRole = (tSizeMode == "large") and "huge" or ((tSizeMode == "medium") and "title" or "small")
-    local dispTimer = (tSizeMode == "small") and ("TIME // " .. timeStr) or timeStr
+    local dispTimer = (tSizeMode == "small") and ("DEFI TIME // " .. timeStr) or timeStr
     pushFontStyle(timerRole)
     local timerM = ui.measureText(dispTimer)
     popFontStyle()
@@ -2337,7 +2338,7 @@ THEME_RENDERERS.defi = {
     local bW = ui.measureText("[" .. stateLbl .. "]").x
     popFontStyle()
 
-    local topH = math.max(math.ceil(timerM.y) + 8, math.ceil(smallH) + 8)
+    local topH = math.max(math.ceil(timerM.y) + 10, math.ceil(smallH) + 10)
     local botH = math.max(24, math.ceil(smallH * 2) + 6)
     local stripH = topH + botH + 8
     local x0, y0 = stPos.x, stPos.y
@@ -2354,25 +2355,15 @@ THEME_RENDERERS.defi = {
     ui.setCursor(vec2(x0 + contentW - bW - 8, y0 + 4 + math.max(0, math.floor((timerM.y - smallH) * 0.5))))
     ui.textColored("[" .. stateLbl .. "]", telRec.active and t.accent or stateCol)
 
-    -- Live ASCII / Block-Matrix Load Waveform with Peak-Hold Block
-    local wfX0 = x0 + math.ceil(timerM.x) + 18
-    local wfX1 = x0 + contentW - bW - 16
-    if wfX1 - wfX0 >= 44 then
-      local cC = ac.getCar(0)
-      local spdFrac = math.max(0, math.min(1, ((cC and cC.speedKmh) or 0) / 220))
-      local peakFrac = math.max(spdFrac, math.min(1, (telRec.topSpeed or 0) / 220))
-      local blocks = math.min(16, math.floor((wfX1 - wfX0) / 6))
-      local stepW = math.floor((wfX1 - wfX0) / blocks)
-      local lit = math.floor(spdFrac * blocks + 0.5)
-      local pkBlk = math.floor(peakFrac * blocks + 0.5)
-      local barTop = y0 + math.max(5, math.floor((topH - 12) * 0.5))
-      for b = 1, blocks do
-        local bx = wfX0 + (b - 1) * stepW
-        local isPk = (pkBlk > 1 and b == pkBlk)
-        local col = isPk and t.accent or ((b <= lit) and ((b > math.floor(blocks * 0.75)) and t.accent or t.titleText) or t.btnBg)
-        ui.drawRectFilled(vec2(bx, barTop), vec2(bx + math.max(2, stepW - 2), barTop + 11), col, 0)
-      end
-    end
+    -- Subtle, non-jarring 2px RPM hairline divider along the bottom of the timer header
+    local cC = ac.getCar(0)
+    local rpm = (cC and cC.rpm) or 0
+    local lim = (cC and cC.rpmLimiter and cC.rpmLimiter > 0) and cC.rpmLimiter or 8000
+    local rpmFrac = math.max(0, math.min(1, rpm / lim))
+    local lineY = y0 + topH - 2
+    local lineW = contentW - 12
+    ui.drawRectFilled(vec2(x0 + 6, lineY), vec2(x0 + 6 + lineW, lineY + 2), t.btnBg, 0)
+    ui.drawRectFilled(vec2(x0 + 6, lineY), vec2(x0 + 6 + math.floor(lineW * rpmFrac), lineY + 2), (rpmFrac > 0.90) and t.accent or t.titleText, 0)
 
     -- Bottom: 9 Dot-Matrix Daisy-Chain Sector Registers (01 .. 09)
     local pbSplits = refSectorsByBucket[string.lower(ac.getCarID(0) or "")]
