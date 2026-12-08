@@ -48,7 +48,7 @@ local animState = {
 }
 
 -- === 01B. MODULAR THEME & TYPOGRAPHY ENGINE =================================
-local THEME_ORDER = { "wrc_dark", "alpine", "motec", "hks", "defi", "apexi", "trip", "night_stage", "frosted_glass" }
+local THEME_ORDER = { "wrc_dark", "alpine", "motec", "hks", "defi", "apexi", "trip", "frosted_glass" }
 local THEMES = {
   wrc_dark = {
     name = "WRC Dark",
