@@ -1839,42 +1839,57 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
       end
 
     else
-      -- WRC Dark — Official [RACE] 2.0 Broadcast Lower-Third & Stage Wipe
-      local wrcGold = rgbm(1.00, 0.84, 0.25, alpha)
-      local wrcWht  = rgbm(0.96, 0.97, 0.99, alpha)
-      local wrcMute = rgbm(0.62, 0.67, 0.75, alpha)
-      local wipe    = math.min(1, p * 1.45)
-      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.05, 0.06, 0.08, 0.94 * alpha), 4)
-      ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(1.00, 0.84, 0.25, 0.65 * alpha), 4, 1.2)
-      for sl = 0, 2 do
-        local ox = ix + 10 + sl * 11
-        local sCol = (sl == 0) and wrcGold or rgbm(0.96, 0.97, 0.99, (0.85 - sl * 0.25) * alpha)
-        ui.drawLine(vec2(ox, iy + ih - 12), vec2(ox + 16, iy + 12), sCol, (sl == 0) and 4.0 or 2.5)
-      end
-      local tagX = ix + 52
-      ui.drawRectFilled(vec2(tagX, iy + 12), vec2(tagX + 118, iy + 28), wrcGold, 2)
-      ui.pushFont(ui.Font.Small)
-      ui.setCursor(vec2(tagX + 6, iy + 14))
-      ui.textColored("WRC LIVE TIMING", rgbm(0.05, 0.06, 0.08, alpha))
-      ui.setCursor(vec2(tagX + 126, iy + 14))
-      ui.textColored("OFFICIAL [RACE] 2.0", wrcMute)
-      ui.popFont()
-      ui.pushFont(ui.Font.Title)
-      ui.setCursor(vec2(tagX, iy + 34))
-      ui.textColored(bootBrand, wrcWht)
-      ui.popFont()
-      ui.pushFont(ui.Font.Monospace)
-      local stageLine = (p < 0.40) and "STAGE TELEMETRY LINK..."
-        or ((p < 0.75) and "9-SECTOR TIMING  [ONLINE]" or "READY TO LAUNCH")
-      ui.setCursor(vec2(tagX, iy + 58))
-      ui.textColored(stageLine .. "   |   " .. HUD_VERSION, wrcGold)
-      ui.popFont()
-      local barY = iy + ih - 18
-      local barW = iw - 66
-      ui.drawRectFilled(vec2(tagX, barY), vec2(tagX + barW, barY + 5), rgbm(0.16, 0.19, 0.25, alpha), 1)
-      ui.drawRectFilled(vec2(tagX, barY), vec2(tagX + math.floor(barW * wipe), barY + 5), wrcGold, 1)
-    end
+      -- WRC Dark — Modern WRC+ / Rally.TV Kinetic Broadcast Sweep
+      local rawT = math.min(1, p * 1.45)
+      local ease = 1.0 - math.pow(1.0 - rawT, 3) -- Fast rally-car brake ease-out snap
+      local wrcAcid = rgbm(0.66, 1.00, 0.14, alpha)
+      local wrcWht  = rgbm(0.97, 0.98, 1.00, alpha)
+      local wrcSub  = rgbm(0.58, 0.64, 0.74, alpha)
+      local wrcBg   = rgbm(0.04, 0.05, 0.08, 0.94 * alpha)
 
+      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), wrcBg, 3)
+      -- Crisp top & bottom Rally.TV broadcast hairline borders
+      local lineW = math.floor(iw * ease)
+      ui.drawRectFilled(vec2(ix, iy), vec2(ix + lineW, iy + 2.5), wrcAcid, 0)
+      ui.drawRectFilled(vec2(ix + iw - lineW, iy + ih - 2.5), vec2(ix + iw, iy + ih), wrcWht, 0)
+
+      -- Centered kinetic title + Rally.TV split-badge wipe
+      pushFontStyle("title")
+      local bM = ui.measureText(bootBrand)
+      local slideOff = math.floor((1.0 - ease) * -26)
+      local cx = cxMid - math.floor(bM.x * 0.5) + slideOff
+      local cy = cyMid - 20
+      ui.setCursor(vec2(cx, cy))
+      ui.textColored(bootBrand, wrcWht)
+      popFontStyle()
+
+      -- Acid-green WRC+ Official Timing pill + version subline
+      pushFontStyle("small")
+      local pillTxt = "WRC+ LIVE"
+      local pM = ui.measureText(pillTxt)
+      local vTxt = "OFFICIAL [RACE] 2.0  •  " .. HUD_VERSION
+      local vM = ui.measureText(vTxt)
+      local totalSubW = pM.x + 18 + vM.x
+      local subX = cxMid - math.floor(totalSubW * 0.5) - slideOff
+      local subY = cy + bM.y + 6
+      ui.drawRectFilled(vec2(subX, subY - 1), vec2(subX + pM.x + 10, subY + pM.y + 2), wrcAcid, 2)
+      ui.setCursor(vec2(subX + 5, subY))
+      ui.textColored(pillTxt, rgbm(0.04, 0.05, 0.08, alpha))
+      ui.setCursor(vec2(subX + pM.x + 16, subY))
+      ui.textColored(vTxt, wrcSub)
+      popFontStyle()
+
+      -- Sleek center-out Modern Sweep laser bar (acid-green core + white tip)
+      local barY = subY + pM.y + 12
+      local halfBar = math.floor((iw - 48) * 0.5)
+      local curHalf = math.floor(halfBar * ease)
+      ui.drawRectFilled(vec2(cxMid - halfBar, barY), vec2(cxMid + halfBar, barY + 2), rgbm(0.14, 0.17, 0.23, alpha), 1)
+      ui.drawRectFilled(vec2(cxMid - curHalf, barY), vec2(cxMid + curHalf, barY + 2), wrcAcid, 1)
+      if curHalf > 4 then
+        ui.drawRectFilled(vec2(cxMid - curHalf, barY), vec2(cxMid - curHalf + 4, barY + 2), wrcWht, 1)
+        ui.drawRectFilled(vec2(cxMid + curHalf - 4, barY), vec2(cxMid + curHalf, barY + 2), wrcWht, 1)
+      end
+    end
 
 
     ui.pushFont(ui.Font.Small)
