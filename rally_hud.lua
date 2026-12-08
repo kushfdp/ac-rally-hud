@@ -1891,6 +1891,165 @@ THEME_RENDERERS.alpine = {
   end
 }
 
+-- MoTeC ADL (motec) 80s/90s Reflective Supertwist LCD & Live RPM Shift-Tree Suite
+THEME_RENDERERS.motec = {
+  hoverRate = 28,
+  cascadeRate = 7.5,
+  frame = function(pos, sz, t)
+    local x0, y0, x1, y1 = pos.x, pos.y, pos.x + sz.x, pos.y + sz.y
+    local lcdDim = rgbm(0.16, 0.26, 0.08, 0.85)
+    ui.drawRectFilled(pos, pos + sz, t.winBg, 2)
+    ui.drawRect(pos, pos + sz, t.winBorder, 2, 1.5)
+    ui.drawRect(vec2(x0 + 3, y0 + 3), vec2(x1 - 3, y1 - 3), lcdDim, 1, 1.0)
+    -- Bottom MoTeC F1-F4 soft-key function tabs
+    local fKeys = { "F1:STAGE", "F2:SPLIT", "F3:TELEM", "F4:LOG" }
+    local fkY, fkW = y1 - 11, math.floor((sz.x - 44) / 4)
+    if fkW >= 36 then
+      ui.pushFont(ui.Font.Small)
+      for k = 1, 4 do
+        local fx = x0 + 14 + (k - 1) * (fkW + 5)
+        ui.drawRectFilled(vec2(fx, fkY), vec2(fx + fkW, y1 - 2), (k == 1) and t.accent or lcdDim, 1)
+      end
+      ui.popFont()
+    end
+  end,
+  header = function(winPos, winSize, hdrH, verEndX, rightLimitX, t)
+    local gx = verEndX + 10
+    if gx + 94 < rightLimitX then
+      local gy = winPos.y + math.floor((hdrH - 8) * 0.5)
+      local cC = ac.getCar(0)
+      local rpm = (cC and cC.rpm) or 0
+      local lim = (cC and cC.rpmLimiter and cC.rpmLimiter > 0) and cC.rpmLimiter or 8000
+      local pct = math.max(0, math.min(1.05, rpm / lim))
+      local flash = (pct >= 0.96) and ((math.floor((timer or 0) * 20) % 2) == 0)
+      local lit = (pct > 0.45) and math.floor(((pct - 0.45) / 0.52) * 10 + 0.5) or 0
+      for l = 1, 10 do
+        local lx = gx + (l - 1) * 9
+        local on = flash or (l <= lit)
+        local c = (l >= 8) and rgbm(1.0, 0.24, 0.18, 1.0) or ((l >= 5) and rgbm(1.0, 0.74, 0.14, 1.0) or t.accent)
+        ui.drawRectFilled(vec2(lx, gy), vec2(lx + 7, gy + 8), on and c or rgbm(0.15, 0.24, 0.07, 0.75), 1)
+      end
+    end
+  end,
+  launchBar = function(barPos, barSize, smallLineH, t)
+    local x0, y0, x1, y1 = barPos.x, barPos.y, barPos.x + barSize.x, barPos.y + barSize.y
+    local textY = y0 + math.max(2, math.floor((barSize.y - smallLineH) * 0.5))
+    local lcdDim = rgbm(0.16, 0.26, 0.08, 0.85)
+    ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, 1)
+    ui.drawRect(barPos, barPos + barSize, lcdDim, 1, 1.0)
+    pushFontStyle("small")
+    if armDesynced then
+      ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, 1)
+      ui.setCursor(vec2(x0 + 8, textY))
+      ui.textColored("ERR: CAN DESYNC - RE-ARM AT START", rgbm(1, 0.95, 0.95, 1))
+    elseif stageArmed then
+      ui.drawRectFilled(barPos, barPos + barSize, serverConfirmedArm and t.armedBg or t.syncingBg, 1)
+      ui.setCursor(vec2(x0 + 8, textY))
+      ui.textColored(serverConfirmedArm and "LAUNCH CTRL: ARMED [OK]" or "LAUNCH CTRL: CAN SYNC...", rgbm(0.95, 1, 0.96, 1))
+    elseif holdTimer > 0 then
+      local pct = math.min(1, holdTimer / armDuration)
+      ui.drawRectFilled(barPos, vec2(x0 + barSize.x * pct, y1), t.syncingBg, 1)
+      ui.setCursor(vec2(x0 + 8, textY))
+      ui.textColored(string.format("ZEROING LAUNCH... %d%%", math.floor(pct * 100)), rgbm(1, 0.96, 0.88, 1))
+    else
+      local cC = ac.getCar(0)
+      local sp = cC and cC.splinePosition or 0
+      local delta = signedSplineDelta(sp, targetStartSp or 0)
+      local inZone = math.abs(delta) <= (startTolerance or 0.0045)
+      ui.setCursor(vec2(x0 + 8, textY))
+      ui.textColored(inZone and "START BOX: READY (HB 1.5s)" or string.format("PAGE 1 // SP %.3f (Δ%+.3f)", sp, delta), inZone and t.accent or t.textMuted)
+      -- Live TPS / BRK dual mini-bars on the right
+      local gas, brk = (cC and cC.gas) or 0, (cC and cC.brake) or 0
+      local bx0 = x1 - 76
+      ui.drawRect(vec2(bx0, y0 + 4), vec2(bx0 + 34, y1 - 4), lcdDim, 0, 1)
+      ui.drawRectFilled(vec2(bx0 + 1, y0 + 5), vec2(bx0 + 1 + math.floor(32 * gas), y1 - 5), t.accent, 0)
+      ui.drawRect(vec2(bx0 + 38, y0 + 4), vec2(bx0 + 72, y1 - 4), lcdDim, 0, 1)
+      ui.drawRectFilled(vec2(bx0 + 39, y0 + 5), vec2(bx0 + 39 + math.floor(32 * brk), y1 - 5), rgbm(1.0, 0.26, 0.20, 1.0), 0)
+    end
+    popFontStyle()
+  end,
+  timerStrip = function(stPos, contentW, tSizeMode, t)
+    local liveMs = telRec.active and (ac.getCar(0) and ac.getCar(0).lapTimeMs or (telRec.runElapsed * 1000)) or lastRunTimeMs
+    local timeStr = formatLiveTimer(liveMs)
+    local lcdDim = rgbm(0.16, 0.26, 0.08, 0.85)
+    pushFontStyle("small")
+    local smallH = ui.measureText("Ag").y
+    popFontStyle()
+    local topH = math.max(28, math.ceil(smallH * 2) + 8)
+    local botH = math.max(26, math.ceil(smallH * 2) + 8)
+    local stripH = topH + botH + 8
+    local x0, y0 = stPos.x, stPos.y
+
+    ui.drawRectFilled(stPos, stPos + vec2(contentW, stripH), t.cardBg, 1)
+    ui.drawRect(stPos, stPos + vec2(contentW, stripH), t.winBorder, 1, 1.2)
+
+    -- Top 3-Cell MoTeC Data Table: [RUN TIME] | [EST FINISH] | [PEAK SPD]
+    local cC = ac.getCar(0)
+    local estStr = "--:--.-"
+    if telRec.active and cC and telRec.runElapsed > 2.0 then
+      local s0, s1 = targetStartSp or 0, (learnedFinishSp > 0.05) and learnedFinishSp or 1.0
+      local span = (s1 > s0) and (s1 - s0) or ((1.0 - s0) + s1)
+      local cov = signedSplineDelta(cC.splinePosition, s0)
+      if cov < 0 then cov = cov + 1.0 end
+      local pct = cov / math.max(0.05, span)
+      if pct > 0.03 then estStr = formatLiveTimer((telRec.runElapsed / pct) * 1000) end
+    elseif telRec.finishedRun then
+      estStr = timeStr
+    end
+    local spdStr = string.format("%03d km/h", math.floor((telRec.topSpeed or (cC and cC.speedKmh or 0)) + 0.5))
+    local cells = {
+      { lbl = "RUN TIME",   val = timeStr, col = telRec.active and t.accent or t.textPrimary },
+      { lbl = "EST FINISH", val = estStr,  col = t.textPrimary },
+      { lbl = "TOP SPEED",  val = spdStr,  col = t.accent }
+    }
+    local colW = math.floor((contentW - 12) / 3)
+    pushFontStyle("small")
+    for i, cl in ipairs(cells) do
+      local cx = x0 + 4 + (i - 1) * (colW + 2)
+      ui.drawRect(vec2(cx, y0 + 3), vec2(cx + colW, y0 + topH), lcdDim, 0, 1)
+      ui.setCursor(vec2(cx + 6, y0 + 5))
+      ui.textColored(cl.lbl, t.textMuted)
+      ui.setCursor(vec2(cx + 6, y0 + 5 + smallH))
+      ui.textColored(cl.val, cl.col)
+    end
+
+    -- Bottom 9-Sector LCD Bar-Graph Row
+    local pbSplits = refSectorsByBucket[string.lower(ac.getCarID(0) or "")]
+    local boxW = math.floor((contentW - 40) / 9)
+    local bY, prevCum = y0 + topH + 4, 0
+    for s = 1, 9 do
+      local bx = x0 + 4 + (s - 1) * (boxW + 4)
+      local cum = telRec.sectors[s] or 0
+      local hit = cum > 0
+      local splitVal = hit and math.max(0, cum - prevCum) or 0
+      if hit then prevCum = cum end
+      local pbVal = (pbSplits and pbSplits[s] and pbSplits[s] > 0) and pbSplits[s] or nil
+      local delta = (hit and pbVal) and (splitVal - pbVal) or nil
+      local isF = not (delta ~= nil and delta > 0.005)
+      ui.drawRect(vec2(bx, bY), vec2(bx + boxW, bY + botH), lcdDim, 0, 1)
+      if hit then
+        ui.drawRectFilled(vec2(bx + 1, bY + 1), vec2(bx + boxW - 1, bY + 4), isF and t.accent or rgbm(1.0, 0.30, 0.22, 1.0), 0)
+      end
+      ui.setCursor(vec2(bx + 4, bY + 5))
+      ui.textColored("S" .. s, t.textMuted)
+      ui.setCursor(vec2(bx + 4, bY + 5 + smallH))
+      ui.textColored(not hit and "--" or (delta and string.format("%+.2f", delta) or string.format("%.2f", splitVal)), not hit and t.secIdleTx or (isF and t.accent or t.secSlowTx))
+    end
+    popFontStyle()
+    return stripH
+  end,
+  telCard = function(pX, y, cW, h, title, lX, t)
+    ui.drawRectFilled(vec2(pX, y), vec2(pX + cW, y + h), t.cardBg, 1)
+    ui.drawRect(vec2(pX, y), vec2(pX + cW, y + h), t.winBorder, 1, 1.0)
+    -- Classic MoTeC inverted LCD title bar
+    ui.drawRectFilled(vec2(pX, y), vec2(pX + cW, y + 16), t.accent, 0)
+    ui.setCursor(vec2(lX, y + 2))
+    pushFontStyle("small")
+    ui.textColored(title, rgbm(0.04, 0.07, 0.02, 1.0))
+    popFontStyle()
+  end
+}
+
 
 
 local function drawCornerSignature(winPos, winSize, t)
