@@ -51,7 +51,7 @@ local animState = {
 local THEME_ORDER = { "wrc_dark", "alpine", "motec", "hks", "defi", "apexi", "trip", "sony" }
 local THEMES = {
   wrc_dark = {
-    name = "WRC Dark",
+    name = "[RACE] 2.0",
     winBg = rgbm(0.06, 0.07, 0.09, 0.88),
     winBorder = rgbm(0.36, 0.42, 0.52, 0.85),
     cardBg = rgbm(0.10, 0.12, 0.16, 0.90),
@@ -2253,7 +2253,7 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     local thBtnPos, thBtnSz = vec2(tx, r1Y), vec2(tHalf, smallBtnH)
     local thCenterPos = vec2(thBtnPos.x + bW + 2, thBtnPos.y)
     local thCenterSz = vec2(thBtnSz.x - (bW * 2) - 4, thBtnSz.y)
-    local thName = (THEMES[curThemeId] and THEMES[curThemeId].name) or "WRC Dark"
+    local thName = (THEMES[curThemeId] and THEMES[curThemeId].name) or "[RACE] 2.0"
     local thLabel = "Preset: " .. thName .. (themeDropdownOpen and " [v]" or " [>]")
     local thPrevClk = drawBtn(thBtnPos, vec2(bW, thBtnSz.y), "<", false, "small")
     if thPrevClk and not anyOptDrop then
@@ -2400,7 +2400,7 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     local aR3 = aR2 + smallBtnH + gap
     local bStyles = { "modern", "alpine", "motec", "hks", "defi", "apexi", "trip", "sony" }
         local bNames = {
-      modern = "[RACE] Flagship", alpine = "ALPINE CVA", motec = "MoTeC ADL",
+      modern = "[RACE] 2.0", alpine = "ALPINE CVA", motec = "MoTeC ADL",
       hks = "HKS CAMP", defi = "Defi-Link", apexi = "APEXi RSM",
       trip = "STACK ST8100", sony = "Sony GT / ES"
     }
@@ -2410,7 +2410,7 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     local btPos, btSz = vec2(tx, aR3), vec2(styleW, smallBtnH)
     local btCenterPos = vec2(btPos.x + bW + 2, btPos.y)
     local btCenterSz = vec2(btSz.x - (bW * 2) - 4, btSz.y)
-    local btLabel = "Boot: " .. (bNames[curBStyle] or "WRC Dark") .. (bootDropdownOpen and " [v]" or " [>]")
+    local btLabel = "Boot: " .. (bNames[curBStyle] or "[RACE] 2.0") .. (bootDropdownOpen and " [v]" or " [>]")
     local btPrevClk = drawBtn(btPos, vec2(bW, btSz.y), "<", false, "small")
     if btPrevClk and not anyOptDrop then
       for i, bs in ipairs(bStyles) do
