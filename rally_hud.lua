@@ -2276,7 +2276,8 @@ THEME_RENDERERS.alpine = {
       end
     end
 
-    -- Draw back-to-front by distance from dispPos so center card always overlaps neighbors
+    -- Clip carousel stage strictly inside window bounds & tighten horizontal spacing
+    ui.pushClipRect(vec2(x0, stageY - 2), vec2(x0 + w, stageY + stageH + 2), true)
     local order = {}
     for i = 1, total do table.insert(order, i) end
     table.sort(order, function(a, b) return math.abs(a - dispPos) > math.abs(b - dispPos) end)
@@ -2285,10 +2286,10 @@ THEME_RENDERERS.alpine = {
       local off = idx - dispPos
       if math.abs(off) <= 2.2 then
         local absO = math.abs(off)
-        local sc = math.max(0.55, 1.0 - absO * 0.26)
-        local cW = math.floor(math.min(w * 0.54, 240) * sc)
+        local sc = math.max(0.55, 1.0 - absO * 0.28)
+        local cW = math.floor(math.min(w * 0.48, 220) * sc)
         local cH = math.floor(stageH * 0.86 * sc)
-        local cardCx = cxMid + off * (w * 0.30)
+        local cardCx = cxMid + off * (w * 0.23)
         local p0 = vec2(cardCx - cW * 0.5, cyMid - cH * 0.5)
         local p1 = vec2(cardCx + cW * 0.5, cyMid + cH * 0.5)
         local isCenter = absO < 0.35
@@ -2325,6 +2326,7 @@ THEME_RENDERERS.alpine = {
         end
       end
     end
+    ui.popClipRect()
 
     -- Bottom Rotary Transport Bar: [< PREV] [LAUNCH DISC] [NEXT >] + [< SOURCE]
     local navY = y0 + h - 54
