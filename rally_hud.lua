@@ -3929,14 +3929,18 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     return
   end
 
-  -- Dynamic [RACE] HUD title bar
-  local titleY = winPos.y + math.max(5, math.floor((hdrH - titleM.y) * 0.5))
-  ui.setCursor(vec2(winPos.x + 12, titleY))
+  -- Dynamic contextual title bar ([RACE] HUD / [RACE] MENU / sub-pages)
+  local activeTitleTxt = (activePage == "applet")
+    and ("[RACE] " .. string.upper(activeAppletTitle ~= "" and activeAppletTitle or "APP"))
+    or (PAGE_TITLES[activePage] or "[RACE] HUD")
   pushFontStyle("title")
-  ui.textColored("[RACE] HUD", t.accent)
+  local activeTitleM = ui.measureText(activeTitleTxt)
+  local titleY = winPos.y + math.max(5, math.floor((hdrH - activeTitleM.y) * 0.5))
+  ui.setCursor(vec2(winPos.x + 12, titleY))
+  ui.textColored(activeTitleTxt, t.accent)
   popFontStyle()
 
-  ui.setCursor(vec2(winPos.x + 20 + titleM.x, winPos.y + math.max(7, math.floor((hdrH - smallLineH) * 0.5))))
+  ui.setCursor(vec2(winPos.x + 20 + activeTitleM.x, winPos.y + math.max(7, math.floor((hdrH - smallLineH) * 0.5))))
   pushFontStyle("small")
   ui.textColored(HUD_VERSION, t.textMuted)
   popFontStyle()
@@ -3948,413 +3952,91 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     return
   end
   local menuBtnPos, menuBtnSz = vec2(winPos.x + winSize.x - xW - 36, topBtnY), vec2(26, 20)
+
+  local rightControlX = menuBtnPos.x
+  if activePage ~= "hud" then
+    local backLbl = (activePage == "menu") and "< HUD" or ((activePage == "applet") and "< APPS" or "< MENU")
     pushFontStyle("small")
-  local verEndX = winPos.x + 24 + titleM.x + ui.measureText(HUD_VERSION).x
+    local estBackW = math.max(48, math.ceil(ui.measureText(backLbl).x) + 16)
+    popFontStyle()
+    local backPos = vec2(menuBtnPos.x - estBackW - 4, topBtnY)
+    local bClicked = drawBtn(backPos, vec2(estBackW, 20), backLbl, false, "small")
+    rightControlX = backPos.x
+    if bClicked then
+      if activePage == "menu" then
+        navigateToPage("hud")
+      elseif activePage == "applet" then
+        navigateToPage("apps")
+      else
+        navigateToPage("menu")
+      end
+    end
+  end
+  pushFontStyle("small")
+  local verEndX = winPos.x + 24 + activeTitleM.x + ui.measureText(HUD_VERSION).x
   local hintTxt = "(Open/Close HUD shortcut: Alt+L)"
   local hintW = ui.measureText(hintTxt).x
-  local hintX = menuBtnPos.x - hintW - 8
+  local hintX = rightControlX - hintW - 8
   local tr = getActiveThemeRenderer()
   local headerLeftEnd = verEndX
   if tr and tr.header then
-    tr.header(winPos, winSize, hdrH, verEndX, (hintX > verEndX + 90) and hintX or menuBtnPos.x, t)
+    tr.header(winPos, winSize, hdrH, verEndX, (hintX > verEndX + 90) and hintX or rightControlX, t)
     headerLeftEnd = verEndX + 84
   end
-  if hintX > headerLeftEnd + 8 then
+  if activePage == "hud" and hintX > headerLeftEnd + 8 then
     ui.setCursor(vec2(hintX, winPos.y + math.max(7, math.floor((hdrH - smallLineH) * 0.5))))
     ui.textColored(hintTxt, t.textMuted)
   end
   popFontStyle()
-  local optClicked = drawBtn(menuBtnPos, menuBtnSz, "", settingsOpen, "small")
+
+  local inMenuTree = (activePage ~= "hud")
+  local optClicked = drawBtn(menuBtnPos, menuBtnSz, "", inMenuTree, "small")
   local menuHov = isHovered(menuBtnPos.x, menuBtnPos.y, menuBtnSz.x, menuBtnSz.y)
-  local targetAnim = (menuHov or settingsOpen) and 1.0 or 0.0
+  local targetAnim = (menuHov or inMenuTree) and 1.0 or 0.0
   if uiStore.animButtons then
     menuHoverAnim = menuHoverAnim + (targetAnim - menuHoverAnim) * math.min(1, frameDt * 14)
   else
     menuHoverAnim = targetAnim
   end
-  
-  local iconCol = (menuHov or settingsOpen) and t.titleText or t.textPrimary
+
+  local iconCol = (menuHov or inMenuTree) and t.titleText or t.textPrimary
   local lx1 = menuBtnPos.x + 7
   local fullW = (menuBtnSz.x - 14)
-  local lineScales = {
-    0.50 + 0.50 * menuHoverAnim,
-    0.75 + 0.25 * menuHoverAnim,
-    1.00
-  }
+  local lineScales = { 0.50 + 0.50 * menuHoverAnim, 0.75 + 0.25 * menuHoverAnim, 1.00 }
   for lineIdx = 1, 3 do
     local ly = menuBtnPos.y + 6 + (lineIdx - 1) * 4
     ui.drawLine(vec2(lx1, ly), vec2(lx1 + fullW * lineScales[lineIdx], ly), iconCol, 1.5)
   end
   if optClicked then
-    settingsOpen = not settingsOpen
-    scrollY = 0
-    carDropdownOpen = false
-    groupDropdownOpen = false
-    themeDropdownOpen = false
-    fontDropdownOpen = false
-    bootDropdownOpen = false
+    navigateToPage((activePage == "hud") and "menu" or "hud")
   end
+
   local viewTop = winPos.y + hdrH
   local viewBot = winPos.y + winSize.y - 15
   local viewH = math.max(40, viewBot - viewTop)
   local padX = winPos.x + 12
   local barRad = math.max(0, t.radius - 2)
-  -- In-window Settings & Theme Customizer view (auto-measured steppers + scrollable)
-  if settingsOpen then
-    local anyOptDrop = themeDropdownOpen or fontDropdownOpen or bootDropdownOpen
-    local inOptView = isHovered(winPos.x, viewTop, winSize.x, viewH)
-    if (not anyOptDrop) and inOptView and maxScrollY > 0 and ui.mouseWheel then
-      local mw = ui.mouseWheel()
-      local wy = (type(mw) == "number") and mw or (mw and mw.y or 0)
-      if wy ~= 0 then
-        scrollY = math.max(0, math.min(maxScrollY, scrollY - wy * 28))
-      end
-    end
-    drawCornerSignature(winPos, winSize, t)
-    local br = winPos + winSize
-    ui.drawLine(br - vec2(12, 3), br - vec2(3, 12), t.textMuted, 1.5)
-    ui.drawLine(br - vec2(7, 3), br - vec2(3, 7), t.textMuted, 1.5)
-    scrollY = math.max(0, math.min(maxScrollY, scrollY))
-    local sbPad = (maxScrollY > 0) and 8 or 0
-    local sx, sy, sw = padX, viewTop + 2 - scrollY, winWidth - 24 - sbPad
-    local curThemeId = uiStore.themeId or "wrc_dark"
-    local curFontId = uiStore.fontId or "sans"
-    local halfW = math.floor((sw - 6) / 2)
 
-    ui.pushClipRect(vec2(winPos.x + 2, viewTop), vec2(winPos.x + winSize.x - 2, viewBot), true)
-
-    local function drawStepper(pos, sz, label, onPrev, onNext)
-      local fH = math.max(sz.y, smallBtnH)
-      local bW = fH
-      ui.drawRectFilled(pos, pos + vec2(sz.x, fH), t.btnBg, barRad)
-      ui.drawRect(pos, pos + vec2(sz.x, fH), t.btnBorder, barRad, 1)
-      local pClk = drawBtn(pos, vec2(bW, fH), "<", false, "small")
-      if pClk and not anyOptDrop then onPrev() end
-      local nClk = drawBtn(vec2(pos.x + sz.x - bW, pos.y), vec2(bW, fH), ">", false, "small")
-      if nClk and not anyOptDrop then onNext() end
-      ui.setCursor(vec2(pos.x + bW + 6, pos.y + math.max(2, math.floor((fH - smallLineH) * 0.5))))
-      pushFontStyle("small")
-      ui.textColored(label, t.textPrimary)
-      popFontStyle()
+  if activePage ~= "hud" then
+    if activePage == "menu" then
+      drawMenuPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, smallLineH, gap, t, tr)
+    elseif activePage == "options" then
+      drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, smallLineH, gap, t)
+    elseif activePage == "social" then
+      drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
+    elseif activePage == "apps" then
+      drawAppLoaderPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
+    elseif activePage == "track" then
+      drawTrackInfoPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
+    elseif activePage == "help" then
+      drawHelpPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
+    elseif activePage == "applet" then
+      drawExternalAppletPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, frameDt, t)
     end
-    
-    -- 1. THEME SECTION CARD
-    local cardHdrH = math.ceil(smallLineH) + 8
-    local themeCardH = cardHdrH + (smallBtnH * 3) + (gap * 3) + 4
-    drawAccentCard(sx, sy, sw, themeCardH, t)
-    local tx, tw = sx + 10, sw - 18
-    local tHalf = math.floor((tw - 6) / 2)
-
-    ui.setCursor(vec2(tx, sy + 4))
-    pushFontStyle("small")
-    ui.textColored("THEME & APPEARANCE", t.cardTitle)
-    popFontStyle()
-
-    local bW = smallBtnH
-    local r1Y = sy + cardHdrH
-    local thBtnPos, thBtnSz = vec2(tx, r1Y), vec2(tHalf, smallBtnH)
-    local thCenterPos = vec2(thBtnPos.x + bW + 2, thBtnPos.y)
-    local thCenterSz = vec2(thBtnSz.x - (bW * 2) - 4, thBtnSz.y)
-    local thName = (THEMES[curThemeId] and THEMES[curThemeId].name) or "[RACE] 2.0"
-    local thLabel = "Preset: " .. thName .. (themeDropdownOpen and " [v]" or " [>]")
-    local thPrevClk = drawBtn(thBtnPos, vec2(bW, thBtnSz.y), "<", false, "small")
-    if thPrevClk and not anyOptDrop then
-      for i, tid in ipairs(THEME_ORDER) do
-        if tid == curThemeId then uiStore.themeId = THEME_ORDER[((i - 2) % #THEME_ORDER) + 1] break end
-      end
-    end
-    local thMidClk = drawBtn(thCenterPos, thCenterSz, thLabel, themeDropdownOpen, "small")
-    if thMidClk and (not fontDropdownOpen and not bootDropdownOpen) then
-      themeDropdownOpen = not themeDropdownOpen
-    end
-    local thNextClk = drawBtn(vec2(thBtnPos.x + thBtnSz.x - bW, thBtnPos.y), vec2(bW, thBtnSz.y), ">", false, "small")
-    if thNextClk and not anyOptDrop then
-      for i, tid in ipairs(THEME_ORDER) do
-        if tid == curThemeId then uiStore.themeId = THEME_ORDER[(i % #THEME_ORDER) + 1] break end
-      end
-    end
-
-    local slPos, slSz = vec2(tx + tHalf + 6, r1Y), vec2(tHalf, smallBtnH)
-    local opVal = math.max(0.10, math.min(1.0, uiStore.bgAlpha ~= nil and uiStore.bgAlpha or 0.88))
-    local opNorm = (opVal - 0.10) / 0.90
-    local slHov = (not anyOptDrop) and isHovered(slPos.x, slPos.y, slSz.x, slSz.y)
-    ui.drawRectFilled(slPos, slPos + slSz, t.btnBg, barRad)
-    ui.drawRectFilled(slPos + vec2(1, 1), vec2(slPos.x + 1 + (slSz.x - 2) * opNorm, slPos.y + slSz.y - 1), t.accentSoft, barRad)
-    ui.drawRectFilled(vec2(slPos.x + (slSz.x - 4) * opNorm, slPos.y + 2), vec2(slPos.x + (slSz.x - 4) * opNorm + 3, slPos.y + slSz.y - 2), t.accent, 1)
-    ui.drawRect(slPos, slPos + slSz, slHov and t.btnHoverBorder or t.btnBorder, barRad, 1)
-    ui.setCursor(slPos + vec2(8, math.max(2, math.floor((slSz.y - smallLineH) * 0.5))))
-    pushFontStyle("small")
-    ui.textColored(string.format("Opacity: %d%%", math.floor(opVal * 100 + 0.5)), t.textPrimary)
-    popFontStyle()
-    if slHov and ui.mouseDown(ui.MouseButton.Left) then
-      local pct = math.max(0, math.min(1, (mp.x - slPos.x) / slSz.x))
-      uiStore.bgAlpha = 0.10 + pct * 0.90
-    end
-
-
-    local r2Y = r1Y + smallBtnH + gap
-    local fnPos, fnSz = vec2(tx, r2Y), vec2(tHalf, smallBtnH)
-    local bW = smallBtnH
-    local fnCenterPos = vec2(fnPos.x + bW + 2, fnPos.y)
-    local fnCenterSz = vec2(fnSz.x - (bW * 2) - 4, fnSz.y)
-    local fLabel = "Font: " .. ((FONTS[curFontId] and FONTS[curFontId].name) or "Modern Sans") .. (fontDropdownOpen and " [v]" or " [>]")
-    local fnPrevClk = drawBtn(fnPos, vec2(bW, fnSz.y), "<", false, "small")
-    if fnPrevClk and not anyOptDrop then
-      for i, fid in ipairs(FONT_ORDER) do
-        if fid == curFontId then uiStore.fontId = FONT_ORDER[((i - 2) % #FONT_ORDER) + 1] break end
-      end
-    end
-    local fnMidClk = drawBtn(fnCenterPos, fnCenterSz, fLabel, fontDropdownOpen, "small")
-    if fnMidClk and (not themeDropdownOpen and not bootDropdownOpen) then
-      fontDropdownOpen = not fontDropdownOpen
-    end
-    local fnNextClk = drawBtn(vec2(fnPos.x + fnSz.x - bW, fnPos.y), vec2(bW, fnSz.y), ">", false, "small")
-    if fnNextClk and not anyOptDrop then
-      for i, fid in ipairs(FONT_ORDER) do
-        if fid == curFontId then uiStore.fontId = FONT_ORDER[(i % #FONT_ORDER) + 1] break end
-      end
-    end
-
-    local rSteps = { -1, 0, 4, 8 }
-    local radOverride = uiStore.cornerRadius or -1
-    local radLabel = (radOverride < 0) and ("Corners: Theme (" .. t.radius .. "px)")
-      or ((radOverride == 0) and "Corners: Sharp (0px)" or ("Corners: " .. radOverride .. "px"))
-    drawStepper(vec2(tx + tHalf + 6, r2Y), vec2(tHalf, smallBtnH), radLabel, function()
-      for i, v in ipairs(rSteps) do
-        if radOverride == v then uiStore.cornerRadius = rSteps[((i - 2) % #rSteps) + 1] break end
-      end
-    end, function()
-      for i, v in ipairs(rSteps) do
-        if radOverride == v then uiStore.cornerRadius = rSteps[(i % #rSteps) + 1] break end
-      end
-    end)
-
-    local r3Y = r2Y + smallBtnH + gap
-    local accIdx = uiStore.accentIdx or 0
-    local accName = (ACCENT_SWATCHES[accIdx + 1] and ACCENT_SWATCHES[accIdx + 1].name) or "Theme Default"
-    drawStepper(vec2(tx, r3Y), vec2(tw, smallBtnH), "Accent Color: " .. accName, function()
-      uiStore.accentIdx = (accIdx - 1) % #ACCENT_SWATCHES
-    end, function()
-      uiStore.accentIdx = (accIdx + 1) % #ACCENT_SWATCHES
-    end)
-
-    -- 2. SCALE & LIVE TIMER CONTROLS
-    local optY = sy + themeCardH + gap
-    local scSteps = { 0.85, 1.0, 1.15, 1.30 }
-    local curSc = uiStore.uiScale or 1.0
-    drawStepper(vec2(sx, optY), vec2(halfW, smallBtnH), string.format("UI Scale: %d%%", math.floor(curSc * 100 + 0.5)), function()
-      for i, v in ipairs(scSteps) do
-        if math.abs(curSc - v) < 0.04 then uiStore.uiScale = scSteps[((i - 2) % #scSteps) + 1] break end
-      end
-    end, function()
-      for i, v in ipairs(scSteps) do
-        if math.abs(curSc - v) < 0.04 then uiStore.uiScale = scSteps[(i % #scSteps) + 1] break end
-      end
-    end)
-
-    local tmModes = { "compact", "medium", "large" }
-    local tmNames = { compact = "Compact", medium = "Medium", large = "Large" }
-    local curTm = uiStore.timerSize or "medium"
-    drawStepper(vec2(sx + halfW + 6, optY), vec2(halfW, smallBtnH), "Timer: " .. (tmNames[curTm] or "Medium"), function()
-      for i, m in ipairs(tmModes) do
-        if m == curTm then uiStore.timerSize = tmModes[((i - 2) % #tmModes) + 1] break end
-      end
-    end, function()
-      for i, m in ipairs(tmModes) do
-        if m == curTm then uiStore.timerSize = tmModes[(i % #tmModes) + 1] break end
-      end
-    end)
-
-    -- 3. ANIMATION TOGGLES CARD
-    optY = optY + smallBtnH + gap
-    local isBootLinked = isBootLinkedToTheme()
-    local animRows = isBootLinked and 3 or 4
-    local animCardH = cardHdrH + (smallBtnH * animRows) + (gap * animRows) + 4
-    drawAccentCard(sx, optY, sw, animCardH, t)
-    ui.setCursor(vec2(tx, optY + 4))
-    pushFontStyle("small")
-    ui.textColored("ANIMATIONS", t.cardTitle)
-    popFontStyle()
-    local aR1 = optY + cardHdrH
-    local abClk = drawBtn(vec2(tx, aR1), vec2(tHalf, smallBtnH), uiStore.animButtons and "[x] Buttons" or "[ ] Buttons", uiStore.animButtons, "small")
-    if abClk and not anyOptDrop then
-      uiStore.animButtons = not uiStore.animButtons
-    end
-    local alClk = drawBtn(vec2(tx + tHalf + 6, aR1), vec2(tHalf, smallBtnH), uiStore.animLb and "[x] Leaderboards" or "[ ] Leaderboards", uiStore.animLb, "small")
-    if alClk and not anyOptDrop then
-      uiStore.animLb = not uiStore.animLb
-      if uiStore.animLb then animState.lbReveal = 0 end
-    end
-    local aR2 = aR1 + smallBtnH + gap
-    local atClk = drawBtn(vec2(tx, aR2), vec2(tHalf, smallBtnH), uiStore.animTel and "[x] Telemetry" or "[ ] Telemetry", uiStore.animTel, "small")
-    if atClk and not anyOptDrop then
-      uiStore.animTel = not uiStore.animTel
-    end
-    local bootW = math.floor(tHalf * 0.64)
-    local aboClk = drawBtn(vec2(tx + tHalf + 6, aR2), vec2(bootW, smallBtnH), uiStore.animBoot and "[x] Boot" or "[ ] Boot", uiStore.animBoot, "small")
-    if aboClk and not anyOptDrop then
-      uiStore.animBoot = not uiStore.animBoot
-    end
-    local plyClk = drawBtn(vec2(tx + tHalf + 10 + bootW, aR2), vec2(tHalf - bootW - 4, smallBtnH), "Play", false, "small")
-    if plyClk and not anyOptDrop then
-      animState.bootTimer = 0
-      animState.bootDur = nextBootDuration()
-      settingsOpen = false
-    end
-    local aR3 = aR2 + smallBtnH + gap
-    local lnkClk = drawBtn(vec2(tx, aR3), vec2(tHalf, smallBtnH), isBootLinked and "[x] Link Boot to Theme" or "[ ] Link Boot to Theme", isBootLinked, "small")
-    if lnkClk and not anyOptDrop then
-      setBootLinkedToTheme(not isBootLinked)
-      if not isBootLinked then bootDropdownOpen = false end
-    end
-    local reoClk = drawBtn(vec2(tx + tHalf + 6, aR3), vec2(tHalf, smallBtnH), uiStore.bootOnReopen and "[x] On Re-open" or "[ ] On Re-open", uiStore.bootOnReopen, "small")
-    if reoClk and not anyOptDrop then
-      uiStore.bootOnReopen = not uiStore.bootOnReopen
-    end
-
-    local bStyles = { "modern", "alpine", "motec", "hks", "defi", "apexi", "trip", "sony" }
-    local bNames = {
-      modern = "[RACE] 2.0", alpine = "ALPINE CVA", motec = "MoTeC ADL",
-      hks = "HKS CAMP", defi = "Defi-Link", apexi = "APEXi RSM",
-      trip = "STACK ST8100", sony = "Sony GT / ES"
-    }
-    local curBStyle = uiStore.bootStyle or "modern"
-    local btPos, btSz = vec2(tx, aR3 + smallBtnH + gap), vec2(tw, smallBtnH)
-    if not isBootLinked then
-      local btCenterPos = vec2(btPos.x + bW + 2, btPos.y)
-      local btCenterSz = vec2(btSz.x - (bW * 2) - 4, btSz.y)
-      local btLabel = "Boot: " .. (bNames[curBStyle] or "[RACE] 2.0") .. (bootDropdownOpen and " [v]" or " [>]")
-      local btPrevClk = drawBtn(btPos, vec2(bW, btSz.y), "<", false, "small")
-      if btPrevClk and not anyOptDrop then
-        for i, bs in ipairs(bStyles) do
-          if bs == curBStyle then uiStore.bootStyle = bStyles[((i - 2) % #bStyles) + 1] break end
-        end
-      end
-      local btMidClk = drawBtn(btCenterPos, btCenterSz, btLabel, bootDropdownOpen, "small")
-      if btMidClk and (not themeDropdownOpen and not fontDropdownOpen) then
-        bootDropdownOpen = not bootDropdownOpen
-      end
-      local btNextClk = drawBtn(vec2(btPos.x + btSz.x - bW, btPos.y), vec2(bW, btSz.y), ">", false, "small")
-      if btNextClk and not anyOptDrop then
-        for i, bs in ipairs(bStyles) do
-          if bs == curBStyle then uiStore.bootStyle = bStyles[(i % #bStyles) + 1] break end
-        end
-      end
-    end
-    optY = optY + animCardH + gap
-
-
-        local fxOn = isThemeFxEnabled()
-    local lsW = math.floor(sw * 0.58)
-    local lsClk = drawBtn(vec2(sx, optY), vec2(lsW, smallBtnH), uiStore.showLiveStrip and "[x] Live Time & Sectors" or "[ ] Live Time & Sectors", uiStore.showLiveStrip, "small")
-    if lsClk and not anyOptDrop then
-      uiStore.showLiveStrip = not uiStore.showLiveStrip
-    end
-    local fxClk = drawBtn(vec2(sx + lsW + 6, optY), vec2(sw - lsW - 6, smallBtnH), fxOn and "[x] Dynamic Skins" or "[ ] Dynamic Skins", fxOn, "small")
-    if fxClk and not anyOptDrop then
-      setThemeFxEnabled(not fxOn)
-    end
-
-    optY = optY + smallBtnH + 4
-    ui.setCursor(vec2(sx + 2, optY))
-    pushFontStyle("small")
-    ui.textColored(string.format("Shortcuts: !hud or Alt+L  |  Stage Span: %.4f -> %.4f", targetStartSp or 0, learnedFinishSp or 1), t.textMuted)
-    popFontStyle()
-
-    optY = optY + math.ceil(smallLineH) + 6
-    local refClk = drawBtn(vec2(sx, optY), vec2(halfW, smallBtnH), "Refresh Times (!lb)", false, "small")
-    if refClk and not anyOptDrop then
-      sendCmd("LB")
-    end
-    local rstClk = drawBtn(vec2(sx + halfW + 6, optY), vec2(halfW, smallBtnH), "Reset Style & Layout", false, "small")
-    if rstClk and not anyOptDrop then
-      winPos, winWidth, customWinH, telWinPos = vec2(30, 180), 520, 0, vec2(564, 180)
-      uiStore.winX, uiStore.winY, uiStore.winW, uiStore.winH, uiStore.extraH = 30, 180, 520, 0, 0
-      uiStore.telX, uiStore.telY = 564, 180
-      uiStore.themeId, uiStore.fontId, uiStore.accentIdx = "wrc_dark", "sans", 0
-      uiStore.bgAlpha, uiStore.cornerRadius = 0.88, -1
-      uiStore.uiScale, uiStore.timerSize = 1.0, "medium"
-    end
-
-    optY = optY + smallBtnH + gap
-    local backClk = drawBtn(vec2(sx, optY), vec2(sw, btnH), "< Back to Leaderboard", true, "main")
-    if backClk and not anyOptDrop then
-      settingsOpen = false
-      themeDropdownOpen = false
-      fontDropdownOpen = false
-      bootDropdownOpen = false
-      scrollY = 0
-    end
-
-    local totalOptH = (optY + btnH + 8 + scrollY) - viewTop
-    maxScrollY = math.max(0, totalOptH - viewH)
-
-    -- Pop viewport clip rect BEFORE dropdown overlays so menus float cleanly in the foreground
-    ui.popClipRect()
-
-    if themeDropdownOpen then
-      local mPos, mSize = vec2(thBtnPos.x, thBtnPos.y + thBtnSz.y + 2), vec2(thBtnSz.x, #THEME_ORDER * smallBtnH + 4)
-      ui.drawRectFilled(mPos, mPos + mSize, t.dropBg, barRad)
-      ui.drawRect(mPos, mPos + mSize, t.dropBorder, barRad, 1.2)
-      for idx, tid in ipairs(THEME_ORDER) do
-        if drawBtn(vec2(mPos.x + 2, mPos.y + 2 + (idx - 1) * smallBtnH), vec2(mSize.x - 4, smallBtnH - 2), THEMES[tid].name, curThemeId == tid, "small") then
-          uiStore.themeId = tid
-          themeDropdownOpen = false
-        end
-      end
-      if ui.mouseClicked(ui.MouseButton.Left)
-         and not isHovered(thBtnPos.x, thBtnPos.y, thBtnSz.x, thBtnSz.y)
-         and not isHovered(mPos.x, mPos.y, mSize.x, mSize.y) then
-        themeDropdownOpen = false
-      end
-    end
-
-    if fontDropdownOpen then
-      local mPos, mSize = vec2(fnPos.x, fnPos.y + fnSz.y + 2), vec2(fnSz.x, #FONT_ORDER * smallBtnH + 4)
-      ui.drawRectFilled(mPos, mPos + mSize, t.dropBg, barRad)
-      ui.drawRect(mPos, mPos + mSize, t.dropBorder, barRad, 1.2)
-      for idx, fid in ipairs(FONT_ORDER) do
-        if drawBtn(vec2(mPos.x + 2, mPos.y + 2 + (idx - 1) * smallBtnH), vec2(mSize.x - 4, smallBtnH - 2), FONTS[fid].name, curFontId == fid, "small") then
-          uiStore.fontId = fid
-          fontDropdownOpen = false
-        end
-      end
-      if ui.mouseClicked(ui.MouseButton.Left)
-         and not isHovered(fnPos.x, fnPos.y, fnSz.x, fnSz.y)
-         and not isHovered(mPos.x, mPos.y, mSize.x, mSize.y) then
-        fontDropdownOpen = false
-      end
-    end
-
-    if bootDropdownOpen then
-      local mPos, mSize = vec2(btPos.x, btPos.y + btSz.y + 2), vec2(btSz.x, #bStyles * smallBtnH + 4)
-      ui.drawRectFilled(mPos, mPos + mSize, t.dropBg, barRad)
-      ui.drawRect(mPos, mPos + mSize, t.dropBorder, barRad, 1.2)
-      for idx, bs in ipairs(bStyles) do
-        if drawBtn(vec2(mPos.x + 2, mPos.y + 2 + (idx - 1) * smallBtnH), vec2(mSize.x - 4, smallBtnH - 2), bNames[bs], curBStyle == bs, "small") then
-          uiStore.bootStyle = bs
-          bootDropdownOpen = false
-        end
-      end
-      if ui.mouseClicked(ui.MouseButton.Left)
-         and not isHovered(btPos.x, btPos.y, btSz.x, btSz.y)
-         and not isHovered(mPos.x, mPos.y, mSize.x, mSize.y) then
-        bootDropdownOpen = false
-      end
-    end
-    if maxScrollY > 0 then
-      local sbX = winPos.x + winSize.x - 7
-      local thumbH = math.max(18, viewH * (viewH / totalOptH))
-      local thumbY = viewTop + (scrollY / maxScrollY) * (viewH - thumbH)
-      ui.drawRectFilled(vec2(sbX, viewTop), vec2(sbX + 4, viewBot), t.cardBg, 2)
-      ui.drawRectFilled(vec2(sbX, thumbY), vec2(sbX + 4, thumbY + thumbH), t.accent, 2)
-    end
-    local br = winPos + winSize
-    ui.drawLine(br - vec2(12, 3), br - vec2(3, 12), t.textMuted, 1.5)
-    ui.drawLine(br - vec2(7, 3), br - vec2(3, 7), t.textMuted, 1.5)
     drawTelemetryWindow()
     return
   end
+
   -- Pinned Top Controls (self-flowing horizontal & vertical layout)
   local contentW = winWidth - 24
   local curY = viewTop + 2
