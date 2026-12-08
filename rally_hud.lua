@@ -1929,7 +1929,31 @@ THEME_RENDERERS.wrc_dark = {
     ui.drawLine(vec2(x1, y1), vec2(x1, y1 - 16), c, 1.4)
   end,
   optionsBounds = function(wPos, wSz, vTop, vBot, vH, t)
-    return { x = wPos.x + 12, y = vTop + 2, w = wSz.x - 24, backLabel = "< BACK TO COMMAND DECK" }
+    local x0, y0, w = wPos.x + 12, vTop + 2, wSz.x - 24
+    local sideW = math.floor(w * 0.28)
+    local c = 6
+    ui.pathClear()
+    ui.pathLineTo(vec2(x0 + c, y0)); ui.pathLineTo(vec2(x0 + sideW, y0))
+    ui.pathLineTo(vec2(x0 + sideW, y0 + vH - 4 - c)); ui.pathLineTo(vec2(x0 + sideW - c, y0 + vH - 4))
+    ui.pathLineTo(vec2(x0, y0 + vH - 4)); ui.pathLineTo(vec2(x0, y0 + c))
+    ui.pathFillConvex(t.cardBg)
+    ui.drawRectFilled(vec2(x0, y0 + c), vec2(x0 + 3, y0 + vH - 6), t.accent, 0)
+
+    pushFontStyle("title")
+    ui.setCursor(vec2(x0 + 10, y0 + 8)); ui.textColored("WRC", t.accent)
+    ui.setCursor(vec2(x0 + 10, y0 + 28)); ui.textColored("SETUP", t.titleText)
+    popFontStyle()
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 10, y0 + 54)); ui.textColored("HUD & TELEM", t.textMuted)
+    ui.setCursor(vec2(x0 + 10, y0 + 68)); ui.textColored("CONFIG DECK", t.textMuted)
+    -- Decorative 9-block sector calibration ticks
+    for s = 1, 9 do
+      local bx = x0 + 10 + ((s - 1) % 3) * 14
+      local by = y0 + vH - 52 + math.floor((s - 1) / 3) * 10
+      ui.drawRectFilled(vec2(bx, by), vec2(bx + 10, by + 6), (s <= 6) and t.accent or t.btnBg, 1)
+    end
+    popFontStyle()
+    return { x = x0 + sideW + 6, y = y0, w = w - sideW - 6, backLabel = "< BACK TO COMMAND DECK" }
   end,
   optionsCard = function(cx, cy, cw, ch, t)
     local c = 5
@@ -2351,7 +2375,33 @@ THEME_RENDERERS.alpine = {
     end
   end,
   optionsBounds = function(wPos, wSz, vTop, vBot, vH, t)
-    return { x = wPos.x + 12, y = vTop + 2, w = wSz.x - 24, backLabel = "< EJECT TO SOURCE MENU" }
+    local x0, y0, w = wPos.x + 12, vTop + 2, wSz.x - 24
+    local alpAmb = rgbm(1.00, 0.62, 0.14, 1.0)
+    local sideW = math.floor(w * 0.28)
+    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + sideW, y0 + vH - 4), rgbm(0.02, 0.05, 0.11, 0.92), 3)
+    ui.drawRect(vec2(x0, y0), vec2(x0 + sideW, y0 + vH - 4), t.winBorder, 3, 1.0)
+    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + sideW, y0 + 3), alpAmb, 0)
+
+    pushFontStyle("title")
+    ui.setCursor(vec2(x0 + 10, y0 + 8)); ui.textColored("DSP", alpAmb)
+    ui.setCursor(vec2(x0 + 10, y0 + 28)); ui.textColored("SETUP", t.titleText)
+    popFontStyle()
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 10, y0 + 54)); ui.textColored("CVA-1014R", t.accent)
+    ui.setCursor(vec2(x0 + 10, y0 + 68)); ui.textColored("ILLUM & EQ", t.textMuted)
+    popFontStyle()
+
+    -- Live 8-Band DSP EQ Tower inside left panel
+    local eqBase = y0 + vH - 12
+    local cols = 8
+    local step = math.max(5, math.floor((sideW - 18) / cols))
+    for c = 1, cols do
+      local ex = x0 + 9 + (c - 1) * step
+      local wv = 0.22 + 0.72 * math.abs(math.sin((timer or 0) * 3.2 + c * 0.65))
+      local bh = 4 + math.floor(wv * 36)
+      ui.drawRectFilled(vec2(ex, eqBase - bh), vec2(ex + math.max(2, step - 3), eqBase), (wv > 0.75) and alpAmb or t.accent, 0)
+    end
+    return { x = x0 + sideW + 6, y = y0, w = w - sideW - 6, backLabel = "< EJECT TO SOURCE MENU" }
   end,
   optionsCard = function(cx, cy, cw, ch, t)
     local alpAmb = rgbm(1.00, 0.62, 0.14, 1.0)
