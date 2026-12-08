@@ -1505,6 +1505,14 @@ end
 
 
 -- === 08. MAIN LEADERBOARD UI & MODULE EXPORTS ===============================
+local function drawCornerSignature(winPos, winSize, t)
+  ui.pushFont(ui.Font.Small)
+  local sigTxt = "DBWorks"
+  local sigM = ui.measureText(sigTxt)
+  ui.setCursor(vec2(winPos.x + winSize.x - sigM.x - 18, winPos.y + winSize.y - sigM.y - 2))
+  ui.textColored(sigTxt, rgbm(t.textMuted.r, t.textMuted.g, t.textMuted.b, 0.28))
+  ui.popFont()
+end
 local function drawHudUI()
   if not hudVisible then return end
   local t = getTheme()
@@ -1808,7 +1816,7 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     bootDropdownOpen = false
   end
   local viewTop = winPos.y + hdrH
-  local viewBot = winPos.y + winSize.y - 8
+  local viewBot = winPos.y + winSize.y - 15
   local viewH = math.max(40, viewBot - viewTop)
   local padX = winPos.x + 12
   local barRad = math.max(0, t.radius - 2)
@@ -1823,6 +1831,10 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
         scrollY = math.max(0, math.min(maxScrollY, scrollY - wy * 28))
       end
     end
+    drawCornerSignature(winPos, winSize, t)
+    local br = winPos + winSize
+    ui.drawLine(br - vec2(12, 3), br - vec2(3, 12), t.textMuted, 1.5)
+    ui.drawLine(br - vec2(7, 3), br - vec2(3, 7), t.textMuted, 1.5)
     scrollY = math.max(0, math.min(maxScrollY, scrollY))
     local sbPad = (maxScrollY > 0) and 8 or 0
     local sx, sy, sw = padX, viewTop + 2 - scrollY, winWidth - 24 - sbPad
