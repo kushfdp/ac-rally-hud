@@ -133,29 +133,29 @@ local THEMES = {
   },
   hks = {
     name = "HKS CAMP",
-    winBg = rgbm(0.04, 0.03, 0.07, 0.93),
-    winBorder = rgbm(0.94, 0.22, 0.68, 0.88),
-    cardBg = rgbm(0.07, 0.05, 0.12, 0.93),
-    rowAltBg = rgbm(0.18, 0.92, 0.98, 0.035),
-    rowHoverBg = rgbm(0.28, 0.11, 0.32, 0.68),
-    menuBg = rgbm(0.06, 0.04, 0.10, 0.99),
-    accent = rgbm(0.76, 0.98, 0.18, 1.00),
-    accentSoft = rgbm(0.94, 0.22, 0.68, 0.22),
+    winBg = rgbm(0.05, 0.02, 0.10, 0.93),
+    winBorder = rgbm(0.58, 0.24, 0.92, 0.88),
+    cardBg = rgbm(0.08, 0.04, 0.16, 0.93),
+    rowAltBg = rgbm(0.54, 0.22, 0.88, 0.045),
+    rowHoverBg = rgbm(0.28, 0.11, 0.44, 0.68),
+    menuBg = rgbm(0.06, 0.03, 0.12, 0.99),
+    accent = rgbm(0.68, 0.34, 1.00, 1.00),
+    accentSoft = rgbm(0.58, 0.24, 0.92, 0.22),
     titleText = rgbm(0.98, 0.97, 1.00, 1.00),
-    textPrimary = rgbm(0.93, 0.94, 0.99, 1.00),
-    textMuted = rgbm(0.45, 0.84, 0.92, 0.95),
-    btnBg = rgbm(0.09, 0.06, 0.15, 0.94),
-    btnHover = rgbm(0.18, 0.11, 0.26, 0.96),
-    btnActive = rgbm(0.24, 0.14, 0.36, 0.98),
-    btnBorder = rgbm(0.22, 0.68, 0.78, 0.78),
-    btnHoverBorder = rgbm(0.94, 0.22, 0.68, 0.94),
-    btnActiveBorder = rgbm(0.76, 0.98, 0.18, 0.98),
-    gapText = rgbm(0.96, 0.32, 0.72, 0.98),
-    fastBg = rgbm(0.12, 0.44, 0.32, 0.92),
-    fastText = rgbm(0.76, 0.98, 0.18, 1.00),
-    slowBg = rgbm(0.50, 0.14, 0.28, 0.92),
-    slowText = rgbm(1.00, 0.66, 0.78, 1.00),
-    idleBoxBg = rgbm(0.11, 0.08, 0.18, 0.92),
+    textPrimary = rgbm(0.94, 0.92, 1.00, 1.00),
+    textMuted = rgbm(0.24, 0.84, 0.92, 0.95),
+    btnBg = rgbm(0.10, 0.05, 0.19, 0.94),
+    btnHover = rgbm(0.20, 0.10, 0.34, 0.96),
+    btnActive = rgbm(0.28, 0.13, 0.46, 0.98),
+    btnBorder = rgbm(0.42, 0.20, 0.68, 0.80),
+    btnHoverBorder = rgbm(0.92, 0.18, 0.52, 0.94),
+    btnActiveBorder = rgbm(0.68, 0.34, 1.00, 0.98),
+    gapText = rgbm(0.94, 0.22, 0.54, 0.98),
+    fastBg = rgbm(0.10, 0.42, 0.38, 0.92),
+    fastText = rgbm(0.24, 0.96, 0.88, 1.00),
+    slowBg = rgbm(0.50, 0.12, 0.28, 0.92),
+    slowText = rgbm(1.00, 0.64, 0.78, 1.00),
+    idleBoxBg = rgbm(0.12, 0.06, 0.22, 0.92),
     radius = 3, cardRadius = 2
   },
   defi = {
@@ -1756,66 +1756,89 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
       ui.popFont()
 
 
-    elseif bStyle == "hks" then
-      -- Late-90s HKS CAMP Composite Video OSD: Twin Circular Meter Pods + Tri-Color Livery
-      local hksMag  = rgbm(0.94, 0.22, 0.68, alpha)
-      local hksCyn  = rgbm(0.18, 0.92, 0.98, alpha)
-      local hksLime = rgbm(0.76, 0.98, 0.18, alpha)
-      local hksDim  = rgbm(0.24, 0.16, 0.34, alpha * 0.65)
+        elseif bStyle == "hks" then
+      -- 1998 HKS CAMP Composite Video OSD: Royal Violet + Livery Stripes + Analog Boost & 4-Ch Bars
+      local hksPurp = rgbm(0.62, 0.28, 0.98, alpha)
+      local hksMag  = rgbm(0.92, 0.18, 0.52, alpha)
+      local hksCyn  = rgbm(0.16, 0.90, 0.96, alpha)
+      local hksLime = rgbm(0.74, 0.96, 0.20, alpha)
+      local hksDim  = rgbm(0.22, 0.11, 0.38, alpha * 0.65)
 
-      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.03, 0.02, 0.06, 0.95 * alpha), 2)
-      -- Subtle NTSC video scanlines + HKS tri-color top stripe
-      for sy = iy + 6, iy + ih - 4, 5 do
-        ui.drawLine(vec2(ix + 2, sy), vec2(ix + iw - 2, sy), rgbm(0.18, 0.92, 0.98, 0.045 * alpha), 1)
+      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.04, 0.02, 0.09, 0.95 * alpha), 2)
+      ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), hksPurp, 2, 1.4)
+
+      -- Iconic 4-color HKS Oil-Slick Livery Header Bar (Purple / Magenta / Cyan / Lime)
+      local segW = math.floor((iw - 2) / 4)
+      local livCols = { hksPurp, hksMag, hksCyn, hksLime }
+      for s = 1, 4 do
+        local sx0 = ix + 1 + (s - 1) * segW
+        local sx1 = (s == 4) and (ix + iw - 1) or (sx0 + segW)
+        ui.drawRectFilled(vec2(sx0, iy + 1), vec2(sx1, iy + 5), livCols[s], 0)
       end
-      local thirdW = math.floor((iw - 2) / 3)
-      ui.drawRectFilled(vec2(ix + 1, iy + 1), vec2(ix + 1 + thirdW, iy + 4), hksMag, 0)
-      ui.drawRectFilled(vec2(ix + 1 + thirdW, iy + 1), vec2(ix + 1 + thirdW * 2, iy + 4), hksCyn, 0)
-      ui.drawRectFilled(vec2(ix + 1 + thirdW * 2, iy + 1), vec2(ix + iw - 1, iy + 4), hksLime, 0)
 
-      -- OSD header & NTSC video sync badge
+      -- OSD Header
       ui.pushFont(ui.Font.Title)
-      ui.setCursor(vec2(ix + 14, iy + 9))
-      ui.textColored("HKS CAMP", hksMag)
+      ui.setCursor(vec2(ix + 14, iy + 10))
+      ui.textColored("HKS CAMP", hksPurp)
       ui.popFont()
       ui.pushFont(ui.Font.Monospace)
-      ui.setCursor(vec2(ix + 114, iy + 12))
-      ui.textColored(bootBrand .. " // NTSC OSD", hksCyn)
-      local lockTxt = (p < 0.38) and "VIDEO SYNC..." or "F-CON V PRO: OK"
-      local lockW = ui.measureText(lockTxt).x
-      ui.setCursor(vec2(ix + iw - lockW - 14, iy + 12))
-      ui.textColored(lockTxt, (p < 0.38) and hksMag or hksLime)
+      ui.setCursor(vec2(ix + 114, iy + 13))
+      ui.textColored(bootBrand, rgbm(0.96, 0.96, 1.00, alpha))
+      local syncTxt = (p < 0.36) and "NTSC SYNC..." or "VIDEO OSD: ON"
+      ui.setCursor(vec2(ix + iw - ui.measureText(syncTxt).x - 14, iy + 13))
+      ui.textColored(syncTxt, (p < 0.36) and hksMag or hksCyn)
 
-      -- Twin HKS CAMP circular arc meter pods (BOOST & RPM) sweeping up and settling
-      local sweep = (p < 0.58) and math.sin((p / 0.58) * math.pi) or 0
-      local podR = math.max(22, math.min(math.floor((ih - 54) * 0.46), 38))
-      local podY = iy + 36 + podR
-      local pods = {
-        { cx = ix + math.floor(iw * 0.28), lbl = "BOOST", val = string.format("%.2f", sweep * 1.65), col = hksCyn },
-        { cx = ix + math.floor(iw * 0.72), lbl = "RPM",   val = string.format("%04d", math.floor(sweep * 8500)), col = hksLime }
-      }
-      local a0, aSpan = math.rad(140), math.rad(260)
-      for _, pod in ipairs(pods) do
-        local cPos = vec2(pod.cx, podY)
-        for tk = 0, 10 do
-          local frac = tk / 10
-          local ang = a0 + aSpan * frac
-          local lit = frac <= sweep
-          local p1 = cPos + vec2(math.cos(ang) * (podR - 6), math.sin(ang) * (podR - 6))
-          local p2 = cPos + vec2(math.cos(ang) * podR, math.sin(ang) * podR)
-          ui.drawLine(p1, p2, lit and pod.col or hksDim, 2.0)
-        end
-        local nAng = a0 + aSpan * sweep
-        ui.drawLine(cPos, cPos + vec2(math.cos(nAng) * (podR - 8), math.sin(nAng) * (podR - 8)), hksMag, 2.0)
-        local vW = ui.measureText(pod.val).x
-        ui.setCursor(vec2(pod.cx - math.floor(vW * 0.5), podY + 4))
-        ui.textColored(pod.val, pod.col)
-        local lW = ui.measureText(pod.lbl).x
-        ui.setCursor(vec2(pod.cx - math.floor(lW * 0.5), podY + 16))
-        ui.textColored(pod.lbl, hksCyn)
+      -- Scalable Middle Stage: Left Circular BOOST Gauge + Right 4-Channel HKS Telemetry Bars
+      local sweep = (p < 0.60) and math.sin((p / 0.60) * math.pi) or 0
+      local midTop = iy + 36
+      local midBot = iy + ih - 26
+      local midH = math.max(36, midBot - midTop)
+      local podR = math.max(24, math.min(math.floor(midH * 0.44), math.floor(iw * 0.16)))
+      local podC = vec2(ix + podR + 24, midTop + math.floor(midH * 0.5))
+      local a0, aSpan = math.rad(135), math.rad(270)
+      for tk = 0, 12 do
+        local frac = tk / 12
+        local ang = a0 + aSpan * frac
+        local lit = frac <= sweep
+        local tCol = (tk >= 9) and hksMag or hksCyn
+        ui.drawLine(podC + vec2(math.cos(ang) * (podR - 7), math.sin(ang) * (podR - 7)), podC + vec2(math.cos(ang) * podR, math.sin(ang) * podR), lit and tCol or hksDim, 2.0)
       end
-      ui.popFont()
+      local nAng = a0 + aSpan * sweep
+      ui.drawLine(podC, podC + vec2(math.cos(nAng) * (podR - 9), math.sin(nAng) * (podR - 9)), hksMag, 2.2)
+      local bVal = string.format("%.2f", sweep * 1.65)
+      ui.setCursor(vec2(podC.x - math.floor(ui.measureText(bVal).x * 0.5), podC.y + 4))
+      ui.textColored(bVal, hksCyn)
+      ui.setCursor(vec2(podC.x - math.floor(ui.measureText("BOOST").x * 0.5), podC.y + 16))
+      ui.textColored("BOOST", hksPurp)
 
+      -- Right-side 4-channel HKS CAMP bar telemetry filling remaining width & height
+      local rx0 = podC.x + podR + 24
+      local rx1 = ix + iw - 14
+      if rx1 > rx0 + 60 then
+        local rBars = {
+          { lbl = "RPM ", pct = sweep,        col = hksPurp },
+          { lbl = "WTR ", pct = sweep * 0.72, col = hksCyn  },
+          { lbl = "OIL ", pct = sweep * 0.80, col = hksLime },
+          { lbl = "EGT ", pct = sweep * 0.90, col = hksMag  }
+        }
+        local stepY = math.floor(midH / #rBars)
+        local bH = math.max(5, math.min(12, stepY - 4))
+        for i, rb in ipairs(rBars) do
+          local by = midTop + (i - 1) * stepY + 2
+          ui.setCursor(vec2(rx0, by))
+          ui.textColored(rb.lbl, hksCyn)
+          local bx = rx0 + 36
+          local bw = math.max(20, rx1 - bx)
+          ui.drawRectFilled(vec2(bx, by + 1), vec2(bx + bw, by + bH), hksDim, 1)
+          ui.drawRectFilled(vec2(bx, by + 1), vec2(bx + math.floor(bw * rb.pct), by + bH), rb.col, 1)
+        end
+      end
+
+      -- Bottom HKS Hardware Bus Footer
+      ui.setCursor(vec2(ix + 14, iy + ih - 20))
+      ui.textColored("F-CON V PRO  |  EVC-IV  |  KNOCK AMP: ONLINE", hksPurp)
+      ui.popFont()
+      
     elseif bStyle == "defi" then
       local dWht = rgbm(0.96, 0.98, 1.00, alpha)
       local dAmb = rgbm(1.00, 0.48, 0.14, alpha)
