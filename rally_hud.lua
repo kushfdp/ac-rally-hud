@@ -267,8 +267,8 @@ local THEMES = {
     slowText = rgbm(1.00, 0.72, 0.76, 1.00),
     idleBoxBg = rgbm(0.07, 0.12, 0.25, 0.80),
     radius = 4, cardRadius = 3
-  },
-
+  }
+}
 
 local ACCENT_SWATCHES = {
   { name = "Theme Default", col = nil },
@@ -2129,6 +2129,70 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
       ui.drawRectFilled(vec2(ix + 14, barY), vec2(ix + 14 + barW, barY + 3), sDim, 1)
       ui.drawRectFilled(vec2(ix + 14, barY), vec2(ix + 14 + math.floor(barW * math.min(1, p * 1.35)), barY + 3), sBlue, 1)
       ui.popFont()
+
+    else
+      -- [RACE] 2.0 Flagship Boot — Precision Bracket Lock-In & 9-Sector Timing Pulse
+      local rawT = math.min(1, p * 1.4)
+      local ease = 1.0 - math.pow(1.0 - rawT, 3)
+      local acc  = rgbm(t.accent.r, t.accent.g, t.accent.b, alpha)
+      local wht  = rgbm(t.titleText.r, t.titleText.g, t.titleText.b, alpha)
+      local mute = rgbm(t.textMuted.r, t.textMuted.g, t.textMuted.b, alpha)
+      local bg   = rgbm(0.04, 0.05, 0.07, 0.94 * alpha)
+
+      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), bg, 4)
+      ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(t.accent.r, t.accent.g, t.accent.b, 0.45 * alpha), 4, 1.2)
+
+      pushFontStyle("title")
+      local bL, rTxt, bR, sTxt = "[", "RACE", "]", " HUD 2.0"
+      local wL = ui.measureText(bL).x
+      local wR = ui.measureText(rTxt).x
+      local wBr = ui.measureText(bR).x
+      local wS = ui.measureText(sTxt).x
+      local lineH = ui.measureText(rTxt).y
+      local totalW = wL + wR + wBr + wS
+      local startX = cxMid - math.floor(totalW * 0.5)
+      local titleY = cyMid - math.floor(lineH * 0.5) - 10
+
+      local fly = math.floor((1.0 - ease) * 38)
+      ui.setCursor(vec2(startX - fly, titleY))
+      ui.textColored(bL, acc)
+      ui.setCursor(vec2(startX + wL, titleY))
+      ui.textColored(rTxt, wht)
+      ui.setCursor(vec2(startX + wL + wR + fly, titleY))
+      ui.textColored(bR, acc)
+      ui.setCursor(vec2(startX + wL + wR + wBr, titleY))
+      ui.textColored(sTxt, rgbm(wht.r, wht.g, wht.b, alpha * ease))
+      popFontStyle()
+
+      local barY = titleY + lineH + 10
+      local halfW = math.floor((iw - 56) * 0.5)
+      local curHalf = math.floor(halfW * ease)
+      ui.drawRectFilled(vec2(cxMid - halfW, barY), vec2(cxMid + halfW, barY + 2), rgbm(0.16, 0.19, 0.25, alpha), 1)
+      ui.drawRectFilled(vec2(cxMid - curHalf, barY), vec2(cxMid + curHalf, barY + 2), acc, 1)
+
+      local ticks = 9
+      local tickSpan = halfW * 2
+      local litTicks = math.floor(math.min(1, math.max(0, (p - 0.18) * 1.45)) * ticks)
+      for k = 1, ticks do
+        local tx = (cxMid - halfW) + math.floor((tickSpan / (ticks + 1)) * k)
+        local isLit = k <= litTicks
+        ui.drawRectFilled(vec2(tx - 2, barY + 6), vec2(tx + 2, barY + 10), isLit and acc or rgbm(0.20, 0.24, 0.30, alpha * 0.7), 1)
+      end
+
+      pushFontStyle("small")
+      local sub = HUD_VERSION .. "  •  TELEMETRY & TIMING SUITE"
+      local subW = ui.measureText(sub).x
+      ui.setCursor(vec2(cxMid - math.floor(subW * 0.5), barY + 16))
+      ui.textColored(sub, mute)
+      popFontStyle()
+    end
+
+    ui.pushFont(ui.Font.Small)
+    local sigTxt = "DBWorks"
+    local sigW = ui.measureText(sigTxt).x
+    ui.setCursor(vec2(winPos.x + winSize.x - sigW - 18, winPos.y + winSize.y - 20))
+    ui.textColored(sigTxt, rgbm(t.textMuted.r, t.textMuted.g, t.textMuted.b, alpha * 0.75))
+    ui.popFont()
     return
   end
 
