@@ -1838,58 +1838,67 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
         end
       end
 
-    else
-      -- WRC Dark — Modern WRC+ / Rally.TV Kinetic Broadcast Sweep
-      local rawT = math.min(1, p * 1.45)
-      local ease = 1.0 - math.pow(1.0 - rawT, 3) -- Fast rally-car brake ease-out snap
-      local wrcAcid = rgbm(0.66, 1.00, 0.14, alpha)
-      local wrcWht  = rgbm(0.97, 0.98, 1.00, alpha)
-      local wrcSub  = rgbm(0.58, 0.64, 0.74, alpha)
-      local wrcBg   = rgbm(0.04, 0.05, 0.08, 0.94 * alpha)
+else
+      -- [RACE] Flagship Boot — Precision Bracket Lock-In & 9-Sector Timing Pulse
+      local rawT = math.min(1, p * 1.4)
+      local ease = 1.0 - math.pow(1.0 - rawT, 3)
+      local acc  = rgbm(t.accent.r, t.accent.g, t.accent.b, alpha)
+      local wht  = rgbm(t.titleText.r, t.titleText.g, t.titleText.b, alpha)
+      local mute = rgbm(t.textMuted.r, t.textMuted.g, t.textMuted.b, alpha)
+      local bg   = rgbm(0.04, 0.05, 0.07, 0.94 * alpha)
 
-      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), wrcBg, 3)
-      -- Crisp top & bottom Rally.TV broadcast hairline borders
-      local lineW = math.floor(iw * ease)
-      ui.drawRectFilled(vec2(ix, iy), vec2(ix + lineW, iy + 2.5), wrcAcid, 0)
-      ui.drawRectFilled(vec2(ix + iw - lineW, iy + ih - 2.5), vec2(ix + iw, iy + ih), wrcWht, 0)
+      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), bg, 4)
+      ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(t.accent.r, t.accent.g, t.accent.b, 0.45 * alpha), 4, 1.2)
 
-      -- Centered kinetic title + Rally.TV split-badge wipe
+      -- Measure [RACE] HUD 2.0 once cleanly (no duplicate labels)
       pushFontStyle("title")
-      local bM = ui.measureText(bootBrand)
-      local slideOff = math.floor((1.0 - ease) * -26)
-      local cx = cxMid - math.floor(bM.x * 0.5) + slideOff
-      local cy = cyMid - 20
-      ui.setCursor(vec2(cx, cy))
-      ui.textColored(bootBrand, wrcWht)
+      local bL, rTxt, bR, sTxt = "[", "RACE", "]", " HUD 2.0"
+      local wL = ui.measureText(bL).x
+      local wR = ui.measureText(rTxt).x
+      local wBr = ui.measureText(bR).x
+      local wS = ui.measureText(sTxt).x
+      local lineH = ui.measureText(rTxt).y
+      local totalW = wL + wR + wBr + wS
+      local startX = cxMid - math.floor(totalW * 0.5)
+      local titleY = cyMid - math.floor(lineH * 0.5) - 10
+
+      -- Left & Right brackets fly inward and snap onto RACE
+      local fly = math.floor((1.0 - ease) * 38)
+      ui.setCursor(vec2(startX - fly, titleY))
+      ui.textColored(bL, acc)
+      ui.setCursor(vec2(startX + wL, titleY))
+      ui.textColored(rTxt, wht)
+      ui.setCursor(vec2(startX + wL + wR + fly, titleY))
+      ui.textColored(bR, acc)
+      ui.setCursor(vec2(startX + wL + wR + wBr, titleY))
+      ui.textColored(sTxt, rgbm(wht.r, wht.g, wht.b, alpha * ease))
       popFontStyle()
 
-      -- Acid-green WRC+ Official Timing pill + version subline
-      pushFontStyle("small")
-      local pillTxt = "WRC+ LIVE"
-      local pM = ui.measureText(pillTxt)
-      local vTxt = "OFFICIAL [RACE] 2.0  •  " .. HUD_VERSION
-      local vM = ui.measureText(vTxt)
-      local totalSubW = pM.x + 18 + vM.x
-      local subX = cxMid - math.floor(totalSubW * 0.5) - slideOff
-      local subY = cy + bM.y + 6
-      ui.drawRectFilled(vec2(subX, subY - 1), vec2(subX + pM.x + 10, subY + pM.y + 2), wrcAcid, 2)
-      ui.setCursor(vec2(subX + 5, subY))
-      ui.textColored(pillTxt, rgbm(0.04, 0.05, 0.08, alpha))
-      ui.setCursor(vec2(subX + pM.x + 16, subY))
-      ui.textColored(vTxt, wrcSub)
-      popFontStyle()
+      -- Center-out telemetry horizon bar + 9-sector timing gate ticks
+      local barY = titleY + lineH + 10
+      local halfW = math.floor((iw - 56) * 0.5)
+      local curHalf = math.floor(halfW * ease)
+      ui.drawRectFilled(vec2(cxMid - halfW, barY), vec2(cxMid + halfW, barY + 2), rgbm(0.16, 0.19, 0.25, alpha), 1)
+      ui.drawRectFilled(vec2(cxMid - curHalf, barY), vec2(cxMid + curHalf, barY + 2), acc, 1)
 
-      -- Sleek center-out Modern Sweep laser bar (acid-green core + white tip)
-      local barY = subY + pM.y + 12
-      local halfBar = math.floor((iw - 48) * 0.5)
-      local curHalf = math.floor(halfBar * ease)
-      ui.drawRectFilled(vec2(cxMid - halfBar, barY), vec2(cxMid + halfBar, barY + 2), rgbm(0.14, 0.17, 0.23, alpha), 1)
-      ui.drawRectFilled(vec2(cxMid - curHalf, barY), vec2(cxMid + curHalf, barY + 2), wrcAcid, 1)
-      if curHalf > 4 then
-        ui.drawRectFilled(vec2(cxMid - curHalf, barY), vec2(cxMid - curHalf + 4, barY + 2), wrcWht, 1)
-        ui.drawRectFilled(vec2(cxMid + curHalf - 4, barY), vec2(cxMid + curHalf, barY + 2), wrcWht, 1)
+      local ticks = 9
+      local tickSpan = halfW * 2
+      local litTicks = math.floor(math.min(1, math.max(0, (p - 0.18) * 1.45)) * ticks)
+      for k = 1, ticks do
+        local tx = (cxMid - halfW) + math.floor((tickSpan / (ticks + 1)) * k)
+        local isLit = k <= litTicks
+        ui.drawRectFilled(vec2(tx - 2, barY + 6), vec2(tx + 2, barY + 10), isLit and acc or rgbm(0.20, 0.24, 0.30, alpha * 0.7), 1)
       end
+
+      -- Clean single version & status line below
+      pushFontStyle("small")
+      local sub = HUD_VERSION .. "  •  TELEMETRY & TIMING SUITE"
+      local subW = ui.measureText(sub).x
+      ui.setCursor(vec2(cxMid - math.floor(subW * 0.5), barY + 16))
+      ui.textColored(sub, mute)
+      popFontStyle()
     end
+
 
 
     ui.pushFont(ui.Font.Small)
@@ -2169,7 +2178,7 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     local aR3 = aR2 + smallBtnH + gap
     local bStyles = { "modern", "alpine", "motec", "hks", "defi", "apexi", "trip", "sony" }
     local bNames = {
-      modern = "WRC Dark", alpine = "ALPINE CVA", motec = "MoTeC ADL",
+      modern = "Modern", alpine = "ALPINE CVA", motec = "MoTeC ADL",
       hks = "HKS CAMP", defi = "Defi-Link", apexi = "APEXi RSM",
       trip = "Nakamichi CD-45z", sony = "Sony XTL"
     }
