@@ -184,6 +184,8 @@ end
 local animState = {
   bootTimer = 0,
   bootDur = nextBootDuration(),
+  bootReturnPage = nil,
+  previewBootStyle = nil,
   lbReveal = 0,
   telHeight = 128,
   telAlpha = 0,
@@ -3108,7 +3110,7 @@ local function drawBootScreen(winPos, winSize, t, bootDur)
   alpha = math.max(0, math.min(1, alpha))
   local activeTid = uiStore.themeId or "wrc_dark"
   local linkedStyle = (activeTid == "wrc_dark") and "modern" or activeTid
-  local bStyle = isBootLinkedToTheme() and linkedStyle or (uiStore.bootStyle or "modern")
+  local bStyle = animState.previewBootStyle or (isBootLinkedToTheme() and linkedStyle or (uiStore.bootStyle or "modern"))
   local pad = 12
   local ix, iy = winPos.x + pad, winPos.y + pad
   local iw, ih = math.max(120, winSize.x - pad * 2), math.max(90, winSize.y - pad * 2)
@@ -4504,7 +4506,7 @@ local function drawBuiltinReactTree(sx, sy, sw, smallBtnH, smallLineH, gap, t)
     appLoaderState.treePhase = "idle"
   end
 
-  -- 5 Start-Tree Lamps
+  -- 5 Start-Tree Lamps (lights 1..5 over 1.2s, then random 0.0-1.0s hold before green!)
   local lampR = 11
   local spanW = math.min(iw - 20, 240)
   local startX = ix + math.floor((iw - spanW) * 0.5) + math.floor(spanW / 10)
@@ -4512,7 +4514,7 @@ local function drawBuiltinReactTree(sx, sy, sw, smallBtnH, smallLineH, gap, t)
   local lampY = sy + 44
   local litCount = 0
   if appLoaderState.treePhase == "staging" then
-    litCount = math.min(5, math.floor((appLoaderState.treeTimer / appLoaderState.treeDropDelay) * 5) + 1)
+    litCount = math.min(5, math.floor((appLoaderState.treeTimer / 1.20) * 5) + 1)
   end
   for l = 1, 5 do
     local lx = startX + (l - 1) * stepX
@@ -4543,7 +4545,7 @@ local function drawBuiltinReactTree(sx, sy, sw, smallBtnH, smallLineH, gap, t)
   if holding and (appLoaderState.treePhase == "idle" or appLoaderState.treePhase == "done") then
     appLoaderState.treePhase = "staging"
     appLoaderState.treeTimer = 0
-    appLoaderState.treeDropDelay = 1.4 + math.random() * 1.8
+    appLoaderState.treeDropDelay = 1.20 + math.random() * 1.00
   end
   if drawBtn(vec2(ix, sy + 92), vec2(iw, smallBtnH), (appLoaderState.treePhase == "staging" or appLoaderState.treePhase == "go") and "Reset Tree" or "Arm Start Tree (Hold Brake/HB)", false, "small") then
     appLoaderState.treePhase = "idle"
@@ -4578,11 +4580,10 @@ local function drawBuiltinBootBench(sx, sy, sw, smallBtnH, gap, t)
     local bx = ix + cIdx * (colW + gap)
     local by = sy + 28 + rIdx * (smallBtnH + gap)
     if drawBtn(vec2(bx, by), vec2(colW, smallBtnH), "Play: " .. b.name, false, "small") then
-      setBootLinkedToTheme(false)
-      uiStore.bootStyle = b.id
+      animState.previewBootStyle = b.id
+      animState.bootReturnPage = "apps"
       animState.bootTimer = 0
       animState.bootDur = nextBootDuration()
-      navigateToPage("hud")
     end
   end
   popFontStyle()
@@ -4894,9 +4895,10 @@ local function drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH
     uiStore.animBoot = not uiStore.animBoot
   end
   if drawBtn(vec2(tx + tHalf + 10 + bootW, aR2), vec2(tHalf - bootW - 4, smallBtnH), "Play", false, "small") and not anyOptDrop then
+    animState.previewBootStyle = nil
+    animState.bootReturnPage = "options"
     animState.bootTimer = 0
     animState.bootDur = nextBootDuration()
-    navigateToPage("hud")
   end
   local aR3 = aR2 + smallBtnH + gap
   if drawBtn(vec2(tx, aR3), vec2(tHalf, smallBtnH), isBootLinked and "[x] Link Boot to Theme" or "[ ] Link Boot to Theme", isBootLinked, "small") and not anyOptDrop then
@@ -5083,8 +5085,15 @@ local function drawHudUI()
 
 local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
   local bootDur = animState.bootDur or 1.65
-  if uiStore.animBoot and animState.bootTimer < bootDur then
+  if animState.bootTimer < bootDur and (uiStore.animBoot or animState.previewBootStyle ~= nil) then
     animState.bootTimer = animState.bootTimer + frameDt
+    if animState.bootTimer >= bootDur then
+      animState.previewBootStyle = nil
+      if animState.bootReturnPage then
+        activePage = animState.bootReturnPage
+        animState.bootReturnPage = nil
+      end
+    end
   end
 
   if uiStore.animLb and animState.lbReveal < 1.0 then
