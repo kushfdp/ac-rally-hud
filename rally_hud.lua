@@ -3043,6 +3043,242 @@ THEME_RENDERERS.motec = {
   end
 }
 
+    ui.setCursor(vec2(lX, y + 2))
+    pushFontStyle("small")
+    ui.textColored(title, rgbm(0.04, 0.07, 0.02, 1.0))
+    popFontStyle()
+  end,
+  socialBg = function(pos, sz, t)
+    local dim = rgbm(0.16, 0.26, 0.08, 0.35)
+    ui.drawRect(vec2(pos.x, pos.y + 2), vec2(pos.x + sz.x, pos.y + sz.y - 4), dim, 1, 1.0)
+    ui.drawLine(vec2(pos.x, pos.y + 24), vec2(pos.x + sz.x, pos.y + 24), dim, 1.0)
+  end,
+  optionsBounds = function(wPos, wSz, vTop, vBot, vH, t)
+    local x0, y0, w = wPos.x + 12, vTop + 2, wSz.x - 24
+    local lcdDim = rgbm(0.16, 0.26, 0.08, 0.85)
+    local sideW = math.floor(w * 0.28)
+    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + sideW, y0 + vH - 4), t.cardBg, 1)
+    ui.drawRect(vec2(x0, y0), vec2(x0 + sideW, y0 + vH - 4), t.winBorder, 1, 1.0)
+    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + sideW, y0 + 18), t.accent, 0)
+
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 6, y0 + 2))
+    ui.textColored("ADL // SETUP", rgbm(0.04, 0.07, 0.02, 1.0))
+    ui.setCursor(vec2(x0 + 8, y0 + 26)); ui.textColored("CAN: 1MBPS", t.accent)
+    ui.setCursor(vec2(x0 + 8, y0 + 40)); ui.textColored("SRAM: 0x7FFF", t.textMuted)
+
+    -- Live 4-Channel LCD Calibration Meters inside left panel
+    local chs = { "RPM", "TPS", "MAP", "SPD" }
+    local mTop = y0 + vH - 64
+    for i, lbl in ipairs(chs) do
+      local ry = mTop + (i - 1) * 14
+      local pct = 0.25 + 0.65 * math.abs(math.sin((timer or 0) * 1.8 + i * 1.1))
+      ui.setCursor(vec2(x0 + 8, ry)); ui.textColored(lbl, t.textMuted)
+      local bx0, bx1 = x0 + 36, x0 + sideW - 8
+      ui.drawRect(vec2(bx0, ry + 2), vec2(bx1, ry + 10), lcdDim, 0, 1)
+      ui.drawRectFilled(vec2(bx0 + 1, ry + 3), vec2(bx0 + 1 + math.floor(math.max(8, bx1 - bx0 - 2) * pct), ry + 9), t.accent, 0)
+    end
+    popFontStyle()
+    return { x = x0 + sideW + 6, y = y0, w = w - sideW - 6, backLabel = "[F1] RETURN TO ECU DIRECTORY" }
+  end,
+  optionsCard = function(cx, cy, cw, ch, t)
+    ui.drawRectFilled(vec2(cx, cy), vec2(cx + cw, cy + ch), t.cardBg, 1)
+    ui.drawRect(vec2(cx, cy), vec2(cx + cw, cy + ch), t.winBorder, 1, 1.0)
+    ui.drawRectFilled(vec2(cx, cy), vec2(cx + cw, cy + 3), t.accent, 0)
+  end,
+  menuPage = function(pos, sz, sections, onSelect, t)
+    local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
+    local lcdDim = rgbm(0.16, 0.26, 0.08, 0.85)
+    local darkInk = rgbm(0.04, 0.07, 0.02, 1.0)
+
+    -- Top LCD Telemetry Bus Header
+    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 24), t.cardBg, 1)
+    ui.drawRect(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 24), lcdDim, 1, 1.0)
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 8, y0 + 6))
+    ui.textColored("MoTeC ADL // ECU PAGE DIRECTORY", t.accent)
+    local busTxt = stageArmed and "LAUNCH: ARMED" or "CAN 1MBPS: LOCKED"
+    ui.setCursor(vec2(x0 + w - ui.measureText(busTxt).x - 8, y0 + 6))
+    ui.textColored(busTxt, t.textPrimary)
+    popFontStyle()
+
+    -- 2x3 Reflective LCD Page Tiles with Inverted Title Bars
+    local gridY = y0 + 30
+    local gridH = h - 62
+    local colW = math.floor((w - 8) / 2)
+    local rowH = math.max(38, math.floor((gridH - 12) / 3))
+    for idx, sec in ipairs(sections) do
+      local cx = x0 + ((idx - 1) % 2) * (colW + 8)
+      local cy = gridY + math.floor((idx - 1) / 2) * (rowH + 6)
+      local hov = isHovered(cx, cy, colW, rowH)
+      ui.drawRectFilled(vec2(cx, cy), vec2(cx + colW, cy + rowH), t.cardBg, 1)
+      ui.drawRect(vec2(cx, cy), vec2(cx + colW, cy + rowH), hov and t.accent or lcdDim, 1, hov and 1.3 or 1.0)
+      local hdrH = 16
+      ui.drawRectFilled(vec2(cx, cy), vec2(cx + colW, cy + hdrH), (hov or sec.primary) and t.accent or lcdDim, 0)
+
+      pushFontStyle("small")
+      ui.setCursor(vec2(cx + 6, cy + 1))
+      ui.textColored("P" .. idx .. " // " .. sec.title, (hov or sec.primary) and darkInk or t.accent)
+      ui.setCursor(vec2(cx + 6, cy + hdrH + 4))
+      ui.textColored(sec.desc, hov and t.titleText or t.textPrimary)
+      popFontStyle()
+      if hov and ui.mouseClicked(ui.MouseButton.Left) then onSelect(sec.target) end
+    end
+
+    -- Bottom MoTeC F1-F4 Hardware Soft-Keys
+    local fkY = y0 + h - 22
+    local fkW = math.floor((w - 18) / 4)
+    if drawBtn(vec2(x0, fkY), vec2(fkW, 20), "F1:SYNC !LB", false, "small") then sendCmd("LB"); navigateToPage("hud") end
+    if drawBtn(vec2(x0 + fkW + 6, fkY), vec2(fkW, 20), "F2:GATE CAL", false, "small") then sendCmd("SYNCARM"); navigateToPage("hud") end
+    if drawBtn(vec2(x0 + (fkW + 6) * 2, fkY), vec2(fkW, 20), "F3:TEST", false, "small") then
+      animState.previewBootStyle = "motec"; animState.bootReturnPage = "menu"; animState.bootTimer = 0; animState.bootDur = nextBootDuration()
+    end
+    if drawBtn(vec2(x0 + (fkW + 6) * 3, fkY), vec2(w - (fkW + 6) * 3, 20), "F4:LIVE", true, "small") then navigateToPage("hud") end
+  end,
+  appLoaderPage = function(pos, sz, registry, t)
+    local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
+    local lcdDim = rgbm(0.16, 0.26, 0.08, 0.85)
+    local darkInk = rgbm(0.04, 0.07, 0.02, 1.0)
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 4, y0 + 4))
+    ui.textColored("MoTeC ADL // CALIBRATION & DIAGNOSTIC CHANNELS", t.accent)
+    popFontStyle()
+
+    local curY = y0 + 22
+    for idx, app in ipairs(registry) do
+      local itemH = 44
+      local hov = isHovered(x0, curY, w, itemH)
+      ui.drawRectFilled(vec2(x0, curY), vec2(x0 + w, curY + itemH), t.cardBg, 1)
+      ui.drawRect(vec2(x0, curY), vec2(x0 + w, curY + itemH), hov and t.accent or lcdDim, 1, 1.0)
+      ui.drawRectFilled(vec2(x0, curY), vec2(x0 + 56, curY + itemH), hov and t.accent or lcdDim, 0)
+
+      pushFontStyle("small")
+      ui.setCursor(vec2(x0 + 8, curY + 14))
+      ui.textColored("CH-0" .. idx, hov and darkInk or t.accent)
+      ui.setCursor(vec2(x0 + 64, curY + 5))
+      ui.textColored(app.title, t.titleText)
+      ui.setCursor(vec2(x0 + 64, curY + 23))
+      ui.textColored(app.desc, t.textMuted)
+      local isBuiltin = (app.kind == "builtin")
+      local isOpen = appLoaderState.winOpen and ((isBuiltin and appLoaderState.activeBuiltin == app.id) or (not isBuiltin and activeAppletId == app.module))
+      if drawBtn(vec2(x0 + w - 74, curY + 10), vec2(66, 24), isOpen and "ACTIVE" or "EXEC", isOpen, "small") then
+        openAppPopout(app)
+      end
+      popFontStyle()
+      curY = curY + itemH + 6
+    end
+
+    if drawBtn(vec2(x0, curY + 2), vec2(w, 26), "[F1] RETURN TO ECU DIRECTORY", true, "small") then navigateToPage("menu") end
+    maxScrollY = 0
+  end,
+  trackInfoPage = function(pos, sz, info, t)
+    local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
+    local lcdDim = rgbm(0.16, 0.26, 0.08, 0.85)
+    local darkInk = rgbm(0.04, 0.07, 0.02, 1.0)
+
+    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 104), t.cardBg, 1)
+    ui.drawRect(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 104), t.winBorder, 1, 1.0)
+    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 18), t.accent, 0)
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 8, y0 + 3))
+    ui.textColored("SURFACE SENSORS // " .. string.upper(info.trackName), darkInk)
+    local clkTxt = "RTC " .. info.clock
+    ui.setCursor(vec2(x0 + w - ui.measureText(clkTxt).x - 8, y0 + 3))
+    ui.textColored(clkTxt, darkInk)
+    popFontStyle()
+
+    local kW = math.floor((w - 38) / 4)
+    local gripCol = (info.grip >= 96) and t.accent or ((info.grip >= 90) and t.titleText or t.gapText)
+    for idx, k in ipairs({
+      { lbl = "GRIP %", val = tostring(info.grip) .. "%", col = gripCol },
+      { lbl = "ROAD T", val = tostring(info.roadTemp) .. "C", col = t.titleText },
+      { lbl = "AMB T",  val = tostring(info.ambTemp) .. "C", col = t.textPrimary },
+      { lbl = "WIND",   val = string.format("%d %s", info.windSpeed, info.windDir), col = t.accent }
+    }) do
+      local kx = x0 + 10 + (idx - 1) * (kW + 6)
+      ui.drawRect(vec2(kx, y0 + 24), vec2(kx + kW, y0 + 72), lcdDim, 0, 1.0)
+      pushFontStyle("title")
+      ui.setCursor(vec2(kx + math.max(3, math.floor((kW - ui.measureText(k.val).x) * 0.5)), y0 + 29))
+      ui.textColored(k.val, k.col)
+      popFontStyle()
+      pushFontStyle("small")
+      ui.setCursor(vec2(kx + math.max(3, math.floor((kW - ui.measureText(k.lbl).x) * 0.5)), y0 + 53))
+      ui.textColored(k.lbl, t.textMuted)
+      popFontStyle()
+    end
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 10, y0 + 79))
+    ui.textColored("GATE: " .. info.node.gate, t.textMuted)
+    popFontStyle()
+
+    local wy = y0 + 110
+    ui.drawRectFilled(vec2(x0, wy), vec2(x0 + w, wy + 96), t.cardBg, 1)
+    ui.drawRect(vec2(x0, wy), vec2(x0 + w, wy + 96), t.winBorder, 1, 1.0)
+    ui.drawRectFilled(vec2(x0, wy), vec2(x0 + w, wy + 18), t.accent, 0)
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 8, wy + 3))
+    ui.textColored("METEO TELEMETRY // MARKOV PROBABILITY TABLE", darkInk)
+    if drawBtn(vec2(x0 + w - 78, wy + 22), vec2(70, 20), "SAMPLE", false, "small") then rollMarkovForecast(info.curWeather, true) end
+    popFontStyle()
+
+    local isBlending = (info.transition > 0.02 and info.nextWeather ~= info.curWeather)
+    local nextId = isBlending and info.nextWeather or info.forecast.predictedId
+    local riskCol = (info.node.risk == "HIGH") and t.gapText or ((info.node.risk == "MED") and rgbm(1, 0.74, 0.14, 1) or t.accent)
+    local halfW = math.floor((w - 104) / 2)
+    ui.drawRect(vec2(x0 + 10, wy + 24), vec2(x0 + 10 + halfW, wy + 70), lcdDim, 0, 1.0)
+    ui.drawRect(vec2(x0 + 16 + halfW, wy + 24), vec2(x0 + 16 + halfW * 2, wy + 70), lcdDim, 0, 1.0)
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 16, wy + 27)); ui.textColored("NOW", t.textMuted)
+    ui.setCursor(vec2(x0 + 22 + halfW, wy + 27)); ui.textColored(isBlending and "SHIFT" or "NEXT", riskCol)
+    popFontStyle()
+    pushFontStyle("title")
+    ui.setCursor(vec2(x0 + 16, wy + 43)); ui.textColored(weatherLabel(info.curWeather), t.titleText)
+    ui.setCursor(vec2(x0 + 22 + halfW, wy + 43)); ui.textColored(weatherLabel(nextId), riskCol)
+    popFontStyle()
+
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 10, wy + 76))
+    if isBlending then
+      ui.textColored(string.format("FRONT BLEND: %d%% COMPLETE", math.floor(info.transition * 100)), t.textPrimary)
+    else
+      local fc = info.forecast
+      ui.textColored(string.format("OUTLOOK (~%dm): %s (%d%%)  |  ALT: %s (%d%%)", fc.etaMins, weatherLabel(nextId), fc.predictedProb, weatherLabel(fc.runnerUpId), fc.runnerUpProb), t.textPrimary)
+    end
+    if drawBtn(vec2(x0, wy + 104), vec2(w, 26), "[F1] RETURN TO ECU DIRECTORY", true, "small") then navigateToPage("menu") end
+    popFontStyle()
+    maxScrollY = 0
+  end,
+  helpPage = function(pos, sz, hInfo, t)
+    local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
+    local darkInk = rgbm(0.04, 0.07, 0.02, 1.0)
+    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + w, y0 + h - 34), t.cardBg, 1)
+    ui.drawRect(vec2(x0, y0 + 2), vec2(x0 + w, y0 + h - 34), t.winBorder, 1, 1.0)
+    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 20), t.accent, 0)
+
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 10, y0 + 4))
+    ui.textColored("MoTeC ADL // SYSTEM DIAGNOSTICS & FIRMWARE INFO", darkInk)
+    popFontStyle()
+
+    local specs = {
+      { k = "LOGGER UNIT",  v = "MoTeC Advanced Dash Logger (" .. hInfo.version .. ")" },
+      { k = "CAN BUS",      v = "1MBPS Synced  |  Author: " .. hInfo.author },
+      { k = "ACTIVE STAGE", v = hInfo.trackName },
+      { k = "EVENT SERVER", v = hInfo.serverName },
+      { k = "LAUNCH GATE",  v = "Hold Handbrake 1.5s in Start Box -> [ARMED]" },
+      { k = "SOFT-KEYS",    v = "Alt+L / !hud (Power)  |  !lb (Sync)  |  !syncarm" }
+    }
+    pushFontStyle("small")
+    local sH = ui.measureText("Ag").y
+    for i, sp in ipairs(specs) do
+      local ry = y0 + 30 + (i - 1) * (sH + 9)
+      ui.setCursor(vec2(x0 + 12, ry)); ui.textColored(sp.k, t.textMuted)
+      ui.setCursor(vec2(x0 + 114, ry)); ui.textColored(sp.v, t.titleText)
+    end
+    if drawBtn(vec2(x0, y0 + h - 28), vec2(w, 26), "[F1] RETURN TO ECU DIRECTORY", true, "small") then navigateToPage("menu") end
+    popFontStyle()
+  end
+}
 
 -- HKS CAMP (hks) 1998 JDM Composite Video OSD + Live EVC-IV Turbo Boost & Peak-Hold Suite (Pass 2)
 THEME_RENDERERS.hks = {
