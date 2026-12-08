@@ -241,34 +241,34 @@ local THEMES = {
     radius = 3, cardRadius = 2
   },
 
-sony = {
-    name = "Sony XTL",
-    winBg = rgbm(0.03, 0.10, 0.10, 0.76),
-    winBorder = rgbm(0.32, 0.98, 0.82, 0.78),
-    cardBg = rgbm(0.05, 0.15, 0.15, 0.72),
-    rowAltBg = rgbm(0.32, 0.98, 0.82, 0.04),
-    rowHoverBg = rgbm(0.14, 0.42, 0.40, 0.54),
-    menuBg = rgbm(0.03, 0.11, 0.11, 0.96),
-    accent = rgbm(0.32, 0.98, 0.82, 1.00),
-    accentSoft = rgbm(0.32, 0.98, 0.82, 0.22),
-    titleText = rgbm(0.92, 1.00, 0.98, 1.00),
-    textPrimary = rgbm(0.86, 0.98, 0.95, 1.00),
-    textMuted = rgbm(0.46, 0.78, 0.72, 0.95),
-    btnBg = rgbm(0.06, 0.18, 0.18, 0.78),
-    btnHover = rgbm(0.11, 0.30, 0.30, 0.88),
-    btnActive = rgbm(0.15, 0.42, 0.40, 0.94),
-    btnBorder = rgbm(0.24, 0.68, 0.60, 0.64),
-    btnHoverBorder = rgbm(0.42, 1.00, 0.86, 0.90),
-    btnActiveBorder = rgbm(0.68, 1.00, 0.92, 0.98),
-    gapText = rgbm(1.00, 0.62, 0.44, 0.98),
-    fastBg = rgbm(0.10, 0.48, 0.34, 0.86),
-    fastText = rgbm(0.64, 1.00, 0.84, 1.00),
-    slowBg = rgbm(0.52, 0.18, 0.22, 0.86),
-    slowText = rgbm(1.00, 0.74, 0.74, 1.00),
-    idleBoxBg = rgbm(0.07, 0.19, 0.19, 0.74),
+  sony = {
+    name = "Sony GT / ES",
+    winBg = rgbm(0.03, 0.05, 0.12, 0.82),
+    winBorder = rgbm(0.32, 0.58, 1.00, 0.85),
+    cardBg = rgbm(0.05, 0.08, 0.19, 0.80),
+    rowAltBg = rgbm(0.32, 0.58, 1.00, 0.04),
+    rowHoverBg = rgbm(0.14, 0.26, 0.54, 0.58),
+    menuBg = rgbm(0.03, 0.05, 0.13, 0.97),
+    accent = rgbm(0.34, 0.62, 1.00, 1.00),
+    accentSoft = rgbm(0.34, 0.62, 1.00, 0.22),
+    titleText = rgbm(0.96, 0.98, 1.00, 1.00),
+    textPrimary = rgbm(0.90, 0.94, 1.00, 1.00),
+    textMuted = rgbm(0.54, 0.68, 0.90, 0.95),
+    btnBg = rgbm(0.06, 0.10, 0.22, 0.84),
+    btnHover = rgbm(0.12, 0.20, 0.40, 0.90),
+    btnActive = rgbm(0.18, 0.30, 0.58, 0.95),
+    btnBorder = rgbm(0.24, 0.42, 0.78, 0.72),
+    btnHoverBorder = rgbm(0.45, 0.70, 1.00, 0.92),
+    btnActiveBorder = rgbm(0.68, 0.84, 1.00, 0.98),
+    gapText = rgbm(1.00, 0.54, 0.44, 0.98),
+    fastBg = rgbm(0.10, 0.44, 0.36, 0.88),
+    fastText = rgbm(0.58, 1.00, 0.84, 1.00),
+    slowBg = rgbm(0.52, 0.18, 0.26, 0.88),
+    slowText = rgbm(1.00, 0.72, 0.76, 1.00),
+    idleBoxBg = rgbm(0.07, 0.12, 0.25, 0.80),
     radius = 4, cardRadius = 3
-  }
-}
+  },
+
 
 local ACCENT_SWATCHES = {
   { name = "Theme Default", col = nil },
@@ -2054,137 +2054,81 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
       end
       ui.popFont()
 
-    elseif bStyle == "sony" then
-      -- 90s SONY XTL Racing Telemetry: Translucent VFD Glass + 3-2-1-GO Gate + Slipstream Sweep
-      local vfdBright = rgbm(0.32, 0.98, 0.82, alpha)
-      local vfdWht    = rgbm(0.92, 1.00, 0.98, alpha)
-      local vfdDim    = rgbm(0.12, 0.40, 0.36, alpha * 0.60)
-      local vfdAmber  = rgbm(1.00, 0.66, 0.18, alpha)
+        elseif bStyle == "sony" then
+      -- SONY / PlayStation Gran Turismo Spec: Cobalt Glass + Rising Light Pillars + Vector △ ○ × □
+      local sBlue = rgbm(0.32, 0.60, 1.00, alpha)
+      local sWht  = rgbm(0.96, 0.98, 1.00, alpha)
+      local sDim  = rgbm(0.14, 0.24, 0.48, alpha * 0.60)
+      local psGrn = rgbm(0.24, 0.88, 0.64, alpha)
+      local psRed = rgbm(0.98, 0.34, 0.36, alpha)
+      local psBlu = rgbm(0.36, 0.64, 1.00, alpha)
+      local psPnk = rgbm(0.94, 0.46, 0.76, alpha)
 
-      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.02, 0.08, 0.08, 0.88 * alpha), 4)
-      ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), vfdBright, 4, 1.4)
+      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.02, 0.035, 0.09, 0.94 * alpha), 4)
+      ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), sBlue, 4, 1.4)
 
-      -- Vector Sony racing diamond emblem + SONY XTL header
+      -- Subtle PS2-inspired translucent cobalt light pillars rising in the background
+      local pillars = 7
+      local pSpan = math.floor((iw - 28) / pillars)
+      for k = 1, pillars do
+        local px = ix + 14 + (k - 1) * pSpan + math.floor(pSpan * 0.25)
+        local pWave = math.sin((p * 3.5) + k * 0.9) * 0.5 + 0.5
+        local pH = math.floor((ih - 24) * (0.35 + 0.55 * pWave) * math.min(1, p * 1.6))
+        ui.drawRectFilled(vec2(px, iy + ih - 8 - pH), vec2(px + math.max(6, math.floor(pSpan * 0.4)), iy + ih - 8), rgbm(0.24, 0.48, 0.96, 0.14 * alpha), 2)
+      end
+
+      -- Classic Sony Diamond Emblem + SONY Typography Header
       local dC = vec2(ix + 22, iy + 18)
-      ui.drawQuad(vec2(dC.x, dC.y - 7), vec2(dC.x + 9, dC.y), vec2(dC.x, dC.y + 7), vec2(dC.x - 9, dC.y), vfdBright, 1.6)
-      ui.drawCircleFilled(dC, 2.5, vfdWht, 10)
+      ui.drawQuad(vec2(dC.x, dC.y - 7), vec2(dC.x + 9, dC.y), vec2(dC.x, dC.y + 7), vec2(dC.x - 9, dC.y), sBlue, 1.6)
+      ui.drawCircleFilled(dC, 2.5, sWht, 10)
       ui.pushFont(ui.Font.Title)
       ui.setCursor(vec2(ix + 36, iy + 8))
-      ui.textColored("SONY", vfdWht)
+      ui.textColored("SONY", sWht)
       ui.popFont()
 
       ui.pushFont(ui.Font.Monospace)
       ui.setCursor(vec2(ix + 96, iy + 11))
-      ui.textColored(bootBrand .. " // XTL VFD", vfdBright)
-      local modeTag = (p >= 0.72) and "[STAGE LIVE]" or "[VFD SYNC]"
-      ui.setCursor(vec2(ix + iw - ui.measureText(modeTag).x - 14, iy + 11))
-      ui.textColored(modeTag, (p >= 0.72) and vfdBright or vfdAmber)
+      ui.textColored(bootBrand .. " // GT-SPEC", sBlue)
+      local sysTag = (p >= 0.70) and "SYSTEM READY" or "BOOTING OS..."
+      ui.setCursor(vec2(ix + iw - ui.measureText(sysTag).x - 14, iy + 11))
+      ui.textColored(sysTag, (p >= 0.70) and sWht or sBlue)
 
-      -- Scalable 4-Stage Racing Start Gate: [ 3 ] -> [ 2 ] -> [ 1 ] -> [ GO! ]
+      -- Vector PlayStation / Gran Turismo △ ○ × □ emblems lighting up sequentially
       local midTop = iy + 36
-      local midBot = iy + ih - 32
+      local midBot = iy + ih - 26
       local midH = math.max(36, midBot - midTop)
-      local gates = {
-        { lbl = "3",   t = 0.12, col = vfdAmber },
-        { lbl = "2",   t = 0.30, col = vfdAmber },
-        { lbl = "1",   t = 0.48, col = vfdAmber },
-        { lbl = "GO!", t = 0.66, col = vfdBright }
-      }
-      local gapG = 8
-      local gW = math.floor((iw - 28 - gapG * 3) / 4)
-      local gH = math.min(44, math.max(26, midH - 12))
-      local gY = midTop + math.floor((midH - gH) * 0.5)
-      for idx, gt in ipairs(gates) do
-        local gx = ix + 14 + (idx - 1) * (gW + gapG)
-        local lit = p >= gt.t
-        local isGo = (idx == 4 and lit)
-        ui.drawRectFilled(vec2(gx, gY), vec2(gx + gW, gY + gH), isGo and rgbm(0.14, 0.52, 0.44, 0.85 * alpha) or (lit and rgbm(0.18, 0.24, 0.14, 0.75 * alpha) or rgbm(0.04, 0.13, 0.13, 0.70 * alpha)), 3)
-        ui.drawRect(vec2(gx, gY), vec2(gx + gW, gY + gH), lit and gt.col or vfdDim, 3, lit and 1.5 or 1.0)
-        local lM = ui.measureText(gt.lbl)
-        ui.setCursor(vec2(gx + math.floor((gW - lM.x) * 0.5), gY + math.floor((gH - lM.y) * 0.5)))
-        ui.textColored(gt.lbl, isGo and vfdWht or (lit and gt.col or vfdDim))
+      local cySym = midTop + math.floor(midH * 0.5)
+      local symR = math.max(11, math.min(18, math.floor(midH * 0.34)))
+      local symCols = { psGrn, psRed, psBlu, psPnk }
+      local symTimes = { 0.12, 0.26, 0.40, 0.54 }
+      local spanW = math.min(iw - 40, 260)
+      local startX = cxMid - math.floor(spanW * 0.5) + math.floor(spanW / 8)
+      local stepX = math.floor(spanW / 4)
+
+      for s = 1, 4 do
+        local sx = startX + (s - 1) * stepX
+        local lit = p >= symTimes[s]
+        local col = lit and symCols[s] or sDim
+        if s == 1 then
+          ui.drawTriangle(vec2(sx, cySym - symR), vec2(sx + symR, cySym + symR - 2), vec2(sx - symR, cySym + symR - 2), col, 2.0)
+        elseif s == 2 then
+          ui.drawCircle(vec2(sx, cySym), symR - 1, col, 20, 2.0)
+        elseif s == 3 then
+          local d = symR - 3
+          ui.drawLine(vec2(sx - d, cySym - d), vec2(sx + d, cySym + d), col, 2.2)
+          ui.drawLine(vec2(sx + d, cySym - d), vec2(sx - d, cySym + d), col, 2.2)
+        else
+          local d = symR - 3
+          ui.drawRect(vec2(sx - d, cySym - d), vec2(sx + d, cySym + d), col, 1, 2.0)
+        end
       end
 
-      -- Bottom high-velocity VFD slipstream trail across the glass
-      local trailY = iy + ih - 20
-      local tW = iw - 28
-      local head = math.floor(tW * math.min(1, p * 1.35))
-      ui.drawRectFilled(vec2(ix + 14, trailY), vec2(ix + 14 + tW, trailY + 4), vfdDim, 1)
-      ui.drawRectFilled(vec2(ix + 14, trailY), vec2(ix + 14 + head, trailY + 4), vfdBright, 1)
-      if head > 6 then
-        ui.drawRectFilled(vec2(ix + 14 + head - 6, trailY - 1), vec2(ix + 14 + head, trailY + 5), vfdWht, 1)
-      end
+      -- Bottom Gran Turismo / Sony Telemetry Horizon Sweep
+      local barY = iy + ih - 16
+      local barW = iw - 28
+      ui.drawRectFilled(vec2(ix + 14, barY), vec2(ix + 14 + barW, barY + 3), sDim, 1)
+      ui.drawRectFilled(vec2(ix + 14, barY), vec2(ix + 14 + math.floor(barW * math.min(1, p * 1.35)), barY + 3), sBlue, 1)
       ui.popFont()
-
-    else
-      -- [RACE] Flagship Boot — Precision Bracket Lock-In & 9-Sector Timing Pulse
-      local rawT = math.min(1, p * 1.4)
-      local ease = 1.0 - math.pow(1.0 - rawT, 3)
-      local acc  = rgbm(t.accent.r, t.accent.g, t.accent.b, alpha)
-      local wht  = rgbm(t.titleText.r, t.titleText.g, t.titleText.b, alpha)
-      local mute = rgbm(t.textMuted.r, t.textMuted.g, t.textMuted.b, alpha)
-      local bg   = rgbm(0.04, 0.05, 0.07, 0.94 * alpha)
-
-      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), bg, 4)
-      ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(t.accent.r, t.accent.g, t.accent.b, 0.45 * alpha), 4, 1.2)
-
-      -- Measure [RACE] HUD 2.0 once cleanly (no duplicate labels)
-      pushFontStyle("title")
-      local bL, rTxt, bR, sTxt = "[", "RACE", "]", " HUD 2.0"
-      local wL = ui.measureText(bL).x
-      local wR = ui.measureText(rTxt).x
-      local wBr = ui.measureText(bR).x
-      local wS = ui.measureText(sTxt).x
-      local lineH = ui.measureText(rTxt).y
-      local totalW = wL + wR + wBr + wS
-      local startX = cxMid - math.floor(totalW * 0.5)
-      local titleY = cyMid - math.floor(lineH * 0.5) - 10
-
-      -- Left & Right brackets fly inward and snap onto RACE
-      local fly = math.floor((1.0 - ease) * 38)
-      ui.setCursor(vec2(startX - fly, titleY))
-      ui.textColored(bL, acc)
-      ui.setCursor(vec2(startX + wL, titleY))
-      ui.textColored(rTxt, wht)
-      ui.setCursor(vec2(startX + wL + wR + fly, titleY))
-      ui.textColored(bR, acc)
-      ui.setCursor(vec2(startX + wL + wR + wBr, titleY))
-      ui.textColored(sTxt, rgbm(wht.r, wht.g, wht.b, alpha * ease))
-      popFontStyle()
-
-      -- Center-out telemetry horizon bar + 9-sector timing gate ticks
-      local barY = titleY + lineH + 10
-      local halfW = math.floor((iw - 56) * 0.5)
-      local curHalf = math.floor(halfW * ease)
-      ui.drawRectFilled(vec2(cxMid - halfW, barY), vec2(cxMid + halfW, barY + 2), rgbm(0.16, 0.19, 0.25, alpha), 1)
-      ui.drawRectFilled(vec2(cxMid - curHalf, barY), vec2(cxMid + curHalf, barY + 2), acc, 1)
-
-      local ticks = 9
-      local tickSpan = halfW * 2
-      local litTicks = math.floor(math.min(1, math.max(0, (p - 0.18) * 1.45)) * ticks)
-      for k = 1, ticks do
-        local tx = (cxMid - halfW) + math.floor((tickSpan / (ticks + 1)) * k)
-        local isLit = k <= litTicks
-        ui.drawRectFilled(vec2(tx - 2, barY + 6), vec2(tx + 2, barY + 10), isLit and acc or rgbm(0.20, 0.24, 0.30, alpha * 0.7), 1)
-      end
-
-      -- Clean single version & status line below
-      pushFontStyle("small")
-      local sub = HUD_VERSION .. "  •  TELEMETRY & TIMING SUITE"
-      local subW = ui.measureText(sub).x
-      ui.setCursor(vec2(cxMid - math.floor(subW * 0.5), barY + 16))
-      ui.textColored(sub, mute)
-      popFontStyle()
-    end
-
-
-
-    ui.pushFont(ui.Font.Small)
-    local sigTxt = "DBWorks"
-    local sigW = ui.measureText(sigTxt).x
-    ui.setCursor(vec2(winPos.x + winSize.x - sigW - 18, winPos.y + winSize.y - 20))
-    ui.textColored(sigTxt, rgbm(t.textMuted.r, t.textMuted.g, t.textMuted.b, alpha * 0.75))
-    ui.popFont()
     return
   end
 
@@ -2455,10 +2399,10 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     end
     local aR3 = aR2 + smallBtnH + gap
     local bStyles = { "modern", "alpine", "motec", "hks", "defi", "apexi", "trip", "sony" }
-    local bNames = {
+        local bNames = {
       modern = "[RACE] Flagship", alpine = "ALPINE CVA", motec = "MoTeC ADL",
       hks = "HKS CAMP", defi = "Defi-Link", apexi = "APEXi RSM",
-      trip = "STACK ST8100", sony = "Sony XTL"
+      trip = "STACK ST8100", sony = "Sony GT / ES"
     }
 
     local curBStyle = uiStore.bootStyle or "modern"
