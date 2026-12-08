@@ -1631,55 +1631,65 @@ THEME_RENDERERS.wrc_dark = {
   end,
   timerStrip = function(stPos, contentW, tSizeMode, t)
     local liveMs = telRec.active and (ac.getCar(0) and ac.getCar(0).lapTimeMs or (telRec.runElapsed * 1000)) or lastRunTimeMs
-    local stateLbl = telRec.active and "LIVE" or (telRec.finishedRun and "FINISHED" or "READY")
-    local stateCol = telRec.active and t.gainText or (telRec.finishedRun and t.gold or t.textMuted)
+    local stateLbl = telRec.active and "RUN" or (telRec.finishedRun and "END" or "STBY")
+    local stateCol = telRec.active and t.titleText or (telRec.finishedRun and t.accent or t.textMuted)
     local timeStr = formatLiveTimer(liveMs)
+
     local timerRole = (tSizeMode == "large") and "huge" or ((tSizeMode == "medium") and "title" or "small")
+    local dispTimer = (tSizeMode == "small") and ("TIME // " .. timeStr) or timeStr
+    local refTimer  = (tSizeMode == "small") and "TIME // 00:00.0" or "00:00.0"
     pushFontStyle(timerRole)
-    local timerTextH = ui.measureText(timeStr).y
+    local timerM = ui.measureText(refTimer)
     popFontStyle()
     pushFontStyle("small")
-    local splitLineH = ui.measureText("Ag").y
-    local badgeW = ui.measureText("[" .. stateLbl .. "]").x
+    local smallH = ui.measureText("Ag").y
+    local bW = ui.measureText("[STBY]").x
     popFontStyle()
 
-    local secTopOff = math.ceil(timerTextH) + 12
-    local bH = math.max(24, math.ceil(splitLineH * 2) + 6)
-    local stripH = secTopOff + bH + 6
-    local stSize = vec2(contentW, stripH)
-    ui.drawRectFilled(stPos, stPos + stSize, t.cardBg, 3)
-    ui.drawRect(stPos, stPos + stSize, rgbm(t.accent.r, t.accent.g, t.accent.b, 0.35), 3, 1.0)
-    ui.drawRectFilled(stPos, vec2(stPos.x + 3, stPos.y + stripH), t.accent, 0)
+    local topH = math.max(math.ceil(timerM.y) + 8, math.ceil(smallH) + 8)
+    local botH = math.max(24, math.ceil(smallH * 2) + 6)
+    local stripH = topH + botH + 8
+    local x0, y0 = stPos.x, stPos.y
 
-    local cC = ac.getCar(0)
-    local progPct = 0
-    if telRec.active and cC then
-      local s0, s1 = targetStartSp or 0, (learnedFinishSp and learnedFinishSp > 0.05) and learnedFinishSp or 1.0
-      local span = (s1 > s0) and (s1 - s0) or ((1.0 - s0) + s1)
-      local covered = signedSplineDelta(cC.splinePosition, s0)
-      if covered < 0 then covered = covered + 1.0 end
-      progPct = math.max(0, math.min(1, covered / math.max(0.05, span)))
-    elseif telRec.finishedRun then
-      progPct = 1.0
+    ui.drawRectFilled(stPos, stPos + vec2(contentW, stripH), t.cardBg, 1)
+    ui.drawRect(stPos, stPos + vec2(contentW, stripH), t.winBorder, 1, 1.0)
+
+    ui.setCursor(vec2(x0 + 8, y0 + 3))
+    pushFontStyle(timerRole)
+    ui.textColored(dispTimer, stateCol)
+    popFontStyle()
+
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + contentW - bW - 8, y0 + 4 + math.max(0, math.floor((timerM.y - smallH) * 0.5))))
+    ui.textColored("[" .. stateLbl .. "]", telRec.active and t.accent or stateCol)
+
+    -- Rock-solid, compact 12-block true Engine RPM meter with Peak-RPM hold block
+    local wfW = 72
+    local wfX0 = x0 + contentW - bW - wfW - 16
+    if wfX0 > x0 + math.ceil(timerM.x) + 12 then
+      local cC = ac.getCar(0)
+      local rpm = (cC and cC.rpm) or 0
+      local lim = (cC and cC.rpmLimiter and cC.rpmLimiter > 0) and cC.rpmLimiter or 8000
+      local rpmFrac = math.max(0, math.min(1, rpm / lim))
+      local pkFrac  = math.max(rpmFrac, math.min(1, (telRec.maxRpm or 0) / lim))
+      local blocks = 12
+      local lit = math.floor(rpmFrac * blocks + 0.5)
+      local pkBlk = math.floor(pkFrac * blocks + 0.5)
+      local barTop = y0 + math.max(4, math.floor((topH - 6) * 0.5))
+      for b = 1, blocks do
+        local bx = wfX0 + (b - 1) * 6
+        local isPk = (pkBlk > 1 and b == pkBlk)
+        local col = isPk and t.accent or ((b <= lit) and ((b >= 10) and t.accent or t.titleText) or t.btnBg)
+        ui.drawRectFilled(vec2(bx, barTop), vec2(bx + 4, barTop + 6), col, 0)
+      end
     end
-    local barY = stPos.y + math.ceil(timerTextH) + 6
-    ui.drawRectFilled(vec2(stPos.x + 8, barY), vec2(stPos.x + contentW - 8, barY + 2), t.btnBg, 1)
-    ui.drawRectFilled(vec2(stPos.x + 8, barY), vec2(stPos.x + 8 + math.floor((contentW - 16) * progPct), barY + 2), t.accent, 1)
 
-    ui.setCursor(stPos + vec2(10, 3))
-    pushFontStyle(timerRole)
-    ui.textColored((tSizeMode == "small") and ("STAGE // " .. timeStr) or timeStr, stateCol)
-    popFontStyle()
-    ui.setCursor(vec2(stPos.x + contentW - badgeW - 10, stPos.y + 4 + math.max(0, math.floor((timerTextH - splitLineH) * 0.5))))
-    pushFontStyle("small")
-    ui.textColored("[" .. stateLbl .. "]", stateCol)
-    popFontStyle()
-
+    -- Bottom: 9 Dot-Matrix Daisy-Chain Sector Registers (01 .. 09)
     local pbSplits = refSectorsByBucket[string.lower(ac.getCarID(0) or "")]
-    local boxW = math.floor((contentW - 16 - 32) / 9)
-    local bY, prevCum = stPos.y + secTopOff, 0
+    local boxW = math.floor((contentW - 44) / 9)
+    local bY, prevCum = y0 + topH + 3, 0
     for s = 1, 9 do
-      local bx = stPos.x + 8 + (s - 1) * (boxW + 4)
+      local bx = x0 + 6 + (s - 1) * (boxW + 4)
       local cum = telRec.sectors[s] or 0
       local hit = cum > 0
       local splitVal = hit and math.max(0, cum - prevCum) or 0
@@ -1687,17 +1697,14 @@ THEME_RENDERERS.wrc_dark = {
       local pbVal = (pbSplits and pbSplits[s] and pbSplits[s] > 0) and pbSplits[s] or nil
       local delta = (hit and pbVal) and (splitVal - pbVal) or nil
       local isF = not (delta ~= nil and delta > 0.005)
-      ui.drawRectFilled(vec2(bx, bY), vec2(bx + boxW, bY + bH), not hit and t.secIdleBg or (isF and t.secFastBg or t.secSlowBg), 2)
-      if hit then
-        ui.drawRectFilled(vec2(bx, bY), vec2(bx + boxW, bY + 2), isF and t.secFastTx or t.secSlowTx, 0)
-      end
-      ui.setCursor(vec2(bx + 4, bY + 3))
-      pushFontStyle("small")
-      ui.textColored("S" .. s, t.textMain)
-      ui.setCursor(vec2(bx + 4, bY + math.floor(bH * 0.48)))
+      ui.drawRectFilled(vec2(bx, bY), vec2(bx + boxW, bY + botH), not hit and t.secIdleBg or (isF and t.secFastBg or t.secSlowBg), 1)
+      ui.drawRect(vec2(bx, bY), vec2(bx + boxW, bY + botH), hit and t.accent or t.btnBorder, 1, 1.0)
+      ui.setCursor(vec2(bx + 3, bY + 2))
+      ui.textColored("0" .. s, hit and t.accent or t.textMuted)
+      ui.setCursor(vec2(bx + 3, bY + 2 + smallH))
       ui.textColored(not hit and "--" or (delta and string.format("%+.2f", delta) or string.format("%.2f", splitVal)), not hit and t.secIdleTx or (isF and t.secFastTx or t.secSlowTx))
-      popFontStyle()
     end
+    popFontStyle()
     return stripH
   end,
   telCard = function(pX, y, cW, h, title, lX, t)
