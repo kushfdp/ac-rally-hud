@@ -214,7 +214,7 @@ local THEMES = {
   },
 
     trip = {
-    name = "Blaupunkt",
+    name = "STACK ST8100",
     winBg = rgbm(0.06, 0.03, 0.01, 0.94),
     winBorder = rgbm(1.00, 0.44, 0.04, 0.88),
     cardBg = rgbm(0.11, 0.05, 0.015, 0.94),
@@ -1986,65 +1986,72 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
         ui.drawRectFilled(vec2(sx, bBaseY - bh), vec2(sx + bW, bBaseY), (b <= litBars) and ((b >= 17) and apxBright or apxRed) or apxDim, 1)
       end
 
-        elseif bStyle == "trip" then
-      -- 90s BLAUPUNKT Bremen: Signature Blue Dot + Anti-Theft CODE Unlock + Orange FM Tuner Scale
-      local bpOrg  = rgbm(1.00, 0.46, 0.05, alpha)
-      local bpGlow = rgbm(1.00, 0.72, 0.26, alpha)
-      local bpDim  = rgbm(0.46, 0.20, 0.03, alpha * 0.65)
-      local bpDot  = rgbm(0.16, 0.62, 1.00, alpha)
+          elseif bStyle == "trip" then
+      -- 90s STACK ST8100 Motorsport Dash: Top Shift Lamps + Blazing Orange Dot-Matrix LCD Self-Test
+      local stOrg  = rgbm(1.00, 0.46, 0.05, alpha)
+      local stGlow = rgbm(1.00, 0.76, 0.28, alpha)
+      local stDim  = rgbm(0.42, 0.18, 0.02, alpha * 0.55)
+      local stRed  = rgbm(1.00, 0.22, 0.16, alpha)
+      local stGrn  = rgbm(0.32, 0.96, 0.44, alpha)
 
-      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.06, 0.025, 0.008, 0.95 * alpha), 3)
-      ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), bpOrg, 3, 1.4)
+      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.05, 0.025, 0.008, 0.95 * alpha), 3)
+      ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), stOrg, 3, 1.4)
 
-      -- Header: Iconic Blaupunkt Blue Dot emblem + BLAUPUNKT wordmark + RDS/ARI badge
-      ui.drawCircleFilled(vec2(ix + 21, iy + 18), 6, bpDot, 16)
-      ui.drawCircle(vec2(ix + 21, iy + 18), 6, bpGlow, 16, 1.0)
+      -- STACK Motorsport Header + 4 Sequential Shift/Warning Lamps
       ui.pushFont(ui.Font.Title)
-      ui.setCursor(vec2(ix + 34, iy + 8))
-      ui.textColored("BLAUPUNKT", bpOrg)
+      ui.setCursor(vec2(ix + 14, iy + 8))
+      ui.textColored("STACK", stGlow)
       ui.popFont()
 
       ui.pushFont(ui.Font.Monospace)
-      ui.setCursor(vec2(ix + 144, iy + 11))
-      ui.textColored(bootBrand, bpDim)
-      local rdsTxt = (p > 0.45) and "[RDS / ARI]" or "[KEYCARD]"
-      ui.setCursor(vec2(ix + iw - ui.measureText(rdsTxt).x - 14, iy + 11))
-      ui.textColored(rdsTxt, (p > 0.45) and bpGlow or bpDim)
+      ui.setCursor(vec2(ix + 78, iy + 11))
+      ui.textColored(bootBrand .. " // ST8100", stOrg)
 
-      -- Middle LCD Window: Classic 90s Anti-Theft CODE scramble -> UNLOCKED + Frequency Readout
+      local lamps = { stGrn, stOrg, stOrg, stRed }
+      local litLamps = math.floor(math.min(1, p * 1.4) * 4)
+      for l = 1, 4 do
+        local lx = ix + iw - 14 - (4 - l + 1) * 16
+        ui.drawCircleFilled(vec2(lx + 6, iy + 17), 4.5, (l <= litLamps) and lamps[l] or stDim, 12)
+      end
+
+      -- Full-Window Orange Backlit Dot-Matrix LCD Bezel
       local lcdTop = iy + 34
-      local lcdBot = iy + ih - 32
-      local lcdH = math.max(34, lcdBot - lcdTop)
-      ui.drawRectFilled(vec2(ix + 14, lcdTop), vec2(ix + iw - 14, lcdBot), rgbm(0.14, 0.06, 0.01, 0.75 * alpha), 2)
-      ui.drawRect(vec2(ix + 14, lcdTop), vec2(ix + iw - 14, lcdBot), bpDim, 2, 1.0)
+      local lcdBot = iy + ih - 12
+      local lcdH = math.max(38, lcdBot - lcdTop)
+      ui.drawRectFilled(vec2(ix + 12, lcdTop), vec2(ix + iw - 12, lcdBot), rgbm(0.16, 0.065, 0.01, 0.82 * alpha), 2)
+      ui.drawRect(vec2(ix + 12, lcdTop), vec2(ix + iw - 12, lcdBot), stOrg, 2, 1.2)
 
-      local midLcdY = lcdTop + math.floor(lcdH * 0.5) - 7
-      local codeMsg = ""
-      if p < 0.35 then
-        local d1 = math.floor((p * 37) % 10)
-        local d2 = math.floor((p * 53) % 10)
-        codeMsg = string.format("CODE  1 9 %d %d", d1, d2)
-      elseif p < 0.62 then
-        codeMsg = "CODE  1 9 9 4  [OK]"
-      else
-        codeMsg = "STAGE FM  104.8 MHz  STEREO"
+      -- Animated Dot-Matrix Pixel Grid Sweep across the LCD glass
+      local cols = math.max(16, math.floor((iw - 32) / 9))
+      local rows = math.max(5, math.floor((lcdH - 8) / 7))
+      local cellW = math.floor((iw - 32) / cols)
+      local cellH = math.floor((lcdH - 8) / rows)
+      local waveFront = p * (cols + 8)
+      for r = 1, rows do
+        for c = 1, cols do
+          local dx = ix + 16 + (c - 1) * cellW
+          local dy = lcdTop + 4 + (r - 1) * cellH
+          local dist = math.abs((c + r * 0.6) - waveFront)
+          local isPulse = (dist < 2.8) and (p < 0.65)
+          local col = isPulse and stGlow or stDim
+          ui.drawRectFilled(vec2(dx, dy), vec2(dx + math.max(2, cellW - 3), dy + math.max(2, cellH - 3)), col, 0)
+        end
       end
-      ui.setCursor(vec2(ix + 24, midLcdY))
-      ui.textColored(codeMsg, (p >= 0.35) and bpGlow or bpOrg)
 
-      -- Bottom Analog/LCD FM Frequency Scale (88 .. 96 .. 104 .. 108 MHz) with sweeping tuner needle
-      local scaleY = iy + ih - 22
-      local sx0, sx1 = ix + 14, ix + iw - 14
-      local sW = math.max(40, sx1 - sx0)
-      local ticks = 20
-      for tk = 0, ticks do
-        local tx = sx0 + math.floor((sW / ticks) * tk)
-        local major = (tk % 5 == 0)
-        ui.drawLine(vec2(tx, scaleY + (major and 2 or 5)), vec2(tx, scaleY + 12), major and bpOrg or bpDim, major and 1.5 or 1.0)
+      -- High-Contrast Motorsport Telemetry Readout locked over the dot-matrix LCD
+      if p > 0.25 then
+        local rAlpha = math.min(1, (p - 0.25) / 0.25) * alpha
+        local txtBright = rgbm(1.00, 0.88, 0.62, rAlpha)
+        local txtOrg    = rgbm(1.00, 0.56, 0.14, rAlpha)
+        local midY = lcdTop + math.floor(lcdH * 0.5)
+        local sRow = (p < 0.60) and "OIL 4.8b  |  WTR 86C  |  FUEL OK" or "OIL 4.8b  |  WTR 86C  |  14.2V [OK]"
+        ui.setCursor(vec2(cxMid - math.floor(ui.measureText(sRow).x * 0.5), midY - 14))
+        ui.textColored(sRow, txtOrg)
+
+        local mRow = (p < 0.65) and "DOT-MATRIX TEST: PASS" or "STAGE MODE: 00:00.0  [READY]"
+        ui.setCursor(vec2(cxMid - math.floor(ui.measureText(mRow).x * 0.5), midY + 4))
+        ui.textColored(mRow, txtBright)
       end
-      local tunePos = math.min(0.84, p * 1.15)
-      local needleX = sx0 + math.floor(sW * tunePos)
-      ui.drawRectFilled(vec2(needleX - 2, scaleY), vec2(needleX + 2, scaleY + 14), bpDot, 1)
       ui.popFont()
 
     elseif bStyle == "sony" then
@@ -2421,10 +2428,10 @@ else
     end
     local aR3 = aR2 + smallBtnH + gap
     local bStyles = { "modern", "alpine", "motec", "hks", "defi", "apexi", "trip", "sony" }
-        local bNames = {
-      modern = "[RACE] 2.0", alpine = "ALPINE CVA", motec = "MoTeC ADL",
+    local bNames = {
+      modern = "[RACE] Flagship", alpine = "ALPINE CVA", motec = "MoTeC ADL",
       hks = "HKS CAMP", defi = "Defi-Link", apexi = "APEXi RSM",
-      trip = "Blaupunkt", sony = "Sony XTL"
+      trip = "STACK ST8100", sony = "Sony XTL"
     }
 
     local curBStyle = uiStore.bootStyle or "modern"
