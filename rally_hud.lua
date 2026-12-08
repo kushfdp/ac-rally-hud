@@ -4460,10 +4460,12 @@ local APPS_REGISTRY = {
 }
 
 local function drawBuiltinReactTree(sx, sy, sw, smallBtnH, smallLineH, gap, t)
-  local barRad = math.max(0, t.radius - 2)
   local dt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
   local car = ac.getCar(0)
-  local holding = car and (((car.brake or 0) > 0.35) or ((car.handbrake or 0) > 0.35)) or false
+  local holding = false
+  if car then
+    holding = (((car.brake or 0) + 0) > 0.35) or (((car.handbrake or 0) + 0) > 0.35)
+  end
 
   if appLoaderState.treePhase == "staging" then
     if not holding then
