@@ -2700,6 +2700,152 @@ THEME_RENDERERS.trip = {
   end
 }
 
+-- Sony GT / ES (sony) PS2 & Gran Turismo 3/4 Frosted Platinum Broadcast Suite
+THEME_RENDERERS.sony = {
+  hoverRate = 12,
+  cascadeRate = 4.0,
+  frame = function(pos, sz, t)
+    local x0, y0, x1, y1 = pos.x, pos.y, pos.x + sz.x, pos.y + sz.y
+    ui.drawRectFilled(pos, pos + sz, t.winBg, 5)
+    -- Subtle PS2-inspired translucent crystal pillars drifting in background
+    local pSpan = math.floor((sz.x - 24) / 6)
+    if pSpan >= 24 then
+      for k = 1, 6 do
+        local px = x0 + 12 + (k - 1) * pSpan + math.floor(pSpan * 0.25)
+        local wave = math.sin((timer or 0) * 1.4 + k * 1.1) * 0.5 + 0.5
+        local pH = math.floor((sz.y - 16) * (0.25 + 0.45 * wave))
+        ui.drawRectFilled(vec2(px, y1 - 4 - pH), vec2(px + math.floor(pSpan * 0.35), y1 - 4), rgbm(0.86, 0.90, 0.98, 0.045), 2)
+      end
+    end
+    ui.drawRect(pos, pos + sz, t.winBorder, 5, 1.3)
+    ui.drawRectFilled(vec2(x0 + 3, y0 + 1), vec2(x1 - 3, y0 + 3), t.accent, 2)
+  end,
+  header = function(winPos, winSize, hdrH, verEndX, rightLimitX, t)
+    local gx = verEndX + 10
+    if gx + 102 < rightLimitX then
+      local cy = winPos.y + math.floor(hdrH * 0.5)
+      local cols = {
+        rgbm(0.24, 0.88, 0.64, 1.0), rgbm(0.98, 0.34, 0.36, 1.0),
+        rgbm(0.36, 0.64, 1.00, 1.0), rgbm(0.94, 0.46, 0.76, 1.0)
+      }
+      -- Iconic PlayStation △ ○ × □ micro-emblems
+      ui.drawLine(vec2(gx + 4, cy - 4), vec2(gx + 8, cy + 4), cols[1], 1.4)
+      ui.drawLine(vec2(gx + 8, cy + 4), vec2(gx, cy + 4), cols[1], 1.4)
+      ui.drawLine(vec2(gx, cy + 4), vec2(gx + 4, cy - 4), cols[1], 1.4)
+      ui.drawCircle(vec2(gx + 15, cy), 3.8, cols[2], 14, 1.4)
+      ui.drawLine(vec2(gx + 22, cy - 3.5), vec2(gx + 29, cy + 3.5), cols[3], 1.5)
+      ui.drawLine(vec2(gx + 29, cy - 3.5), vec2(gx + 22, cy + 3.5), cols[3], 1.5)
+      ui.drawRect(vec2(gx + 33, cy - 3.5), vec2(gx + 40, cy + 3.5), cols[4], 0.5, 1.4)
+      ui.setCursor(vec2(gx + 46, winPos.y + math.max(7, math.floor((hdrH - ui.measureText("Ag").y) * 0.5))))
+      ui.textColored("GT-SPEC", t.titleText)
+    end
+  end,
+  launchBar = function(barPos, barSize, smallLineH, t)
+    local x0, y0, x1, y1 = barPos.x, barPos.y, barPos.x + barSize.x, barPos.y + barSize.y
+    local textY = y0 + math.max(2, math.floor((barSize.y - smallLineH) * 0.5))
+    ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, 3)
+    ui.drawRect(barPos, barPos + barSize, t.btnBorder, 3, 1.0)
+    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + 3, y1 - 2), t.titleText, 1)
+    pushFontStyle("small")
+    if armDesynced then
+      ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, 3)
+      ui.setCursor(vec2(x0 + 10, textY))
+      ui.textColored("GT-SYS ERR // RE-ARM AT START", rgbm(1, 0.95, 0.95, 1))
+    elseif stageArmed then
+      ui.drawRectFilled(barPos, barPos + barSize, serverConfirmedArm and t.armedBg or t.syncingBg, 3)
+      ui.setCursor(vec2(x0 + 10, textY))
+      ui.textColored(serverConfirmedArm and "LICENSE START: ARMED - GO!" or "GT-NET // SYNCING GATE...", rgbm(0.95, 1, 0.96, 1))
+    elseif holdTimer > 0 then
+      local pct = math.min(1, holdTimer / armDuration)
+      ui.drawRectFilled(barPos, vec2(x0 + barSize.x * pct, y1), t.syncingBg, 3)
+      ui.setCursor(vec2(x0 + 10, textY))
+      ui.textColored(string.format("STAGING LAUNCH... %d%%", math.floor(pct * 100)), rgbm(1, 0.96, 0.88, 1))
+    else
+      local cC = ac.getCar(0)
+      local sp = cC and cC.splinePosition or 0
+      local inZone = math.abs(signedSplineDelta(sp, targetStartSp or 0)) <= (startTolerance or 0.0045)
+      ui.setCursor(vec2(x0 + 10, textY))
+      ui.textColored(inZone and "START GATE: READY (HB 1.5s)" or string.format("GT-POS: %.3f // TGT %.3f", sp, targetStartSp or 0), inZone and t.titleText or t.textMuted)
+      -- GT4-style center-out Brake (Red Left) / Throttle (Cobalt Right) mirror bar
+      local gas, brk = (cC and cC.gas) or 0, (cC and cC.brake) or 0
+      local midX = x1 - 44
+      ui.drawRectFilled(vec2(midX - 36, y0 + 5), vec2(midX + 36, y1 - 5), t.btnBg, 1)
+      ui.drawRectFilled(vec2(midX - math.floor(35 * brk), y0 + 5), vec2(midX, y1 - 5), rgbm(0.98, 0.30, 0.34, 1.0), 0)
+      ui.drawRectFilled(vec2(midX + 1, y0 + 5), vec2(midX + 1 + math.floor(35 * gas), y1 - 5), rgbm(0.36, 0.68, 1.00, 1.0), 0)
+      ui.drawLine(vec2(midX, y0 + 4), vec2(midX, y1 - 4), t.titleText, 1.2)
+    end
+    popFontStyle()
+  end,
+  timerStrip = function(stPos, contentW, tSizeMode, t)
+    local liveMs = telRec.active and (ac.getCar(0) and ac.getCar(0).lapTimeMs or (telRec.runElapsed * 1000)) or lastRunTimeMs
+    local stateLbl = telRec.active and "TOTAL TIME" or (telRec.finishedRun and "FINAL TIME" or "STANDBY")
+    local stateCol = telRec.active and t.titleText or (telRec.finishedRun and t.gold or t.textMuted)
+    local timeStr = formatLiveTimer(liveMs)
+
+    local timerRole = (tSizeMode == "large") and "huge" or ((tSizeMode == "medium") and "title" or "small")
+    pushFontStyle(timerRole)
+    local timerTextH = ui.measureText(timeStr).y
+    popFontStyle()
+    pushFontStyle("small")
+    local smallH = ui.measureText("Ag").y
+    local badgeW = ui.measureText(stateLbl).x
+    popFontStyle()
+
+    local secTopOff = math.ceil(timerTextH) + 10
+    local bH = math.max(24, math.ceil(smallH * 2) + 6)
+    local stripH = secTopOff + bH + 6
+    local x0, y0 = stPos.x, stPos.y
+
+    ui.drawRectFilled(stPos, stPos + vec2(contentW, stripH), t.cardBg, 4)
+    ui.drawRect(stPos, stPos + vec2(contentW, stripH), t.winBorder, 4, 1.1)
+    ui.drawRectFilled(vec2(x0 + 2, y0 + 1), vec2(x0 + contentW - 2, y0 + 3), t.titleText, 1)
+
+    ui.setCursor(vec2(x0 + 10, y0 + 4))
+    pushFontStyle(timerRole)
+    ui.textColored((tSizeMode == "small") and ("GT TIME // " .. timeStr) or timeStr, stateCol)
+    popFontStyle()
+    ui.setCursor(vec2(x0 + contentW - badgeW - 10, y0 + 4 + math.max(0, math.floor((timerTextH - smallH) * 0.5))))
+    pushFontStyle("small")
+    ui.textColored(stateLbl, t.textMuted)
+
+    local pbSplits = refSectorsByBucket[string.lower(ac.getCarID(0) or "")]
+    local boxW = math.floor((contentW - 48) / 9)
+    local bY, prevCum = y0 + secTopOff, 0
+    for s = 1, 9 do
+      local bx = x0 + 8 + (s - 1) * (boxW + 4)
+      local cum = telRec.sectors[s] or 0
+      local hit = cum > 0
+      local splitVal = hit and math.max(0, cum - prevCum) or 0
+      if hit then prevCum = cum end
+      local pbVal = (pbSplits and pbSplits[s] and pbSplits[s] > 0) and pbSplits[s] or nil
+      local delta = (hit and pbVal) and (splitVal - pbVal) or nil
+      local isF = not (delta ~= nil and delta > 0.005)
+      ui.drawRectFilled(vec2(bx, bY), vec2(bx + boxW, bY + bH), not hit and t.secIdleBg or (isF and t.secFastBg or t.secSlowBg), 2)
+      ui.drawRectFilled(vec2(bx, bY), vec2(bx + boxW, bY + 2), not hit and t.btnBorder or (isF and rgbm(0.24, 0.88, 0.64, 1.0) or rgbm(0.98, 0.34, 0.36, 1.0)), 0)
+      ui.setCursor(vec2(bx + 4, bY + 3))
+      ui.textColored("S" .. s, t.titleText)
+      ui.setCursor(vec2(bx + 4, bY + 3 + smallH))
+      ui.textColored(not hit and "--" or (delta and string.format("%+.2f", delta) or string.format("%.2f", splitVal)), not hit and t.secIdleTx or (isF and t.secFastTx or t.secSlowTx))
+    end
+    popFontStyle()
+    return stripH
+  end,
+  telCard = function(pX, y, cW, h, title, lX, t)
+    ui.drawRectFilled(vec2(pX, y), vec2(pX + cW, y + h), t.cardBg, 3)
+    ui.drawRect(vec2(pX, y), vec2(pX + cW, y + h), t.btnBorder, 3, 1.0)
+    ui.drawRectFilled(vec2(pX, y + 3), vec2(pX + 3, y + h - 3), t.titleText, 1)
+    -- 4 PlayStation △ ○ × □ color pips on the right edge of the card header
+    local cols = { rgbm(0.24, 0.88, 0.64, 1.0), rgbm(0.98, 0.34, 0.36, 1.0), rgbm(0.36, 0.64, 1.00, 1.0), rgbm(0.94, 0.46, 0.76, 1.0) }
+    for k = 1, 4 do
+      ui.drawCircleFilled(vec2(pX + cW - 44 + (k - 1) * 9, y + 9), 2.5, cols[k], 8)
+    end
+    ui.setCursor(vec2(lX, y + 4))
+    pushFontStyle("small")
+    ui.textColored(title, t.titleText)
+    popFontStyle()
+  end
+}
+
 
 local function drawCornerSignature(winPos, winSize, t)
   ui.pushFont(ui.Font.Small)
