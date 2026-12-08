@@ -2109,89 +2109,6 @@ THEME_RENDERERS.wrc_dark = {
     maxScrollY = 0
   end,
   optionsPage = function(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, smallLineH, gap, t)
-    local inView = isHovered(winPos.x, viewTop, winSize.x, viewH)
-    if inView and maxScrollY > 0 and ui.mouseWheel then
-      local mw = ui.mouseWheel()
-      local wy = (type(mw) == "number") and mw or (mw and mw.y or 0)
-      if wy ~= 0 then scrollY = math.max(0, math.min(maxScrollY, scrollY - wy * 28)) end
-    end
-    scrollY = math.max(0, math.min(maxScrollY, scrollY))
-    local sbPad = (maxScrollY > 0) and 8 or 0
-    local sx, sy, sw = winPos.x + 12, viewTop + 2 - scrollY, winWidth - 24 - sbPad
-    local curThemeId = uiStore.themeId or "wrc_dark"
-    local curFontId = uiStore.fontId or "sans"
-    local accIdx = uiStore.accentIdx or 0
-    local rSteps, scSteps = { -1, 0, 4, 8 }, { 0.85, 1.0, 1.15, 1.30 }
-    local tmModes = { "compact", "medium", "large" }
-    local tmNames = { compact = "Compact", medium = "Medium", large = "Large" }
-    local fxOn, isBootLinked = isThemeFxEnabled(), isBootLinkedToTheme()
-
-    local rows = {
-      { k = "THEME PRESET",    v = (THEMES[curThemeId] and THEMES[curThemeId].name) or "[RACE] 2.0", id = 1 },
-      { k = "TYPOGRAPHY",      v = (FONTS[curFontId] and FONTS[curFontId].name) or "Modern Sans", id = 2 },
-      { k = "ACCENT COLOR",    v = (ACCENT_SWATCHES[accIdx + 1] and ACCENT_SWATCHES[accIdx + 1].name) or "Theme Default", id = 3 },
-      { k = "WINDOW OPACITY",  v = string.format("%d%%", math.floor((uiStore.bgAlpha or 0.88) * 100 + 0.5)), id = 4 },
-      { k = "CORNER RADIUS",   v = ((uiStore.cornerRadius or -1) < 0) and "Default" or (tostring(uiStore.cornerRadius) .. "px"), id = 5 },
-      { k = "UI SCALE",        v = string.format("%d%%", math.floor((uiStore.uiScale or 1.0) * 100 + 0.5)), id = 6 },
-      { k = "TIMER DISPLAY",   v = tmNames[uiStore.timerSize or "medium"] or "Medium", id = 7 },
-      { k = "DYNAMIC SKINS",   v = fxOn and "ON" or "OFF", id = 8 },
-      { k = "BOOT SEQUENCE",   v = uiStore.animBoot and "ON" or "OFF", id = 9 },
-      { k = "BOOT ON REOPEN",  v = uiStore.bootOnReopen and "ON" or "OFF", id = 10 },
-      { k = "LINK BOOT THEME", v = isBootLinked and "LINKED" or "MANUAL", id = 11 },
-      { k = "LIVE SECTOR BAR", v = uiStore.showLiveStrip and "ON" or "OFF", id = 12 }
-    }
-
-    ui.pushClipRect(vec2(winPos.x + 2, viewTop), vec2(winPos.x + winSize.x - 2, viewBot), true)
-    pushFontStyle("small")
-    ui.setCursor(vec2(sx + 4, sy + 2))
-    ui.textColored("WRC // TELEMETRY & HUD CONFIGURATION", t.accent)
-
-    local rowH, curY = 24, sy + 22
-    for _, r in ipairs(rows) do
-      local hov = inView and isHovered(sx, curY, sw, rowH - 2)
-      ui.drawRectFilled(vec2(sx, curY), vec2(sx + sw, curY + rowH - 2), hov and t.btnHover or t.cardBg, 2)
-      ui.drawRectFilled(vec2(sx, curY + 2), vec2(sx + 3, curY + rowH - 4), hov and t.accent or t.btnBorder, 0)
-      ui.setCursor(vec2(sx + 12, curY + 4))
-      ui.textColored(r.k, hov and t.titleText or t.textPrimary)
-      local vTxt = "< " .. r.v .. " >"
-      ui.setCursor(vec2(sx + sw - ui.measureText(vTxt).x - 10, curY + 4))
-      ui.textColored(vTxt, hov and t.accent or t.textMuted)
-      if hov and ui.mouseClicked(ui.MouseButton.Left) then
-        if r.id == 1 then for i, tid in ipairs(THEME_ORDER) do if tid == curThemeId then uiStore.themeId = THEME_ORDER[(i % #THEME_ORDER) + 1] break end end
-        elseif r.id == 2 then for i, fid in ipairs(FONT_ORDER) do if fid == curFontId then uiStore.fontId = FONT_ORDER[(i % #FONT_ORDER) + 1] break end end
-        elseif r.id == 3 then uiStore.accentIdx = (accIdx + 1) % #ACCENT_SWATCHES
-        elseif r.id == 4 then local nxt = (uiStore.bgAlpha or 0.88) + 0.12; uiStore.bgAlpha = (nxt > 1.01) and 0.40 or math.min(1.0, nxt)
-        elseif r.id == 5 then local curR = uiStore.cornerRadius or -1; for i, v in ipairs(rSteps) do if curR == v then uiStore.cornerRadius = rSteps[(i % #rSteps) + 1] break end end
-        elseif r.id == 6 then local curS = uiStore.uiScale or 1.0; for i, v in ipairs(scSteps) do if math.abs(curS - v) < 0.04 then uiStore.uiScale = scSteps[(i % #scSteps) + 1] break end end
-        elseif r.id == 7 then local curM = uiStore.timerSize or "medium"; for i, m in ipairs(tmModes) do if m == curM then uiStore.timerSize = tmModes[(i % #tmModes) + 1] break end end
-        elseif r.id == 8 then setThemeFxEnabled(not fxOn)
-        elseif r.id == 9 then uiStore.animBoot = not uiStore.animBoot
-        elseif r.id == 10 then uiStore.bootOnReopen = not uiStore.bootOnReopen
-        elseif r.id == 11 then setBootLinkedToTheme(not isBootLinked)
-        elseif r.id == 12 then uiStore.showLiveStrip = not uiStore.showLiveStrip
-        end
-      end
-      curY = curY + rowH
-    end
-
-    curY = curY + 4
-    local hW = math.floor((sw - gap) / 2)
-    if drawBtn(vec2(sx, curY), vec2(hW, 24), "Play Boot Demo", false, "small") then
-      animState.previewBootStyle = nil; animState.bootReturnPage = "options"; animState.bootTimer = 0; animState.bootDur = nextBootDuration()
-    end
-    if drawBtn(vec2(sx + hW + gap, curY), vec2(sw - hW - gap, 24), "Reset Defaults", false, "small") then
-      winPos, winWidth, customWinH, telWinPos = vec2(30, 180), 520, 0, vec2(564, 180)
-      uiStore.winX, uiStore.winY, uiStore.winW, uiStore.winH, uiStore.extraH = 30, 180, 520, 0, 0
-      uiStore.telX, uiStore.telY = 564, 180; uiStore.themeId, uiStore.fontId, uiStore.accentIdx = "wrc_dark", "sans", 0
-      uiStore.bgAlpha, uiStore.cornerRadius = 0.88, -1; uiStore.uiScale, uiStore.timerSize = 1.0, "medium"
-    end
-    curY = curY + 30
-    if drawBtn(vec2(sx, curY), vec2(sw, btnH), "< BACK TO COMMAND DECK", true, "main") then navigateToPage("menu") end
-    popFontStyle()
-    maxScrollY = math.max(0, (curY + btnH + 8 + scrollY) - viewTop - viewH)
-    ui.popClipRect()
-    drawPageChrome(winSize, t)
-  end,
   helpPage = function(pos, sz, hInfo, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
     local c = 5
@@ -4390,115 +4307,8 @@ THEME_RENDERERS.sony = {
     popFontStyle()
     maxScrollY = 0
   end,
-  optionsPage = function(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, smallLineH, gap, t)
-    local inView = isHovered(winPos.x, viewTop, winSize.x, viewH)
-    if inView and maxScrollY > 0 and ui.mouseWheel then
-      local mw = ui.mouseWheel()
-      local wy = (type(mw) == "number") and mw or (mw and mw.y or 0)
-      if wy ~= 0 then scrollY = math.max(0, math.min(maxScrollY, scrollY - wy * 28)) end
-    end
-    scrollY = math.max(0, math.min(maxScrollY, scrollY))
-    local sbPad = (maxScrollY > 0) and 8 or 0
-    local sx, sy, sw = winPos.x + 12, viewTop + 2 - scrollY, winWidth - 24 - sbPad
-    local curThemeId = uiStore.themeId or "sony"
-    local curFontId = uiStore.fontId or "sans"
-    local accIdx = uiStore.accentIdx or 0
-    local rSteps, scSteps = { -1, 0, 4, 8 }, { 0.85, 1.0, 1.15, 1.30 }
-    local tmModes = { "compact", "medium", "large" }
-    local tmNames = { compact = "Compact", medium = "Medium", large = "Large" }
-    local fxOn, isBootLinked = isThemeFxEnabled(), isBootLinkedToTheme()
-
-    local rows = {
-      { k = "Theme Preset",    v = (THEMES[curThemeId] and THEMES[curThemeId].name) or "Sony PS2 BIOS", id = 1 },
-      { k = "Typography",      v = (FONTS[curFontId] and FONTS[curFontId].name) or "Modern Sans", id = 2 },
-      { k = "Accent Crystal",  v = (ACCENT_SWATCHES[accIdx + 1] and ACCENT_SWATCHES[accIdx + 1].name) or "Theme Default", id = 3 },
-      { k = "Glass Opacity",   v = string.format("%d%%", math.floor((uiStore.bgAlpha or 0.92) * 100 + 0.5)), id = 4 },
-      { k = "Corner Bevel",    v = ((uiStore.cornerRadius or -1) < 0) and "Theme Default" or (tostring(uiStore.cornerRadius) .. " px"), id = 5 },
-      { k = "UI Scale",        v = string.format("%d%%", math.floor((uiStore.uiScale or 1.0) * 100 + 0.5)), id = 6 },
-      { k = "Chronometer",     v = tmNames[uiStore.timerSize or "medium"] or "Medium", id = 7 },
-      { k = "Dynamic Skins",   v = fxOn and "ON" or "OFF", id = 8 },
-      { k = "Boot Sequence",   v = uiStore.animBoot and "ON" or "OFF", id = 9 },
-      { k = "Boot On Reopen",  v = uiStore.bootOnReopen and "ON" or "OFF", id = 10 },
-      { k = "Link Boot Theme", v = isBootLinked and "LINKED" or "MANUAL", id = 11 },
-      { k = "Live Sector Bar", v = uiStore.showLiveStrip and "ON" or "OFF", id = 12 }
-    }
-
-    ui.pushClipRect(vec2(winPos.x + 2, viewTop), vec2(winPos.x + winSize.x - 2, viewBot), true)
-    pushFontStyle("small")
-    ui.setCursor(vec2(sx + 4, sy + 2))
-    ui.textColored("SYSTEM CONFIGURATION  //  CLICK ANY ITEM TO CYCLE", t.accent)
-
-    local rowH, curY = 24, sy + 22
-    for _, r in ipairs(rows) do
-      local hov = inView and isHovered(sx, curY, sw, rowH - 2)
-      ui.drawRectFilled(vec2(sx, curY), vec2(sx + sw, curY + rowH - 2), hov and t.rowHover or t.cardBg, 2)
-      if hov then
-        ui.drawRect(vec2(sx, curY), vec2(sx + sw, curY + rowH - 2), t.accent, 2, 1.0)
-        ui.pathClear()
-        ui.pathLineTo(vec2(sx + 8, curY + (rowH - 2) * 0.5 - 4))
-        ui.pathLineTo(vec2(sx + 15, curY + (rowH - 2) * 0.5))
-        ui.pathLineTo(vec2(sx + 8, curY + (rowH - 2) * 0.5 + 4))
-        ui.pathFillConvex(t.accent)
-      end
-      ui.setCursor(vec2(sx + 22, curY + 4))
-      ui.textColored(r.k, hov and t.titleText or t.textPrimary)
-      local vTxt = "< " .. r.v .. " >"
-      ui.setCursor(vec2(sx + sw - ui.measureText(vTxt).x - 10, curY + 4))
-      ui.textColored(vTxt, hov and t.accent or t.textMuted)
-      if hov and ui.mouseClicked(ui.MouseButton.Left) then
-        if r.id == 1 then
-          for i, tid in ipairs(THEME_ORDER) do if tid == curThemeId then uiStore.themeId = THEME_ORDER[(i % #THEME_ORDER) + 1] break end end
-        elseif r.id == 2 then
-          for i, fid in ipairs(FONT_ORDER) do if fid == curFontId then uiStore.fontId = FONT_ORDER[(i % #FONT_ORDER) + 1] break end end
-        elseif r.id == 3 then
-          uiStore.accentIdx = (accIdx + 1) % #ACCENT_SWATCHES
-        elseif r.id == 4 then
-          local nxt = (uiStore.bgAlpha or 0.92) + 0.12
-          uiStore.bgAlpha = (nxt > 1.01) and 0.40 or math.min(1.0, nxt)
-        elseif r.id == 5 then
-          local curR = uiStore.cornerRadius or -1
-          for i, v in ipairs(rSteps) do if curR == v then uiStore.cornerRadius = rSteps[(i % #rSteps) + 1] break end end
-        elseif r.id == 6 then
-          local curS = uiStore.uiScale or 1.0
-          for i, v in ipairs(scSteps) do if math.abs(curS - v) < 0.04 then uiStore.uiScale = scSteps[(i % #scSteps) + 1] break end end
-        elseif r.id == 7 then
-          local curM = uiStore.timerSize or "medium"
-          for i, m in ipairs(tmModes) do if m == curM then uiStore.timerSize = tmModes[(i % #tmModes) + 1] break end end
-        elseif r.id == 8 then setThemeFxEnabled(not fxOn)
-        elseif r.id == 9 then uiStore.animBoot = not uiStore.animBoot
-        elseif r.id == 10 then uiStore.bootOnReopen = not uiStore.bootOnReopen
-        elseif r.id == 11 then setBootLinkedToTheme(not isBootLinked)
-        elseif r.id == 12 then uiStore.showLiveStrip = not uiStore.showLiveStrip
-        end
-      end
-      curY = curY + rowH
-    end
-
-    curY = curY + 4
-    local hW = math.floor((sw - gap) / 2)
-    if drawBtn(vec2(sx, curY), vec2(hW, 24), "Play Boot Sequence", false, "small") then
-      animState.previewBootStyle = nil
-      animState.bootReturnPage = "options"
-      animState.bootTimer = 0
-      animState.bootDur = nextBootDuration()
-    end
-    if drawBtn(vec2(sx + hW + gap, curY), vec2(sw - hW - gap, 24), "Reset Style & Layout", false, "small") then
-      winPos, winWidth, customWinH, telWinPos = vec2(30, 180), 520, 0, vec2(564, 180)
-      uiStore.winX, uiStore.winY, uiStore.winW, uiStore.winH, uiStore.extraH = 30, 180, 520, 0, 0
-      uiStore.telX, uiStore.telY = 564, 180
-      uiStore.themeId, uiStore.fontId, uiStore.accentIdx = "wrc_dark", "sans", 0
-      uiStore.bgAlpha, uiStore.cornerRadius = 0.88, -1
-      uiStore.uiScale, uiStore.timerSize = 1.0, "medium"
-    end
-    curY = curY + 30
-    if drawBtn(vec2(sx, curY), vec2(sw, btnH), "[O] Back to BIOS Browser", true, "main") then
-      navigateToPage("menu")
-    end
-    popFontStyle()
-
-    maxScrollY = math.max(0, (curY + btnH + 8 + scrollY) - viewTop - viewH)
-    ui.popClipRect()
-    drawPageChrome(winSize, t)
+  optionsBg = function(pos, sz, t)
+    drawPs2BiosOrbs(pos.x + sz.x * 0.84, pos.y + sz.y * 0.28, 60, 38, timer or 0, 0.45)
   end
 }
 
@@ -6615,10 +6425,6 @@ local function drawExternalAppletPage(winSize, viewTop, viewBot, viewH, btnH, sm
 end
 local function drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, smallLineH, gap, t)
   local tr = getActiveThemeRenderer()
-  if isThemeFxEnabled() and tr and tr.optionsPage then
-    tr.optionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, smallLineH, gap, t)
-    return
-  end
   local padX = winPos.x + 12
   local barRad = math.max(0, t.radius - 2)
   local mp = ui.mousePos()
@@ -6640,6 +6446,9 @@ local function drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH
   local halfW = math.floor((sw - 6) / 2)
 
   ui.pushClipRect(vec2(winPos.x + 2, viewTop), vec2(winPos.x + winSize.x - 2, viewBot), true)
+  if isThemeFxEnabled() and tr and tr.optionsBg then
+    tr.optionsBg(vec2(winPos.x + 12, viewTop), vec2(winWidth - 24, viewH), t)
+  end
 
   local function drawStepper(pos, sz, label, onPrev, onNext)
     local fH = math.max(sz.y, smallBtnH)
