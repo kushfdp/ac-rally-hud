@@ -1919,13 +1919,6 @@ THEME_RENDERERS.wrc_dark = {
     pushFontStyle("small")
     ui.textColored(title, t.cardTitle)
     popFontStyle()
-  end
-}
-
-    ui.setCursor(vec2(lX, y0 + 4))
-    pushFontStyle("small")
-    ui.textColored(title, t.cardTitle)
-    popFontStyle()
   end,
   socialBg = function(pos, sz, t)
     local x0, y0, x1, y1 = pos.x + 4, pos.y + 4, pos.x + sz.x - 4, pos.y + sz.y - 4
