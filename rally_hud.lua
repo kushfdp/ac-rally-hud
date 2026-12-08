@@ -1610,8 +1610,8 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     local cyMid = winPos.y + math.floor(winSize.y * 0.5)
     local bootBrand = "[RACE] HUD 2.0"
 
-    if bStyle == "alpine" then
-      -- 90s/2000s ALPINE CVA-1014R: Motorized Flip-Out LCD + Vector 5-Stripe Emblem & Block Mark
+        if bStyle == "alpine" then
+      -- 90s/2000s ALPINE CVA-1014R: Motorized Flip-Out LCD + Vector 5-Stripe Emblem & Subtle Micro-EQ
       local alpBlue = rgbm(0.16, 0.76, 1.00, alpha)
       local alpDeep = rgbm(0.05, 0.24, 0.46, alpha * 0.70)
       local alpWht  = rgbm(0.95, 0.98, 1.00, alpha)
@@ -1631,32 +1631,24 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
         ui.drawRectFilled(vec2(ix + 6, scrTop), vec2(ix + iw - 6, scrBot), rgbm(0.03, 0.08, 0.16, 0.96 * alpha), 3)
         ui.drawRect(vec2(ix + 6, scrTop), vec2(ix + iw - 6, scrBot), alpBlue, 3, 1.4)
 
-        -- Phase 2 (0.30 -> 1.0): Vector 5-stripe Alpine emblem + geometric ALPINE logo
+        -- Phase 2 (0.30 -> 1.0): Prominent Vector 5-Stripe ALPINE Emblem + Subtle Bottom Micro-EQ
         if p > 0.30 then
           local uiP = math.min(1, (p - 0.30) / 0.45)
           local uiEase = 1.0 - math.pow(1.0 - uiP, 3)
-          local midY = math.floor((scrTop + scrBot) * 0.5)
+          local midY = math.floor((scrTop + scrBot) * 0.5) - 4
           local logoH = 18
-          local logoY = midY - 18
-          local totalW = 166
-          local bx = cxMid - math.floor(totalW * 0.5)
+          local logoY = midY - 16
+          local bx = cxMid - 68
 
           -- 5 Slanted Alpine Parallelogram Speed-Stripes lighting up 1 -> 5
           for ch = 0, 4 do
             local stLit = (uiP * 5.5) > ch
             local sx = bx + ch * 8
             local c = stLit and ((ch == 0) and alpAmb or alpBlue) or alpDeep
-            local col = rgbm(c.r, c.g, c.b, alpha * uiEase)
-            ui.drawQuadFilled(
-              vec2(sx + 5, logoY),
-              vec2(sx + 10, logoY),
-              vec2(sx + 5, logoY + logoH),
-              vec2(sx, logoY + logoH),
-              col
-            )
+            ui.drawQuadFilled(vec2(sx + 5, logoY), vec2(sx + 10, logoY), vec2(sx + 5, logoY + logoH), vec2(sx, logoY + logoH), rgbm(c.r, c.g, c.b, alpha * uiEase))
           end
 
-          -- Vector geometric ALPINE wordmark (clean angular strokes)
+          -- Crisp geometric ALPINE wordmark (clean line strokes, zero twisted quads)
           local wx = bx + 48
           local wCol = rgbm(alpWht.r, alpWht.g, alpWht.b, alpha * uiEase)
           local th = 2.4
@@ -1667,9 +1659,11 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
           -- L
           ui.drawLine(vec2(wx + 20, logoY + 1), vec2(wx + 20, logoY + logoH), wCol, th)
           ui.drawLine(vec2(wx + 20, logoY + logoH), vec2(wx + 30, logoY + logoH), wCol, th)
-          -- P
+          -- P (3 clean box strokes so top loop stays razor-sharp)
           ui.drawLine(vec2(wx + 36, logoY + 1), vec2(wx + 36, logoY + logoH), wCol, th)
-          ui.drawQuad(vec2(wx + 36, logoY + 1), vec2(wx + 46, logoY + 1), vec2(wx + 46, logoY + 10), vec2(wx + 36, logoY + 10), wCol, th)
+          ui.drawLine(vec2(wx + 36, logoY + 1), vec2(wx + 46, logoY + 1), wCol, th)
+          ui.drawLine(vec2(wx + 46, logoY + 1), vec2(wx + 46, logoY + 10), wCol, th)
+          ui.drawLine(vec2(wx + 36, logoY + 10), vec2(wx + 46, logoY + 10), wCol, th)
           -- I
           ui.drawLine(vec2(wx + 53, logoY + 1), vec2(wx + 53, logoY + logoH), wCol, th)
           -- N
@@ -1687,6 +1681,20 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
           ui.setCursor(vec2(cxMid - math.floor(ui.measureText(sub).x * 0.5), midY + 6))
           ui.textColored(sub, rgbm(alpBlue.r, alpBlue.g, alpBlue.b, alpha * uiEase))
           ui.popFont()
+
+          -- Subtle low-profile F&F1 micro-EQ strip along bottom edge of flipped-up LCD
+          if scrBot - (midY + 22) > 12 then
+            local eqCols = 22
+            local eqW = math.max(3, math.floor((iw - 32 - (eqCols - 1) * 3) / eqCols))
+            local eqBase = scrBot - 5
+            for c = 1, eqCols do
+              local ex = ix + 16 + (c - 1) * (eqW + 3)
+              local wave = math.abs(math.sin((p * 8.0) + c * 0.55)) * uiEase
+              local bh = 2 + math.floor(wave * 8)
+              local eCol = (wave > 0.78) and alpAmb or alpBlue
+              ui.drawRectFilled(vec2(ex, eqBase - bh), vec2(ex + eqW, eqBase), rgbm(eCol.r, eCol.g, eCol.b, 0.55 * alpha * uiEase), 0.5)
+            end
+          end
         end
       end
 
@@ -1699,7 +1707,7 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
         local kx = ix + 12 + (k - 1) * (kW + 6)
         ui.drawRectFilled(vec2(kx, dinY + 3), vec2(kx + kW, dinY + 9), (k == 1) and alpAmb or alpBlue, 1)
       end
-
+      
     elseif bStyle == "motec" then
       -- 80s/90s MoTeC ADL Reflective Supertwist LCD + SLM Shift Tree + Bottom F1-F4 Soft-Keys
       local lcdBg  = rgbm(0.05, 0.08, 0.03, 0.96 * alpha)
