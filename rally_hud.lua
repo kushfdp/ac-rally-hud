@@ -27,13 +27,23 @@ local uiStore = ac.storage({
   autoScale = false,
   timerSize = "medium",
   animBoot = true,
-  linkBootTheme = true,
   bootOnReopen = true,
   bootStyle = "modern",
   animButtons = true,
   animLb = true,
   animTel = true
 })
+
+local linkBootFallback = true
+local function isBootLinkedToTheme()
+  local ok, val = pcall(function() return uiStore.linkBootTheme end)
+  if ok and val ~= nil then return val end
+  return linkBootFallback
+end
+local function setBootLinkedToTheme(v)
+  linkBootFallback = v
+  pcall(function() uiStore.linkBootTheme = v end)
+end
 
 local function nextBootDuration()
   return 1.20 + math.random() * 1.80
@@ -1605,7 +1615,7 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     alpha = math.max(0, math.min(1, alpha))
     local activeTid = uiStore.themeId or "wrc_dark"
     local linkedStyle = (activeTid == "wrc_dark") and "modern" or activeTid
-    local bStyle = (uiStore.linkBootTheme ~= false) and linkedStyle or (uiStore.bootStyle or "modern")
+    local bStyle = isBootLinkedToTheme() and linkedStyle or (uiStore.bootStyle or "modern")
     local pad = 12
     local ix, iy = winPos.x + pad, winPos.y + pad
     local iw, ih = math.max(120, winSize.x - pad * 2), math.max(90, winSize.y - pad * 2)
@@ -1695,16 +1705,6 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
             end
           end
         end
-      end
-
-      -- Bottom single-DIN faceplate bezel with classic Alpine square backlit keys
-      local dinY = iy + ih - slotH
-      ui.drawRectFilled(vec2(ix + 4, dinY), vec2(ix + iw - 4, iy + ih - 3), rgbm(0.02, 0.05, 0.11, alpha), 2)
-      local keys = 6
-      local kW = math.min(36, math.floor((iw - 24 - (keys - 1) * 6) / keys))
-      for k = 1, keys do
-        local kx = ix + 12 + (k - 1) * (kW + 6)
-        ui.drawRectFilled(vec2(kx, dinY + 3), vec2(kx + kW, dinY + 9), (k == 1) and alpAmb or alpBlue, 1)
       end
 
       -- Bottom single-DIN faceplate bezel with classic Alpine square backlit keys
@@ -2473,7 +2473,7 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
 
     -- 3. ANIMATION TOGGLES CARD
     optY = optY + smallBtnH + gap
-    local isBootLinked = (uiStore.linkBootTheme ~= false)
+    local isBootLinked = isBootLinkedToTheme()
     local animRows = isBootLinked and 3 or 4
     local animCardH = cardHdrH + (smallBtnH * animRows) + (gap * animRows) + 4
     drawAccentCard(sx, optY, sw, animCardH, t)
@@ -2510,8 +2510,8 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     local aR3 = aR2 + smallBtnH + gap
     local lnkClk = drawBtn(vec2(tx, aR3), vec2(tHalf, smallBtnH), isBootLinked and "[x] Link Boot to Theme" or "[ ] Link Boot to Theme", isBootLinked, "small")
     if lnkClk and not anyOptDrop then
-      uiStore.linkBootTheme = not isBootLinked
-      if uiStore.linkBootTheme then bootDropdownOpen = false end
+      setBootLinkedToTheme(not isBootLinked)
+      if not isBootLinked then bootDropdownOpen = false end
     end
     local reoClk = drawBtn(vec2(tx + tHalf + 6, aR3), vec2(tHalf, smallBtnH), uiStore.bootOnReopen and "[x] On Re-open" or "[ ] On Re-open", uiStore.bootOnReopen, "small")
     if reoClk and not anyOptDrop then
