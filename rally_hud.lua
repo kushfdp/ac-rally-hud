@@ -116,12 +116,29 @@ local pfpState = {
 
 local function sanitizePfpUrl(url)
   local s = string.gsub(url or "", "^%s*(.-)%s*$", "%1")
-  s = string.gsub(s, "[;|%c]", "")
-  if #s > 150 then return nil end
-  if string.match(string.lower(s), "^https?://[%w%-%._~:/%?#%[%]@!%$&'%(%)%*%+,;=%%]+$") then
-    return s
+  s = string.gsub(s, "[;|%c%s]", "")
+  if #s < 24 or #s > 64 then return nil end
+  -- Allow only direct Imgur image files (https://imgur.com<id>.<ext>) or official Steam CDN avatars
+  local imgId, imgExt = string.match(s, "^https?://i%.imgur%.com/([%w]+)%.(%a+)$")
+  if imgId and #imgId >= 5 and #imgId <= 12 then
+    local extLow = string.lower(imgExt)
+    if extLow == "jpg" or extLow == "jpeg" or extLow == "png" or extLow == "gif" or extLow == "webp" then
+      return "https://imgur.com" .. imgId .. "." .. extLow
+    end
+  end
+  local stFile = string.match(s, "^https?://avatars%.steamstatic%.com/([%w_%-]+%.jpg)$")
+  if stFile then
+    return "https://steamstatic.com" .. stFile
   end
   return nil
+end
+
+-- Auto-purge any legacy/invalid saved _pfp URL so it reverts safely to fallback without crashing
+do
+  local rawSaved = string.match(uiStore.finishSpMap or "", "_pfp=([^;]*)")
+  if rawSaved and rawSaved ~= "" and not sanitizePfpUrl(rawSaved) then
+    uiStore.finishSpMap = string.gsub(uiStore.finishSpMap or "", "_pfp=[^;]*;?", "")
+  end
 end
 
 local function getSavedCustomPfp()
@@ -183,6 +200,7 @@ local function getActiveMyAvatarUrl()
   end
   return active
 end
+
 
 
 local function nextBootDuration()
@@ -3826,12 +3844,15 @@ local function drawAvatarBox(pos, sz, avUrl, isZoomed, hoverAlphaKey, inBounds, 
   ui.drawRect(pos, pEnd, t.accent, barRad, 1.2)
 
   local imgShown = false
-  if avUrl and avUrl ~= "" and ui.drawImage then
-    local ready = (not ui.isImageReady) or ui.isImageReady(avUrl)
-    if ready then
-      ui.drawImage(avUrl, pos + vec2(2, 2), pEnd - vec2(2, 2))
-      imgShown = true
-    end
+  local safeUrl = sanitizePfpUrl(avUrl)
+  if safeUrl and ui.drawImage then
+    pcall(function()
+      local ready = (not ui.isImageReady) or ui.isImageReady(safeUrl)
+      if ready then
+        ui.drawImage(safeUrl, pos + vec2(2, 2), pEnd - vec2(2, 2))
+        imgShown = true
+      end
+    end)
   end
 
   if not imgShown then
@@ -4206,17 +4227,17 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
     ui.setCursor(p1)
     local u1 = ui.inputText("##pfpUrl", pfpState.inputDraft or "", ui.InputTextFlags.None, vec2(inpW, 22))
     if u1 ~= nil then
-      pfpState.inputDraft = string.sub(string.gsub(u1, "[%c;|]", ""), 1, 150)
+      pfpState.inputDraft = string.sub(string.gsub(u1, "[%c;|%s]", ""), 1, 48)
     end
     if (pfpState.inputDraft or "") == "" then
       ui.setCursor(p1 + vec2(6, 4))
-      ui.textColored("PFP URL (https://..., max 150 chars)", t.textMuted)
+      ui.textColored("Imgur URL: https://imgur.com", t.textMuted)
     end
     local bx = ix + inpW + 4
     if drawBtn(vec2(bx, curY), vec2(48, 22), "Paste", false, "small") then
       local clip = (ac.getClipboardText and ac.getClipboardText()) or ""
       if clip ~= "" then
-        pfpState.inputDraft = string.sub(string.gsub(clip, "[%c;|]", ""), 1, 150)
+        pfpState.inputDraft = string.sub(string.gsub(clip, "[%c;|%s]", ""), 1, 48)
       end
     end
     if drawBtn(vec2(bx + 52, curY), vec2(46, 22), "Save", true, "small") then
