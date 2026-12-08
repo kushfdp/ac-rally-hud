@@ -4431,6 +4431,11 @@ local function drawLicenseViewerWindow()
 end
 
 local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
+  local tr = getActiveThemeRenderer()
+  if isThemeFxEnabled() and tr and tr.socialPage then
+    tr.socialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
+    return
+  end
   local inView = isHovered(winPos.x, viewTop, winSize.x, viewH)
   if inView and maxScrollY > 0 and ui.mouseWheel then
     local mw = ui.mouseWheel()
@@ -5406,6 +5411,11 @@ local function drawExternalAppletPage(winSize, viewTop, viewBot, viewH, btnH, sm
   end
 end
 local function drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, smallLineH, gap, t)
+  local tr = getActiveThemeRenderer()
+  if isThemeFxEnabled() and tr and tr.optionsPage then
+    tr.optionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, smallLineH, gap, t)
+    return
+  end
   local padX = winPos.x + 12
   local barRad = math.max(0, t.radius - 2)
   local mp = ui.mousePos()
