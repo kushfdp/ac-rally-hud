@@ -4776,6 +4776,288 @@ local function drawSonyPaddockGrid(sx, curY, sw, inView, gap, t)
   return feedH
 end
 
+    ui.setCursor(vec2(lX, y + 5))
+    pushFontStyle("small")
+    ui.textColored(title, rgbm(1.00, 0.78, 0.30, 1.0))
+    popFontStyle()
+  end,
+  socialBg = function(pos, sz, t)
+    local dim = rgbm(0.42, 0.18, 0.02, 0.45)
+    ui.drawCircleFilled(vec2(pos.x + 8, pos.y + 8), 2.5, t.accent, 8)
+    ui.drawCircleFilled(vec2(pos.x + sz.x - 8, pos.y + sz.y - 8), 2.5, dim, 8)
+  end,
+  optionsBounds = function(wPos, wSz, vTop, vBot, vH, t)
+    local x0, y0, w = wPos.x + 12, vTop + 2, wSz.x - 24
+    local stGlow = rgbm(1.00, 0.78, 0.30, 1.0)
+    local sideW = math.floor(w * 0.28)
+    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + sideW, y0 + vH - 4), t.cardBg, 2)
+    ui.drawRect(vec2(x0, y0), vec2(x0 + sideW, y0 + vH - 4), t.btnBorder, 2, 1.0)
+    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + sideW, y0 + 3), t.accent, 0)
+
+    -- 4 Stack Shift-Lamp Bulbs at top of left panel
+    local lamps = { rgbm(0.32, 0.96, 0.44, 1.0), t.accent, t.accent, rgbm(1.0, 0.22, 0.16, 1.0) }
+    for l = 1, 4 do
+      ui.drawCircleFilled(vec2(x0 + 12 + (l - 1) * 14, y0 + 13), 3.6, lamps[l], 10)
+    end
+    pushFontStyle("title")
+    ui.setCursor(vec2(x0 + 10, y0 + 24)); ui.textColored("STACK", stGlow)
+    ui.setCursor(vec2(x0 + 10, y0 + 44)); ui.textColored("ST8100", t.accent)
+    popFontStyle()
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 10, y0 + 68)); ui.textColored("CO-DRIVER", t.textMuted)
+    ui.setCursor(vec2(x0 + 10, y0 + 82)); ui.textColored("RALLY UNIT", t.textMuted)
+    ui.setCursor(vec2(x0 + 10, y0 + vH - 36)); ui.textColored(string.format("DST %.2fkm", (telRec.distMeters or 0) / 1000.0), stGlow)
+    ui.setCursor(vec2(x0 + 10, y0 + vH - 22)); ui.textColored("14.2V [OK]", rgbm(0.32, 0.96, 0.44, 1.0))
+    popFontStyle()
+    return { x = x0 + sideW + 6, y = y0, w = w - sideW - 6, backLabel = "< BACK TO CO-DRIVER DECK" }
+  end,
+  optionsCard = function(cx, cy, cw, ch, t)
+    ui.drawRectFilled(vec2(cx, cy), vec2(cx + cw, cy + ch), t.cardBg, 2)
+    ui.drawRect(vec2(cx, cy), vec2(cx + cw, cy + ch), t.btnBorder, 2, 1.0)
+    ui.drawRectFilled(vec2(cx + 2, cy + 1), vec2(cx + cw - 2, cy + 3.5), t.accent, 0)
+  end,
+  menuPage = function(pos, sz, sections, onSelect, t)
+    local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
+    local stGlow = rgbm(1.00, 0.78, 0.30, 1.0)
+    local cC = ac.getCar(0)
+    local kmCov = (telRec.distMeters or 0) / 1000.0
+    local avgKmh = (telRec.runElapsed > 0.5) and (((telRec.distMeters or 0) / telRec.runElapsed) * 3.6) or ((cC and cC.speedKmh) or 0)
+
+    -- Top Co-Driver Tripmeter & Stage Progress Strip
+    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 30), rgbm(0.14, 0.055, 0.01, 0.92), 2)
+    ui.drawRect(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 30), t.accent, 2, 1.1)
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 8, y0 + 6))
+    ui.textColored(string.format("ST8100 TRIP // DIST: %.2f km  |  AVG: %d km/h", kmCov, math.floor(avgKmh + 0.5)), stGlow)
+    local spanTxt = string.format("SP %.3f->%.3f", targetStartSp or 0, learnedFinishSp or 1)
+    ui.setCursor(vec2(x0 + w - ui.measureText(spanTxt).x - 8, y0 + 6))
+    ui.textColored(spanTxt, t.accent)
+    popFontStyle()
+
+    -- 9-Gate Mini Progress Bar inside Trip Strip
+    local barY, barW = y0 + 22, w - 16
+    ui.drawRectFilled(vec2(x0 + 8, barY), vec2(x0 + 8 + barW, barY + 4), rgbm(0.28, 0.12, 0.02, 0.85), 1)
+    for g = 1, 9 do
+      local gx = x0 + 8 + math.floor(barW * (g / 10))
+      ui.drawLine(vec2(gx, barY - 1), vec2(gx, barY + 5), stGlow, 1.0)
+    end
+
+    -- Rearranged Co-Driver Cheat-Sheet Layout:
+    -- Row 1 (Full Width Hero): 01 GAMEPLAY (Immediate Stage Return)
+    local heroY = y0 + 36
+    local heroH = 34
+    local hHov = isHovered(x0, heroY, w, heroH)
+    ui.drawRectFilled(vec2(x0, heroY), vec2(x0 + w, heroY + heroH), hHov and t.btnHover or t.cardBg, 2)
+    ui.drawRect(vec2(x0, heroY), vec2(x0 + w, heroY + heroH), t.accent, 2, 1.3)
+    ui.drawRectFilled(vec2(x0, heroY), vec2(x0 + w, heroY + 2.5), stGlow, 0)
+    pushFontStyle("main")
+    ui.setCursor(vec2(x0 + 10, heroY + 7))
+    ui.textColored("FN-01 // GAMEPLAY — STAGE TIMING & LEADERBOARDS", hHov and stGlow or t.titleText)
+    popFontStyle()
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + w - ui.measureText("[ACTIVE]").x - 10, heroY + 10))
+    ui.textColored("[ACTIVE]", stGlow)
+    popFontStyle()
+    if hHov and ui.mouseClicked(ui.MouseButton.Left) then onSelect("hud") end
+
+    -- Rows 2 & 3 (2-Column Co-Driver Roadbook Priority Order: Track Info, Social, App Loader, Options)
+    local subCards = {
+      { code = "FN-04", title = "TRACK INFO",  note = "ROADBOOK & WX", target = "track" },
+      { code = "FN-02", title = "SOCIAL",      note = "CREW & LICENSE", target = "social" },
+      { code = "FN-03", title = "APP LOADER",  note = "AUX TRAINERS",   target = "apps" },
+      { code = "FN-05", title = "OPTIONS",     note = "UNIT CONFIG",    target = "options" }
+    }
+    local gTop = heroY + heroH + 6
+    local colW = math.floor((w - 8) / 2)
+    local cellH = math.max(36, math.floor((h - (gTop - y0) - 58) / 2))
+    for i, sc in ipairs(subCards) do
+      local cx = x0 + ((i - 1) % 2) * (colW + 8)
+      local cy = gTop + math.floor((i - 1) / 2) * (cellH + 6)
+      local hov = isHovered(cx, cy, colW, cellH)
+      ui.drawRectFilled(vec2(cx, cy), vec2(cx + colW, cy + cellH), hov and t.btnHover or t.cardBg, 2)
+      ui.drawRect(vec2(cx, cy), vec2(cx + colW, cy + cellH), hov and stGlow or t.btnBorder, 2, hov and 1.2 or 1.0)
+      ui.drawRectFilled(vec2(cx + 2, cy + 1), vec2(cx + colW - 2, cy + 3), hov and stGlow or t.accent, 0)
+      pushFontStyle("main")
+      ui.setCursor(vec2(cx + 8, cy + 6))
+      ui.textColored(sc.code .. " // " .. sc.title, hov and stGlow or t.titleText)
+      popFontStyle()
+      pushFontStyle("small")
+      ui.setCursor(vec2(cx + 8, cy + 23))
+      ui.textColored(sc.note, t.accent)
+      popFontStyle()
+      if hov and ui.mouseClicked(ui.MouseButton.Left) then onSelect(sc.target) end
+    end
+
+    -- Row 4 (Full-Width Co-Driver Manual Strip): FN-06 HELP
+    local helpY = gTop + (cellH + 6) * 2
+    local helpHov = isHovered(x0, helpY, w, 24)
+    ui.drawRectFilled(vec2(x0, helpY), vec2(x0 + w, helpY + 24), helpHov and t.btnHover or t.cardBg, 2)
+    ui.drawRect(vec2(x0, helpY), vec2(x0 + w, helpY + 24), helpHov and stGlow or t.btnBorder, 2, 1.0)
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 8, helpY + 5))
+    ui.textColored("FN-06 // CO-DRIVER PACE-NOTE & TIMING CHEAT SHEET (HELP)", helpHov and stGlow or t.textPrimary)
+    popFontStyle()
+    if helpHov and ui.mouseClicked(ui.MouseButton.Left) then onSelect("help") end
+
+    -- Bottom Stack Hardware Keys
+    local bY = y0 + h - 22
+    local qW = math.floor((w - 12) / 3)
+    if drawBtn(vec2(x0, bY), vec2(qW, 20), "SYNC (!lb)", false, "small") then sendCmd("LB"); navigateToPage("hud") end
+    if drawBtn(vec2(x0 + qW + 6, bY), vec2(qW, 20), "ZERO TRIP", false, "small") then sendCmd("SYNCARM"); navigateToPage("hud") end
+    if drawBtn(vec2(x0 + (qW + 6) * 2, bY), vec2(w - (qW + 6) * 2, 20), "LAMP TEST", false, "small") then
+      animState.previewBootStyle = "trip"; animState.bootReturnPage = "menu"; animState.bootTimer = 0; animState.bootDur = nextBootDuration()
+    end
+  end,
+  appLoaderPage = function(pos, sz, registry, t)
+    local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
+    local stGlow = rgbm(1.00, 0.78, 0.30, 1.0)
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 4, y0 + 4))
+    ui.textColored("STACK ST8100 // AUXILIARY RALLY FUNCTIONS", stGlow)
+    popFontStyle()
+
+    local curY = y0 + 22
+    for idx, app in ipairs(registry) do
+      local itemH = 44
+      local hov = isHovered(x0, curY, w, itemH)
+      ui.drawRectFilled(vec2(x0, curY), vec2(x0 + w, curY + itemH), hov and t.btnHover or t.cardBg, 2)
+      ui.drawRect(vec2(x0, curY), vec2(x0 + w, curY + itemH), hov and stGlow or t.btnBorder, 2, 1.0)
+      ui.drawRectFilled(vec2(x0 + 2, curY + 1), vec2(x0 + w - 2, curY + 3.5), hov and stGlow or t.accent, 0)
+
+      pushFontStyle("small")
+      ui.setCursor(vec2(x0 + 10, curY + 6))
+      ui.textColored("AUX-0" .. idx .. " // " .. app.title, t.titleText)
+      ui.setCursor(vec2(x0 + 10, curY + 23))
+      ui.textColored(app.desc, t.textMuted)
+      local isBuiltin = (app.kind == "builtin")
+      local isOpen = appLoaderState.winOpen and ((isBuiltin and appLoaderState.activeBuiltin == app.id) or (not isBuiltin and activeAppletId == app.module))
+      if drawBtn(vec2(x0 + w - 74, curY + 10), vec2(66, 24), isOpen and "ACTIVE" or "ENGAGE", isOpen, "small") then
+        openAppPopout(app)
+      end
+      popFontStyle()
+      curY = curY + itemH + 6
+    end
+
+    if drawBtn(vec2(x0, curY + 2), vec2(w, 26), "< BACK TO CO-DRIVER DECK", true, "small") then navigateToPage("menu") end
+    maxScrollY = 0
+  end,
+  trackInfoPage = function(pos, sz, info, t)
+    local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
+    local stGlow = rgbm(1.00, 0.78, 0.30, 1.0)
+
+    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 106), t.cardBg, 2)
+    ui.drawRect(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 106), t.winBorder, 2, 1.0)
+    ui.drawRectFilled(vec2(x0 + 2, y0 + 2), vec2(x0 + w - 2, y0 + 4.5), t.accent, 0)
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 10, y0 + 8))
+    ui.textColored("ROADBOOK // " .. string.upper(info.trackName), stGlow)
+    local clkTxt = "STAGE TIME " .. info.clock
+    ui.setCursor(vec2(x0 + w - ui.measureText(clkTxt).x - 10, y0 + 8))
+    ui.textColored(clkTxt, t.titleText)
+    popFontStyle()
+
+    local kW = math.floor((w - 38) / 4)
+    local gripCol = (info.grip >= 96) and t.gainText or ((info.grip >= 90) and stGlow or t.gapText)
+    for idx, k in ipairs({
+      { lbl = "GRIP", val = tostring(info.grip) .. "%", col = gripCol },
+      { lbl = "ROAD", val = tostring(info.roadTemp) .. "C", col = t.titleText },
+      { lbl = "AIR",  val = tostring(info.ambTemp) .. "C", col = t.textPrimary },
+      { lbl = "WIND", val = string.format("%d %s", info.windSpeed, info.windDir), col = t.accent }
+    }) do
+      local kx = x0 + 10 + (idx - 1) * (kW + 6)
+      ui.drawRectFilled(vec2(kx, y0 + 26), vec2(kx + kW, y0 + 72), t.btnBg, 2)
+      ui.drawRectFilled(vec2(kx, y0 + 26), vec2(kx + kW, y0 + 28), k.col, 0)
+      pushFontStyle("title")
+      ui.setCursor(vec2(kx + math.max(3, math.floor((kW - ui.measureText(k.val).x) * 0.5)), y0 + 30))
+      ui.textColored(k.val, k.col)
+      popFontStyle()
+      pushFontStyle("small")
+      ui.setCursor(vec2(kx + math.max(3, math.floor((kW - ui.measureText(k.lbl).x) * 0.5)), y0 + 54))
+      ui.textColored(k.lbl, t.textMuted)
+      popFontStyle()
+    end
+
+    -- 9-Gate Stage Spline Visual Map
+    local barY, barW = y0 + 80, w - 20
+    ui.drawRectFilled(vec2(x0 + 10, barY), vec2(x0 + 10 + barW, barY + 5), rgbm(0.28, 0.12, 0.02, 0.85), 1)
+    for g = 1, 9 do
+      local gx = x0 + 10 + math.floor(barW * (g / 10))
+      ui.drawLine(vec2(gx, barY - 2), vec2(gx, barY + 7), stGlow, 1.2)
+    end
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 10, y0 + 89))
+    ui.textColored(string.format("START %.3f -> FINISH %.3f  |  %s", targetStartSp or 0, learnedFinishSp or 1, info.node.gate), t.textMuted)
+    popFontStyle()
+
+    local wy = y0 + 112
+    ui.drawRectFilled(vec2(x0, wy), vec2(x0 + w, wy + 94), t.cardBg, 2)
+    ui.drawRect(vec2(x0, wy), vec2(x0 + w, wy + 94), t.winBorder, 2, 1.0)
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 10, wy + 6))
+    ui.textColored("METEO BRIEFING // MARKOV FORECAST", stGlow)
+    if drawBtn(vec2(x0 + w - 84, wy + 4), vec2(74, 20), "Re-Scan", false, "small") then rollMarkovForecast(info.curWeather, true) end
+    popFontStyle()
+
+    local isBlending = (info.transition > 0.02 and info.nextWeather ~= info.curWeather)
+    local nextId = isBlending and info.nextWeather or info.forecast.predictedId
+    local riskCol = (info.node.risk == "HIGH") and t.gapText or ((info.node.risk == "MED") and stGlow or t.gainText)
+    local halfW = math.floor((w - 26) / 2)
+    ui.drawRectFilled(vec2(x0 + 10, wy + 28), vec2(x0 + 10 + halfW, wy + 70), t.btnBg, 2)
+    ui.drawRectFilled(vec2(x0 + 16 + halfW, wy + 28), vec2(x0 + w - 10, wy + 70), t.btnBg, 2)
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 16, wy + 31)); ui.textColored("CURRENT", t.textMuted)
+    ui.setCursor(vec2(x0 + 22 + halfW, wy + 31)); ui.textColored(isBlending and "INCOMING" or "NEXT UP", riskCol)
+    popFontStyle()
+    pushFontStyle("title")
+    ui.setCursor(vec2(x0 + 16, wy + 45)); ui.textColored(weatherLabel(info.curWeather), t.titleText)
+    ui.setCursor(vec2(x0 + 22 + halfW, wy + 45)); ui.textColored(weatherLabel(nextId), riskCol)
+    popFontStyle()
+
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 10, wy + 75))
+    if isBlending then
+      ui.textColored(string.format("FRONT SHIFT: %d%% COMPLETE", math.floor(info.transition * 100)), t.textPrimary)
+    else
+      local fc = info.forecast
+      ui.textColored(string.format("OUTLOOK (~%dm): %s (%d%%)  |  ALT: %s (%d%%)", fc.etaMins, weatherLabel(nextId), fc.predictedProb, weatherLabel(fc.runnerUpId), fc.runnerUpProb), t.textPrimary)
+    end
+    if drawBtn(vec2(x0, wy + 102), vec2(w, 26), "< BACK TO CO-DRIVER DECK", true, "small") then navigateToPage("menu") end
+    popFontStyle()
+    maxScrollY = 0
+  end,
+  helpPage = function(pos, sz, hInfo, t)
+    local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
+    local stGlow = rgbm(1.00, 0.78, 0.30, 1.0)
+    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + w, y0 + h - 34), t.cardBg, 2)
+    ui.drawRect(vec2(x0, y0 + 2), vec2(x0 + w, y0 + h - 34), t.winBorder, 2, 1.0)
+    ui.drawRectFilled(vec2(x0 + 2, y0 + 2), vec2(x0 + w - 2, y0 + 4.5), t.accent, 0)
+
+    pushFontStyle("title")
+    ui.setCursor(vec2(x0 + 14, y0 + 10))
+    ui.textColored("STACK ST8100 // CO-DRIVER RALLY CHEAT SHEET", stGlow)
+    popFontStyle()
+
+    local specs = {
+      { k = "COMPUTER",   v = "STACK ST8100 Rally (" .. hInfo.version .. "  •  " .. hInfo.author .. ")" },
+      { k = "STAGE",      v = hInfo.trackName },
+      { k = "RALLY EVENT",v = hInfo.serverName },
+      { k = "START PROC", v = "Stop in Start Box + Handbrake 1.5s -> [STAGE ARMED]" },
+      { k = "9-GATE MAP", v = "Green Split = Faster than Car PB  |  Red = Slower" },
+      { k = "HOTKEYS",    v = "Alt+L / !hud (Power)  |  !lb (Sync)  |  !syncarm" }
+    }
+    pushFontStyle("small")
+    local sH = ui.measureText("Ag").y
+    for i, sp in ipairs(specs) do
+      local ry = y0 + 40 + (i - 1) * (sH + 8)
+      ui.setCursor(vec2(x0 + 14, ry)); ui.textColored(sp.k, t.accent)
+      ui.setCursor(vec2(x0 + 114, ry)); ui.textColored(sp.v, t.titleText)
+    end
+    if drawBtn(vec2(x0, y0 + h - 28), vec2(w, 26), "< BACK TO CO-DRIVER DECK", true, "small") then navigateToPage("menu") end
+    popFontStyle()
+  end
+}
+
+
 -- Helper: Famous PS2 BIOS 7-Orb Dancing Luminous Light Ring with Fading Trails
 local function drawPs2BiosOrbs(cx, cy, rx, ry, nowT, alphaScale)
   local aScale = alphaScale or 1.0
