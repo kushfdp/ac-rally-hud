@@ -2116,70 +2116,103 @@ THEME_RENDERERS.alpine = {
     local alpAmb = rgbm(1.00, 0.62, 0.14, 1.0)
     local okM, media = pcall(function() return ac.currentlyPlaying and ac.currentlyPlaying() end)
     local musicOn = (okM and media and media.isPlaying) and true or false
+    local cC = ac.getCar(0)
 
-    -- Top Now-Playing Media / Tuner Deck Header
-    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 30), rgbm(0.02, 0.05, 0.11, 0.90), 3)
-    ui.drawRect(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 30), t.btnBorder, 3, 1.0)
-    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + 4, y0 + 30), alpAmb, 0)
+    -- TOP HALF: Dual Multimedia Widgets (Left = 16-Band Peak-Hold EQ Console | Right = Live GPS Compass Widget)
+    local topH = math.max(82, math.floor(h * 0.44))
+    local leftW = math.floor(w * 0.62) - 4
+    local rightW = w - leftW - 6
+
+    -- Widget A: Alpine AI-NET Media & 16-Band Peak-Hold DSP Visualizer
+    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + leftW, y0 + topH), rgbm(0.02, 0.05, 0.11, 0.94), 3)
+    ui.drawRect(vec2(x0, y0 + 2), vec2(x0 + leftW, y0 + topH), t.winBorder, 3, 1.1)
+    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + leftW, y0 + 4), alpAmb, 0)
+
     pushFontStyle("small")
-    local trackTxt = (musicOn and (media.title or "") ~= "")
-      and ("MEDIA // " .. (((media.artist and media.artist ~= "") and (media.artist .. " - ") or "") .. media.title))
-      or "TUNER FM1 98.5 MHz  //  CVA-1014R SOURCE SELECT"
-    if #trackTxt > 56 then trackTxt = string.sub(trackTxt, 1, 54) .. ".." end
-    ui.setCursor(vec2(x0 + 12, y0 + 9))
-    ui.textColored(trackTxt, musicOn and t.accent or t.textPrimary)
+    ui.setCursor(vec2(x0 + 8, y0 + 7))
+    ui.textColored(musicOn and "CD-TEXT // NOW PLAYING" or "BASS ENGINE // DSP AUDIO", alpAmb)
+    local song = (musicOn and (media.title or "") ~= "")
+      and (((media.artist and media.artist ~= "") and (media.artist .. " - ") or "") .. media.title)
+      or "FM1 98.5 MHz  •  BASS +4  TREB +2  LOUD"
+    while #song > 6 and ui.measureText(song).x > (leftW - 16) do
+      song = string.sub(song, 1, #song - 4) .. ".."
+    end
+    ui.setCursor(vec2(x0 + 8, y0 + 22))
+    ui.textColored(song, t.titleText)
     popFontStyle()
 
-    -- 2x3 Slanted-Accent Source Tiles
-    local gridY = y0 + 36
-    local gridH = h - 94
-    local colW = math.floor((w - 8) / 2)
-    local rowH = math.max(34, math.floor((gridH - 12) / 3))
-    for idx, sec in ipairs(sections) do
-      local cIdx = (idx - 1) % 2
-      local rIdx = math.floor((idx - 1) / 2)
-      local cx = x0 + cIdx * (colW + 8)
-      local cy = gridY + rIdx * (rowH + 6)
-      local hov = isHovered(cx, cy, colW, rowH)
-      ui.drawRectFilled(vec2(cx, cy), vec2(cx + colW, cy + rowH), hov and t.btnHover or t.cardBg, 3)
-      ui.drawRect(vec2(cx, cy), vec2(cx + colW, cy + rowH), hov and t.accent or (sec.primary and alpAmb or t.btnBorder), 3, hov and 1.2 or 0.9)
-      -- Slanted Alpine chevron badge
-      ui.pathClear()
-      ui.pathLineTo(vec2(cx + 4, cy + 3))
-      ui.pathLineTo(vec2(cx + 12, cy + 3))
-      ui.pathLineTo(vec2(cx + 8, cy + rowH - 3))
-      ui.pathLineTo(vec2(cx, cy + rowH - 3))
-      ui.pathFillConvex((hov or sec.primary) and alpAmb or t.accent)
+    -- 16-Band Peak-Hold Spectrum Analyzer
+    local eqTop = y0 + 40
+    local eqBot = y0 + topH - 6
+    local eqMaxH = math.max(12, eqBot - eqTop)
+    local cols = 16
+    local step = math.max(4, math.floor((leftW - 16) / cols))
+    local phase = musicOn and ((media.trackProgress or 0) * 420.0 + (timer or 0) * 6.5) or ((timer or 0) * 2.6)
+    for c = 1, cols do
+      local ex = x0 + 8 + (c - 1) * step
+      local b1 = math.abs(math.sin(phase + c * 0.62))
+      local b2 = math.abs(math.cos(phase * 1.45 - c * 0.95))
+      local wv = musicOn and math.min(1, b1 * 0.65 + b2 * 0.45) or (0.18 + 0.14 * math.abs(math.sin(phase + c * 0.48)))
+      local bh = 2 + math.floor(wv * (eqMaxH - 3))
+      local pkH = math.min(eqMaxH, bh + 3)
+      ui.drawRectFilled(vec2(ex, eqBot - bh), vec2(ex + math.max(2, step - 3), eqBot), (wv > 0.75) and alpAmb or t.accent, 0)
+      ui.drawRectFilled(vec2(ex, eqBot - pkH), vec2(ex + math.max(2, step - 3), eqBot - pkH + 1.5), alpAmb, 0)
+    end
 
-      pushFontStyle("main")
-      ui.setCursor(vec2(cx + 18, cy + 5))
-      ui.textColored("SRC " .. sec.code .. "  " .. sec.title, hov and t.titleText or t.textPrimary)
-      popFontStyle()
+    -- Widget B: Live GPS Navigator Mini-Compass & Speed Readout
+    local rx = x0 + leftW + 6
+    ui.drawRectFilled(vec2(rx, y0 + 2), vec2(rx + rightW, y0 + topH), rgbm(0.02, 0.05, 0.11, 0.94), 3)
+    ui.drawRect(vec2(rx, y0 + 2), vec2(rx + rightW, y0 + topH), t.winBorder, 3, 1.1)
+    ui.drawRectFilled(vec2(rx, y0 + 2), vec2(rx + rightW, y0 + 4), t.accent, 0)
+
+    local compC = vec2(rx + math.floor(rightW * 0.5), y0 + math.floor(topH * 0.54))
+    local compR = math.max(14, math.min(math.floor(rightW * 0.28), math.floor(topH * 0.30)))
+    ui.drawCircle(compC, compR, t.btnBorder, 20, 1.2)
+    local hdg = (cC and cC.compass) or ((timer or 0) * 0.4)
+    local nx, ny = math.sin(hdg) * (compR - 3), -math.cos(hdg) * (compR - 3)
+    ui.drawLine(compC, compC + vec2(nx, ny), alpAmb, 2.0)
+    ui.drawLine(compC, compC - vec2(nx * 0.6, ny * 0.6), t.accent, 1.5)
+    ui.drawCircleFilled(compC, 2.2, t.titleText, 8)
+
+    pushFontStyle("small")
+    ui.setCursor(vec2(rx + 8, y0 + 7))
+    ui.textColored("GPS NAV", t.accent)
+    local spdStr = string.format("%d km/h", math.floor(((cC and cC.speedKmh) or 0) + 0.5))
+    ui.setCursor(vec2(rx + rightW - ui.measureText(spdStr).x - 8, y0 + topH - 18))
+    ui.textColored(spdStr, t.titleText)
+    popFontStyle()
+
+    -- BOTTOM HALF: 3x2 Illuminated 2-DIN Touch-Screen Source Keypad
+    local padY = y0 + topH + 6
+    local padH = h - topH - 32
+    local keyW = math.floor((w - 12) / 3)
+    local keyH = math.max(26, math.floor((padH - 6) / 2))
+    for idx, sec in ipairs(sections) do
+      local cIdx = (idx - 1) % 3
+      local rIdx = math.floor((idx - 1) / 3)
+      local kx = x0 + cIdx * (keyW + 6)
+      local ky = padY + rIdx * (keyH + 6)
+      local hov = isHovered(kx, ky, keyW, keyH)
+      ui.drawRectFilled(vec2(kx, ky), vec2(kx + keyW, ky + keyH), hov and t.btnHover or t.btnBg, 3)
+      ui.drawRect(vec2(kx, ky), vec2(kx + keyW, ky + keyH), hov and t.accent or (sec.primary and alpAmb or t.btnBorder), 3, hov and 1.3 or 1.0)
+      -- Glowing Alpine tactile button LED bar at top of key
+      ui.drawRectFilled(vec2(kx + 6, ky + 3), vec2(kx + keyW - 6, ky + 5.5), (hov or sec.primary) and alpAmb or t.accent, 1)
+
       pushFontStyle("small")
-      ui.setCursor(vec2(cx + 18, cy + 23))
-      ui.textColored(sec.desc, t.textMuted)
+      local lbl = sec.title
+      ui.setCursor(vec2(kx + math.max(4, math.floor((keyW - ui.measureText(lbl).x) * 0.5)), ky + math.max(8, math.floor((keyH - 10) * 0.5))))
+      ui.textColored(lbl, (hov or sec.primary) and t.titleText or t.textPrimary)
       popFontStyle()
       if hov and ui.mouseClicked(ui.MouseButton.Left) then onSelect(sec.target) end
     end
 
-    -- Soft-Key Strip + Music-Reactive 24-Band DSP Spectrum EQ
-    local skY = y0 + h - 52
+    -- Bottom DIN Hard-Keys
+    local dkY = y0 + h - 22
     local qW = math.floor((w - 12) / 3)
-    if drawBtn(vec2(x0, skY), vec2(qW, 22), "SYNC (!lb)", false, "small") then sendCmd("LB"); navigateToPage("hud") end
-    if drawBtn(vec2(x0 + qW + 6, skY), vec2(qW, 22), "GATE SYNC", false, "small") then sendCmd("SYNCARM"); navigateToPage("hud") end
-    if drawBtn(vec2(x0 + (qW + 6) * 2, skY), vec2(w - (qW + 6) * 2, 22), "DEMO BOOT", false, "small") then
+    if drawBtn(vec2(x0, dkY), vec2(qW, 20), "SYNC (!lb)", false, "small") then sendCmd("LB"); navigateToPage("hud") end
+    if drawBtn(vec2(x0 + qW + 6, dkY), vec2(qW, 20), "GATE SYNC", false, "small") then sendCmd("SYNCARM"); navigateToPage("hud") end
+    if drawBtn(vec2(x0 + (qW + 6) * 2, dkY), vec2(w - (qW + 6) * 2, 20), "DEMO BOOT", false, "small") then
       animState.previewBootStyle = "alpine"; animState.bootReturnPage = "menu"; animState.bootTimer = 0; animState.bootDur = nextBootDuration()
-    end
-
-    local eqBase = y0 + h - 4
-    local cols = 24
-    local step = math.floor((w - 8) / cols)
-    local phase = musicOn and ((media.trackProgress or 0) * 420.0 + (timer or 0) * 6.5) or ((timer or 0) * 2.2)
-    for c = 1, cols do
-      local ex = x0 + 4 + (c - 1) * step
-      local wv = musicOn and math.min(1, math.abs(math.sin(phase + c * 0.55)) * 0.65 + math.abs(math.cos(phase * 1.4 - c * 0.9)) * 0.45) or (0.14 + 0.08 * math.abs(math.sin(phase + c * 0.4)))
-      local bh = 2 + math.floor(wv * 16)
-      ui.drawRectFilled(vec2(ex, eqBase - bh), vec2(ex + math.max(2, step - 2), eqBase), (wv > 0.76) and alpAmb or t.accent, 0)
     end
   end,
   appLoaderPage = function(pos, sz, registry, t)
