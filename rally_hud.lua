@@ -1719,6 +1719,148 @@ THEME_RENDERERS.wrc_dark = {
   end
 }
 
+-- ALPINE CVA (alpine) Motorized Wide-Screen Head-Unit Suite
+THEME_RENDERERS.alpine = {
+  hoverRate = 10,
+  cascadeRate = 3.8,
+  frame = function(pos, sz, t)
+    local x0, y0, x1, y1 = pos.x, pos.y, pos.x + sz.x, pos.y + sz.y
+    local alpAmb = rgbm(1.00, 0.62, 0.14, 0.90)
+    ui.drawRectFilled(pos, pos + sz, t.winBg, 4)
+    ui.drawRect(pos, pos + sz, t.winBorder, 4, 1.4)
+    ui.drawRectFilled(vec2(x0 + 2, y0 + 1), vec2(x1 - 2, y0 + 3.5), t.accent, 2)
+    -- Bottom Single-DIN backlit deck keys
+    local dinY, keys = y1 - 7, 6
+    local kW = math.min(28, math.floor((sz.x - 44 - (keys - 1) * 5) / keys))
+    if kW >= 8 then
+      for k = 1, keys do
+        local kx = x0 + 14 + (k - 1) * (kW + 5)
+        ui.drawRectFilled(vec2(kx, dinY), vec2(kx + kW, dinY + 3.5), (k == 1) and alpAmb or rgbm(t.accent.r, t.accent.g, t.accent.b, 0.65), 1)
+      end
+    end
+  end,
+  header = function(winPos, winSize, hdrH, verEndX, rightLimitX, t)
+    local gx = verEndX + 10
+    if gx + 96 < rightLimitX then
+      local h, gy = 10, winPos.y + math.floor((hdrH - 10) * 0.5)
+      for ch = 0, 4 do
+        local sx = gx + ch * 5
+        ui.pathClear()
+        ui.pathLineTo(vec2(sx + 3, gy))
+        ui.pathLineTo(vec2(sx + 6, gy))
+        ui.pathLineTo(vec2(sx + 3, gy + h))
+        ui.pathLineTo(vec2(sx, gy + h))
+        ui.pathFillConvex((ch == 0) and rgbm(1.00, 0.62, 0.14, 1.0) or t.accent)
+      end
+      ui.setCursor(vec2(gx + 32, winPos.y + math.max(7, math.floor((hdrH - ui.measureText("Ag").y) * 0.5))))
+      ui.textColored("CVA-1014R", t.accent)
+    end
+  end,
+  launchBar = function(barPos, barSize, smallLineH, t)
+    local x0, y0, x1, y1 = barPos.x, barPos.y, barPos.x + barSize.x, barPos.y + barSize.y
+    local textY = y0 + math.max(2, math.floor((barSize.y - smallLineH) * 0.5))
+    local alpAmb = rgbm(1.00, 0.62, 0.14, 1.0)
+    ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, 3)
+    ui.drawRect(barPos, barPos + barSize, t.btnBorder, 3, 1.0)
+    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + 3, y1 - 2), alpAmb, 1)
+    pushFontStyle("small")
+    if armDesynced then
+      ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, 3)
+      ui.setCursor(vec2(x0 + 10, textY))
+      ui.textColored("SYS ERR // RE-ARM AT START", rgbm(1, 0.95, 0.95, 1))
+    elseif stageArmed then
+      ui.drawRectFilled(barPos, barPos + barSize, serverConfirmedArm and t.armedBg or t.syncingBg, 3)
+      ui.setCursor(vec2(x0 + 10, textY))
+      ui.textColored(serverConfirmedArm and "NAV LOCK // LAUNCH ARMED - GO!" or "NAV SYNC // LINKING DECK...", rgbm(0.95, 1, 0.96, 1))
+    elseif holdTimer > 0 then
+      local pct = math.min(1, holdTimer / armDuration)
+      ui.drawRectFilled(barPos, vec2(x0 + barSize.x * pct, y1), t.syncingBg, 3)
+      ui.setCursor(vec2(x0 + 10, textY))
+      ui.textColored(string.format("LOCKING TRK 01... %d%%", math.floor(pct * 100)), rgbm(1, 0.96, 0.88, 1))
+    else
+      local cC = ac.getCar(0)
+      local sp = cC and cC.splinePosition or 0
+      local delta = math.abs(signedSplineDelta(sp, targetStartSp or 0))
+      local inZone = delta <= (startTolerance or 0.0045)
+      ui.setCursor(vec2(x0 + 10, textY))
+      ui.textColored(inZone and "TRK 01: START BOX (Hold Handbrake 1.5s)" or string.format("NAV POS: %.3f // TGT: %.3f", sp, targetStartSp or 0), inZone and t.accent or t.textMuted)
+      -- 8-segment VFD signal proximity meter on the right
+      local sig = math.max(0, math.min(8, math.floor((1.0 - math.min(1, delta / 0.04)) * 8 + 0.5)))
+      for b = 1, 8 do
+        local bx = x1 - 54 + (b - 1) * 6
+        local col = (b <= sig) and ((b >= 7) and alpAmb or t.accent) or t.btnBg
+        ui.drawRectFilled(vec2(bx, y0 + 5), vec2(bx + 4, y1 - 5), col, 1)
+      end
+    end
+    popFontStyle()
+  end,
+  timerStrip = function(stPos, contentW, tSizeMode, t)
+    local liveMs = telRec.active and (ac.getCar(0) and ac.getCar(0).lapTimeMs or (telRec.runElapsed * 1000)) or lastRunTimeMs
+    local stateLbl = telRec.active and "PLAY" or (telRec.finishedRun and "FIN" or "STBY")
+    local alpAmb = rgbm(1.00, 0.62, 0.14, 1.0)
+    local stateCol = telRec.active and t.accent or (telRec.finishedRun and alpAmb or t.textMuted)
+    local timeStr = formatLiveTimer(liveMs)
+    local timerRole = (tSizeMode == "large") and "huge" or ((tSizeMode == "medium") and "title" or "small")
+    pushFontStyle(timerRole)
+    local timerTextH = ui.measureText(timeStr).y
+    popFontStyle()
+    pushFontStyle("small")
+    local splitLineH = ui.measureText("Ag").y
+    local badgeW = ui.measureText("[" .. stateLbl .. "]").x
+    popFontStyle()
+
+    local secTopOff = math.ceil(timerTextH) + 10
+    local bH = math.max(24, math.ceil(splitLineH * 2) + 6)
+    local stripH = secTopOff + bH + 6
+    ui.drawRectFilled(stPos, stPos + vec2(contentW, stripH), t.cardBg, 3)
+    ui.drawRect(stPos, stPos + vec2(contentW, stripH), t.btnBorder, 3, 1.0)
+    ui.drawRectFilled(stPos + vec2(2, 1), vec2(stPos.x + contentW - 2, stPos.y + 3), t.accent, 1)
+
+    ui.setCursor(stPos + vec2(10, 4))
+    pushFontStyle(timerRole)
+    ui.textColored((tSizeMode == "small") and ("CVA CHRONO // " .. timeStr) or timeStr, stateCol)
+    popFontStyle()
+    ui.setCursor(vec2(stPos.x + contentW - badgeW - 10, stPos.y + 4 + math.max(0, math.floor((timerTextH - splitLineH) * 0.5))))
+    pushFontStyle("small")
+    ui.textColored("[" .. stateLbl .. "]", stateCol)
+    popFontStyle()
+
+    local pbSplits = refSectorsByBucket[string.lower(ac.getCarID(0) or "")]
+    local boxW = math.floor((contentW - 48) / 9)
+    local bY, prevCum = stPos.y + secTopOff, 0
+    for s = 1, 9 do
+      local bx = stPos.x + 8 + (s - 1) * (boxW + 4)
+      local cum = telRec.sectors[s] or 0
+      local hit = cum > 0
+      local splitVal = hit and math.max(0, cum - prevCum) or 0
+      if hit then prevCum = cum end
+      local pbVal = (pbSplits and pbSplits[s] and pbSplits[s] > 0) and pbSplits[s] or nil
+      local delta = (hit and pbVal) and (splitVal - pbVal) or nil
+      local isF = not (delta ~= nil and delta > 0.005)
+      ui.drawRectFilled(vec2(bx, bY), vec2(bx + boxW, bY + bH), not hit and t.secIdleBg or (isF and t.secFastBg or t.secSlowBg), 2)
+      -- VFD phosphor top cap
+      ui.drawRectFilled(vec2(bx, bY), vec2(bx + boxW, bY + 2), not hit and t.btnBorder or (isF and t.accent or alpAmb), 0)
+      ui.setCursor(vec2(bx + 4, bY + 3))
+      pushFontStyle("small")
+      ui.textColored("S" .. s, t.textMain)
+      ui.setCursor(vec2(bx + 4, bY + math.floor(bH * 0.48)))
+      ui.textColored(not hit and "--" or (delta and string.format("%+.2f", delta) or string.format("%.2f", splitVal)), not hit and t.secIdleTx or (isF and t.secFastTx or t.secSlowTx))
+      popFontStyle()
+    end
+    return stripH
+  end,
+  telCard = function(pX, y, cW, h, title, lX, t)
+    local alpAmb = rgbm(1.00, 0.62, 0.14, 1.0)
+    ui.drawRectFilled(vec2(pX, y), vec2(pX + cW, y + h), t.cardBg, 3)
+    ui.drawRect(vec2(pX, y), vec2(pX + cW, y + h), t.btnBorder, 3, 1.0)
+    ui.drawRectFilled(vec2(pX, y + 3), vec2(pX + 3, y + math.floor(h * 0.5)), t.accent, 0)
+    ui.drawRectFilled(vec2(pX, y + math.floor(h * 0.5)), vec2(pX + 3, y + h - 3), alpAmb, 0)
+    ui.setCursor(vec2(lX, y + 4))
+    pushFontStyle("small")
+    ui.textColored(title, t.cardTitle)
+    popFontStyle()
+  end
+}
 
 
 local function drawCornerSignature(winPos, winSize, t)
