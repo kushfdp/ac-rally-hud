@@ -13,6 +13,10 @@ local activePage, activeAppletId, activeAppletTitle = "hud", nil, ""
 local loadedApplets = {}
 local appLoaderState = {
   activeBuiltin = nil,
+  winOpen = false,
+  winPos = vec2(564, 180),
+  dragging = false,
+  dragOffset = vec2(0, 0),
   treePhase = "idle",
   treeTimer = 0,
   treeDropDelay = 2.0,
@@ -2336,12 +2340,7 @@ THEME_RENDERERS.alpine = {
       appLoaderState.alpineIdx = ((selIdx - 2) % total) + 1
     end
     if drawBtn(vec2(x0 + sideW + 6, navY), vec2(midW, 24), "LOAD: " .. registry[selIdx].title, true, "small") then
-      local app = registry[selIdx]
-      if app.kind == "builtin" then
-        appLoaderState.activeBuiltin = app.id; appLoaderState.treePhase = "idle"
-      else
-        loadExternalApplet(app.module); activeAppletId = app.module; activeAppletTitle = app.title; navigateToPage("applet")
-      end
+      openAppPopout(registry[selIdx])
     end
     if drawBtn(vec2(x0 + w - sideW, navY), vec2(sideW, 24), "NEXT >>", false, "small") then
       appLoaderState.alpineIdx = (selIdx % total) + 1
@@ -3975,15 +3974,7 @@ THEME_RENDERERS.sony = {
       ui.textColored(app.title, hov and t.titleText or t.textPrimary)
       popFontStyle()
       if hov and ui.mouseClicked(ui.MouseButton.Left) then
-        if app.kind == "builtin" then
-          appLoaderState.activeBuiltin = app.id
-          appLoaderState.treePhase = "idle"
-        else
-          loadExternalApplet(app.module)
-          activeAppletId = app.module
-          activeAppletTitle = app.title
-          navigateToPage("applet")
-        end
+        openAppPopout(app)
       end
     end
 
@@ -5780,6 +5771,92 @@ local function drawBuiltinBootBench(sx, sy, sw, smallBtnH, gap, t)
   return cardH + gap
 end
 
+local function openAppPopout(app)
+  if not app then return end
+  if not appLoaderState.winOpen then
+    appLoaderState.winPos = vec2(winPos.x + winWidth + 12, winPos.y)
+  end
+  appLoaderState.winOpen = true
+  if app.kind == "builtin" then
+    appLoaderState.activeBuiltin = app.id
+    appLoaderState.treePhase = "idle"
+    activeAppletId = nil
+  else
+    appLoaderState.activeBuiltin = nil
+    loadExternalApplet(app.module)
+    activeAppletId = app.module
+    activeAppletTitle = app.title
+  end
+end
+
+local function drawAppPopoutWindow(frameDt)
+  if not appLoaderState.winOpen then return end
+  if not appLoaderState.activeBuiltin and not activeAppletId then
+    appLoaderState.winOpen = false
+    return
+  end
+  local t = getTheme()
+  local isBoot = (appLoaderState.activeBuiltin == "boot_bench")
+  local isTree = (appLoaderState.activeBuiltin == "react_tree")
+  local wSz = vec2(420, isBoot and 196 or (isTree and 180 or 260))
+  local mp = ui.mousePos()
+
+  local inH = mp.x >= appLoaderState.winPos.x and mp.x <= (appLoaderState.winPos.x + wSz.x - 32)
+          and mp.y >= appLoaderState.winPos.y and mp.y <= (appLoaderState.winPos.y + 28)
+  if inH and ui.mouseClicked(ui.MouseButton.Left) then
+    appLoaderState.dragging = true
+    appLoaderState.dragOffset = mp - appLoaderState.winPos
+  end
+  if appLoaderState.dragging then
+    if ui.mouseDown(ui.MouseButton.Left) then
+      appLoaderState.winPos = mp - appLoaderState.dragOffset
+    else
+      appLoaderState.dragging = false
+    end
+  end
+
+  drawWinFrame(appLoaderState.winPos, wSz)
+  local titleStr = isTree and "[APP] LAUNCH LIGHT TRAINER"
+    or (isBoot and "[APP] BOOT SCREEN BENCH"
+    or ("[APP] " .. string.upper(activeAppletTitle ~= "" and activeAppletTitle or "MODULE")))
+  ui.setCursor(appLoaderState.winPos + vec2(12, 6))
+  pushFontStyle("title")
+  ui.textColored(titleStr, t.accent)
+  popFontStyle()
+
+  if drawBtn(appLoaderState.winPos + vec2(wSz.x - 32, 6), vec2(24, 20), "X", false, "small") then
+    appLoaderState.winOpen = false
+    appLoaderState.activeBuiltin = nil
+    activeAppletId = nil
+    return
+  end
+
+  local bx, by, bw = appLoaderState.winPos.x + 12, appLoaderState.winPos.y + 36, wSz.x - 24
+  if isTree then
+    drawBuiltinReactTree(bx, by, bw, 22, 14, 6, t)
+  elseif isBoot then
+    drawBuiltinBootBench(bx, by, bw, 22, 6, t)
+  else
+    local entry = activeAppletId and loadedApplets[activeAppletId] or nil
+    if entry and entry.ok and entry.mod and entry.mod.drawUI then
+      local ctx = {
+        theme = t, car = ac.getCar(0), sim = ac.getSim(), sendCmd = sendCmd,
+        pushFont = pushFontStyle, popFont = popFontStyle, drawBtn = drawBtn, drawCard = drawAccentCard,
+        back = function() appLoaderState.winOpen = false; activeAppletId = nil end
+      }
+      pcall(entry.mod.drawUI, vec2(bx, by), vec2(bw, wSz.y - 46), frameDt or 0.016, ctx)
+    else
+      drawAccentCard(bx, by, bw, 68, t)
+      pushFontStyle("small")
+      ui.setCursor(vec2(bx + 10, by + 10))
+      ui.textColored("EXTERNAL LUA MODULE SLOT", t.cardTitle)
+      ui.setCursor(vec2(bx + 10, by + 30))
+      ui.textColored((entry and entry.err) or "Place .lua module in server script folder to enable.", t.textPrimary)
+      popFontStyle()
+    end
+  end
+end
+
 local function drawAppLoaderPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
   local tr = getActiveThemeRenderer()
   if isThemeFxEnabled() and tr and tr.appLoaderPage then
@@ -5834,18 +5911,9 @@ local function drawAppLoaderPage(winSize, viewTop, viewBot, viewH, btnH, smallLi
     ui.setCursor(vec2(bPos.x + math.max(4, math.floor((badgeW - ui.measureText(statusLbl).x) * 0.5)), bPos.y + 3))
     ui.textColored(statusLbl, statusCol)
 
-    local btnLbl = (isBuiltin and appLoaderState.activeBuiltin == app.id) and "Active" or "Launch"
-    if drawBtn(vec2(ix + iw - launchW, curY + 4), vec2(launchW, smallBtnH), btnLbl, btnLbl == "Active", "small") then
-      if isBuiltin then
-        appLoaderState.activeBuiltin = (appLoaderState.activeBuiltin == app.id) and nil or app.id
-        appLoaderState.treePhase = "idle"
-        scrollY = 0
-      else
-        local loaded = loadExternalApplet(app.module)
-        activeAppletId = app.module
-        activeAppletTitle = app.title
-        navigateToPage("applet")
-      end
+    local isOpen = appLoaderState.winOpen and ((isBuiltin and appLoaderState.activeBuiltin == app.id) or (not isBuiltin and activeAppletId == app.module))
+    if drawBtn(vec2(ix + iw - launchW, curY + 4), vec2(launchW, smallBtnH), isOpen and "Open" or "Launch", isOpen, "small") then
+      openAppPopout(app)
     end
 
     ui.setCursor(vec2(ix + 2, curY + 6 + smallBtnH + 2))
@@ -6761,6 +6829,7 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     end
     drawTelemetryWindow()
     drawLicenseViewerWindow()
+    drawAppPopoutWindow(frameDt)
     return
   end
 
@@ -7108,6 +7177,7 @@ if #currentList == 0 then
   ui.drawLine(br - vec2(7, 3), br - vec2(3, 7), t.textMuted, 1.5)
   drawTelemetryWindow()
   drawLicenseViewerWindow()
+  drawAppPopoutWindow(frameDt)
 end
 
 
