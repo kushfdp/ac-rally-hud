@@ -4233,8 +4233,274 @@ THEME_RENDERERS.apexi = {
     pushFontStyle("small")
     ui.textColored(title, t.accent)
     popFontStyle()
+  end,
+  socialBg = function(pos, sz, t)
+    ui.drawLine(vec2(pos.x + 2, pos.y + 14), vec2(pos.x + 18, pos.y + 2), t.accent, 1.8)
+    ui.drawLine(vec2(pos.x + sz.x - 18, pos.y + sz.y - 2), vec2(pos.x + sz.x - 2, pos.y + sz.y - 14), t.accent, 1.8)
+  end,
+  optionsBounds = function(wPos, wSz, vTop, vBot, vH, t)
+    local x0, y0, w = wPos.x + 12, vTop + 2, wSz.x - 24
+    local sideW = math.floor(w * 0.28)
+    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + sideW, y0 + vH - 4), t.cardBg, 2)
+    ui.drawRect(vec2(x0, y0), vec2(x0 + sideW, y0 + vH - 4), t.btnBorder, 2, 1.0)
+    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + sideW, y0 + 3), t.accent, 0)
+
+    -- A'PEXi delta-A wing + speed-slash emblem
+    local lx, ly = x0 + 10, y0 + 10
+    ui.drawLine(vec2(lx, ly + 14), vec2(lx + 8, ly + 1), t.titleText, 2.0)
+    ui.drawLine(vec2(lx + 8, ly + 1), vec2(lx + 13, ly + 14), t.titleText, 2.0)
+    ui.drawLine(vec2(lx - 2, ly + 10), vec2(lx + 16, ly + 7), t.accent, 1.8)
+
+    pushFontStyle("title")
+    ui.setCursor(vec2(x0 + 30, y0 + 8)); ui.textColored("RSM", t.titleText)
+    ui.setCursor(vec2(x0 + 10, y0 + 30)); ui.textColored("GP-SPEC", t.accent)
+    popFontStyle()
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 10, y0 + 54)); ui.textColored("2D G-SENSOR", t.textMuted)
+    popFontStyle()
+
+    -- Miniature 2D G-Target Reticle inside left panel
+    local gC = vec2(x0 + math.floor(sideW * 0.5), y0 + vH - 44)
+    local gR = math.min(28, math.floor(sideW * 0.34))
+    ui.drawCircle(gC, gR, t.btnBorder, 18, 1.0)
+    ui.drawCircle(gC, math.floor(gR * 0.5), t.accent, 14, 1.0)
+    ui.drawLine(vec2(gC.x - gR - 3, gC.y), vec2(gC.x + gR + 3, gC.y), t.btnBorder, 1.0)
+    ui.drawLine(vec2(gC.x, gC.y - gR - 3), vec2(gC.x, gC.y + gR + 3), t.btnBorder, 1.0)
+    ui.drawCircleFilled(gC + vec2(math.sin((timer or 0) * 2.2) * 6, math.cos((timer or 0) * 1.7) * 5), 3.0, t.accent, 8)
+    return { x = x0 + sideW + 6, y = y0, w = w - sideW - 6, backLabel = "< EXIT RSM-GP MENU" }
+  end,
+  optionsCard = function(cx, cy, cw, ch, t)
+    ui.drawRectFilled(vec2(cx, cy), vec2(cx + cw, cy + ch), t.cardBg, 2)
+    ui.drawRect(vec2(cx, cy), vec2(cx + cw, cy + ch), t.btnBorder, 2, 1.0)
+    ui.pathClear()
+    ui.pathLineTo(vec2(cx, cy)); ui.pathLineTo(vec2(cx + 12, cy))
+    ui.pathLineTo(vec2(cx + 4, cy + 16)); ui.pathLineTo(vec2(cx, cy + 16))
+    ui.pathFillConvex(t.accent)
+  end,
+  menuPage = function(pos, sz, sections, onSelect, t)
+    local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
+    local pkSpd = math.floor((telRec.topSpeed or 0) + 0.5)
+    local pkG = math.max(telRec.maxLatG or 0, telRec.maxBrakeG or 0)
+
+    -- Top RSM-GP Peak Memory Banner + Stepped Exponential Curve Strip
+    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 28), t.cardBg, 2)
+    ui.drawRect(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 28), t.winBorder, 2, 1.0)
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 10, y0 + 8))
+    ui.textColored(string.format("APEXi RSM-GP // PK:%dkm/h | MAX:%.2fG", pkSpd, pkG), t.accent)
+    popFontStyle()
+
+    -- Stepped Exponential Curve on right of header
+    local bars = 12
+    local bx0 = x0 + w - (bars * 7) - 8
+    for b = 1, bars do
+      local bh = 3 + math.floor(math.pow(b / bars, 1.5) * 14)
+      local lit = b <= (8 + math.floor(math.sin((timer or 0) * 3.0) * 3))
+      ui.drawRectFilled(vec2(bx0 + (b - 1) * 7, y0 + 24 - bh), vec2(bx0 + (b - 1) * 7 + 5, y0 + 24), lit and ((b >= 11) and t.titleText or t.accent) or t.btnBg, 0)
+    end
+
+    -- 2x3 Angled Crimson Speed-Wedge Tactical Tiles
+    local gridY = y0 + 34
+    local gridH = h - 66
+    local colW = math.floor((w - 8) / 2)
+    local rowH = math.max(38, math.floor((gridH - 12) / 3))
+    for idx, sec in ipairs(sections) do
+      local cx = x0 + ((idx - 1) % 2) * (colW + 8)
+      local cy = gridY + math.floor((idx - 1) / 2) * (rowH + 6)
+      local hov = isHovered(cx, cy, colW, rowH)
+      ui.drawRectFilled(vec2(cx, cy), vec2(cx + colW, cy + rowH), hov and t.btnHover or t.cardBg, 2)
+      ui.drawRect(vec2(cx, cy), vec2(cx + colW, cy + rowH), hov and t.accent or t.btnBorder, 2, hov and 1.3 or 0.9)
+      -- Aggressive crimson speed-wedge
+      ui.pathClear()
+      ui.pathLineTo(vec2(cx, cy)); ui.pathLineTo(vec2(cx + 12, cy))
+      ui.pathLineTo(vec2(cx + 6, cy + rowH)); ui.pathLineTo(vec2(cx, cy + rowH))
+      ui.pathFillConvex((hov or sec.primary) and t.accent or t.btnBorder)
+
+      pushFontStyle("main")
+      ui.setCursor(vec2(cx + 16, cy + 5))
+      ui.textColored("M-0" .. idx .. " // " .. sec.title, hov and t.accent or t.titleText)
+      popFontStyle()
+      pushFontStyle("small")
+      ui.setCursor(vec2(cx + 14, cy + 23))
+      ui.textColored(sec.desc, t.textMuted)
+      popFontStyle()
+      if hov and ui.mouseClicked(ui.MouseButton.Left) then onSelect(sec.target) end
+    end
+
+    -- Bottom RSM Sprint Keys
+    local bY = y0 + h - 24
+    local qW = math.floor((w - 12) / 3)
+    if drawBtn(vec2(x0, bY), vec2(qW, 22), "SYNC (!lb)", false, "small") then sendCmd("LB"); navigateToPage("hud") end
+    if drawBtn(vec2(x0 + qW + 6, bY), vec2(qW, 22), "0-100 GATE", false, "small") then sendCmd("SYNCARM"); navigateToPage("hud") end
+    if drawBtn(vec2(x0 + (qW + 6) * 2, bY), vec2(w - (qW + 6) * 2, 22), "G-CAL BOOT", false, "small") then
+      animState.previewBootStyle = "apexi"; animState.bootReturnPage = "menu"; animState.bootTimer = 0; animState.bootDur = nextBootDuration()
+    end
+  end,
+  appLoaderPage = function(pos, sz, registry, t)
+    local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 4, y0 + 4))
+    ui.textColored("APEXi RSM-GP // BALLISTIC & SPRINT MODULES", t.accent)
+    popFontStyle()
+
+    -- 2-Column Aggressive Tactical Card Matrix
+    local colW = math.floor((w - 8) / 2)
+    local cardH = 62
+    local startY = y0 + 22
+    for idx, app in ipairs(registry) do
+      local cx = x0 + ((idx - 1) % 2) * (colW + 8)
+      local cy = startY + math.floor((idx - 1) / 2) * (cardH + 6)
+      local hov = isHovered(cx, cy, colW, cardH)
+      ui.drawRectFilled(vec2(cx, cy), vec2(cx + colW, cy + cardH), hov and t.btnHover or t.cardBg, 2)
+      ui.drawRect(vec2(cx, cy), vec2(cx + colW, cy + cardH), hov and t.accent or t.btnBorder, 2, 1.1)
+      ui.pathClear()
+      ui.pathLineTo(vec2(cx, cy)); ui.pathLineTo(vec2(cx + 11, cy))
+      ui.pathLineTo(vec2(cx + 5, cy + cardH)); ui.pathLineTo(vec2(cx, cy + cardH))
+      ui.pathFillConvex(t.accent)
+
+      pushFontStyle("small")
+      ui.setCursor(vec2(cx + 15, cy + 5))
+      ui.textColored("GP-0" .. idx .. " // " .. app.title, t.titleText)
+      local dTxt = app.desc
+      while #dTxt > 8 and ui.measureText(dTxt).x > (colW - 22) do
+        dTxt = string.sub(dTxt, 1, #dTxt - 4) .. ".."
+      end
+      ui.setCursor(vec2(cx + 15, cy + 21))
+      ui.textColored(dTxt, t.textMuted)
+      local isBuiltin = (app.kind == "builtin")
+      local isOpen = appLoaderState.winOpen and ((isBuiltin and appLoaderState.activeBuiltin == app.id) or (not isBuiltin and activeAppletId == app.module))
+      if drawBtn(vec2(cx + 15, cy + 38), vec2(colW - 22, 20), isOpen and "ACTIVE" or "ENGAGE", isOpen, "small") then
+        openAppPopout(app)
+      end
+      popFontStyle()
+    end
+
+    if drawBtn(vec2(x0, y0 + h - 26), vec2(w, 24), "< EXIT RSM-GP MENU", true, "small") then navigateToPage("menu") end
+    maxScrollY = 0
+  end,
+  trackInfoPage = function(pos, sz, info, t)
+    local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
+    -- Top Card with Live 2D Ballistic G-Sensor Scope on Left
+    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 104), t.cardBg, 2)
+    ui.drawRect(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 104), t.winBorder, 2, 1.0)
+    local gC = vec2(x0 + 46, y0 + 54)
+    local gR = 34
+    ui.drawCircle(gC, gR, t.btnBorder, 20, 1.1)
+    ui.drawCircle(gC, math.floor(gR * 0.5), t.btnBorder, 16, 1.0)
+    ui.drawLine(vec2(gC.x - gR - 2, gC.y), vec2(gC.x + gR + 2, gC.y), t.btnBorder, 1.0)
+    ui.drawLine(vec2(gC.x, gC.y - gR - 2), vec2(gC.x, gC.y + gR + 2), t.btnBorder, 1.0)
+    local cC = ac.getCar(0)
+    local ax = (cC and cC.acceleration and cC.acceleration.x) or 0
+    local az = (cC and cC.acceleration and cC.acceleration.z) or 0
+    local gx = math.max(-1, math.min(1, ax / 1.6)) * (gR - 3)
+    local gy = math.max(-1, math.min(1, -az / 1.6)) * (gR - 3)
+    ui.drawLine(gC, gC + vec2(gx, gy), t.accent, 1.5)
+    ui.drawCircleFilled(gC + vec2(gx, gy), 3.5, t.titleText, 10)
+
+    local rx = x0 + 96
+    local rw = w - 104
+    pushFontStyle("small")
+    ui.setCursor(vec2(rx, y0 + 7))
+    ui.textColored("RSM-GP // " .. string.upper(info.trackName), t.accent)
+    local clkTxt = info.clock
+    ui.setCursor(vec2(x0 + w - ui.measureText(clkTxt).x - 10, y0 + 7))
+    ui.textColored(clkTxt, t.titleText)
+    popFontStyle()
+
+    local kW = math.floor((rw - 18) / 4)
+    local gripCol = (info.grip >= 96) and t.gainText or ((info.grip >= 90) and t.accent or t.gapText)
+    for idx, k in ipairs({
+      { lbl = "GRIP", val = tostring(info.grip) .. "%", col = gripCol },
+      { lbl = "ROAD", val = tostring(info.roadTemp) .. "C", col = t.titleText },
+      { lbl = "AIR",  val = tostring(info.ambTemp) .. "C", col = t.textPrimary },
+      { lbl = "WIND", val = string.format("%d%s", info.windSpeed, info.windDir), col = t.accent }
+    }) do
+      local kx = rx + (idx - 1) * (kW + 6)
+      ui.drawRectFilled(vec2(kx, y0 + 26), vec2(kx + kW, y0 + 72), t.btnBg, 2)
+      pushFontStyle("main")
+      ui.setCursor(vec2(kx + math.max(2, math.floor((kW - ui.measureText(k.val).x) * 0.5)), y0 + 32))
+      ui.textColored(k.val, k.col)
+      popFontStyle()
+      pushFontStyle("small")
+      ui.setCursor(vec2(kx + math.max(2, math.floor((kW - ui.measureText(k.lbl).x) * 0.5)), y0 + 54))
+      ui.textColored(k.lbl, t.textMuted)
+      popFontStyle()
+    end
+    pushFontStyle("small")
+    ui.setCursor(vec2(rx, y0 + 80))
+    ui.textColored("GATE: " .. info.node.gate, t.textMuted)
+    popFontStyle()
+
+    local wy = y0 + 110
+    ui.drawRectFilled(vec2(x0, wy), vec2(x0 + w, wy + 96), t.cardBg, 2)
+    ui.drawRect(vec2(x0, wy), vec2(x0 + w, wy + 96), t.winBorder, 2, 1.0)
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 10, wy + 6))
+    ui.textColored("METEO RADAR // MARKOV FORECAST", t.accent)
+    if drawBtn(vec2(x0 + w - 84, wy + 4), vec2(74, 20), "Re-Scan", false, "small") then rollMarkovForecast(info.curWeather, true) end
+    popFontStyle()
+
+    local isBlending = (info.transition > 0.02 and info.nextWeather ~= info.curWeather)
+    local nextId = isBlending and info.nextWeather or info.forecast.predictedId
+    local riskCol = (info.node.risk == "HIGH") and t.accent or ((info.node.risk == "MED") and t.titleText or t.gainText)
+    local halfW = math.floor((w - 26) / 2)
+    ui.drawRectFilled(vec2(x0 + 10, wy + 28), vec2(x0 + 10 + halfW, wy + 72), t.btnBg, 2)
+    ui.drawRectFilled(vec2(x0 + 16 + halfW, wy + 28), vec2(x0 + w - 10, wy + 72), t.btnBg, 2)
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 16, wy + 31)); ui.textColored("CURRENT", t.textMuted)
+    ui.setCursor(vec2(x0 + 22 + halfW, wy + 31)); ui.textColored(isBlending and "INCOMING" or "NEXT UP", riskCol)
+    popFontStyle()
+    pushFontStyle("title")
+    ui.setCursor(vec2(x0 + 16, wy + 46)); ui.textColored(weatherLabel(info.curWeather), t.titleText)
+    ui.setCursor(vec2(x0 + 22 + halfW, wy + 46)); ui.textColored(weatherLabel(nextId), riskCol)
+    popFontStyle()
+
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 10, wy + 76))
+    if isBlending then
+      ui.textColored(string.format("FRONT SHIFT: %d%% COMPLETE", math.floor(info.transition * 100)), t.textPrimary)
+    else
+      local fc = info.forecast
+      ui.textColored(string.format("OUTLOOK (~%dm): %s (%d%%)  |  ALT: %s (%d%%)", fc.etaMins, weatherLabel(nextId), fc.predictedProb, weatherLabel(fc.runnerUpId), fc.runnerUpProb), t.textPrimary)
+    end
+    if drawBtn(vec2(x0, wy + 104), vec2(w, 26), "< EXIT RSM-GP MENU", true, "small") then navigateToPage("menu") end
+    popFontStyle()
+    maxScrollY = 0
+  end,
+  helpPage = function(pos, sz, hInfo, t)
+    local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
+    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + w, y0 + h - 34), t.cardBg, 2)
+    ui.drawRect(vec2(x0, y0 + 2), vec2(x0 + w, y0 + h - 34), t.winBorder, 2, 1.0)
+    ui.pathClear()
+    ui.pathLineTo(vec2(x0, y0 + 2)); ui.pathLineTo(vec2(x0 + 16, y0 + 2))
+    ui.pathLineTo(vec2(x0 + 6, y0 + 26)); ui.pathLineTo(vec2(x0, y0 + 26))
+    ui.pathFillConvex(t.accent)
+
+    pushFontStyle("title")
+    ui.setCursor(vec2(x0 + 20, y0 + 8))
+    ui.textColored("APEXi RSM-GP // REV & SPEED METER MANUAL", t.titleText)
+    popFontStyle()
+
+    local specs = {
+      { k = "SYSTEM",     v = "APEXi RSM-GP (" .. hInfo.version .. "  •  " .. hInfo.author .. ")" },
+      { k = "SENSORS",    v = "2D Ballistic G-Sensor + 0-100 km/h Sprint Timer" },
+      { k = "STAGE",      v = hInfo.trackName },
+      { k = "SERVER",     v = hInfo.serverName },
+      { k = "LAUNCH",     v = "Stop in Start Box + Handbrake 1.5s -> [SPRINT ARMED]" },
+      { k = "SHORTCUTS",  v = "Alt+L / !hud (Power)  |  !lb (Sync)  |  !syncarm" }
+    }
+    pushFontStyle("small")
+    local sH = ui.measureText("Ag").y
+    for i, sp in ipairs(specs) do
+      local ry = y0 + 38 + (i - 1) * (sH + 8)
+      ui.setCursor(vec2(x0 + 14, ry)); ui.textColored(sp.k, t.accent)
+      ui.setCursor(vec2(x0 + 108, ry)); ui.textColored(sp.v, t.textPrimary)
+    end
+    if drawBtn(vec2(x0, y0 + h - 28), vec2(w, 26), "< EXIT RSM-GP MENU", true, "small") then navigateToPage("menu") end
+    popFontStyle()
   end
 }
+
 
 -- STACK ST8100 (trip) 90s WRC Co-Driver & Rally Stage Computer Suite (Pass 2)
 THEME_RENDERERS.trip = {
