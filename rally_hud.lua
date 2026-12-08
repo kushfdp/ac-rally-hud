@@ -3040,13 +3040,6 @@ THEME_RENDERERS.motec = {
     pushFontStyle("small")
     ui.textColored(title, rgbm(0.04, 0.07, 0.02, 1.0))
     popFontStyle()
-  end
-}
-
-    ui.setCursor(vec2(lX, y + 2))
-    pushFontStyle("small")
-    ui.textColored(title, rgbm(0.04, 0.07, 0.02, 1.0))
-    popFontStyle()
   end,
   socialBg = function(pos, sz, t)
     local dim = rgbm(0.16, 0.26, 0.08, 0.35)
