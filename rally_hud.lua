@@ -2222,11 +2222,6 @@ THEME_RENDERERS.alpine = {
   appLoaderPage = function(pos, sz, registry, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
     local alpAmb = rgbm(1.00, 0.62, 0.14, 1.0)
-    if appLoaderState.activeBuiltin == "react_tree" then
-      drawBuiltinReactTree(x0, y0 + 4, w, 22, 14, 6, t); maxScrollY = 0; return
-    elseif appLoaderState.activeBuiltin == "boot_bench" then
-      drawBuiltinBootBench(x0, y0 + 4, w, 22, 6, t); maxScrollY = 0; return
-    end
 
     local total = #registry
     local selIdx = appLoaderState.alpineIdx or 1
@@ -3933,16 +3928,6 @@ THEME_RENDERERS.sony = {
   end,
   appLoaderPage = function(pos, sz, registry, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
-    if appLoaderState.activeBuiltin == "react_tree" then
-      drawBuiltinReactTree(x0, y0 + 4, w, 22, 14, 6, t)
-      maxScrollY = 0
-      return
-    elseif appLoaderState.activeBuiltin == "boot_bench" then
-      drawBuiltinBootBench(x0, y0 + 4, w, 22, 6, t)
-      maxScrollY = 0
-      return
-    end
-
     drawPs2BiosOrbs(x0 + w * 0.24, y0 + h * 0.46, math.min(w * 0.19, 86), math.min(h * 0.30, 56), timer or 0, 0.95)
     pushFontStyle("small")
     local sH = ui.measureText("Ag").y
@@ -5682,10 +5667,6 @@ local function drawBuiltinReactTree(sx, sy, sw, smallBtnH, smallLineH, gap, t)
   pushFontStyle("small")
   ui.setCursor(vec2(ix, sy + 6))
   ui.textColored("TOY // LAUNCH LIGHT REACTION TRAINER", t.cardTitle)
-  if drawBtn(vec2(ix + iw - 64, sy + 4), vec2(64, 20), "Close", false, "small") then
-    appLoaderState.activeBuiltin = nil
-    appLoaderState.treePhase = "idle"
-  end
 
   -- 5 Start-Tree Lamps (lights 1..5 over 1.2s, then random 0.0-1.0s hold before green!)
   local lampR = 11
@@ -5751,9 +5732,6 @@ local function drawBuiltinBootBench(sx, sy, sw, smallBtnH, gap, t)
   pushFontStyle("small")
   ui.setCursor(vec2(ix, sy + 6))
   ui.textColored("TOY // 8-BRAND BOOT ANIMATION BENCH", t.cardTitle)
-  if drawBtn(vec2(ix + iw - 64, sy + 4), vec2(64, 20), "Close", false, "small") then
-    appLoaderState.activeBuiltin = nil
-  end
   local colW = math.floor((iw - gap) / 2)
   for idx, b in ipairs(bStyles) do
     local cIdx = (idx - 1) % 2
@@ -5883,12 +5861,6 @@ local function drawAppLoaderPage(winSize, viewTop, viewBot, viewH, btnH, smallLi
   ui.pushClipRect(vec2(winPos.x + 2, viewTop), vec2(winPos.x + winSize.x - 2, viewBot), true)
 
   local curY = sy
-  if appLoaderState.activeBuiltin == "react_tree" then
-    curY = curY + drawBuiltinReactTree(sx, curY, sw, smallBtnH, smallLineH, gap, t)
-  elseif appLoaderState.activeBuiltin == "boot_bench" then
-    curY = curY + drawBuiltinBootBench(sx, curY, sw, smallBtnH, gap, t)
-  end
-
   local itemH = math.max(48, smallBtnH + math.ceil(smallLineH) + 14)
   for _, app in ipairs(APPS_REGISTRY) do
     drawAccentCard(sx, curY, sw, itemH, t)
