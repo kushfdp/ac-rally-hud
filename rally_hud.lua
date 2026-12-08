@@ -3696,9 +3696,10 @@ local function drawLicenseViewerWindow()
   local p = selectedLicenseProf
   local myName = ac.getDriverName(0) or "Driver"
   local isSelf = (string.lower(p.driver or "") == string.lower(myName))
-  local wH = licCompareMode and 348 or 294
-  local wSz = vec2(450, wH)
+  local wH = licCompareMode and 348 or (isSelf and 308 or 336)
+  local wSz = vec2(456, wH)
   local mp = ui.mousePos()
+  local barRad = math.max(0, t.radius - 2)
 
   local inH = mp.x >= licWinPos.x and mp.x <= (licWinPos.x + wSz.x - 32) and mp.y >= licWinPos.y and mp.y <= (licWinPos.y + 28)
   if inH and ui.mouseClicked(ui.MouseButton.Left) then
@@ -3718,7 +3719,7 @@ local function drawLicenseViewerWindow()
 
   ui.setCursor(licWinPos + vec2(12, 26))
   pushFontStyle("small")
-  ui.textColored("Style: " .. styleTag .. "  |  " .. (p.isServerSynced and "All-Stage Career Profile" or "Session & Leaderboard Aggregate"), t.textMuted)
+  ui.textColored(p.isServerSynced and "ALL-STAGE CAREER SUMMARY" or "SESSION & LEADERBOARD SUMMARY", t.textMuted)
   popFontStyle()
 
   if drawBtn(licWinPos + vec2(wSz.x - 32, 6), vec2(24, 20), "X", false, "small") then
@@ -3768,24 +3769,94 @@ local function drawLicenseViewerWindow()
     return
   end
 
-  drawCardBox(pX, y1, cW, 82, "1. CAREER RECORD & FAVORITE MACHINE", lX)
-  drawPair(lX, y1 + 20, hW, "Stages Conquered:", tostring(p.stages))
-  drawPair(rX, y1 + 20, hW, "Total Clean Runs:", tostring(p.runs))
-  drawPair(lX, y1 + 36, hW, "Podium Finishes:", tostring(p.podiums), t.gold)
-  drawPair(rX, y1 + 36, hW, "Best Rank / PB:", (p.bestRank or "--") .. " (" .. (p.bestTime or "--") .. ")")
-  drawPair(lX, y1 + 52, cW - 16, "Favorite Car:", p.favCar or "Unknown", t.titleText)
+  -- 1. HERO KPI TILES (Big numbers first: Stages, Clean Runs, Podiums)
+  local kpiW = math.floor((cW - 12) / 3)
+  local kpiH = 54
+  local kpis = {
+    { num = tostring(p.stages or 0),  lbl = "STAGES",     col = t.titleText },
+    { num = tostring(p.runs or 0),    lbl = "CLEAN RUNS", col = t.accent },
+    { num = tostring(p.podiums or 0), lbl = "PODIUMS",    col = t.gold }
+  }
+  for idx, k in ipairs(kpis) do
+    local kx = pX + (idx - 1) * (kpiW + 6)
+    ui.drawRectFilled(vec2(kx, y1), vec2(kx + kpiW, y1 + kpiH), t.cardBg, barRad)
+    ui.drawRectFilled(vec2(kx, y1), vec2(kx + kpiW, y1 + 2.5), k.col, 0)
+    pushFontStyle("title")
+    local nW = ui.measureText(k.num).x
+    ui.setCursor(vec2(kx + math.floor((kpiW - nW) * 0.5), y1 + 7))
+    ui.textColored(k.num, k.col)
+    popFontStyle()
+    pushFontStyle("small")
+    local lW = ui.measureText(k.lbl).x
+    ui.setCursor(vec2(kx + math.floor((kpiW - lW) * 0.5), y1 + 33))
+    ui.textColored(k.lbl, t.textMuted)
+    popFontStyle()
+  end
 
-  local y2 = y1 + 88
-  drawCardBox(pX, y2, cW, 118, "2. DRIVING STYLE SIGNATURE: " .. styleTag, lX)
-  drawPair(lX, y2 + 20, hW, "Full Throttle (WOT):", tostring(p.wot) .. "%")
-  drawPair(rX, y2 + 20, hW, "Braking Ratio:", tostring(p.brk) .. "%")
-  drawPair(lX, y2 + 36, hW, "Avg Slide Time:", tostring(p.slide) .. " s")
-  drawPair(rX, y2 + 36, hW, "Avg 4-Wheel Air:", tostring(p.air) .. " s")
-  drawPair(lX, y2 + 52, hW, "Peak Lateral G:", tostring(p.latG) .. " G")
-  drawPair(rX, y2 + 52, hW, "Avg Body Damage:", tostring(p.dmg) .. "%")
-  ui.setCursor(vec2(lX, y2 + 74))
+  -- Favorite Machine & Best Stage Record Bar
+  local yBar = y1 + kpiH + 6
+  ui.drawRectFilled(vec2(pX, yBar), vec2(pX + cW, yBar + 26), t.cardBg, barRad)
+  ui.drawRectFilled(vec2(pX, yBar + 3), vec2(pX + 3, yBar + 23), t.accent, 1)
   pushFontStyle("small")
-  ui.textColored(styleDesc, t.accent)
+  ui.setCursor(vec2(pX + 10, yBar + 6))
+  ui.textColored("FAV MACHINE: " .. (p.favCar or "Unknown"), t.titleText)
+  local pbBadge = "STAGE PB: " .. (p.bestRank or "--") .. " (" .. (p.bestTime or "--") .. ")"
+  ui.setCursor(vec2(pX + cW - ui.measureText(pbBadge).x - 10, yBar + 6))
+  ui.textColored(pbBadge, t.accent)
+  popFontStyle()
+
+  -- 2. HERO DRIVING STYLE SIGNATURE + THROTTLE / BRAKE VISUAL BAR
+  local ySig = yBar + 32
+  drawAccentCard(pX, ySig, cW, 92, t)
+  pushFontStyle("small")
+  ui.setCursor(vec2(pX + 10, ySig + 5))
+  ui.textColored("DRIVING SIGNATURE", t.textMuted)
+  popFontStyle()
+
+  pushFontStyle("title")
+  ui.setCursor(vec2(pX + 10, ySig + 20))
+  ui.textColored(styleTag, t.accent)
+  popFontStyle()
+
+  pushFontStyle("small")
+  ui.setCursor(vec2(pX + 10, ySig + 44))
+  ui.textColored(styleDesc, t.textPrimary)
+
+  -- Proportional WOT vs Brake Commit Bar
+  local wotPct = math.max(0, math.min(100, p.wot or 0))
+  local brkPct = math.max(0, math.min(100, p.brk or 0))
+  local barX, barY, barW = pX + 10, ySig + 66, cW - 20
+  ui.drawRectFilled(vec2(barX, barY), vec2(barX + barW, barY + 8), t.btnBg, 2)
+  local wotW = math.floor(barW * (wotPct / 100))
+  local brkW = math.floor(barW * (brkPct / 100))
+  if wotW > 0 then ui.drawRectFilled(vec2(barX, barY), vec2(barX + wotW, barY + 8), t.gainText, 2) end
+  if brkW > 0 then ui.drawRectFilled(vec2(barX + barW - brkW, barY), vec2(barX + barW, barY + 8), t.gapText, 2) end
+  ui.setCursor(vec2(barX, barY + 10))
+  ui.textColored(string.format("WOT: %d%%", wotPct), t.gainText)
+  local brkLbl = string.format("BRAKE: %d%%", brkPct)
+  ui.setCursor(vec2(barX + barW - ui.measureText(brkLbl).x, barY + 10))
+  ui.textColored(brkLbl, t.gapText)
+  popFontStyle()
+
+  -- 3. SECONDARY TELEMETRY DETAILS (4 Compact Mini-Cells)
+  local yDet = ySig + 98
+  local detW = math.floor((cW - 18) / 4)
+  local detH = 44
+  local details = {
+    { lbl = "AVG SLIDE",  val = tostring(p.slide or 0) .. " s" },
+    { lbl = "4W AIRTIME", val = tostring(p.air or 0) .. " s" },
+    { lbl = "PEAK LAT G", val = tostring(p.latG or 0) .. " G" },
+    { lbl = "AVG DAMAGE", val = tostring(p.dmg or 0) .. "%" }
+  }
+  pushFontStyle("small")
+  for idx, d in ipairs(details) do
+    local dx = pX + (idx - 1) * (detW + 6)
+    ui.drawRectFilled(vec2(dx, yDet), vec2(dx + detW, yDet + detH), t.cardBg, barRad)
+    ui.setCursor(vec2(dx + math.max(4, math.floor((detW - ui.measureText(d.lbl).x) * 0.5)), yDet + 6))
+    ui.textColored(d.lbl, t.textMuted)
+    ui.setCursor(vec2(dx + math.max(4, math.floor((detW - ui.measureText(d.val).x) * 0.5)), yDet + 22))
+    ui.textColored(d.val, t.textPrimary)
+  end
   popFontStyle()
 end
 local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
