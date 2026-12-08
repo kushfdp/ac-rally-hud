@@ -2108,7 +2108,7 @@ THEME_RENDERERS.wrc_dark = {
     popFontStyle()
     maxScrollY = 0
   end,
-  optionsPage = function(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, smallLineH, gap, t)
+  optionsPage = function(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, smallLineH, gap, t) end,
   helpPage = function(pos, sz, hInfo, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
     local c = 5
