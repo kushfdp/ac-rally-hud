@@ -2349,10 +2349,7 @@ THEME_RENDERERS.alpine = {
     end
     maxScrollY = 0
   end,
-
-    pushFontStyle("small")
-    ui.setCursor(vec2(x0 + 4, y0 + 4))
-    ui.textColored("ALPINE AI-NET // 6-DISC UTILITY CHANGER", alpAmb)
+  trackInfoPage = function(pos, sz, info, t)
     popFontStyle()
 
     local curY = y0 + 24
