@@ -3048,31 +3048,16 @@ THEME_RENDERERS.motec = {
   end,
   optionsBounds = function(wPos, wSz, vTop, vBot, vH, t)
     local x0, y0, w = wPos.x + 12, vTop + 2, wSz.x - 24
-    local lcdDim = rgbm(0.16, 0.26, 0.08, 0.85)
-    local sideW = math.floor(w * 0.28)
-    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + sideW, y0 + vH - 4), t.cardBg, 1)
-    ui.drawRect(vec2(x0, y0), vec2(x0 + sideW, y0 + vH - 4), t.winBorder, 1, 1.0)
-    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + sideW, y0 + 18), t.accent, 0)
-
+    local darkInk = rgbm(0.04, 0.07, 0.02, 1.0)
+    -- Top-Docked MoTeC ECU Calibration Header (full width below!)
+    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + w, y0 + 28), t.cardBg, 1)
+    ui.drawRect(vec2(x0, y0), vec2(x0 + w, y0 + 28), t.winBorder, 1, 1.0)
+    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + 96, y0 + 28), t.accent, 0)
     pushFontStyle("small")
-    ui.setCursor(vec2(x0 + 6, y0 + 2))
-    ui.textColored("ADL // SETUP", rgbm(0.04, 0.07, 0.02, 1.0))
-    ui.setCursor(vec2(x0 + 8, y0 + 26)); ui.textColored("CAN: 1MBPS", t.accent)
-    ui.setCursor(vec2(x0 + 8, y0 + 40)); ui.textColored("SRAM: 0x7FFF", t.textMuted)
-
-    -- Live 4-Channel LCD Calibration Meters inside left panel
-    local chs = { "RPM", "TPS", "MAP", "SPD" }
-    local mTop = y0 + vH - 64
-    for i, lbl in ipairs(chs) do
-      local ry = mTop + (i - 1) * 14
-      local pct = 0.25 + 0.65 * math.abs(math.sin((timer or 0) * 1.8 + i * 1.1))
-      ui.setCursor(vec2(x0 + 8, ry)); ui.textColored(lbl, t.textMuted)
-      local bx0, bx1 = x0 + 36, x0 + sideW - 8
-      ui.drawRect(vec2(bx0, ry + 2), vec2(bx1, ry + 10), lcdDim, 0, 1)
-      ui.drawRectFilled(vec2(bx0 + 1, ry + 3), vec2(bx0 + 1 + math.floor(math.max(8, bx1 - bx0 - 2) * pct), ry + 9), t.accent, 0)
-    end
+    ui.setCursor(vec2(x0 + 8, y0 + 7)); ui.textColored("ADL // SETUP", darkInk)
+    ui.setCursor(vec2(x0 + 106, y0 + 7)); ui.textColored("CAN: 1MBPS LOCKED   |   SRAM: 0x7FFF [OK]", t.accent)
     popFontStyle()
-    return { x = x0 + sideW + 6, y = y0, w = w - sideW - 6, backLabel = "[F1] RETURN TO ECU DIRECTORY" }
+    return { x = x0, y = y0 + 34, w = w, backLabel = "[F1] RETURN TO ECU DIRECTORY" }
   end,
   optionsCard = function(cx, cy, cw, ch, t)
     ui.drawRectFilled(vec2(cx, cy), vec2(cx + cw, cy + ch), t.cardBg, 1)
@@ -3083,44 +3068,50 @@ THEME_RENDERERS.motec = {
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
     local lcdDim = rgbm(0.16, 0.26, 0.08, 0.85)
     local darkInk = rgbm(0.04, 0.07, 0.02, 1.0)
+    local focIdx = appLoaderState.motecFocus or 1
 
-    -- Top LCD Telemetry Bus Header
-    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 24), t.cardBg, 1)
-    ui.drawRect(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 24), lcdDim, 1, 1.0)
-    pushFontStyle("small")
-    ui.setCursor(vec2(x0 + 8, y0 + 6))
-    ui.textColored("MoTeC ADL // ECU PAGE DIRECTORY", t.accent)
-    local busTxt = stageArmed and "LAUNCH: ARMED" or "CAN 1MBPS: LOCKED"
-    ui.setCursor(vec2(x0 + w - ui.measureText(busTxt).x - 8, y0 + 6))
-    ui.textColored(busTxt, t.textPrimary)
-    popFontStyle()
-
-    -- 2x3 Reflective LCD Page Tiles with Inverted Title Bars
-    local gridY = y0 + 30
-    local gridH = h - 62
-    local colW = math.floor((w - 8) / 2)
-    local rowH = math.max(38, math.floor((gridH - 12) / 3))
+    -- Top Horizontal 6-Page ECU Register Tab Bar (P1 .. P6)
+    local tabW = math.floor((w - 20) / 6)
     for idx, sec in ipairs(sections) do
-      local cx = x0 + ((idx - 1) % 2) * (colW + 8)
-      local cy = gridY + math.floor((idx - 1) / 2) * (rowH + 6)
-      local hov = isHovered(cx, cy, colW, rowH)
-      ui.drawRectFilled(vec2(cx, cy), vec2(cx + colW, cy + rowH), t.cardBg, 1)
-      ui.drawRect(vec2(cx, cy), vec2(cx + colW, cy + rowH), hov and t.accent or lcdDim, 1, hov and 1.3 or 1.0)
-      local hdrH = 16
-      ui.drawRectFilled(vec2(cx, cy), vec2(cx + colW, cy + hdrH), (hov or sec.primary) and t.accent or lcdDim, 0)
-
+      local tx = x0 + (idx - 1) * (tabW + 4)
+      local hov = isHovered(tx, y0 + 2, tabW, 26)
+      if hov then focIdx = idx; appLoaderState.motecFocus = idx end
+      local active = (idx == focIdx)
+      ui.drawRectFilled(vec2(tx, y0 + 2), vec2(tx + tabW, y0 + 28), active and t.accent or t.cardBg, 1)
+      ui.drawRect(vec2(tx, y0 + 2), vec2(tx + tabW, y0 + 28), active and t.accent or lcdDim, 1, 1.0)
       pushFontStyle("small")
-      ui.setCursor(vec2(cx + 6, cy + 1))
-      ui.textColored("P" .. idx .. " // " .. sec.title, (hov or sec.primary) and darkInk or t.accent)
-      ui.setCursor(vec2(cx + 6, cy + hdrH + 4))
-      ui.textColored(sec.desc, hov and t.titleText or t.textPrimary)
+      local lbl = "P" .. idx .. ":" .. string.sub(sec.title, 1, 4)
+      ui.setCursor(vec2(tx + math.max(3, math.floor((tabW - ui.measureText(lbl).x) * 0.5)), y0 + 8))
+      ui.textColored(lbl, active and darkInk or t.accent)
       popFontStyle()
       if hov and ui.mouseClicked(ui.MouseButton.Left) then onSelect(sec.target) end
     end
 
-    -- Bottom MoTeC F1-F4 Hardware Soft-Keys
-    local fkY = y0 + h - 22
-    local fkW = math.floor((w - 18) / 4)
+    -- Center Reflective LCD ECU Viewport (Focused Page Preview + Live Sensor Readouts)
+    local vpY, vpH = y0 + 34, h - 64
+    local foc = sections[focIdx] or sections[1]
+    ui.drawRectFilled(vec2(x0, vpY), vec2(x0 + w, vpY + vpH), t.cardBg, 1)
+    ui.drawRect(vec2(x0, vpY), vec2(x0 + w, vpY + vpH), t.winBorder, 1, 1.1)
+    ui.drawRectFilled(vec2(x0, vpY), vec2(x0 + w, vpY + 20), t.accent, 0)
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 8, vpY + 3))
+    ui.textColored("ACTIVE REGISTER // P" .. focIdx .. " - " .. foc.title, darkInk)
+    ui.setCursor(vec2(x0 + 10, vpY + 28))
+    ui.textColored(">> " .. foc.desc, t.titleText)
+
+    local cC = ac.getCar(0)
+    local rpm = math.floor((cC and cC.rpm or 0) + 0.5)
+    local spd = math.floor((cC and cC.speedKmh or 0) + 0.5)
+    local fuel = getCarFuelLiters(cC)
+    ui.setCursor(vec2(x0 + 10, vpY + 48))
+    ui.textColored(string.format("ECU BUS:  RPM %04d  |  SPD %03d km/h  |  FUEL %.1f L  |  GATE %s", rpm, spd, fuel, stageArmed and "ARMED" or "STBY"), t.accent)
+    if drawBtn(vec2(x0 + 10, vpY + vpH - 30), vec2(w - 20, 22), "EXECUTE REGISTER P" .. focIdx .. " (" .. foc.title .. ")", true, "small") then
+      onSelect(foc.target)
+    end
+    popFontStyle()
+
+    -- Bottom MoTeC F1-F4 Soft-Keys
+    local fkY, fkW = y0 + h - 22, math.floor((w - 18) / 4)
     if drawBtn(vec2(x0, fkY), vec2(fkW, 20), "F1:SYNC !LB", false, "small") then sendCmd("LB"); navigateToPage("hud") end
     if drawBtn(vec2(x0 + fkW + 6, fkY), vec2(fkW, 20), "F2:GATE CAL", false, "small") then sendCmd("SYNCARM"); navigateToPage("hud") end
     if drawBtn(vec2(x0 + (fkW + 6) * 2, fkY), vec2(fkW, 20), "F3:TEST", false, "small") then
@@ -3168,76 +3159,36 @@ THEME_RENDERERS.motec = {
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
     local lcdDim = rgbm(0.16, 0.26, 0.08, 0.85)
     local darkInk = rgbm(0.04, 0.07, 0.02, 1.0)
-
-    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 104), t.cardBg, 1)
-    ui.drawRect(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 104), t.winBorder, 1, 1.0)
-    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 18), t.accent, 0)
-    pushFontStyle("small")
-    ui.setCursor(vec2(x0 + 8, y0 + 3))
-    ui.textColored("SURFACE SENSORS // " .. string.upper(info.trackName), darkInk)
-    local clkTxt = "RTC " .. info.clock
-    ui.setCursor(vec2(x0 + w - ui.measureText(clkTxt).x - 8, y0 + 3))
-    ui.textColored(clkTxt, darkInk)
-    popFontStyle()
-
-    local kW = math.floor((w - 38) / 4)
-    local gripCol = (info.grip >= 96) and t.accent or ((info.grip >= 90) and t.titleText or t.gapText)
-    for idx, k in ipairs({
-      { lbl = "GRIP %", val = tostring(info.grip) .. "%", col = gripCol },
-      { lbl = "ROAD T", val = tostring(info.roadTemp) .. "C", col = t.titleText },
-      { lbl = "AMB T",  val = tostring(info.ambTemp) .. "C", col = t.textPrimary },
-      { lbl = "WIND",   val = string.format("%d %s", info.windSpeed, info.windDir), col = t.accent }
-    }) do
-      local kx = x0 + 10 + (idx - 1) * (kW + 6)
-      ui.drawRect(vec2(kx, y0 + 24), vec2(kx + kW, y0 + 72), lcdDim, 0, 1.0)
-      pushFontStyle("title")
-      ui.setCursor(vec2(kx + math.max(3, math.floor((kW - ui.measureText(k.val).x) * 0.5)), y0 + 29))
-      ui.textColored(k.val, k.col)
-      popFontStyle()
-      pushFontStyle("small")
-      ui.setCursor(vec2(kx + math.max(3, math.floor((kW - ui.measureText(k.lbl).x) * 0.5)), y0 + 53))
-      ui.textColored(k.lbl, t.textMuted)
-      popFontStyle()
-    end
-    pushFontStyle("small")
-    ui.setCursor(vec2(x0 + 10, y0 + 79))
-    ui.textColored("GATE: " .. info.node.gate, t.textMuted)
-    popFontStyle()
-
-    local wy = y0 + 110
-    ui.drawRectFilled(vec2(x0, wy), vec2(x0 + w, wy + 96), t.cardBg, 1)
-    ui.drawRect(vec2(x0, wy), vec2(x0 + w, wy + 96), t.winBorder, 1, 1.0)
-    ui.drawRectFilled(vec2(x0, wy), vec2(x0 + w, wy + 18), t.accent, 0)
-    pushFontStyle("small")
-    ui.setCursor(vec2(x0 + 8, wy + 3))
-    ui.textColored("METEO TELEMETRY // MARKOV PROBABILITY TABLE", darkInk)
-    if drawBtn(vec2(x0 + w - 78, wy + 22), vec2(70, 20), "SAMPLE", false, "small") then rollMarkovForecast(info.curWeather, true) end
-    popFontStyle()
-
     local isBlending = (info.transition > 0.02 and info.nextWeather ~= info.curWeather)
     local nextId = isBlending and info.nextWeather or info.forecast.predictedId
-    local riskCol = (info.node.risk == "HIGH") and t.gapText or ((info.node.risk == "MED") and rgbm(1, 0.74, 0.14, 1) or t.accent)
-    local halfW = math.floor((w - 104) / 2)
-    ui.drawRect(vec2(x0 + 10, wy + 24), vec2(x0 + 10 + halfW, wy + 70), lcdDim, 0, 1.0)
-    ui.drawRect(vec2(x0 + 16 + halfW, wy + 24), vec2(x0 + 16 + halfW * 2, wy + 70), lcdDim, 0, 1.0)
-    pushFontStyle("small")
-    ui.setCursor(vec2(x0 + 16, wy + 27)); ui.textColored("NOW", t.textMuted)
-    ui.setCursor(vec2(x0 + 22 + halfW, wy + 27)); ui.textColored(isBlending and "SHIFT" or "NEXT", riskCol)
-    popFontStyle()
-    pushFontStyle("title")
-    ui.setCursor(vec2(x0 + 16, wy + 43)); ui.textColored(weatherLabel(info.curWeather), t.titleText)
-    ui.setCursor(vec2(x0 + 22 + halfW, wy + 43)); ui.textColored(weatherLabel(nextId), riskCol)
-    popFontStyle()
 
+    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + w, y0 + h - 34), t.cardBg, 1)
+    ui.drawRect(vec2(x0, y0 + 2), vec2(x0 + w, y0 + h - 34), t.winBorder, 1, 1.0)
+    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 20), t.accent, 0)
     pushFontStyle("small")
-    ui.setCursor(vec2(x0 + 10, wy + 76))
-    if isBlending then
-      ui.textColored(string.format("FRONT BLEND: %d%% COMPLETE", math.floor(info.transition * 100)), t.textPrimary)
-    else
-      local fc = info.forecast
-      ui.textColored(string.format("OUTLOOK (~%dm): %s (%d%%)  |  ALT: %s (%d%%)", fc.etaMins, weatherLabel(nextId), fc.predictedProb, weatherLabel(fc.runnerUpId), fc.runnerUpProb), t.textPrimary)
+    ui.setCursor(vec2(x0 + 8, y0 + 4))
+    ui.textColored("ADL SENSOR LOG // " .. string.upper(info.trackName) .. " (" .. info.clock .. ")", darkInk)
+    if drawBtn(vec2(x0 + w - 76, y0 + 23), vec2(68, 18), "SAMPLE", false, "small") then rollMarkovForecast(info.curWeather, true) end
+
+    local chRows = {
+      { ch = "CH01 GRIP",    val = tostring(info.grip) .. "%", pct = math.max(0, math.min(1, (info.grip - 70) / 30)) },
+      { ch = "CH02 ROAD.T",  val = tostring(info.roadTemp) .. " C", pct = math.max(0, math.min(1, info.roadTemp / 50)) },
+      { ch = "CH03 AMB.T",   val = tostring(info.ambTemp) .. " C", pct = math.max(0, math.min(1, info.ambTemp / 45)) },
+      { ch = "CH04 WIND",    val = string.format("%d km/h %s", info.windSpeed, info.windDir), pct = math.max(0, math.min(1, info.windSpeed / 40)) },
+      { ch = "CH05 WX.NOW",  val = weatherLabel(info.curWeather), pct = 0.65 },
+      { ch = "CH06 WX.NEXT", val = isBlending and (weatherLabel(nextId) .. string.format(" (%d%%)", math.floor(info.transition * 100))) or string.format("%s (%d%% ~%dm)", weatherLabel(nextId), info.forecast.predictedProb, info.forecast.etaMins), pct = info.forecast.predictedProb / 100 }
+    }
+    local rowH = 26
+    for i, r in ipairs(chRows) do
+      local ry = y0 + 44 + (i - 1) * rowH
+      if i % 2 == 0 then ui.drawRectFilled(vec2(x0 + 4, ry), vec2(x0 + w - 4, ry + rowH - 2), lcdDim, 0) end
+      ui.setCursor(vec2(x0 + 10, ry + 5)); ui.textColored(r.ch, t.textMuted)
+      local bx0, bx1 = x0 + 105, x0 + 225
+      ui.drawRect(vec2(bx0, ry + 6), vec2(bx1, ry + 16), lcdDim, 0, 1)
+      ui.drawRectFilled(vec2(bx0 + 1, ry + 7), vec2(bx0 + 1 + math.floor((bx1 - bx0 - 2) * r.pct), ry + 15), t.accent, 0)
+      ui.setCursor(vec2(bx1 + 10, ry + 5)); ui.textColored(r.val, t.titleText)
     end
-    if drawBtn(vec2(x0, wy + 104), vec2(w, 26), "[F1] RETURN TO ECU DIRECTORY", true, "small") then navigateToPage("menu") end
+    if drawBtn(vec2(x0, y0 + h - 28), vec2(w, 26), "[F1] RETURN TO ECU DIRECTORY", true, "small") then navigateToPage("menu") end
     popFontStyle()
     maxScrollY = 0
   end,
@@ -3445,34 +3396,16 @@ THEME_RENDERERS.hks = {
   optionsBounds = function(wPos, wSz, vTop, vBot, vH, t)
     local x0, y0, w = wPos.x + 12, vTop + 2, wSz.x - 24
     local hksMag, hksCyn, hksLime = rgbm(0.92, 0.18, 0.52, 1.0), rgbm(0.16, 0.90, 0.96, 1.0), rgbm(0.74, 0.96, 0.20, 1.0)
-    local sideW = math.floor(w * 0.28)
-    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + sideW, y0 + vH - 4), t.cardBg, 2)
-    ui.drawRect(vec2(x0, y0), vec2(x0 + sideW, y0 + vH - 4), t.winBorder, 2, 1.1)
-    local s3 = math.floor(sideW / 3)
-    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + s3, y0 + 3), t.accent, 0)
-    ui.drawRectFilled(vec2(x0 + s3, y0), vec2(x0 + s3 * 2, y0 + 3), hksMag, 0)
-    ui.drawRectFilled(vec2(x0 + s3 * 2, y0), vec2(x0 + sideW, y0 + 3), hksCyn, 0)
-
-    pushFontStyle("title")
-    ui.setCursor(vec2(x0 + 8, y0 + 8)); ui.textColored("CAMP", t.accent)
-    ui.setCursor(vec2(x0 + 8, y0 + 28)); ui.textColored("OSD", hksCyn)
-    popFontStyle()
+    -- Bottom-Docked NTSC Video OSD Strip (controls sit full-width above!)
+    local stripH = 26
+    local sy = y0 + vH - stripH - 4
+    ui.drawRectFilled(vec2(x0, sy), vec2(x0 + w, sy + stripH), t.cardBg, 2)
+    ui.drawRect(vec2(x0, sy), vec2(x0 + w, sy + stripH), t.winBorder, 2, 1.0)
     pushFontStyle("small")
-    ui.setCursor(vec2(x0 + 8, y0 + 54)); ui.textColored("NTSC VIDEO", hksMag)
-    ui.setCursor(vec2(x0 + 8, y0 + 68)); ui.textColored("EVC-IV BUS", t.textMuted)
-
-    local bars = { { k = "BST", c = hksCyn }, { k = "WTR", c = t.accent }, { k = "OIL", c = hksLime }, { k = "EGT", c = hksMag } }
-    local bTop = y0 + vH - 64
-    for i, b in ipairs(bars) do
-      local ry = bTop + (i - 1) * 14
-      local pct = 0.25 + 0.65 * math.abs(math.sin((timer or 0) * 2.2 + i * 1.3))
-      ui.setCursor(vec2(x0 + 8, ry)); ui.textColored(b.k, hksCyn)
-      local bx0, bw = x0 + 34, math.max(12, sideW - 42)
-      ui.drawRectFilled(vec2(bx0, ry + 3), vec2(bx0 + bw, ry + 9), t.btnBg, 1)
-      ui.drawRectFilled(vec2(bx0, ry + 3), vec2(bx0 + math.floor(bw * pct), ry + 9), b.c, 1)
-    end
+    ui.setCursor(vec2(x0 + 8, sy + 6)); ui.textColored("CAMP OSD // VIDEO SETUP", hksCyn)
+    ui.setCursor(vec2(x0 + w - 165, sy + 6)); ui.textColored("F-CON V PRO  |  EVC-IV", hksLime)
     popFontStyle()
-    return { x = x0 + sideW + 6, y = y0, w = w - sideW - 6, backLabel = "< EXIT OSD SETUP" }
+    return { x = x0, y = y0, w = w, backLabel = "< EXIT OSD SETUP" }
   end,
   optionsCard = function(cx, cy, cw, ch, t)
     local hksMag, hksCyn = rgbm(0.92, 0.18, 0.52, 1.0), rgbm(0.16, 0.90, 0.96, 1.0)
@@ -3487,43 +3420,46 @@ THEME_RENDERERS.hks = {
     local hksMag, hksCyn, hksLime = rgbm(0.92, 0.18, 0.52, 1.0), rgbm(0.16, 0.90, 0.96, 1.0), rgbm(0.74, 0.96, 0.20, 1.0)
     local pulse = 0.45 + 0.55 * math.abs(math.sin((timer or 0) * 4.5))
 
-    -- Top NTSC Composite Video OSD Header
-    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 26), t.cardBg, 2)
-    ui.drawRect(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 26), t.winBorder, 2, 1.0)
-    ui.drawCircleFilled(vec2(x0 + 12, y0 + 14), 3.8, rgbm(0.92, 0.18, 0.52, pulse), 10)
+    -- Left Analog Boost/Speed OSD Pod + Right 3x2 TV Channel Matrix
+    local podW = math.floor(w * 0.28)
+    local podH = h - 32
+    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + podW, y0 + 2 + podH), t.cardBg, 2)
+    ui.drawRect(vec2(x0, y0 + 2), vec2(x0 + podW, y0 + 2 + podH), t.winBorder, 2, 1.0)
+    ui.drawCircleFilled(vec2(x0 + 12, y0 + 14), 3.5, rgbm(0.92, 0.18, 0.52, pulse), 10)
     pushFontStyle("small")
-    ui.setCursor(vec2(x0 + 22, y0 + 7))
-    ui.textColored("NTSC VIDEO OSD // CHANNEL SELECTOR", hksCyn)
-    local chTag = "F-CON V PRO"
-    ui.setCursor(vec2(x0 + w - ui.measureText(chTag).x - 10, y0 + 7))
-    ui.textColored(chTag, hksLime)
+    ui.setCursor(vec2(x0 + 20, y0 + 8)); ui.textColored("NTSC OSD", hksCyn)
+    local podC = vec2(x0 + math.floor(podW * 0.5), y0 + math.floor(podH * 0.56))
+    local podR = math.min(math.floor(podW * 0.36), math.floor(podH * 0.30))
+    local sweep = 0.45 + 0.35 * math.sin((timer or 0) * 1.8)
+    for tk = 0, 10 do
+      local ang = math.rad(135) + math.rad(270) * (tk / 10)
+      ui.drawLine(podC + vec2(math.cos(ang) * (podR - 5), math.sin(ang) * (podR - 5)), podC + vec2(math.cos(ang) * podR, math.sin(ang) * podR), ((tk / 10) <= sweep) and ((tk >= 8) and hksMag or hksCyn) or t.btnBorder, 1.8)
+    end
+    local nAng = math.rad(135) + math.rad(270) * sweep
+    ui.drawLine(podC, podC + vec2(math.cos(nAng) * (podR - 6), math.sin(nAng) * (podR - 6)), hksMag, 2.0)
+    ui.setCursor(vec2(podC.x - math.floor(ui.measureText("CAMP").x * 0.5), podC.y + 4))
+    ui.textColored("CAMP", hksLime)
     popFontStyle()
 
-    -- 2x3 TV Channel Overlay Cards (CH-01 .. CH-06)
-    local gridY = y0 + 32
-    local gridH = h - 64
-    local colW = math.floor((w - 8) / 2)
-    local rowH = math.max(38, math.floor((gridH - 12) / 3))
+    -- Right 3-Row x 2-Column Channel Grid
+    local gx0 = x0 + podW + 6
+    local gw = w - podW - 6
+    local colW = math.floor((gw - 6) / 2)
+    local rowH = math.max(36, math.floor((podH - 12) / 3))
     for idx, sec in ipairs(sections) do
-      local cx = x0 + ((idx - 1) % 2) * (colW + 8)
-      local cy = gridY + math.floor((idx - 1) / 2) * (rowH + 6)
+      local cx = gx0 + ((idx - 1) % 2) * (colW + 6)
+      local cy = y0 + 2 + math.floor((idx - 1) / 2) * (rowH + 6)
       local hov = isHovered(cx, cy, colW, rowH)
       ui.drawRectFilled(vec2(cx, cy), vec2(cx + colW, cy + rowH), hov and t.btnHover or t.cardBg, 2)
-      ui.drawRect(vec2(cx, cy), vec2(cx + colW, cy + rowH), hov and hksMag or (sec.primary and hksCyn or t.btnBorder), 2, hov and 1.3 or 1.0)
-      ui.drawRectFilled(vec2(cx, cy), vec2(cx + 3.5, cy + rowH), (hov or sec.primary) and hksMag or hksCyn, 0)
-
-      pushFontStyle("main")
-      ui.setCursor(vec2(cx + 12, cy + 5))
-      ui.textColored("CH-" .. sec.code .. "  " .. sec.title, hov and hksLime or t.titleText)
-      popFontStyle()
+      ui.drawRect(vec2(cx, cy), vec2(cx + colW, cy + rowH), hov and hksMag or t.btnBorder, 2, hov and 1.3 or 0.9)
+      ui.drawRectFilled(vec2(cx, cy), vec2(cx + 3, cy + rowH), (hov or sec.primary) and hksMag or hksCyn, 0)
       pushFontStyle("small")
-      ui.setCursor(vec2(cx + 12, cy + 23))
-      ui.textColored(sec.desc, hksCyn)
+      ui.setCursor(vec2(cx + 8, cy + 5)); ui.textColored("CH-0" .. idx, hksCyn)
+      ui.setCursor(vec2(cx + 8, cy + 20)); ui.textColored(sec.title, hov and hksLime or t.titleText)
       popFontStyle()
       if hov and ui.mouseClicked(ui.MouseButton.Left) then onSelect(sec.target) end
     end
 
-    -- Bottom OSD Remote Keys
     local bY = y0 + h - 24
     local qW = math.floor((w - 12) / 3)
     if drawBtn(vec2(x0, bY), vec2(qW, 22), "SYNC (!lb)", false, "small") then sendCmd("LB"); navigateToPage("hud") end
@@ -3870,53 +3806,40 @@ THEME_RENDERERS.defi = {
   end,
   menuPage = function(pos, sz, sections, onSelect, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
-    local cC = ac.getCar(0)
-    local g = (cC and cC.gear) or 1
-    local gStr = (g == 0) and "R" or ((g == 1) and "N" or tostring(g - 1))
-    local spd = math.floor((cC and cC.speedKmh or 0) + 0.5)
+    -- Single-Column Stacked Daisy-Chain Control Unit Rack (connected by vertical orange bus line)
+    local busX = x0 + 14
+    local topY = y0 + 4
+    local listH = h - 32
+    local rowStep = math.max(24, math.floor(listH / #sections))
+    ui.drawLine(vec2(busX, topY + 10), vec2(busX, topY + (#sections - 1) * rowStep + 10), t.accent, 1.5)
 
-    -- Top Stealth Obsidian Control Unit Bar
-    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 26), t.cardBg, 1)
-    ui.drawRect(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 26), t.btnBorder, 1, 1.0)
-    ui.drawCircleFilled(vec2(x0 + 11, y0 + 14), 3.5, t.accent, 10)
-    pushFontStyle("small")
-    ui.setCursor(vec2(x0 + 20, y0 + 7))
-    ui.textColored("DEFI-LINK BUS // 6 NODES ONLINE", t.titleText)
-    local busR = string.format("G:%s | %03d km/h", gStr, spd)
-    ui.setCursor(vec2(x0 + w - ui.measureText(busR).x - 8, y0 + 7))
-    ui.textColored(busR, t.accent)
-    popFontStyle()
-
-    -- 2x3 Daisy-Chain Node Tiles with LED Status Pips
-    local gridY = y0 + 32
-    local gridH = h - 64
-    local colW = math.floor((w - 8) / 2)
-    local rowH = math.max(38, math.floor((gridH - 12) / 3))
     for idx, sec in ipairs(sections) do
-      local cx = x0 + ((idx - 1) % 2) * (colW + 8)
-      local cy = gridY + math.floor((idx - 1) / 2) * (rowH + 6)
-      local hov = isHovered(cx, cy, colW, rowH)
-      ui.drawRectFilled(vec2(cx, cy), vec2(cx + colW, cy + rowH), hov and t.btnHover or t.cardBg, 1)
-      ui.drawRect(vec2(cx, cy), vec2(cx + colW, cy + rowH), hov and t.accent or t.btnBorder, 1, hov and 1.2 or 1.0)
-      ui.drawCircleFilled(vec2(cx + 11, cy + 12), 3.2, (hov or sec.primary) and t.accent or t.btnBorder, 10)
+      local ry = topY + (idx - 1) * rowStep
+      local rH = rowStep - 4
+      local rx = x0 + 28
+      local rw = w - 28
+      local hov = isHovered(rx, ry, rw, rH)
+      ui.drawCircleFilled(vec2(busX, ry + math.floor(rH * 0.5)), 4.0, (hov or sec.primary) and t.accent or t.btnBorder, 10)
+      ui.drawLine(vec2(busX + 4, ry + math.floor(rH * 0.5)), vec2(rx, ry + math.floor(rH * 0.5)), t.accent, 1.2)
 
-      pushFontStyle("main")
-      ui.setCursor(vec2(cx + 20, cy + 5))
-      ui.textColored("0" .. idx .. " // " .. sec.title, hov and t.accent or t.titleText)
-      popFontStyle()
+      ui.drawRectFilled(vec2(rx, ry), vec2(rx + rw, ry + rH), hov and t.btnHover or t.cardBg, 1)
+      ui.drawRect(vec2(rx, ry), vec2(rx + rw, ry + rH), hov and t.accent or t.btnBorder, 1, 1.0)
       pushFontStyle("small")
-      ui.setCursor(vec2(cx + 10, cy + 23))
-      ui.textColored(sec.desc, t.textMuted)
+      ui.setCursor(vec2(rx + 8, ry + math.max(2, math.floor((rH - 12) * 0.5))))
+      ui.textColored("NODE 0" .. idx .. "  |  " .. sec.title, hov and t.accent or t.titleText)
+      local dTxt = sec.desc
+      if #dTxt > 34 then dTxt = string.sub(dTxt, 1, 32) .. ".." end
+      ui.setCursor(vec2(rx + rw - ui.measureText(dTxt).x - 8, ry + math.max(2, math.floor((rH - 12) * 0.5))))
+      ui.textColored(dTxt, t.textMuted)
       popFontStyle()
       if hov and ui.mouseClicked(ui.MouseButton.Left) then onSelect(sec.target) end
     end
 
-    -- Bottom Control Unit Buttons
-    local bY = y0 + h - 24
+    local bY = y0 + h - 22
     local qW = math.floor((w - 12) / 3)
-    if drawBtn(vec2(x0, bY), vec2(qW, 22), "SYNC (!lb)", false, "small") then sendCmd("LB"); navigateToPage("hud") end
-    if drawBtn(vec2(x0 + qW + 6, bY), vec2(qW, 22), "BUS PING", false, "small") then sendCmd("SYNCARM"); navigateToPage("hud") end
-    if drawBtn(vec2(x0 + (qW + 6) * 2, bY), vec2(w - (qW + 6) * 2, 22), "SELF-TEST", false, "small") then
+    if drawBtn(vec2(x0, bY), vec2(qW, 20), "SYNC (!lb)", false, "small") then sendCmd("LB"); navigateToPage("hud") end
+    if drawBtn(vec2(x0 + qW + 6, bY), vec2(qW, 20), "BUS PING", false, "small") then sendCmd("SYNCARM"); navigateToPage("hud") end
+    if drawBtn(vec2(x0 + (qW + 6) * 2, bY), vec2(w - (qW + 6) * 2, 20), "SELF-TEST", false, "small") then
       animState.previewBootStyle = "defi"; animState.bootReturnPage = "menu"; animState.bootTimer = 0; animState.bootDur = nextBootDuration()
     end
   end,
@@ -4241,33 +4164,21 @@ THEME_RENDERERS.apexi = {
   optionsBounds = function(wPos, wSz, vTop, vBot, vH, t)
     local x0, y0, w = wPos.x + 12, vTop + 2, wSz.x - 24
     local sideW = math.floor(w * 0.28)
-    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + sideW, y0 + vH - 4), t.cardBg, 2)
-    ui.drawRect(vec2(x0, y0), vec2(x0 + sideW, y0 + vH - 4), t.btnBorder, 2, 1.0)
-    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + sideW, y0 + 3), t.accent, 0)
-
-    -- A'PEXi delta-A wing + speed-slash emblem
-    local lx, ly = x0 + 10, y0 + 10
-    ui.drawLine(vec2(lx, ly + 14), vec2(lx + 8, ly + 1), t.titleText, 2.0)
-    ui.drawLine(vec2(lx + 8, ly + 1), vec2(lx + 13, ly + 14), t.titleText, 2.0)
-    ui.drawLine(vec2(lx - 2, ly + 10), vec2(lx + 16, ly + 7), t.accent, 1.8)
-
+    local sx = x0 + w - sideW
+    -- Right-Aligned RSM-GP G-Sensor Panel (controls sit on the LEFT!)
+    ui.drawRectFilled(vec2(sx, y0), vec2(sx + sideW, y0 + vH - 4), t.cardBg, 2)
+    ui.drawRect(vec2(sx, y0), vec2(sx + sideW, y0 + vH - 4), t.btnBorder, 2, 1.0)
+    ui.drawRectFilled(vec2(sx, y0), vec2(sx + sideW, y0 + 3), t.accent, 0)
     pushFontStyle("title")
-    ui.setCursor(vec2(x0 + 30, y0 + 8)); ui.textColored("RSM", t.titleText)
-    ui.setCursor(vec2(x0 + 10, y0 + 30)); ui.textColored("GP-SPEC", t.accent)
+    ui.setCursor(vec2(sx + 10, y0 + 10)); ui.textColored("RSM-GP", t.titleText)
+    ui.setCursor(vec2(sx + 10, y0 + 30)); ui.textColored("CONFIG", t.accent)
     popFontStyle()
-    pushFontStyle("small")
-    ui.setCursor(vec2(x0 + 10, y0 + 54)); ui.textColored("2D G-SENSOR", t.textMuted)
-    popFontStyle()
-
-    -- Miniature 2D G-Target Reticle inside left panel
-    local gC = vec2(x0 + math.floor(sideW * 0.5), y0 + vH - 44)
+    local gC = vec2(sx + math.floor(sideW * 0.5), y0 + vH - 46)
     local gR = math.min(28, math.floor(sideW * 0.34))
     ui.drawCircle(gC, gR, t.btnBorder, 18, 1.0)
     ui.drawCircle(gC, math.floor(gR * 0.5), t.accent, 14, 1.0)
-    ui.drawLine(vec2(gC.x - gR - 3, gC.y), vec2(gC.x + gR + 3, gC.y), t.btnBorder, 1.0)
-    ui.drawLine(vec2(gC.x, gC.y - gR - 3), vec2(gC.x, gC.y + gR + 3), t.btnBorder, 1.0)
     ui.drawCircleFilled(gC + vec2(math.sin((timer or 0) * 2.2) * 6, math.cos((timer or 0) * 1.7) * 5), 3.0, t.accent, 8)
-    return { x = x0 + sideW + 6, y = y0, w = w - sideW - 6, backLabel = "< EXIT RSM-GP MENU" }
+    return { x = x0, y = y0, w = w - sideW - 6, backLabel = "< EXIT RSM-GP MENU" }
   end,
   optionsCard = function(cx, cy, cw, ch, t)
     ui.drawRectFilled(vec2(cx, cy), vec2(cx + cw, cy + ch), t.cardBg, 2)
@@ -4280,59 +4191,51 @@ THEME_RENDERERS.apexi = {
   menuPage = function(pos, sz, sections, onSelect, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
     local pkSpd = math.floor((telRec.topSpeed or 0) + 0.5)
-    local pkG = math.max(telRec.maxLatG or 0, telRec.maxBrakeG or 0)
 
-    -- Top RSM-GP Peak Memory Banner + Stepped Exponential Curve Strip
-    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 28), t.cardBg, 2)
-    ui.drawRect(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 28), t.winBorder, 2, 1.0)
-    pushFontStyle("small")
-    ui.setCursor(vec2(x0 + 10, y0 + 8))
-    ui.textColored(string.format("APEXi RSM-GP // PK:%dkm/h | MAX:%.2fG", pkSpd, pkG), t.accent)
+    -- Asymmetric JDM Layout: Tall Left Hero Card (01 GAMEPLAY) + Right Stacked Speed-Wedge Keys (02..06)
+    local heroW = math.floor(w * 0.36)
+    local stackW = w - heroW - 8
+    local bodyH = h - 30
+    local hHov = isHovered(x0, y0 + 2, heroW, bodyH)
+    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + heroW, y0 + 2 + bodyH), hHov and t.btnHover or t.cardBg, 2)
+    ui.drawRect(vec2(x0, y0 + 2), vec2(x0 + heroW, y0 + 2 + bodyH), t.accent, 2, 1.4)
+    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + heroW, y0 + 6), t.accent, 0)
+    pushFontStyle("title")
+    ui.setCursor(vec2(x0 + 10, y0 + 14)); ui.textColored("RSM-GP", t.accent)
+    ui.setCursor(vec2(x0 + 10, y0 + 34)); ui.textColored("STAGE", t.titleText)
+    ui.setCursor(vec2(x0 + 10, y0 + 52)); ui.textColored("TIMING", t.titleText)
     popFontStyle()
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 10, y0 + 82)); ui.textColored(string.format("PK: %d km/h", pkSpd), t.accent)
+    ui.setCursor(vec2(x0 + 10, y0 + bodyH - 22)); ui.textColored("[CLICK TO RACE]", t.titleText)
+    popFontStyle()
+    if hHov and ui.mouseClicked(ui.MouseButton.Left) then onSelect("hud") end
 
-    -- Stepped Exponential Curve on right of header
-    local bars = 12
-    local bx0 = x0 + w - (bars * 7) - 8
-    for b = 1, bars do
-      local bh = 3 + math.floor(math.pow(b / bars, 1.5) * 14)
-      local lit = b <= (8 + math.floor(math.sin((timer or 0) * 3.0) * 3))
-      ui.drawRectFilled(vec2(bx0 + (b - 1) * 7, y0 + 24 - bh), vec2(bx0 + (b - 1) * 7 + 5, y0 + 24), lit and ((b >= 11) and t.titleText or t.accent) or t.btnBg, 0)
-    end
-
-    -- 2x3 Angled Crimson Speed-Wedge Tactical Tiles
-    local gridY = y0 + 34
-    local gridH = h - 66
-    local colW = math.floor((w - 8) / 2)
-    local rowH = math.max(38, math.floor((gridH - 12) / 3))
-    for idx, sec in ipairs(sections) do
-      local cx = x0 + ((idx - 1) % 2) * (colW + 8)
-      local cy = gridY + math.floor((idx - 1) / 2) * (rowH + 6)
-      local hov = isHovered(cx, cy, colW, rowH)
-      ui.drawRectFilled(vec2(cx, cy), vec2(cx + colW, cy + rowH), hov and t.btnHover or t.cardBg, 2)
-      ui.drawRect(vec2(cx, cy), vec2(cx + colW, cy + rowH), hov and t.accent or t.btnBorder, 2, hov and 1.3 or 0.9)
-      -- Aggressive crimson speed-wedge
+    -- Right Stack: Sections 2..6
+    local sx = x0 + heroW + 8
+    local stepH = math.floor((bodyH - 16) / 5)
+    for idx = 2, #sections do
+      local sec = sections[idx]
+      local ry = y0 + 2 + (idx - 2) * (stepH + 4)
+      local hov = isHovered(sx, ry, stackW, stepH)
+      ui.drawRectFilled(vec2(sx, ry), vec2(sx + stackW, ry + stepH), hov and t.btnHover or t.cardBg, 2)
+      ui.drawRect(vec2(sx, ry), vec2(sx + stackW, ry + stepH), hov and t.accent or t.btnBorder, 2, 1.0)
       ui.pathClear()
-      ui.pathLineTo(vec2(cx, cy)); ui.pathLineTo(vec2(cx + 12, cy))
-      ui.pathLineTo(vec2(cx + 6, cy + rowH)); ui.pathLineTo(vec2(cx, cy + rowH))
-      ui.pathFillConvex((hov or sec.primary) and t.accent or t.btnBorder)
-
-      pushFontStyle("main")
-      ui.setCursor(vec2(cx + 16, cy + 5))
-      ui.textColored("M-0" .. idx .. " // " .. sec.title, hov and t.accent or t.titleText)
-      popFontStyle()
+      ui.pathLineTo(vec2(sx, ry)); ui.pathLineTo(vec2(sx + 10, ry))
+      ui.pathLineTo(vec2(sx + 4, ry + stepH)); ui.pathLineTo(vec2(sx, ry + stepH))
+      ui.pathFillConvex(t.accent)
       pushFontStyle("small")
-      ui.setCursor(vec2(cx + 14, cy + 23))
-      ui.textColored(sec.desc, t.textMuted)
+      ui.setCursor(vec2(sx + 14, ry + math.max(2, math.floor((stepH - 12) * 0.5))))
+      ui.textColored("M-0" .. idx .. " // " .. sec.title, hov and t.accent or t.titleText)
       popFontStyle()
       if hov and ui.mouseClicked(ui.MouseButton.Left) then onSelect(sec.target) end
     end
 
-    -- Bottom RSM Sprint Keys
-    local bY = y0 + h - 24
+    local bY = y0 + h - 22
     local qW = math.floor((w - 12) / 3)
-    if drawBtn(vec2(x0, bY), vec2(qW, 22), "SYNC (!lb)", false, "small") then sendCmd("LB"); navigateToPage("hud") end
-    if drawBtn(vec2(x0 + qW + 6, bY), vec2(qW, 22), "0-100 GATE", false, "small") then sendCmd("SYNCARM"); navigateToPage("hud") end
-    if drawBtn(vec2(x0 + (qW + 6) * 2, bY), vec2(w - (qW + 6) * 2, 22), "G-CAL BOOT", false, "small") then
+    if drawBtn(vec2(x0, bY), vec2(qW, 20), "SYNC (!lb)", false, "small") then sendCmd("LB"); navigateToPage("hud") end
+    if drawBtn(vec2(x0 + qW + 6, bY), vec2(qW, 20), "0-100 GATE", false, "small") then sendCmd("SYNCARM"); navigateToPage("hud") end
+    if drawBtn(vec2(x0 + (qW + 6) * 2, bY), vec2(w - (qW + 6) * 2, 20), "G-CAL BOOT", false, "small") then
       animState.previewBootStyle = "apexi"; animState.bootReturnPage = "menu"; animState.bootTimer = 0; animState.bootDur = nextBootDuration()
     end
   end,
