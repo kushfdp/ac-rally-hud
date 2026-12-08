@@ -34,16 +34,15 @@ local uiStore = ac.storage({
   animTel = true
 })
 
-local linkBootFallback = true
 local function isBootLinkedToTheme()
-  local ok, val = pcall(function() return uiStore.linkBootTheme end)
-  if ok and val ~= nil then return val end
-  return linkBootFallback
+  local m = string.match(uiStore.finishSpMap or "", "_linkBoot=([01])")
+  return m ~= "0"
 end
 local function setBootLinkedToTheme(v)
-  linkBootFallback = v
-  pcall(function() uiStore.linkBootTheme = v end)
+  local cleaned = string.gsub(uiStore.finishSpMap or "", "_linkBoot=[01];?", "")
+  uiStore.finishSpMap = cleaned .. "_linkBoot=" .. (v and "1" or "0") .. ";"
 end
+
 
 local function nextBootDuration()
   return 1.20 + math.random() * 1.80
