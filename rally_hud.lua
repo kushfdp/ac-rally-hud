@@ -1922,6 +1922,318 @@ THEME_RENDERERS.wrc_dark = {
   end
 }
 
+    ui.setCursor(vec2(lX, y0 + 4))
+    pushFontStyle("small")
+    ui.textColored(title, t.cardTitle)
+    popFontStyle()
+  end,
+  socialBg = function(pos, sz, t)
+    local x0, y0, x1, y1 = pos.x + 4, pos.y + 4, pos.x + sz.x - 4, pos.y + sz.y - 4
+    local c = rgbm(t.accent.r, t.accent.g, t.accent.b, 0.22)
+    ui.drawLine(vec2(x0, y0 + 16), vec2(x0, y0), c, 1.4)
+    ui.drawLine(vec2(x0, y0), vec2(x0 + 16, y0), c, 1.4)
+    ui.drawLine(vec2(x1 - 16, y1), vec2(x1, y1), c, 1.4)
+    ui.drawLine(vec2(x1, y1), vec2(x1, y1 - 16), c, 1.4)
+  end,
+  menuPage = function(pos, sz, sections, onSelect, t)
+    local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
+    local trk = "ACTIVE STAGE"
+    pcall(function() if ac.getTrackName then trk = string.upper(ac.getTrackName() or trk) end end)
+
+    -- Top WRC Broadcast Stage Banner
+    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 26), t.cardBg, 2)
+    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + 3.5, y0 + 26), t.accent, 0)
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 10, y0 + 7))
+    ui.textColored("WRC COMMAND // " .. trk, t.accent)
+    local gateTxt = stageArmed and "[GATE ARMED]" or "[STANDBY]"
+    ui.setCursor(vec2(x0 + w - ui.measureText(gateTxt).x - 10, y0 + 7))
+    ui.textColored(gateTxt, stageArmed and t.gainText or t.textMuted)
+    popFontStyle()
+
+    -- 2x3 Chamfered WRC Tactical Cards
+    local gridY = y0 + 32
+    local gridH = h - 64
+    local colW = math.floor((w - 8) / 2)
+    local rowH = math.max(38, math.floor((gridH - 12) / 3))
+    local c = 5
+    for idx, sec in ipairs(sections) do
+      local cx = x0 + ((idx - 1) % 2) * (colW + 8)
+      local cy = gridY + math.floor((idx - 1) / 2) * (rowH + 6)
+      local hov = isHovered(cx, cy, colW, rowH)
+      ui.pathClear()
+      ui.pathLineTo(vec2(cx + c, cy)); ui.pathLineTo(vec2(cx + colW, cy))
+      ui.pathLineTo(vec2(cx + colW, cy + rowH - c)); ui.pathLineTo(vec2(cx + colW - c, cy + rowH))
+      ui.pathLineTo(vec2(cx, cy + rowH)); ui.pathLineTo(vec2(cx, cy + c))
+      ui.pathFillConvex(hov and t.btnHover or t.cardBg)
+      ui.drawRectFilled(vec2(cx, cy + c), vec2(cx + 3, cy + rowH - 2), (hov or sec.primary) and t.accent or t.btnBorder, 0)
+      if hov then
+        ui.drawLine(vec2(cx + c, cy), vec2(cx + colW, cy), t.accent, 1.2)
+        ui.drawLine(vec2(cx, cy + rowH), vec2(cx + colW - c, cy + rowH), t.accent, 1.2)
+      end
+
+      pushFontStyle("main")
+      ui.setCursor(vec2(cx + 12, cy + 5))
+      ui.textColored(sec.code .. " // " .. sec.title, (hov or sec.primary) and t.accent or t.titleText)
+      popFontStyle()
+      pushFontStyle("small")
+      ui.setCursor(vec2(cx + 12, cy + 23))
+      ui.textColored(sec.desc, t.textMuted)
+      popFontStyle()
+      if hov and ui.mouseClicked(ui.MouseButton.Left) then onSelect(sec.target) end
+    end
+
+    -- Bottom WRC Broadcast Quick Keys
+    local bY = y0 + h - 24
+    local qW = math.floor((w - 12) / 3)
+    if drawBtn(vec2(x0, bY), vec2(qW, 22), "SYNC (!lb)", false, "small") then sendCmd("LB"); navigateToPage("hud") end
+    if drawBtn(vec2(x0 + qW + 6, bY), vec2(qW, 22), "SYNC GATE", false, "small") then sendCmd("SYNCARM"); navigateToPage("hud") end
+    if drawBtn(vec2(x0 + (qW + 6) * 2, bY), vec2(w - (qW + 6) * 2, 22), "REPLAY BOOT", false, "small") then
+      animState.previewBootStyle = "modern"; animState.bootReturnPage = "menu"; animState.bootTimer = 0; animState.bootDur = nextBootDuration()
+    end
+  end,
+  appLoaderPage = function(pos, sz, registry, t)
+    local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
+    local c = 5
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 4, y0 + 4))
+    ui.textColored("WRC // AUXILIARY TELEMETRY & TRAINER MODULES", t.accent)
+    popFontStyle()
+
+    local curY = y0 + 22
+    for _, app in ipairs(registry) do
+      local itemH = 44
+      local hov = isHovered(x0, curY, w, itemH)
+      ui.pathClear()
+      ui.pathLineTo(vec2(x0 + c, curY)); ui.pathLineTo(vec2(x0 + w, curY))
+      ui.pathLineTo(vec2(x0 + w, curY + itemH - c)); ui.pathLineTo(vec2(x0 + w - c, curY + itemH))
+      ui.pathLineTo(vec2(x0, curY + itemH)); ui.pathLineTo(vec2(x0, curY + c))
+      ui.pathFillConvex(hov and t.btnHover or t.cardBg)
+      ui.drawRectFilled(vec2(x0, curY + c), vec2(x0 + 3, curY + itemH - 2), hov and t.accent or t.btnBorder, 0)
+
+      pushFontStyle("small")
+      ui.setCursor(vec2(x0 + 12, curY + 5))
+      ui.textColored(app.code .. " // " .. app.title, t.titleText)
+      ui.setCursor(vec2(x0 + 12, curY + 23))
+      ui.textColored(app.desc, t.textMuted)
+      local isBuiltin = (app.kind == "builtin")
+      local isOpen = appLoaderState.winOpen and ((isBuiltin and appLoaderState.activeBuiltin == app.id) or (not isBuiltin and activeAppletId == app.module))
+      if drawBtn(vec2(x0 + w - 76, curY + 10), vec2(68, 24), isOpen and "OPEN" or "LAUNCH", isOpen, "small") then
+        openAppPopout(app)
+      end
+      popFontStyle()
+      curY = curY + itemH + 6
+    end
+
+    if drawBtn(vec2(x0, curY + 2), vec2(w, 26), "< BACK TO COMMAND DECK", true, "small") then navigateToPage("menu") end
+    maxScrollY = 0
+  end,
+  trackInfoPage = function(pos, sz, info, t)
+    local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
+    local c = 5
+    -- Chamfered Surface Card
+    ui.pathClear()
+    ui.pathLineTo(vec2(x0 + c, y0 + 2)); ui.pathLineTo(vec2(x0 + w, y0 + 2))
+    ui.pathLineTo(vec2(x0 + w, y0 + 106 - c)); ui.pathLineTo(vec2(x0 + w - c, y0 + 106))
+    ui.pathLineTo(vec2(x0, y0 + 106)); ui.pathLineTo(vec2(x0, y0 + 2 + c))
+    ui.pathFillConvex(t.cardBg)
+    ui.drawRectFilled(vec2(x0, y0 + 2 + c), vec2(x0 + 3, y0 + 104), t.accent, 0)
+
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 12, y0 + 7))
+    ui.textColored("STAGE ROADBOOK // " .. string.upper(info.trackName), t.accent)
+    local clkTxt = "TIME " .. info.clock
+    ui.setCursor(vec2(x0 + w - ui.measureText(clkTxt).x - 10, y0 + 7))
+    ui.textColored(clkTxt, t.titleText)
+    popFontStyle()
+
+    local kW = math.floor((w - 38) / 4)
+    local gripCol = (info.grip >= 96) and t.gainText or ((info.grip >= 90) and t.accent or t.gapText)
+    for idx, k in ipairs({
+      { lbl = "GRIP", val = tostring(info.grip) .. "%", col = gripCol },
+      { lbl = "ROAD", val = tostring(info.roadTemp) .. "C", col = t.titleText },
+      { lbl = "AIR",  val = tostring(info.ambTemp) .. "C", col = t.textPrimary },
+      { lbl = "WIND", val = string.format("%d %s", info.windSpeed, info.windDir), col = t.accent }
+    }) do
+      local kx = x0 + 10 + (idx - 1) * (kW + 6)
+      ui.drawRectFilled(vec2(kx, y0 + 26), vec2(kx + kW, y0 + 72), t.btnBg, 2)
+      ui.drawRectFilled(vec2(kx, y0 + 26), vec2(kx + kW, y0 + 28), k.col, 0)
+      pushFontStyle("title")
+      ui.setCursor(vec2(kx + math.max(3, math.floor((kW - ui.measureText(k.val).x) * 0.5)), y0 + 30))
+      ui.textColored(k.val, k.col)
+      popFontStyle()
+      pushFontStyle("small")
+      ui.setCursor(vec2(kx + math.max(3, math.floor((kW - ui.measureText(k.lbl).x) * 0.5)), y0 + 54))
+      ui.textColored(k.lbl, t.textMuted)
+      popFontStyle()
+    end
+
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 12, y0 + 80))
+    ui.textColored(string.format("STAGE SPAN: %.3f -> %.3f   |   %s", targetStartSp or 0, learnedFinishSp or 1, info.node.gate), t.textMuted)
+    popFontStyle()
+
+    -- Chamfered Meteo Radar Card
+    local wy = y0 + 112
+    ui.pathClear()
+    ui.pathLineTo(vec2(x0 + c, wy)); ui.pathLineTo(vec2(x0 + w, wy))
+    ui.pathLineTo(vec2(x0 + w, wy + 96 - c)); ui.pathLineTo(vec2(x0 + w - c, wy + 96))
+    ui.pathLineTo(vec2(x0, wy + 96)); ui.pathLineTo(vec2(x0, wy + c))
+    ui.pathFillConvex(t.cardBg)
+    ui.drawRectFilled(vec2(x0, wy + c), vec2(x0 + 3, wy + 94), t.accent, 0)
+
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 12, wy + 6))
+    ui.textColored("METEO RADAR // MARKOV FORECAST", t.accent)
+    if drawBtn(vec2(x0 + w - 84, wy + 4), vec2(74, 20), "Re-Scan", false, "small") then rollMarkovForecast(info.curWeather, true) end
+    popFontStyle()
+
+    local isBlending = (info.transition > 0.02 and info.nextWeather ~= info.curWeather)
+    local nextId = isBlending and info.nextWeather or info.forecast.predictedId
+    local riskCol = (info.node.risk == "HIGH") and t.gapText or ((info.node.risk == "MED") and t.accent or t.gainText)
+    local halfW = math.floor((w - 26) / 2)
+    ui.drawRectFilled(vec2(x0 + 10, wy + 28), vec2(x0 + 10 + halfW, wy + 72), t.btnBg, 2)
+    ui.drawRectFilled(vec2(x0 + 16 + halfW, wy + 28), vec2(x0 + w - 10, wy + 72), t.btnBg, 2)
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 16, wy + 31)); ui.textColored("CURRENT", t.textMuted)
+    ui.setCursor(vec2(x0 + 22 + halfW, wy + 31)); ui.textColored(isBlending and "INCOMING" or "NEXT UP", riskCol)
+    popFontStyle()
+    pushFontStyle("title")
+    ui.setCursor(vec2(x0 + 16, wy + 46)); ui.textColored(weatherLabel(info.curWeather), t.titleText)
+    ui.setCursor(vec2(x0 + 22 + halfW, wy + 46)); ui.textColored(weatherLabel(nextId), riskCol)
+    popFontStyle()
+
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 12, wy + 76))
+    if isBlending then
+      ui.textColored(string.format("FRONT TRANSITION: %d%% COMPLETE", math.floor(info.transition * 100)), t.textPrimary)
+    else
+      local fc = info.forecast
+      ui.textColored(string.format("OUTLOOK (~%dm): %s (%d%%)  |  ALT: %s (%d%%)", fc.etaMins, weatherLabel(nextId), fc.predictedProb, weatherLabel(fc.runnerUpId), fc.runnerUpProb), t.textPrimary)
+    end
+    if drawBtn(vec2(x0, wy + 104), vec2(w, 26), "< BACK TO COMMAND DECK", true, "small") then navigateToPage("menu") end
+    popFontStyle()
+    maxScrollY = 0
+  end,
+  optionsPage = function(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, smallLineH, gap, t)
+    local inView = isHovered(winPos.x, viewTop, winSize.x, viewH)
+    if inView and maxScrollY > 0 and ui.mouseWheel then
+      local mw = ui.mouseWheel()
+      local wy = (type(mw) == "number") and mw or (mw and mw.y or 0)
+      if wy ~= 0 then scrollY = math.max(0, math.min(maxScrollY, scrollY - wy * 28)) end
+    end
+    scrollY = math.max(0, math.min(maxScrollY, scrollY))
+    local sbPad = (maxScrollY > 0) and 8 or 0
+    local sx, sy, sw = winPos.x + 12, viewTop + 2 - scrollY, winWidth - 24 - sbPad
+    local curThemeId = uiStore.themeId or "wrc_dark"
+    local curFontId = uiStore.fontId or "sans"
+    local accIdx = uiStore.accentIdx or 0
+    local rSteps, scSteps = { -1, 0, 4, 8 }, { 0.85, 1.0, 1.15, 1.30 }
+    local tmModes = { "compact", "medium", "large" }
+    local tmNames = { compact = "Compact", medium = "Medium", large = "Large" }
+    local fxOn, isBootLinked = isThemeFxEnabled(), isBootLinkedToTheme()
+
+    local rows = {
+      { k = "THEME PRESET",    v = (THEMES[curThemeId] and THEMES[curThemeId].name) or "[RACE] 2.0", id = 1 },
+      { k = "TYPOGRAPHY",      v = (FONTS[curFontId] and FONTS[curFontId].name) or "Modern Sans", id = 2 },
+      { k = "ACCENT COLOR",    v = (ACCENT_SWATCHES[accIdx + 1] and ACCENT_SWATCHES[accIdx + 1].name) or "Theme Default", id = 3 },
+      { k = "WINDOW OPACITY",  v = string.format("%d%%", math.floor((uiStore.bgAlpha or 0.88) * 100 + 0.5)), id = 4 },
+      { k = "CORNER RADIUS",   v = ((uiStore.cornerRadius or -1) < 0) and "Default" or (tostring(uiStore.cornerRadius) .. "px"), id = 5 },
+      { k = "UI SCALE",        v = string.format("%d%%", math.floor((uiStore.uiScale or 1.0) * 100 + 0.5)), id = 6 },
+      { k = "TIMER DISPLAY",   v = tmNames[uiStore.timerSize or "medium"] or "Medium", id = 7 },
+      { k = "DYNAMIC SKINS",   v = fxOn and "ON" or "OFF", id = 8 },
+      { k = "BOOT SEQUENCE",   v = uiStore.animBoot and "ON" or "OFF", id = 9 },
+      { k = "BOOT ON REOPEN",  v = uiStore.bootOnReopen and "ON" or "OFF", id = 10 },
+      { k = "LINK BOOT THEME", v = isBootLinked and "LINKED" or "MANUAL", id = 11 },
+      { k = "LIVE SECTOR BAR", v = uiStore.showLiveStrip and "ON" or "OFF", id = 12 }
+    }
+
+    ui.pushClipRect(vec2(winPos.x + 2, viewTop), vec2(winPos.x + winSize.x - 2, viewBot), true)
+    pushFontStyle("small")
+    ui.setCursor(vec2(sx + 4, sy + 2))
+    ui.textColored("WRC // TELEMETRY & HUD CONFIGURATION", t.accent)
+
+    local rowH, curY = 24, sy + 22
+    for _, r in ipairs(rows) do
+      local hov = inView and isHovered(sx, curY, sw, rowH - 2)
+      ui.drawRectFilled(vec2(sx, curY), vec2(sx + sw, curY + rowH - 2), hov and t.btnHover or t.cardBg, 2)
+      ui.drawRectFilled(vec2(sx, curY + 2), vec2(sx + 3, curY + rowH - 4), hov and t.accent or t.btnBorder, 0)
+      ui.setCursor(vec2(sx + 12, curY + 4))
+      ui.textColored(r.k, hov and t.titleText or t.textPrimary)
+      local vTxt = "< " .. r.v .. " >"
+      ui.setCursor(vec2(sx + sw - ui.measureText(vTxt).x - 10, curY + 4))
+      ui.textColored(vTxt, hov and t.accent or t.textMuted)
+      if hov and ui.mouseClicked(ui.MouseButton.Left) then
+        if r.id == 1 then for i, tid in ipairs(THEME_ORDER) do if tid == curThemeId then uiStore.themeId = THEME_ORDER[(i % #THEME_ORDER) + 1] break end end
+        elseif r.id == 2 then for i, fid in ipairs(FONT_ORDER) do if fid == curFontId then uiStore.fontId = FONT_ORDER[(i % #FONT_ORDER) + 1] break end end
+        elseif r.id == 3 then uiStore.accentIdx = (accIdx + 1) % #ACCENT_SWATCHES
+        elseif r.id == 4 then local nxt = (uiStore.bgAlpha or 0.88) + 0.12; uiStore.bgAlpha = (nxt > 1.01) and 0.40 or math.min(1.0, nxt)
+        elseif r.id == 5 then local curR = uiStore.cornerRadius or -1; for i, v in ipairs(rSteps) do if curR == v then uiStore.cornerRadius = rSteps[(i % #rSteps) + 1] break end end
+        elseif r.id == 6 then local curS = uiStore.uiScale or 1.0; for i, v in ipairs(scSteps) do if math.abs(curS - v) < 0.04 then uiStore.uiScale = scSteps[(i % #scSteps) + 1] break end end
+        elseif r.id == 7 then local curM = uiStore.timerSize or "medium"; for i, m in ipairs(tmModes) do if m == curM then uiStore.timerSize = tmModes[(i % #tmModes) + 1] break end end
+        elseif r.id == 8 then setThemeFxEnabled(not fxOn)
+        elseif r.id == 9 then uiStore.animBoot = not uiStore.animBoot
+        elseif r.id == 10 then uiStore.bootOnReopen = not uiStore.bootOnReopen
+        elseif r.id == 11 then setBootLinkedToTheme(not isBootLinked)
+        elseif r.id == 12 then uiStore.showLiveStrip = not uiStore.showLiveStrip
+        end
+      end
+      curY = curY + rowH
+    end
+
+    curY = curY + 4
+    local hW = math.floor((sw - gap) / 2)
+    if drawBtn(vec2(sx, curY), vec2(hW, 24), "Play Boot Demo", false, "small") then
+      animState.previewBootStyle = nil; animState.bootReturnPage = "options"; animState.bootTimer = 0; animState.bootDur = nextBootDuration()
+    end
+    if drawBtn(vec2(sx + hW + gap, curY), vec2(sw - hW - gap, 24), "Reset Defaults", false, "small") then
+      winPos, winWidth, customWinH, telWinPos = vec2(30, 180), 520, 0, vec2(564, 180)
+      uiStore.winX, uiStore.winY, uiStore.winW, uiStore.winH, uiStore.extraH = 30, 180, 520, 0, 0
+      uiStore.telX, uiStore.telY = 564, 180; uiStore.themeId, uiStore.fontId, uiStore.accentIdx = "wrc_dark", "sans", 0
+      uiStore.bgAlpha, uiStore.cornerRadius = 0.88, -1; uiStore.uiScale, uiStore.timerSize = 1.0, "medium"
+    end
+    curY = curY + 30
+    if drawBtn(vec2(sx, curY), vec2(sw, btnH), "< BACK TO COMMAND DECK", true, "main") then navigateToPage("menu") end
+    popFontStyle()
+    maxScrollY = math.max(0, (curY + btnH + 8 + scrollY) - viewTop - viewH)
+    ui.popClipRect()
+    drawPageChrome(winSize, t)
+  end,
+  helpPage = function(pos, sz, hInfo, t)
+    local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
+    local c = 5
+    ui.pathClear()
+    ui.pathLineTo(vec2(x0 + c, y0 + 2)); ui.pathLineTo(vec2(x0 + w, y0 + 2))
+    ui.pathLineTo(vec2(x0 + w, y0 + h - 34 - c)); ui.pathLineTo(vec2(x0 + w - c, y0 + h - 34))
+    ui.pathLineTo(vec2(x0, y0 + h - 34)); ui.pathLineTo(vec2(x0, y0 + 2 + c))
+    ui.pathFillConvex(t.cardBg)
+    ui.drawRectFilled(vec2(x0, y0 + 2 + c), vec2(x0 + 3, y0 + h - 36), t.accent, 0)
+
+    pushFontStyle("title")
+    ui.setCursor(vec2(x0 + 14, y0 + 10))
+    ui.textColored("[RACE] HUD 2.0  //  WRC FIELD BRIEFING", t.titleText)
+    popFontStyle()
+
+    local rows = {
+      { k = "BUILD",      v = hInfo.version .. "  •  BY " .. hInfo.author },
+      { k = "EVENT",      v = hInfo.serverName },
+      { k = "STAGE",      v = hInfo.trackName },
+      { k = "LAUNCH",     v = "Stop in Start Box + Hold Handbrake 1.5s -> [ARMED]" },
+      { k = "TELEMETRY",  v = "Click any leaderboard row to inspect 26 run metrics" },
+      { k = "SHORTCUTS",  v = "Alt+L / !hud (Toggle)  |  !lb (Refresh)  |  !syncarm" }
+    }
+    pushFontStyle("small")
+    local sH = ui.measureText("Ag").y
+    for i, r in ipairs(rows) do
+      local ry = y0 + 40 + (i - 1) * (sH + 8)
+      ui.setCursor(vec2(x0 + 16, ry)); ui.textColored(r.k, t.accent)
+      ui.setCursor(vec2(x0 + 110, ry)); ui.textColored(r.v, t.textPrimary)
+    end
+    if drawBtn(vec2(x0, y0 + h - 28), vec2(w, 26), "< BACK TO COMMAND DECK", true, "small") then navigateToPage("menu") end
+    popFontStyle()
+  end
+}
+
 -- ALPINE CVA (alpine) Motorized Wide-Screen Head-Unit + Live Media Player Suite
 THEME_RENDERERS.alpine = {
   hoverRate = 10,
