@@ -2351,7 +2351,162 @@ THEME_RENDERERS.defi = {
   end
 }
 
+-- APEXi RSM (apexi) Aggressive Crimson & Gunmetal 2D G-Sensor / Stepped-Tach Suite
+THEME_RENDERERS.apexi = {
+  hoverRate = 24,
+  cascadeRate = 6.5,
+  frame = function(pos, sz, t)
+    local x0, y0, x1, y1 = pos.x, pos.y, pos.x + sz.x, pos.y + sz.y
+    ui.drawRectFilled(pos, pos + sz, t.winBg, 3)
+    ui.drawRect(pos, pos + sz, t.winBorder, 3, 1.5)
+    ui.drawRectFilled(vec2(x0 + 1, y0 + 1), vec2(x1 - 1, y0 + 4), t.accent, 1)
+    ui.drawRectFilled(vec2(x0 + 14, y1 - 3.5), vec2(x1 - 14, y1 - 1), t.accent, 0)
+  end,
+  header = function(winPos, winSize, hdrH, verEndX, rightLimitX, t)
+    local gx = verEndX + 10
+    if gx + 96 < rightLimitX then
+      local gy = winPos.y + math.floor((hdrH - 12) * 0.5)
+      -- Vector A'PEXi delta-A wing + crimson speed-slash
+      ui.drawLine(vec2(gx, gy + 11), vec2(gx + 6, gy + 1), t.titleText, 1.8)
+      ui.drawLine(vec2(gx + 6, gy + 1), vec2(gx + 10, gy + 11), t.titleText, 1.8)
+      ui.drawLine(vec2(gx - 2, gy + 8), vec2(gx + 13, gy + 5), t.accent, 1.8)
+      local pkSpd = math.floor((telRec.topSpeed or 0) + 0.5)
+      ui.setCursor(vec2(gx + 18, winPos.y + math.max(7, math.floor((hdrH - ui.measureText("Ag").y) * 0.5))))
+      ui.textColored(pkSpd > 0 and string.format("PK:%dkm/h", pkSpd) or "RSM-GP", t.accent)
+    end
+  end,
+  launchBar = function(barPos, barSize, smallLineH, t)
+    local x0, y0, x1, y1 = barPos.x, barPos.y, barPos.x + barSize.x, barPos.y + barSize.y
+    local textY = y0 + math.max(2, math.floor((barSize.y - smallLineH) * 0.5))
+    ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, 2)
+    ui.drawRect(barPos, barPos + barSize, t.btnBorder, 2, 1.0)
+    -- Crimson angled speed wedge on left
+    ui.pathClear()
+    ui.pathLineTo(vec2(x0, y0))
+    ui.pathLineTo(vec2(x0 + 10, y0))
+    ui.pathLineTo(vec2(x0 + 5, y1))
+    ui.pathLineTo(vec2(x0, y1))
+    ui.pathFillConvex(t.accent)
+    pushFontStyle("small")
+    if armDesynced then
+      ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, 2)
+      ui.setCursor(vec2(x0 + 14, textY))
+      ui.textColored("RSM ERR // RE-ARM AT START", rgbm(1, 0.95, 0.95, 1))
+    elseif stageArmed then
+      ui.drawRectFilled(barPos, barPos + barSize, serverConfirmedArm and t.armedBg or t.syncingBg, 2)
+      ui.setCursor(vec2(x0 + 14, textY))
+      ui.textColored(serverConfirmedArm and "0-100 SPRINT: ARMED - GO!" or "RSM SYNC // ARMING...", rgbm(0.95, 1, 0.96, 1))
+    elseif holdTimer > 0 then
+      local pct = math.min(1, holdTimer / armDuration)
+      ui.drawRectFilled(barPos, vec2(x0 + barSize.x * pct, y1), t.syncingBg, 2)
+      ui.setCursor(vec2(x0 + 14, textY))
+      ui.textColored(string.format("ARMING SPRINT GATE... %d%%", math.floor(pct * 100)), rgbm(1, 0.96, 0.88, 1))
+    else
+      local cC = ac.getCar(0)
+      local sp = cC and cC.splinePosition or 0
+      local inZone = math.abs(signedSplineDelta(sp, targetStartSp or 0)) <= (startTolerance or 0.0045)
+      local zTxt = telRec.zeroTo100 and string.format("0-100: %.2fs", telRec.zeroTo100) or (inZone and "START BOX: READY (HB 1.5s)" or string.format("RSM // SP %.3f -> %.3f", sp, targetStartSp or 0))
+      ui.setCursor(vec2(x0 + 14, textY))
+      ui.textColored(zTxt, (telRec.zeroTo100 or inZone) and t.accent or t.textMuted)
+      local gVal = (cC and cC.acceleration) and math.min(2.5, math.sqrt((cC.acceleration.x or 0)^2 + (cC.acceleration.z or 0)^2)) or 0
+      local gStr = string.format("%.2fG", gVal)
+      ui.setCursor(vec2(x1 - ui.measureText(gStr).x - 8, textY))
+      ui.textColored(gStr, (gVal > 0.9) and t.accent or t.titleText)
+    end
+    popFontStyle()
+  end,
+  timerStrip = function(stPos, contentW, tSizeMode, t)
+    local liveMs = telRec.active and (ac.getCar(0) and ac.getCar(0).lapTimeMs or (telRec.runElapsed * 1000)) or lastRunTimeMs
+    local stateLbl = telRec.active and "LIVE" or (telRec.finishedRun and "PEAK" or "STBY")
+    local stateCol = telRec.active and t.accent or (telRec.finishedRun and t.titleText or t.textMuted)
+    local timeStr = formatLiveTimer(liveMs)
 
+    pushFontStyle("small")
+    local smallH = ui.measureText("Ag").y
+    popFontStyle()
+    local topH = math.max(24, math.ceil(smallH) + 8)
+    local botH = math.max(24, math.ceil(smallH * 2) + 6)
+    local stripH = topH + botH + 14
+    local x0, y0 = stPos.x, stPos.y
+
+    ui.drawRectFilled(stPos, stPos + vec2(contentW, stripH), t.cardBg, 2)
+    ui.drawRect(stPos, stPos + vec2(contentW, stripH), t.winBorder, 2, 1.2)
+
+    -- Left Live 2D G-Sensor Ballistic Target
+    local podW = math.max(76, stripH + 10)
+    local gR = math.floor((stripH - 12) * 0.5)
+    local gC = vec2(x0 + math.floor(podW * 0.5), y0 + math.floor(stripH * 0.5))
+    ui.drawCircle(gC, gR, t.btnBorder, 20, 1.1)
+    ui.drawCircle(gC, math.floor(gR * 0.5), t.btnBorder, 16, 1.0)
+    ui.drawLine(vec2(gC.x - gR - 2, gC.y), vec2(gC.x + gR + 2, gC.y), t.btnBorder, 1.0)
+    ui.drawLine(vec2(gC.x, gC.y - gR - 2), vec2(gC.x, gC.y + gR + 2), t.btnBorder, 1.0)
+    local cC = ac.getCar(0)
+    local ax = (cC and cC.acceleration and cC.acceleration.x) or 0
+    local az = (cC and cC.acceleration and cC.acceleration.z) or 0
+    local gx = math.max(-1, math.min(1, ax / 1.6)) * (gR - 3)
+    local gy = math.max(-1, math.min(1, -az / 1.6)) * (gR - 3)
+    ui.drawLine(gC, gC + vec2(gx, gy), t.accent, 1.5)
+    ui.drawCircleFilled(gC + vec2(gx, gy), 3.5, t.titleText, 10)
+
+    -- Right Side: Stage Chronometer + Stepped Exponential RPM Curve + 9 Splits
+    local rx0 = x0 + podW + 4
+    local rW = contentW - podW - 10
+    ui.setCursor(vec2(rx0, y0 + 3))
+    pushFontStyle((tSizeMode == "small") and "small" or "main")
+    ui.textColored(timeStr, stateCol)
+    popFontStyle()
+    pushFontStyle("small")
+    local bW = ui.measureText("[" .. stateLbl .. "]").x
+    ui.setCursor(vec2(rx0 + rW - bW, y0 + 4))
+    ui.textColored("[" .. stateLbl .. "]", stateCol)
+
+    -- Stepped 16-bar exponential RPM curve strip
+    local rpm = (cC and cC.rpm) or 0
+    local lim = (cC and cC.rpmLimiter and cC.rpmLimiter > 0) and cC.rpmLimiter or 8000
+    local litBars = math.floor(math.max(0, math.min(1, rpm / lim)) * 16 + 0.5)
+    local barY, barStep = y0 + topH + 5, math.floor((rW - 30) / 16)
+    for b = 1, 16 do
+      local bx = rx0 + (b - 1) * (barStep + 2)
+      local bh = 3 + math.floor(math.pow(b / 16, 1.5) * 7)
+      ui.drawRectFilled(vec2(bx, barY - bh), vec2(bx + math.max(2, barStep), barY), (b <= litBars) and ((b >= 14) and t.titleText or t.accent) or t.btnBg, 0)
+    end
+
+    local pbSplits = refSectorsByBucket[string.lower(ac.getCarID(0) or "")]
+    local boxW = math.floor((rW - 32) / 9)
+    local bY, prevCum = barY + 3, 0
+    for s = 1, 9 do
+      local bx = rx0 + (s - 1) * (boxW + 4)
+      local cum = telRec.sectors[s] or 0
+      local hit = cum > 0
+      local splitVal = hit and math.max(0, cum - prevCum) or 0
+      if hit then prevCum = cum end
+      local pbVal = (pbSplits and pbSplits[s] and pbSplits[s] > 0) and pbSplits[s] or nil
+      local delta = (hit and pbVal) and (splitVal - pbVal) or nil
+      local isF = not (delta ~= nil and delta > 0.005)
+      ui.drawRectFilled(vec2(bx, bY), vec2(bx + boxW, bY + botH), not hit and t.secIdleBg or (isF and t.secFastBg or t.secSlowBg), 1)
+      ui.setCursor(vec2(bx + 3, bY + 2))
+      ui.textColored("S" .. s, t.accent)
+      ui.setCursor(vec2(bx + 3, bY + 2 + smallH))
+      ui.textColored(not hit and "--" or (delta and string.format("%+.2f", delta) or string.format("%.2f", splitVal)), not hit and t.secIdleTx or (isF and t.secFastTx or t.secSlowTx))
+    end
+    popFontStyle()
+    return stripH
+  end,
+  telCard = function(pX, y, cW, h, title, lX, t)
+    ui.drawRectFilled(vec2(pX, y), vec2(pX + cW, y + h), t.cardBg, 2)
+    ui.drawRect(vec2(pX, y), vec2(pX + cW, y + h), t.btnBorder, 2, 1.0)
+    ui.pathClear()
+    ui.pathLineTo(vec2(pX, y))
+    ui.pathLineTo(vec2(pX + 12, y))
+    ui.pathLineTo(vec2(pX + 4, y + 16))
+    ui.pathLineTo(vec2(pX, y + 16))
+    ui.pathFillConvex(t.accent)
+    ui.setCursor(vec2(lX + 6, y + 3))
+    pushFontStyle("small")
+    ui.textColored(title, t.accent)
+    popFontStyle()
+  end
+}
 
 
 local function drawCornerSignature(winPos, winSize, t)
