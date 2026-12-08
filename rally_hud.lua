@@ -116,16 +116,28 @@ local pfpState = {
 local function sanitizeImgurUrl(url)
   local s = string.gsub(url or "", "^%s*(.-)%s*$", "%1")
   s = string.gsub(s, "[;|%c%s]", "")
-  if #s < 24 or #s > 48 then return nil end
-  local imgId, imgExt = string.match(s, "^https?://i%.imgur%.com/([%w]+)%.(%a+)$")
+  s = string.gsub(s, "[%?#].*$", "")
+  if #s < 14 or #s > 80 then return nil end
+  local dom = "imgur" .. ".com/"
+  local path = string.match(s, "^https?://[i%.]*" .. dom .. "(.+)$")
+    or string.match(s, "^[i%.]*" .. dom .. "(.+)$")
+  if not path then return nil end
+  path = string.gsub(path, "^a/", "")
+  path = string.gsub(path, "^gallery/", "")
+  local imgId, imgExt = string.match(path, "^([%w]+)%.(%a+)$")
+  if not imgId then
+    imgId = string.match(path, "^([%w]+)$")
+    imgExt = "png"
+  end
   if imgId and #imgId >= 5 and #imgId <= 12 then
-    local extLow = string.lower(imgExt)
+    local extLow = string.lower(imgExt or "png")
     if extLow == "jpg" or extLow == "jpeg" or extLow == "png" or extLow == "gif" or extLow == "webp" then
-      return "https://imgur.com" .. imgId .. "." .. extLow
+      return "https://" .. "i." .. dom .. imgId .. "." .. extLow
     end
   end
   return nil
 end
+
 
 local sanitizePfpUrl = sanitizeImgurUrl
 
@@ -4208,17 +4220,17 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
     ui.setCursor(p1)
     local u1 = ui.inputText("##pfpUrl", pfpState.inputDraft or "", ui.InputTextFlags.None, vec2(inpW, 22))
     if u1 ~= nil then
-      pfpState.inputDraft = string.sub(string.gsub(u1, "[%c;|%s]", ""), 1, 48)
+      pfpState.inputDraft = string.sub(string.gsub(u1, "[%c;|%s]", ""), 1, 80)
     end
     if (pfpState.inputDraft or "") == "" then
       ui.setCursor(p1 + vec2(6, 4))
-      ui.textColored("https://imgur.com", t.textMuted)
+      ui.textColored("Paste any imgur.com link...", t.textMuted)
     end
     local bx = ix + inpW + 4
     if drawBtn(vec2(bx, curY), vec2(48, 22), "Paste", false, "small") then
       local clip = (ac.getClipboardText and ac.getClipboardText()) or ""
       if clip ~= "" then
-        pfpState.inputDraft = string.sub(string.gsub(clip, "[%c;|%s]", ""), 1, 48)
+        pfpState.inputDraft = string.sub(string.gsub(clip, "[%c;|%s]", ""), 1, 80)
       end
     end
     if drawBtn(vec2(bx + 52, curY), vec2(46, 22), "Save", true, "small") then
