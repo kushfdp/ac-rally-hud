@@ -1,7 +1,7 @@
 -- ============================================================================
 -- [RACE] HUD & TELEMETRY SUITE (rally_hud.lua)
 -- ============================================================================
-local HUD_VERSION = "v1.5.0-beta"
+local HUD_VERSION = "v1.5.0-beta1"
 
 -- === 01. STATE & CONFIGURATION ==============================================
 local lists = { overall = {}, overall_ss = {} }
