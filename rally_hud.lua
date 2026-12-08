@@ -85,6 +85,53 @@ local function toggleFriendDriver(name)
   end
 end
 
+local pfpState = {
+  steamFetched = false,
+  steamUrl = nil,
+  editOpen = false,
+  inputDraft = ""
+}
+
+local function getSavedCustomPfp()
+  local raw = string.match(uiStore.finishSpMap or "", "_pfp=([^;]*)")
+  return (raw and raw ~= "") and raw or nil
+end
+
+local function setSavedCustomPfp(url)
+  local cleaned = string.gsub(uiStore.finishSpMap or "", "_pfp=[^;]*;?", "")
+  local trimmed = string.gsub(url or "", "^%s*(.-)%s*$", "%1")
+  if trimmed ~= "" then
+    trimmed = string.gsub(trimmed, ";", "")
+    uiStore.finishSpMap = cleaned .. "_pfp=" .. trimmed .. ";"
+  else
+    uiStore.finishSpMap = cleaned
+  end
+end
+
+local function ensureMyAvatarFetched()
+  if pfpState.steamFetched then return end
+  pfpState.steamFetched = true
+  pcall(function()
+    local sid = ac.getUserSteamID and ac.getUserSteamID() or nil
+    if sid and tostring(sid) ~= "" and tostring(sid) ~= "0" and web and web.get then
+      web.get("https://steamcommunity.com" .. tostring(sid) .. "/?xml=1", function(err, res)
+        if not err and res and res.body then
+          local av = string.match(res.body, "<avatarMedium><!%[CDATA%[(.-)%]%]></avatarMedium>")
+            or string.match(res.body, "<avatarMedium>(.-)</avatarMedium>")
+          if av and av ~= "" then
+            pfpState.steamUrl = av
+          end
+        end
+      end)
+    end
+  end)
+end
+
+local function getActiveMyAvatarUrl()
+  ensureMyAvatarFetched()
+  return getSavedCustomPfp() or pfpState.steamUrl
+end
+
 
 local function nextBootDuration()
   return 1.20 + math.random() * 1.80
@@ -3897,40 +3944,87 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
 
   ui.pushClipRect(vec2(winPos.x + 2, viewTop), vec2(winPos.x + winSize.x - 2, viewBot), true)
 
-  -- 1. EMBEDDED FULL DRIVER LICENSE (NO POPUP NEEDED FOR YOURSELF)
-  local kpiH, barH, sigH, detH = 50, 24, 86, 42
-  local hdrStripH = math.ceil(smallLineH) + 12
-  local licCardH = hdrStripH + kpiH + barH + sigH + detH + (gap * 4) + 8
+  -- 1. EMBEDDED FULL DRIVER LICENSE (TOP-LEFT PFP PORTRAIT + HERO KPI TILES)
+  local kpiH, barH, sigH, detH = 54, 24, 86, 42
+  local hdrStripH = math.ceil(smallLineH) + 14
+  local pfpEditH = pfpState.editOpen and 28 or 0
+  local licCardH = hdrStripH + pfpEditH + kpiH + barH + sigH + detH + (gap * 4) + 8
   drawAccentCard(sx, sy, sw, licCardH, t)
 
   pushFontStyle("small")
-  ui.setCursor(vec2(sx + 10, sy + 5))
+  ui.setCursor(vec2(sx + 10, sy + 6))
   ui.textColored("DRIVER LICENSE // " .. string.upper(myName) .. "  [" .. licGrade .. "]", t.cardTitle)
-  local syncTag = myProf.isServerSynced and "ALL-STAGE CAREER" or "SYNCING..."
-  ui.setCursor(vec2(sx + sw - ui.measureText(syncTag).x - 10, sy + 5))
-  ui.textColored(syncTag, t.textMuted)
+  local linkBtnLbl = pfpState.editOpen and "Close PFP" or "Link PFP"
+  local linkBtnW = math.max(58, math.ceil(ui.measureText(linkBtnLbl).x) + 14)
+  if drawBtn(vec2(sx + sw - linkBtnW - 8, sy + 3), vec2(linkBtnW, math.ceil(smallLineH) + 6), linkBtnLbl, pfpState.editOpen, "small") then
+    pfpState.editOpen = not pfpState.editOpen
+    if pfpState.editOpen then pfpState.inputDraft = getSavedCustomPfp() or "" end
+  end
   popFontStyle()
 
   local ix, iw = sx + 10, sw - 20
   local curY = sy + hdrStripH
 
-  -- Row A: 3 Hero KPI Tiles
-  local kpiW = math.floor((iw - 12) / 3)
+  if pfpState.editOpen then
+    ui.setCursor(vec2(ix, curY))
+    pushFontStyle("small")
+    local inpW = iw - 118
+    ui.setNextItemWidth(inpW)
+    pfpState.inputDraft = ui.inputText("##pfpUrl", pfpState.inputDraft or "", ui.InputTextFlags.None) or pfpState.inputDraft
+    if drawBtn(vec2(ix + inpW + 4, curY - 1), vec2(54, 22), "Save", true, "small") then
+      setSavedCustomPfp(pfpState.inputDraft)
+      pfpState.editOpen = false
+    end
+    if drawBtn(vec2(ix + inpW + 62, curY - 1), vec2(56, 22), "Steam", false, "small") then
+      setSavedCustomPfp("")
+      pfpState.inputDraft = ""
+      pfpState.steamFetched = false
+      pfpState.editOpen = false
+    end
+    popFontStyle()
+    curY = curY + pfpEditH
+  end
+
+  -- Row A: Top-Left License Portrait (Auto Steam / Discord PFP or Vector Helmet Fallback) + 3 KPI Tiles
+  local photoSz = kpiH
+  local pPos, pEnd = vec2(ix, curY), vec2(ix + photoSz, curY + photoSz)
+  ui.drawRectFilled(pPos, pEnd, t.btnBg, barRad)
+  ui.drawRect(pPos, pEnd, t.accent, barRad, 1.2)
+
+  local avUrl = getActiveMyAvatarUrl()
+  local imgShown = false
+  if avUrl and avUrl ~= "" and ui.drawImage then
+    local ready = (not ui.isImageReady) or ui.isImageReady(avUrl)
+    if ready then
+      ui.drawImage(avUrl, pPos + vec2(2, 2), pEnd - vec2(2, 2))
+      imgShown = true
+    end
+  end
+  if not imgShown then
+    local hc = vec2(ix + math.floor(photoSz * 0.5), curY + math.floor(photoSz * 0.40))
+    ui.drawCircle(hc, 11, t.titleText, 18, 1.5)
+    ui.drawRectFilled(vec2(hc.x - 8, hc.y - 3), vec2(hc.x + 9, hc.y + 2), t.accent, 1)
+    ui.drawRectFilled(vec2(hc.x - 13, hc.y + 12), vec2(hc.x + 13, curY + photoSz - 5), t.textMuted, 2)
+  end
+
+  local kpiAreaX = ix + photoSz + gap
+  local kpiAreaW = iw - photoSz - gap
+  local kpiW = math.floor((kpiAreaW - 12) / 3)
   local kpis = {
     { num = tostring(myProf.stages or 0),  lbl = "STAGES",     col = t.titleText },
     { num = tostring(myProf.runs or 0),    lbl = "CLEAN RUNS", col = t.accent },
     { num = tostring(myProf.podiums or 0), lbl = "PODIUMS",    col = t.gold }
   }
   for idx, k in ipairs(kpis) do
-    local kx = ix + (idx - 1) * (kpiW + 6)
+    local kx = kpiAreaX + (idx - 1) * (kpiW + 6)
     ui.drawRectFilled(vec2(kx, curY), vec2(kx + kpiW, curY + kpiH), t.btnBg, barRad)
     ui.drawRectFilled(vec2(kx, curY), vec2(kx + kpiW, curY + 2.5), k.col, 0)
     pushFontStyle("title")
-    ui.setCursor(vec2(kx + math.floor((kpiW - ui.measureText(k.num).x) * 0.5), curY + 5))
+    ui.setCursor(vec2(kx + math.floor((kpiW - ui.measureText(k.num).x) * 0.5), curY + 7))
     ui.textColored(k.num, k.col)
     popFontStyle()
     pushFontStyle("small")
-    ui.setCursor(vec2(kx + math.floor((kpiW - ui.measureText(k.lbl).x) * 0.5), curY + 30))
+    ui.setCursor(vec2(kx + math.floor((kpiW - ui.measureText(k.lbl).x) * 0.5), curY + 33))
     ui.textColored(k.lbl, t.textMuted)
     popFontStyle()
   end
@@ -4075,12 +4169,16 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
       ui.drawRectFilled(cPos, cPos + cSz, drv.isFriend and t.accentSoft or t.btnBg, barRad)
       ui.drawRect(cPos, cPos + cSz, hov and t.accent or (drv.isFriend and t.accent or t.btnBorder), barRad, (hov or drv.isFriend) and 1.2 or 1.0)
 
-      -- Online / Offline status dot (top-left) + Friend Star toggle button (top-right)
-      ui.drawCircleFilled(vec2(cx + 10, cy + 11), 3.5, drv.isOnline and drv.statusCol or t.btnBorder, 10)
-      local starPos = vec2(cx + cardW - 22, cy + 3)
-      local starHov = inView and isHovered(starPos.x, starPos.y, 19, 18)
-      ui.setCursor(vec2(starPos.x + 4, starPos.y + 1))
+      -- Online / Offline status dot (top-left) + Larger Friend Star toggle button (top-right)
+      ui.drawCircleFilled(vec2(cx + 10, cy + 12), 4.0, drv.isOnline and drv.statusCol or t.btnBorder, 10)
+      local starPos = vec2(cx + cardW - 26, cy + 2)
+      local starHov = inView and isHovered(starPos.x, starPos.y, 24, 22)
+      popFontStyle()
+      pushFontStyle("title")
+      ui.setCursor(vec2(starPos.x + 4, starPos.y))
       ui.textColored(drv.isFriend and "★" or "☆", (drv.isFriend or starHov) and t.gold or t.textMuted)
+      popFontStyle()
+      pushFontStyle("small")
       if starHov and ui.mouseClicked(ui.MouseButton.Left) then
         toggleFriendDriver(drv.name)
       elseif hov and not starHov and ui.mouseClicked(ui.MouseButton.Left) then
