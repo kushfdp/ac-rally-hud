@@ -3832,9 +3832,231 @@ THEME_RENDERERS.defi = {
     pushFontStyle("small")
     ui.textColored(title, t.titleText)
     popFontStyle()
+  end,
+  socialBg = function(pos, sz, t)
+    ui.drawCircleFilled(vec2(pos.x + 8, pos.y + 8), 3.0, t.accent, 10)
+    ui.drawCircleFilled(vec2(pos.x + sz.x - 8, pos.y + sz.y - 8), 3.0, t.accent, 10)
+  end,
+  optionsBounds = function(wPos, wSz, vTop, vBot, vH, t)
+    local x0, y0, w = wPos.x + 12, vTop + 2, wSz.x - 24
+    local sideW = math.floor(w * 0.27)
+    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + sideW, y0 + vH - 4), t.cardBg, 1)
+    ui.drawRect(vec2(x0, y0), vec2(x0 + sideW, y0 + vH - 4), t.btnBorder, 1, 1.0)
+    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + sideW, y0 + 2.5), t.accent, 0)
+
+    ui.drawCircleFilled(vec2(x0 + 12, y0 + 14), 3.5, t.accent, 10)
+    pushFontStyle("title")
+    ui.setCursor(vec2(x0 + 10, y0 + 24)); ui.textColored("DEFI", t.titleText)
+    ui.setCursor(vec2(x0 + 10, y0 + 44)); ui.textColored("LINK", t.accent)
+    popFontStyle()
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 10, y0 + 70)); ui.textColored("UNIT II BUS", t.textMuted)
+
+    -- 6 Daisy-Chain Sensor Node LEDs (01 .. 06)
+    local nTop = y0 + vH - 78
+    for n = 1, 6 do
+      local ry = nTop + (n - 1) * 12
+      ui.drawCircleFilled(vec2(x0 + 12, ry + 5), 2.5, (n <= 4) and t.accent or t.titleText, 8)
+      ui.setCursor(vec2(x0 + 20, ry - 1))
+      ui.textColored("0" .. n .. ":LINK", t.textMuted)
+    end
+    popFontStyle()
+    return { x = x0 + sideW + 6, y = y0, w = w - sideW - 6, backLabel = "< RETURN TO BUS NODES" }
+  end,
+  optionsCard = function(cx, cy, cw, ch, t)
+    ui.drawRectFilled(vec2(cx, cy), vec2(cx + cw, cy + ch), t.cardBg, 1)
+    ui.drawRect(vec2(cx, cy), vec2(cx + cw, cy + ch), t.btnBorder, 1, 1.0)
+    ui.drawRectFilled(vec2(cx + 3, cy + 4), vec2(cx + 7, cy + 12), t.accent, 0)
+  end,
+  menuPage = function(pos, sz, sections, onSelect, t)
+    local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
+    local cC = ac.getCar(0)
+    local g = (cC and cC.gear) or 1
+    local gStr = (g == 0) and "R" or ((g == 1) and "N" or tostring(g - 1))
+    local spd = math.floor((cC and cC.speedKmh or 0) + 0.5)
+
+    -- Top Stealth Obsidian Control Unit Bar
+    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 26), t.cardBg, 1)
+    ui.drawRect(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 26), t.btnBorder, 1, 1.0)
+    ui.drawCircleFilled(vec2(x0 + 11, y0 + 14), 3.5, t.accent, 10)
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 20, y0 + 7))
+    ui.textColored("DEFI-LINK BUS // 6 NODES ONLINE", t.titleText)
+    local busR = string.format("G:%s | %03d km/h", gStr, spd)
+    ui.setCursor(vec2(x0 + w - ui.measureText(busR).x - 8, y0 + 7))
+    ui.textColored(busR, t.accent)
+    popFontStyle()
+
+    -- 2x3 Daisy-Chain Node Tiles with LED Status Pips
+    local gridY = y0 + 32
+    local gridH = h - 64
+    local colW = math.floor((w - 8) / 2)
+    local rowH = math.max(38, math.floor((gridH - 12) / 3))
+    for idx, sec in ipairs(sections) do
+      local cx = x0 + ((idx - 1) % 2) * (colW + 8)
+      local cy = gridY + math.floor((idx - 1) / 2) * (rowH + 6)
+      local hov = isHovered(cx, cy, colW, rowH)
+      ui.drawRectFilled(vec2(cx, cy), vec2(cx + colW, cy + rowH), hov and t.btnHover or t.cardBg, 1)
+      ui.drawRect(vec2(cx, cy), vec2(cx + colW, cy + rowH), hov and t.accent or t.btnBorder, 1, hov and 1.2 or 1.0)
+      ui.drawCircleFilled(vec2(cx + 11, cy + 12), 3.2, (hov or sec.primary) and t.accent or t.btnBorder, 10)
+
+      pushFontStyle("main")
+      ui.setCursor(vec2(cx + 20, cy + 5))
+      ui.textColored("0" .. idx .. " // " .. sec.title, hov and t.accent or t.titleText)
+      popFontStyle()
+      pushFontStyle("small")
+      ui.setCursor(vec2(cx + 10, cy + 23))
+      ui.textColored(sec.desc, t.textMuted)
+      popFontStyle()
+      if hov and ui.mouseClicked(ui.MouseButton.Left) then onSelect(sec.target) end
+    end
+
+    -- Bottom Control Unit Buttons
+    local bY = y0 + h - 24
+    local qW = math.floor((w - 12) / 3)
+    if drawBtn(vec2(x0, bY), vec2(qW, 22), "SYNC (!lb)", false, "small") then sendCmd("LB"); navigateToPage("hud") end
+    if drawBtn(vec2(x0 + qW + 6, bY), vec2(qW, 22), "BUS PING", false, "small") then sendCmd("SYNCARM"); navigateToPage("hud") end
+    if drawBtn(vec2(x0 + (qW + 6) * 2, bY), vec2(w - (qW + 6) * 2, 22), "SELF-TEST", false, "small") then
+      animState.previewBootStyle = "defi"; animState.bootReturnPage = "menu"; animState.bootTimer = 0; animState.bootDur = nextBootDuration()
+    end
+  end,
+  appLoaderPage = function(pos, sz, registry, t)
+    local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 4, y0 + 4))
+    ui.textColored("DEFI-LINK // AUXILIARY SENSOR & TRAINER UNITS", t.accent)
+    popFontStyle()
+
+    local curY = y0 + 22
+    for idx, app in ipairs(registry) do
+      local itemH = 44
+      local hov = isHovered(x0, curY, w, itemH)
+      ui.drawRectFilled(vec2(x0, curY), vec2(x0 + w, curY + itemH), hov and t.btnHover or t.cardBg, 1)
+      ui.drawRect(vec2(x0, curY), vec2(x0 + w, curY + itemH), hov and t.accent or t.btnBorder, 1, 1.0)
+      ui.drawCircleFilled(vec2(x0 + 11, curY + 13), 3.2, hov and t.accent or t.btnBorder, 10)
+
+      pushFontStyle("small")
+      ui.setCursor(vec2(x0 + 20, curY + 5))
+      ui.textColored("UNIT 0" .. idx .. " // " .. app.title, t.titleText)
+      ui.setCursor(vec2(x0 + 10, curY + 23))
+      ui.textColored(app.desc, t.textMuted)
+      local isBuiltin = (app.kind == "builtin")
+      local isOpen = appLoaderState.winOpen and ((isBuiltin and appLoaderState.activeBuiltin == app.id) or (not isBuiltin and activeAppletId == app.module))
+      if drawBtn(vec2(x0 + w - 74, curY + 10), vec2(66, 24), isOpen and "LINKED" or "OPEN", isOpen, "small") then
+        openAppPopout(app)
+      end
+      popFontStyle()
+      curY = curY + itemH + 6
+    end
+
+    if drawBtn(vec2(x0, curY + 2), vec2(w, 26), "< RETURN TO BUS NODES", true, "small") then navigateToPage("menu") end
+    maxScrollY = 0
+  end,
+  trackInfoPage = function(pos, sz, info, t)
+    local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
+    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 104), t.cardBg, 1)
+    ui.drawRect(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 104), t.btnBorder, 1, 1.0)
+    ui.drawRectFilled(vec2(x0 + 3, y0 + 6), vec2(x0 + 7, y0 + 15), t.accent, 0)
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 13, y0 + 6))
+    ui.textColored("STAGE SENSORS // " .. string.upper(info.trackName), t.titleText)
+    local clkTxt = info.clock
+    ui.setCursor(vec2(x0 + w - ui.measureText(clkTxt).x - 10, y0 + 6))
+    ui.textColored(clkTxt, t.accent)
+    popFontStyle()
+
+    local kW = math.floor((w - 38) / 4)
+    local gripCol = (info.grip >= 96) and t.gainText or ((info.grip >= 90) and t.accent or t.gapText)
+    for idx, k in ipairs({
+      { lbl = "GRIP", val = tostring(info.grip) .. "%", col = gripCol },
+      { lbl = "ROAD", val = tostring(info.roadTemp) .. "C", col = t.titleText },
+      { lbl = "AIR",  val = tostring(info.ambTemp) .. "C", col = t.textPrimary },
+      { lbl = "WIND", val = string.format("%d %s", info.windSpeed, info.windDir), col = t.accent }
+    }) do
+      local kx = x0 + 10 + (idx - 1) * (kW + 6)
+      ui.drawRectFilled(vec2(kx, y0 + 26), vec2(kx + kW, y0 + 72), t.btnBg, 1)
+      ui.drawRect(vec2(kx, y0 + 26), vec2(kx + kW, y0 + 72), t.btnBorder, 1, 0.8)
+      pushFontStyle("title")
+      ui.setCursor(vec2(kx + math.max(3, math.floor((kW - ui.measureText(k.val).x) * 0.5)), y0 + 30))
+      ui.textColored(k.val, k.col)
+      popFontStyle()
+      pushFontStyle("small")
+      ui.setCursor(vec2(kx + math.max(3, math.floor((kW - ui.measureText(k.lbl).x) * 0.5)), y0 + 54))
+      ui.textColored(k.lbl, t.textMuted)
+      popFontStyle()
+    end
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 10, y0 + 80))
+    ui.textColored("GATE: " .. info.node.gate, t.textMuted)
+    popFontStyle()
+
+    local wy = y0 + 110
+    ui.drawRectFilled(vec2(x0, wy), vec2(x0 + w, wy + 96), t.cardBg, 1)
+    ui.drawRect(vec2(x0, wy), vec2(x0 + w, wy + 96), t.btnBorder, 1, 1.0)
+    ui.drawRectFilled(vec2(x0 + 3, wy + 6), vec2(x0 + 7, wy + 15), t.accent, 0)
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 13, wy + 6))
+    ui.textColored("METEO SENSOR // MARKOV OUTLOOK", t.titleText)
+    if drawBtn(vec2(x0 + w - 84, wy + 4), vec2(74, 20), "Re-Scan", false, "small") then rollMarkovForecast(info.curWeather, true) end
+    popFontStyle()
+
+    local isBlending = (info.transition > 0.02 and info.nextWeather ~= info.curWeather)
+    local nextId = isBlending and info.nextWeather or info.forecast.predictedId
+    local riskCol = (info.node.risk == "HIGH") and t.gapText or ((info.node.risk == "MED") and t.accent or t.gainText)
+    local halfW = math.floor((w - 26) / 2)
+    ui.drawRectFilled(vec2(x0 + 10, wy + 28), vec2(x0 + 10 + halfW, wy + 72), t.btnBg, 1)
+    ui.drawRectFilled(vec2(x0 + 16 + halfW, wy + 28), vec2(x0 + w - 10, wy + 72), t.btnBg, 1)
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 16, wy + 31)); ui.textColored("CURRENT", t.textMuted)
+    ui.setCursor(vec2(x0 + 22 + halfW, wy + 31)); ui.textColored(isBlending and "INCOMING" or "NEXT UP", riskCol)
+    popFontStyle()
+    pushFontStyle("title")
+    ui.setCursor(vec2(x0 + 16, wy + 46)); ui.textColored(weatherLabel(info.curWeather), t.titleText)
+    ui.setCursor(vec2(x0 + 22 + halfW, wy + 46)); ui.textColored(weatherLabel(nextId), riskCol)
+    popFontStyle()
+
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 10, wy + 76))
+    if isBlending then
+      ui.textColored(string.format("FRONT SHIFT: %d%% COMPLETE", math.floor(info.transition * 100)), t.textPrimary)
+    else
+      local fc = info.forecast
+      ui.textColored(string.format("OUTLOOK (~%dm): %s (%d%%)  |  ALT: %s (%d%%)", fc.etaMins, weatherLabel(nextId), fc.predictedProb, weatherLabel(fc.runnerUpId), fc.runnerUpProb), t.textPrimary)
+    end
+    if drawBtn(vec2(x0, wy + 104), vec2(w, 26), "< RETURN TO BUS NODES", true, "small") then navigateToPage("menu") end
+    popFontStyle()
+    maxScrollY = 0
+  end,
+  helpPage = function(pos, sz, hInfo, t)
+    local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
+    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + w, y0 + h - 34), t.cardBg, 1)
+    ui.drawRect(vec2(x0, y0 + 2), vec2(x0 + w, y0 + h - 34), t.btnBorder, 1, 1.0)
+    ui.drawRectFilled(vec2(x0 + 10, y0 + 11), vec2(x0 + 15, y0 + 21), t.accent, 0)
+
+    pushFontStyle("title")
+    ui.setCursor(vec2(x0 + 22, y0 + 8))
+    ui.textColored("DEFI-LINK DISPLAY // CONTROL UNIT II", t.titleText)
+    popFontStyle()
+
+    local specs = {
+      { k = "ROM VER",    v = hInfo.version .. "  (" .. hInfo.author .. " Daisy-Chain)" },
+      { k = "BUS NODES",  v = "6 Telemetry Channels Linked  |  Peak Warn Active" },
+      { k = "STAGE",      v = hInfo.trackName },
+      { k = "SERVER",     v = hInfo.serverName },
+      { k = "LAUNCH",     v = "Stop in Start Box + Handbrake 1.5s -> [ARMED]" },
+      { k = "SHORTCUTS",  v = "Alt+L / !hud (Power)  |  !lb (Sync)  |  !syncarm" }
+    }
+    pushFontStyle("small")
+    local sH = ui.measureText("Ag").y
+    for i, sp in ipairs(specs) do
+      local ry = y0 + 38 + (i - 1) * (sH + 8)
+      ui.setCursor(vec2(x0 + 14, ry)); ui.textColored(sp.k, t.accent)
+      ui.setCursor(vec2(x0 + 108, ry)); ui.textColored(sp.v, t.textPrimary)
+    end
+    if drawBtn(vec2(x0, y0 + h - 28), vec2(w, 26), "< RETURN TO BUS NODES", true, "small") then navigateToPage("menu") end
+    popFontStyle()
   end
 }
-
 
 -- APEXi RSM (apexi) Aggressive Crimson & Gunmetal 2D G-Sensor / Stepped-Tach Suite
 THEME_RENDERERS.apexi = {
