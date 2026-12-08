@@ -352,7 +352,7 @@ end
 
 local THEME_RENDERERS = {}
 
--- [RACE] 2.0 (wrc_dark) Flagship Telemetry Frame & Active 9-Sector Gate Chrome
+-- [RACE] 2.0 (wrc_dark) Flagship Telemetry Suite (Frame, Header, Start-Box Alignment, Timer & Tel Cards)
 THEME_RENDERERS.wrc_dark = {
   hoverRate = 14,
   cascadeRate = 4.2,
@@ -369,7 +369,6 @@ THEME_RENDERERS.wrc_dark = {
     for i = 1, 8 do
       ui.drawLine(pts[i], pts[(i % 8) + 1], t.winBorder, 1.2)
     end
-    -- Gold top telemetry horizon + all 4 corner framing brackets
     ui.drawRectFilled(vec2(x0 + c + 2, y0 + 1), vec2(x1 - c - 2, y0 + 3.5), t.accent, 1)
     ui.drawLine(vec2(x0 + 4, y0 + 18), vec2(x0 + 4, y0 + c), t.accent, 1.8)
     ui.drawLine(vec2(x0 + 4, y0 + c), vec2(x0 + c, y0 + 4), t.accent, 1.8)
@@ -389,10 +388,8 @@ THEME_RENDERERS.wrc_dark = {
       for s = 1, 9 do
         if (secs[s] or 0) == 0 then nextSec = s break end
       end
-      -- Status beacon dot (Green = Live/Armed, Gold = Ready)
-      local dotCol = stageArmed and t.gainText or (isLive and t.gainText or t.accent)
+      local dotCol = (stageArmed or isLive) and t.gainText or t.accent
       ui.drawCircleFilled(vec2(gx + 3, gy + 3), 3, dotCol, 10)
-      -- 9-Sector gate blocks with pulsing active sector
       for s = 1, 9 do
         local tx = gx + 12 + (s - 1) * 8
         local hit = (secs[s] or 0) > 0
@@ -401,6 +398,133 @@ THEME_RENDERERS.wrc_dark = {
         ui.drawRectFilled(vec2(tx, gy), vec2(tx + 5, gy + 6), col, 1)
       end
     end
+  end,
+  launchBar = function(barPos, barSize, smallLineH, t)
+    local x0, y0, x1, y1 = barPos.x, barPos.y, barPos.x + barSize.x, barPos.y + barSize.y
+    local textY = y0 + math.max(2, math.floor((barSize.y - smallLineH) * 0.5))
+    ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, 2)
+    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + 3, y1), t.accent, 0)
+    pushFontStyle("small")
+    if armDesynced then
+      ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, 2)
+      ui.setCursor(vec2(x0 + 10, textY))
+      ui.textColored("[!] LAUNCH DESYNC - RE-ARM AT START", rgbm(1, 0.95, 0.95, 1))
+    elseif stageArmed then
+      ui.drawRectFilled(barPos, barPos + barSize, serverConfirmedArm and t.armedBg or t.syncingBg, 2)
+      ui.setCursor(vec2(x0 + 10, textY))
+      ui.textColored(serverConfirmedArm and "[ARMED] LAUNCH START READY - GO!" or "[SYNC] ARMING LAUNCH GATE...", rgbm(0.95, 1, 0.96, 1))
+    elseif holdTimer > 0 then
+      local pct = math.min(1, holdTimer / armDuration)
+      ui.drawRectFilled(barPos, vec2(x0 + barSize.x * pct, y1), t.syncingBg, 2)
+      ui.setCursor(vec2(x0 + 10, textY))
+      ui.textColored(string.format("[HOLD] ENGAGING LAUNCH... %d%%", math.floor(pct * 100)), rgbm(1, 0.96, 0.88, 1))
+    else
+      local cC = ac.getCar(0)
+      local sp = cC and cC.splinePosition or 0
+      local delta = signedSplineDelta(sp, targetStartSp or 0)
+      local inZone = math.abs(delta) <= (startTolerance or 0.0045)
+      ui.setCursor(vec2(x0 + 10, textY))
+      ui.textColored(inZone and "START BOX: IN POSITION (Hold Handbrake 1.5s)" or string.format("START GATE: sp %.3f -> %.3f", sp, targetStartSp or 0), inZone and t.accent or t.textMuted)
+      -- Visual Start-Box Alignment Gauge on the right side of the bar
+      local gW = 74
+      local gx0 = x1 - gW - 8
+      local gyMid = y0 + math.floor(barSize.y * 0.5)
+      ui.drawLine(vec2(gx0, gyMid), vec2(gx0 + gW, gyMid), t.btnBorder, 1.2)
+      ui.drawLine(vec2(gx0 + math.floor(gW * 0.5), gyMid - 4), vec2(gx0 + math.floor(gW * 0.5), gyMid + 4), t.accent, 1.5)
+      local normD = math.max(-1, math.min(1, delta / 0.025))
+      local dotX = gx0 + math.floor(gW * 0.5 + normD * (gW * 0.45))
+      ui.drawCircleFilled(vec2(dotX, gyMid), 3.2, inZone and t.gainText or t.accent, 10)
+    end
+    popFontStyle()
+  end,
+  timerStrip = function(stPos, contentW, tSizeMode, t)
+    local liveMs = telRec.active and (ac.getCar(0) and ac.getCar(0).lapTimeMs or (telRec.runElapsed * 1000)) or lastRunTimeMs
+    local stateLbl = telRec.active and "LIVE" or (telRec.finishedRun and "FINISHED" or "READY")
+    local stateCol = telRec.active and t.gainText or (telRec.finishedRun and t.gold or t.textMuted)
+    local timeStr = formatLiveTimer(liveMs)
+    local timerRole = (tSizeMode == "large") and "huge" or ((tSizeMode == "medium") and "title" or "small")
+    pushFontStyle(timerRole)
+    local timerTextH = ui.measureText(timeStr).y
+    popFontStyle()
+    pushFontStyle("small")
+    local splitLineH = ui.measureText("Ag").y
+    local badgeW = ui.measureText("[" .. stateLbl .. "]").x
+    popFontStyle()
+
+    local secTopOff = math.ceil(timerTextH) + 12
+    local bH = math.max(24, math.ceil(splitLineH * 2) + 6)
+    local stripH = secTopOff + bH + 6
+    local stSize = vec2(contentW, stripH)
+    ui.drawRectFilled(stPos, stPos + stSize, t.cardBg, 3)
+    ui.drawRect(stPos, stPos + stSize, rgbm(t.accent.r, t.accent.g, t.accent.b, 0.35), 3, 1.0)
+    ui.drawRectFilled(stPos, vec2(stPos.x + 3, stPos.y + stripH), t.accent, 0)
+
+    -- Stage completion progress hairline under timer
+    local cC = ac.getCar(0)
+    local progPct = 0
+    if telRec.active and cC then
+      local s0, s1 = targetStartSp or 0, (learnedFinishSp and learnedFinishSp > 0.05) and learnedFinishSp or 1.0
+      local span = (s1 > s0) and (s1 - s0) or ((1.0 - s0) + s1)
+      local covered = signedSplineDelta(cC.splinePosition, s0)
+      if covered < 0 then covered = covered + 1.0 end
+      progPct = math.max(0, math.min(1, covered / math.max(0.05, span)))
+    elseif telRec.finishedRun then
+      progPct = 1.0
+    end
+    local barY = stPos.y + math.ceil(timerTextH) + 6
+    ui.drawRectFilled(vec2(stPos.x + 8, barY), vec2(stPos.x + contentW - 8, barY + 2), t.btnBg, 1)
+    ui.drawRectFilled(vec2(stPos.x + 8, barY), vec2(stPos.x + 8 + math.floor((contentW - 16) * progPct), barY + 2), t.accent, 1)
+
+    ui.setCursor(stPos + vec2(10, 3))
+    pushFontStyle(timerRole)
+    ui.textColored((tSizeMode == "small") and ("STAGE // " .. timeStr) or timeStr, stateCol)
+    popFontStyle()
+    ui.setCursor(vec2(stPos.x + contentW - badgeW - 10, stPos.y + 4 + math.max(0, math.floor((timerTextH - splitLineH) * 0.5))))
+    pushFontStyle("small")
+    ui.textColored("[" .. stateLbl .. "]", stateCol)
+    popFontStyle()
+
+    local pbSplits = refSectorsByBucket[string.lower(ac.getCarID(0) or "")]
+    local boxW = math.floor((contentW - 16 - 32) / 9)
+    local bY, prevCum = stPos.y + secTopOff, 0
+    for s = 1, 9 do
+      local bx = stPos.x + 8 + (s - 1) * (boxW + 4)
+      local cum = telRec.sectors[s] or 0
+      local hit = cum > 0
+      local splitVal = hit and math.max(0, cum - prevCum) or 0
+      if hit then prevCum = cum end
+      local pbVal = (pbSplits and pbSplits[s] and pbSplits[s] > 0) and pbSplits[s] or nil
+      local delta = (hit and pbVal) and (splitVal - pbVal) or nil
+      local isF = not (delta ~= nil and delta > 0.005)
+      ui.drawRectFilled(vec2(bx, bY), vec2(bx + boxW, bY + bH), not hit and t.secIdleBg or (isF and t.secFastBg or t.secSlowBg), 2)
+      if hit then
+        ui.drawRectFilled(vec2(bx, bY), vec2(bx + boxW, bY + 2), isF and t.secFastTx or t.secSlowTx, 0)
+      end
+      ui.setCursor(vec2(bx + 4, bY + 3))
+      pushFontStyle("small")
+      ui.textColored("S" .. s, t.textMain)
+      ui.setCursor(vec2(bx + 4, bY + math.floor(bH * 0.48)))
+      ui.textColored(not hit and "--" or (delta and string.format("%+.2f", delta) or string.format("%.2f", splitVal)), not hit and t.secIdleTx or (isF and t.secFastTx or t.secSlowTx))
+      popFontStyle()
+    end
+    return stripH
+  end,
+  telCard = function(pX, y, cW, h, title, lX, t)
+    local c = 5
+    local x0, y0, x1, y1 = pX, y, pX + cW, y + h
+    ui.pathClear()
+    ui.pathLineTo(vec2(x0 + c, y0))
+    ui.pathLineTo(vec2(x1, y0))
+    ui.pathLineTo(vec2(x1, y1 - c))
+    ui.pathLineTo(vec2(x1 - c, y1))
+    ui.pathLineTo(vec2(x0, y1))
+    ui.pathLineTo(vec2(x0, y0 + c))
+    ui.pathFillConvex(t.cardBg)
+    ui.drawRectFilled(vec2(x0, y0 + c), vec2(x0 + 3, y1 - 2), t.accent, 0)
+    ui.setCursor(vec2(lX, y0 + 4))
+    pushFontStyle("small")
+    ui.textColored(title, t.cardTitle)
+    popFontStyle()
   end
 }
 
@@ -969,6 +1093,11 @@ end
 -- === 05. TELEMETRY INSPECTOR WINDOW =========================================
 local function drawCardBox(pX, y, cW, h, title, lX)
   local t = getTheme()
+  local tr = getActiveThemeRenderer()
+  if tr and tr.telCard then
+    tr.telCard(pX, y, cW, h, title, lX, t)
+    return
+  end
   local r = math.max(0, t.radius - 2)
   ui.drawRectFilled(vec2(pX, y), vec2(pX + cW, y + h), t.cardBg, r)
   ui.drawRectFilled(vec2(pX, y + 3), vec2(pX + 2.5, y + h - 3), t.accent, 1)
@@ -2578,6 +2707,10 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
   local barH = math.max(20, math.ceil(smallLineH) + 6)
   local barTextY = curY + math.max(2, math.floor((barH - smallLineH) * 0.5))
   local barPos, barSize = vec2(padX, curY), vec2(contentW, barH)
+  if tr and tr.launchBar then
+    tr.launchBar(barPos, barSize, smallLineH, t)
+    curY = curY + barH + gap
+  else
   ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, barRad)
   if armDesynced then
     ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, barRad)
@@ -2607,8 +2740,12 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     popFontStyle()
   end
   curY = curY + barH + gap
+  end
   -- Section 4: Optional Live Timer & Dynamic 9-Sector Strip (measured text bounds = zero overlap)
   if uiStore.showLiveStrip then
+    if tr and tr.timerStrip then
+      curY = curY + tr.timerStrip(vec2(padX, curY), contentW, tSizeMode, t) + gap
+    else
     local liveMs = telRec.active and (ac.getCar(0) and ac.getCar(0).lapTimeMs or (telRec.runElapsed * 1000)) or lastRunTimeMs
     local stateLbl = telRec.active and "LIVE" or (telRec.finishedRun and "FINISHED" or "READY")
     local stateCol = telRec.active and t.gainText or (telRec.finishedRun and t.gold or t.textMuted)
@@ -2686,6 +2823,7 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
       popFontStyle()
     end
     curY = curY + stripH + gap
+    end
   end
 
   -- Section 5: Independent Scrollable Leaderboard Rows
