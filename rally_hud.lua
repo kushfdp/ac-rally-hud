@@ -391,9 +391,10 @@ THEME_RENDERERS.wrc_dark = {
     local gx = verEndX + 12
     if gx + gateW + 8 < rightLimitX then
       local gy = winPos.y + math.floor((hdrH - 6) * 0.5)
+      local secs = (telRec and telRec.sectors) or {}
       for s = 1, 9 do
         local tx = gx + (s - 1) * 8
-        local hit = (telRec.sectors[s] or 0) > 0
+        local hit = (secs[s] or 0) > 0
         ui.drawRectFilled(vec2(tx, gy), vec2(tx + 5, gy + 6), hit and t.accent or t.cardBg, 1)
       end
     end
