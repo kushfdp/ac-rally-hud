@@ -370,16 +370,13 @@ THEME_RENDERERS.wrc_dark = {
     ui.pathLineTo(vec2(x0, y0 + c))
     ui.pathFillConvex(t.winBg)
 
-    ui.pathClear()
-    ui.pathLineTo(vec2(x0 + c, y0))
-    ui.pathLineTo(vec2(x1 - c, y0))
-    ui.pathLineTo(vec2(x1, y0 + c))
-    ui.pathLineTo(vec2(x1, y1 - c))
-    ui.pathLineTo(vec2(x1 - c, y1))
-    ui.pathLineTo(vec2(x0 + c, y1))
-    ui.pathLineTo(vec2(x0, y1 - c))
-    ui.pathLineTo(vec2(x0, y0 + c))
-    ui.pathStroke(t.winBorder, true, 1.2)
+    local pts = {
+      vec2(x0 + c, y0), vec2(x1 - c, y0), vec2(x1, y0 + c), vec2(x1, y1 - c),
+      vec2(x1 - c, y1), vec2(x0 + c, y1), vec2(x0, y1 - c), vec2(x0, y0 + c)
+    }
+    for i = 1, 8 do
+      ui.drawLine(pts[i], pts[(i % 8) + 1], t.winBorder, 1.2)
+    end
 
     -- Gold chamfered top accent bar + corner telemetry brackets
     ui.drawRectFilled(vec2(x0 + c + 2, y0 + 1), vec2(x1 - c - 2, y0 + 3.5), t.accent, 1)
