@@ -1906,14 +1906,14 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
       ui.textColored(warnFlash and ">> LINK BUS: ALL 6 SENSORS ONLINE <<" or "DEFI-LINK BUS // DAISY-CHAIN SELF-TEST", warnFlash and dAmb or dDim)
       ui.popFont()
       
-        elseif bStyle == "apexi" then
-      -- Early-2000s A'PEXi RSM-GP: Gunmetal Casing + Vector A'PEXi Mark + 2D G-Sensor Crosshair
-      local apxAqua   = rgbm(0.10, 0.92, 0.78, alpha)
-      local apxRed    = rgbm(0.92, 0.16, 0.22, alpha)
-      local apxBright = rgbm(0.94, 0.98, 1.00, alpha)
-      local apxDim    = rgbm(0.22, 0.28, 0.34, alpha * 0.75)
+            elseif bStyle == "apexi" then
+      -- Early-2000s A'PEXi RSM-GP: Unified Crimson Red & Gunmetal Carbon
+      local apxRed    = rgbm(0.94, 0.18, 0.24, alpha)
+      local apxGlow   = rgbm(1.00, 0.36, 0.40, alpha)
+      local apxBright = rgbm(0.96, 0.96, 0.98, alpha)
+      local apxDim    = rgbm(0.32, 0.22, 0.25, alpha * 0.75)
 
-      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.03, 0.04, 0.05, 0.95 * alpha), 3)
+      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.04, 0.03, 0.04, 0.95 * alpha), 3)
       ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), apxRed, 3, 1.4)
 
       -- Vector A'PEXi stylized delta-A wing + crimson speed-slash + apostrophe spark
@@ -1929,12 +1929,12 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
 
       ui.pushFont(ui.Font.Monospace)
       ui.setCursor(vec2(ix + 96, iy + 11))
-      ui.textColored(bootBrand .. " // RSM-GP", apxAqua)
+      ui.textColored(bootBrand .. " // RSM-GP", apxGlow)
       local gMode = (p < 0.65) and "G-SENSOR CAL" or "0-100m READY"
       ui.setCursor(vec2(ix + iw - ui.measureText(gMode).x - 14, iy + 11))
-      ui.textColored(gMode, (p < 0.65) and apxRed or apxAqua)
+      ui.textColored(gMode, (p < 0.65) and apxRed or apxBright)
 
-      -- Scalable Middle Stage: Left 2D G-Sensor Ballistic Target + Right 4-Row EL Data
+      -- Scalable Middle Stage: Left 2D G-Sensor Ballistic Target + Right 4-Row Data
       local midTop = iy + 34
       local midBot = iy + ih - 32
       local midH = math.max(40, midBot - midTop)
@@ -1950,8 +1950,8 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
       local gx = math.sin(p * 11.0) * (gR * 0.72) * damp
       local gy = math.sin(p * 22.0) * (gR * 0.42) * damp
       local dotPos = gC + vec2(gx, gy)
-      ui.drawLine(gC, dotPos, apxAqua, 1.5)
-      ui.drawCircleFilled(dotPos, 4, (damp > 0.25) and apxRed or apxAqua, 10)
+      ui.drawLine(gC, dotPos, apxGlow, 1.5)
+      ui.drawCircleFilled(dotPos, 4, (damp > 0.25) and apxRed or apxBright, 10)
 
       local rx0 = gC.x + gR + 24
       local rx1 = ix + iw - 14
@@ -1969,7 +1969,7 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
           ui.setCursor(vec2(rx0, ry))
           ui.textColored(r.k, apxDim)
           ui.setCursor(vec2(rx1 - ui.measureText(r.v).x, ry))
-          ui.textColored(r.v, (i == 4 and p > 0.45) and apxAqua or apxBright)
+          ui.textColored(r.v, (i == 4 and p > 0.45) and apxGlow or apxBright)
         end
       end
       ui.popFont()
@@ -1982,7 +1982,7 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
       for b = 1, bars do
         local sx = ix + 14 + (b - 1) * (bW + 3)
         local bh = math.max(4, math.floor(math.pow(b / bars, 1.5) * maxBarH))
-        ui.drawRectFilled(vec2(sx, bBaseY - bh), vec2(sx + bW, bBaseY), (b <= litBars) and ((b >= 17) and apxRed or apxAqua) or apxDim, 1)
+        ui.drawRectFilled(vec2(sx, bBaseY - bh), vec2(sx + bW, bBaseY), (b <= litBars) and ((b >= 17) and apxBright or apxRed) or apxDim, 1)
       end
 
     elseif bStyle == "trip" then
