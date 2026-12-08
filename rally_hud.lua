@@ -13,8 +13,8 @@ local activePage, activeAppletId, activeAppletTitle = "hud", nil, ""
 local loadedApplets = {}
 local socialSelectedCarIdx = 0
 local licWinOpen, licWinPos, licDragging, licDragOffset = false, vec2(564, 180), false, vec2(0, 0)
-local licCompareMode, selectedLicenseProf, myCachedProf = false, nil, nil
-local profCooldown, queuedProfReq = 0, nil
+local licCompareMode, selectedLicenseProf, licStatMeta = false, nil, nil
+local profByDriver = {}
 local timer, keyCooldown, menuHoverAnim = 0, 0, 0
 local refSectorsByBucket, learnedFinishSp, lastRunTimeMs = {}, 1.0, 0
 
@@ -1142,18 +1142,14 @@ local function updateHud(dt)
   elseif queuedStatReq then
     local q = queuedStatReq
     queuedStatReq = nil
-    lastStatKey = q.key
+    if q.isLicense then
+      licStatMeta = q.meta
+    else
+      lastStatKey = q.key
+      pendingInspectMeta = q.meta
+    end
     statCooldown = 1.6
-    pendingInspectMeta = q.meta
     ac.sendChatMessage("!stat|" .. q.key)
-  end
-  if profCooldown > 0 then
-    profCooldown = profCooldown - dt
-  elseif queuedProfReq then
-    local qName = queuedProfReq
-    queuedProfReq = nil
-    profCooldown = 1.6
-    ac.sendChatMessage("!prof|" .. qName)
   end
   if ac.isKeyDown(ac.KeyIndex.Menu) and ac.isKeyDown(ac.KeyIndex.L) and keyCooldown <= 0 then
     hudVisible = not hudVisible
@@ -1419,8 +1415,7 @@ local function onChatHud(message, sender)
 
   -- Swallow outgoing client-to-server silent protocol commands
   if clean == "!arm" or clean == "!disarm" or clean == "!syncarm" or clean == "!lb"
-     or string.sub(clean, 1, 5) == "!tel|" or string.sub(clean, 1, 6) == "!stat|"
-     or string.sub(clean, 1, 6) == "!prof|" then
+     or string.sub(clean, 1, 5) == "!tel|" or string.sub(clean, 1, 6) == "!stat|" then
     return true
   end
 
@@ -1477,10 +1472,47 @@ local function onChatHud(message, sender)
         end
         selectedRunStat.sectors = secList
       end
-    elseif cmd == "PROG" and selectedRunStat then
+    elseif cmd == "PROG" then
       local pRaw = string.match(payload, "^PROG|(.*)$")
-      if pRaw then selectedRunStat.prog = parseProg(pRaw) end
-    elseif cmd == "STAT" and pendingInspectMeta then
+      if pRaw then
+        if selectedRunStat then selectedRunStat.prog = parseProg(pRaw) end
+        if licStatMeta and licStatMeta.prof then
+          local pr = parseProg(pRaw)
+          licStatMeta.prof.runs = math.max(licStatMeta.prof.runs or 0, tonumber(pr.count) or 0)
+        end
+      end
+    elseif cmd == "STAT" and (pendingInspectMeta or licStatMeta) then
+      if licStatMeta and licStatMeta.prof then
+        local lp = licStatMeta.prof
+        if payload == "STAT|NONE" or string.sub(payload, 1, 12) == "STAT|LEGACY|" then
+          local _, pRaw = string.match(string.sub(payload, 13), "^([01])|(.*)$")
+          if not pRaw then pRaw = string.sub(payload, 13) end
+          local pr = parseProg(pRaw)
+          lp.runs = math.max(lp.runs or 0, tonumber(pr.count) or 0)
+          lp.isServerSynced = true
+        else
+          local f = {}
+          for tok in string.gmatch(payload, "([^|]+)") do table.insert(f, tok) end
+          if #f >= 27 then
+            local dP = tonumber(string.match(f[18] or "0", "^(%d+)")) or 0
+            local pr = parseProg(f[29])
+            lp.runs = math.max(lp.runs or 0, tonumber(pr.count) or 0)
+            lp.wot = tonumber(f[5]) or lp.wot
+            lp.brk = tonumber(f[6]) or lp.brk
+            lp.air = tonumber(f[9]) or lp.air
+            lp.slide = tonumber(f[11]) or lp.slide
+            lp.latG = tonumber(f[12]) or lp.latG
+            lp.dmg = dP
+            lp.isServerSynced = true
+          end
+        end
+        profByDriver[string.lower(lp.driver)] = lp
+        if selectedLicenseProf and string.lower(selectedLicenseProf.driver) == string.lower(lp.driver) then
+          selectedLicenseProf = lp
+        end
+        licStatMeta = nil
+      end
+      if not pendingInspectMeta then return true end
       local meta = pendingInspectMeta
       if payload == "STAT|NONE" or string.sub(payload, 1, 12) == "STAT|LEGACY|" then
         local ssFlag, pRaw = string.match(string.sub(payload, 13), "^([01])|(.*)$")
@@ -1545,31 +1577,6 @@ local function onChatHud(message, sender)
             sectors = secList,
             prog = parseProg(f[29])
           }
-        end
-      end
-    elseif cmd == "PROF" then
-      -- Format: [HUD]PROF|driver|stages|runs|podiums|favCarId|wot%|brk%|slideS|airS|latG|dmg%
-      local f = {}
-      for tok in string.gmatch(payload, "([^|]+)") do table.insert(f, tok) end
-      if #f >= 12 then
-        local prof = {
-          isServerSynced = true,
-          driver = f[2],
-          stages = tonumber(f[3]) or 0,
-          runs = tonumber(f[4]) or 0,
-          podiums = tonumber(f[5]) or 0,
-          favCar = getCarLabel(f[6]),
-          wot = tonumber(f[7]) or 0,
-          brk = tonumber(f[8]) or 0,
-          slide = tonumber(f[9]) or 0,
-          air = tonumber(f[10]) or 0,
-          latG = tonumber(f[11]) or 0,
-          dmg = tonumber(f[12]) or 0
-        }
-        local myN = ac.getDriverName(0) or ""
-        if string.lower(prof.driver) == string.lower(myN) then myCachedProf = prof end
-        if selectedLicenseProf and string.lower(selectedLicenseProf.driver) == string.lower(prof.driver) then
-          selectedLicenseProf = prof
         end
       end
     elseif cmd == "ARMED" then
@@ -3567,30 +3574,71 @@ local function classifyDrivingStyle(p)
   return "CLEAN DRIVER", "Balanced throttle, tidy apexes & consistent pace."
 end
 
+local function findBestDriverStatKey(driverName)
+  local targetLow = string.lower(driverName or "")
+  for idx, row in ipairs(lists.overall or {}) do
+    if string.lower(row.driver or "") == targetLow then
+      return "overall|" .. tostring(idx)
+    end
+  end
+  for _, cid in ipairs(carOrder) do
+    local bKey = "car_" .. cid
+    for idx, row in ipairs(lists[bKey] or {}) do
+      if string.lower(row.driver or "") == targetLow then
+        return bKey .. "|" .. tostring(idx)
+      end
+    end
+  end
+  return nil
+end
+
 local function buildFallbackProfile(driverName, carId)
   local targetLow = string.lower(driverName or "")
   local bestStr, bestRank, runs, podiums = "No PB yet", "--", 0, 0
+  local carCounts, bestCarName = {}, nil
   for idx, row in ipairs(lists.overall or {}) do
     if string.lower(row.driver or "") == targetLow then
       runs = runs + 1
       if idx <= 3 then podiums = podiums + 1 end
+      if row.car and row.car ~= "" then
+        carCounts[row.car] = (carCounts[row.car] or 0) + 1
+        if not bestCarName then bestCarName = row.car end
+      end
       if bestRank == "--" then
         bestStr = row.time or "No PB yet"
         bestRank = "#" .. tostring(idx)
       end
     end
   end
-  local isMe = (string.lower(ac.getDriverName(0) or "") == targetLow)
-  if isMe and myCachedProf then
-    myCachedProf.bestTime, myCachedProf.bestRank = bestStr, bestRank
-    return myCachedProf
+  for _, cid in ipairs(carOrder) do
+    for idx, row in ipairs(lists["car_" .. cid] or {}) do
+      if string.lower(row.driver or "") == targetLow then
+        local cLbl = row.car or getCarLabel(cid)
+        carCounts[cLbl] = (carCounts[cLbl] or 0) + 1
+        if idx <= 3 and bestRank == "--" then podiums = podiums + 1 end
+      end
+    end
   end
+  local favCar, topCnt = bestCarName or getCarLabel(carId), 0
+  for cName, cnt in pairs(carCounts) do
+    if cnt > topCnt then favCar, topCnt = cName, cnt end
+  end
+
+  local cached = profByDriver[targetLow]
+  if cached then
+    cached.bestTime, cached.bestRank, cached.favCar = bestStr, bestRank, favCar
+    cached.runs = math.max(cached.runs or 0, runs)
+    cached.podiums = math.max(cached.podiums or 0, podiums)
+    return cached
+  end
+
+  local isMe = (string.lower(ac.getDriverName(0) or "") == targetLow)
   local totT = math.max(1, telRec.runElapsed or 0)
   return {
     isServerSynced = false,
     driver = driverName or "Driver",
     carId = carId or "",
-    favCar = getCarLabel(carId),
+    favCar = favCar,
     bestTime = bestStr,
     bestRank = bestRank,
     stages = (runs > 0) and 1 or 0,
@@ -3626,6 +3674,19 @@ local function buildComparisonSummary(me, rival)
   return string.format("%s vs %s: %s.", meStyle, rvStyle, table.concat(parts, ", while "))
 end
 
+local function requestDriverLicenseStat(prof)
+  if not prof or prof.isServerSynced then return end
+  local sKey = findBestDriverStatKey(prof.driver)
+  if not sKey then return end
+  if statCooldown <= 0 then
+    statCooldown = 1.6
+    licStatMeta = { prof = prof }
+    ac.sendChatMessage("!stat|" .. sKey)
+  else
+    queuedStatReq = { key = sKey, isLicense = true, meta = { prof = prof } }
+  end
+end
+
 local function openLicenseViewer(driverName, carId)
   local prof = buildFallbackProfile(driverName, carId)
   selectedLicenseProf = prof
@@ -3634,12 +3695,7 @@ local function openLicenseViewer(driverName, carId)
     licWinPos = vec2(winPos.x + winWidth + 12, winPos.y)
     licWinOpen = true
   end
-  if profCooldown <= 0 then
-    profCooldown = 1.6
-    ac.sendChatMessage("!prof|" .. driverName)
-  else
-    queuedProfReq = driverName
-  end
+  requestDriverLicenseStat(prof)
 end
 
 local function drawLicenseViewerWindow()
