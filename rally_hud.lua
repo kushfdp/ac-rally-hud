@@ -1920,13 +1920,25 @@ THEME_RENDERERS.wrc_dark = {
     ui.textColored(title, t.cardTitle)
     popFontStyle()
   end,
-  socialBg = function(pos, sz, t)
+    socialBg = function(pos, sz, t)
     local x0, y0, x1, y1 = pos.x + 4, pos.y + 4, pos.x + sz.x - 4, pos.y + sz.y - 4
     local c = rgbm(t.accent.r, t.accent.g, t.accent.b, 0.22)
     ui.drawLine(vec2(x0, y0 + 16), vec2(x0, y0), c, 1.4)
     ui.drawLine(vec2(x0, y0), vec2(x0 + 16, y0), c, 1.4)
     ui.drawLine(vec2(x1 - 16, y1), vec2(x1, y1), c, 1.4)
     ui.drawLine(vec2(x1, y1), vec2(x1, y1 - 16), c, 1.4)
+  end,
+  optionsBounds = function(wPos, wSz, vTop, vBot, vH, t)
+    return { x = wPos.x + 12, y = vTop + 2, w = wSz.x - 24, backLabel = "< BACK TO COMMAND DECK" }
+  end,
+  optionsCard = function(cx, cy, cw, ch, t)
+    local c = 5
+    ui.pathClear()
+    ui.pathLineTo(vec2(cx + c, cy)); ui.pathLineTo(vec2(cx + cw, cy))
+    ui.pathLineTo(vec2(cx + cw, cy + ch - c)); ui.pathLineTo(vec2(cx + cw - c, cy + ch))
+    ui.pathLineTo(vec2(cx, cy + ch)); ui.pathLineTo(vec2(cx, cy + c))
+    ui.pathFillConvex(t.cardBg)
+    ui.drawRectFilled(vec2(cx, cy + c), vec2(cx + 3, cy + ch - 2), t.accent, 0)
   end,
   menuPage = function(pos, sz, sections, onSelect, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
@@ -2338,6 +2350,17 @@ THEME_RENDERERS.alpine = {
       ui.drawRectFilled(vec2(x0 + (c - 1) * step, y1 - bh), vec2(x0 + (c - 1) * step + step - 3, y1), (w > 0.75) and alpAmb or rgbm(t.accent.r, t.accent.g, t.accent.b, 0.25), 0)
     end
   end,
+  optionsBounds = function(wPos, wSz, vTop, vBot, vH, t)
+    return { x = wPos.x + 12, y = vTop + 2, w = wSz.x - 24, backLabel = "< EJECT TO SOURCE MENU" }
+  end,
+  optionsCard = function(cx, cy, cw, ch, t)
+    local alpAmb = rgbm(1.00, 0.62, 0.14, 1.0)
+    ui.drawRectFilled(vec2(cx, cy), vec2(cx + cw, cy + ch), t.cardBg, 3)
+    ui.drawRect(vec2(cx, cy), vec2(cx + cw, cy + ch), t.btnBorder, 3, 1.0)
+    ui.drawRectFilled(vec2(cx, cy + 2), vec2(cx + 3, cy + math.floor(ch * 0.5)), t.accent, 0)
+    ui.drawRectFilled(vec2(cx, cy + math.floor(ch * 0.5)), vec2(cx + 3, cy + ch - 2), alpAmb, 0)
+  end,
+  
   menuPage = function(pos, sz, sections, onSelect, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
     local alpAmb = rgbm(1.00, 0.62, 0.14, 1.0)
@@ -4307,8 +4330,27 @@ THEME_RENDERERS.sony = {
     popFontStyle()
     maxScrollY = 0
   end,
-  optionsBg = function(pos, sz, t)
-    drawPs2BiosOrbs(pos.x + sz.x * 0.84, pos.y + sz.y * 0.28, 60, 38, timer or 0, 0.45)
+  optionsBounds = function(wPos, wSz, vTop, vBot, vH, t)
+    local x0, y0, w = wPos.x + 12, vTop + 2, wSz.x - 24
+    local sideW = math.floor(w * 0.30)
+    -- Left PS2 BIOS System Configuration Column + Dancing Luminous Orbs
+    drawPs2BiosOrbs(x0 + sideW * 0.48, y0 + vH * 0.52, math.min(sideW * 0.42, 54), math.min(vH * 0.26, 44), timer or 0, 0.85)
+    pushFontStyle("title")
+    ui.setCursor(vec2(x0 + 4, y0 + 6))
+    ui.textColored("System", t.titleText)
+    ui.setCursor(vec2(x0 + 4, y0 + 26))
+    ui.textColored("Config", t.accent)
+    popFontStyle()
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 4, y0 + vH - 22))
+    ui.textColored("[O] Back", t.textMuted)
+    popFontStyle()
+    return { x = x0 + sideW + 6, y = y0, w = w - sideW - 6, backLabel = "[O] Back to BIOS Browser" }
+  end,
+  optionsCard = function(cx, cy, cw, ch, t)
+    ui.drawRectFilled(vec2(cx, cy), vec2(cx + cw, cy + ch), t.cardBg, 3)
+    ui.drawRect(vec2(cx, cy), vec2(cx + cw, cy + ch), t.winBorder, 3, 1.0)
+    ui.drawRectFilled(vec2(cx + 2, cy + 1), vec2(cx + cw - 2, cy + 3), t.accent, 1)
   end
 }
 
@@ -6425,6 +6467,7 @@ local function drawExternalAppletPage(winSize, viewTop, viewBot, viewH, btnH, sm
 end
 local function drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, smallLineH, gap, t)
   local tr = getActiveThemeRenderer()
+  local fxActive = isThemeFxEnabled() and (tr ~= nil)
   local padX = winPos.x + 12
   local barRad = math.max(0, t.radius - 2)
   local mp = ui.mousePos()
@@ -6440,15 +6483,25 @@ local function drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH
   drawPageChrome(winSize, t)
   scrollY = math.max(0, math.min(maxScrollY, scrollY))
   local sbPad = (maxScrollY > 0) and 8 or 0
-  local sx, sy, sw = padX, viewTop + 2 - scrollY, winWidth - 24 - sbPad
+
+  ui.pushClipRect(vec2(winPos.x + 2, viewTop), vec2(winPos.x + winSize.x - 2, viewBot), true)
+  local customBounds = (fxActive and tr.optionsBounds) and tr.optionsBounds(winPos, winSize, viewTop, viewBot, viewH, t) or nil
+  local sx = (customBounds and customBounds.x) or padX
+  local sy = ((customBounds and customBounds.y) or (viewTop + 2)) - scrollY
+  local sw = ((customBounds and customBounds.w) or (winWidth - 24)) - sbPad
+  local backLbl = (customBounds and customBounds.backLabel) or "< Back to [RACE] MENU"
+
+  local function drawOptCard(cx, cy, cw, ch)
+    if fxActive and tr.optionsCard then
+      tr.optionsCard(cx, cy, cw, ch, t)
+    else
+      drawAccentCard(cx, cy, cw, ch, t)
+    end
+  end
+
   local curThemeId = uiStore.themeId or "wrc_dark"
   local curFontId = uiStore.fontId or "sans"
   local halfW = math.floor((sw - 6) / 2)
-
-  ui.pushClipRect(vec2(winPos.x + 2, viewTop), vec2(winPos.x + winSize.x - 2, viewBot), true)
-  if isThemeFxEnabled() and tr and tr.optionsBg then
-    tr.optionsBg(vec2(winPos.x + 12, viewTop), vec2(winWidth - 24, viewH), t)
-  end
 
   local function drawStepper(pos, sz, label, onPrev, onNext)
     local fH = math.max(sz.y, smallBtnH)
@@ -6465,7 +6518,7 @@ local function drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH
 
   local cardHdrH = math.ceil(smallLineH) + 8
   local themeCardH = cardHdrH + (smallBtnH * 3) + (gap * 3) + 4
-  drawAccentCard(sx, sy, sw, themeCardH, t)
+  drawOptCard(sx, sy, sw, themeCardH)
   local tx, tw = sx + 10, sw - 18
   local tHalf = math.floor((tw - 6) / 2)
 
@@ -6570,7 +6623,7 @@ local function drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH
   local isBootLinked = isBootLinkedToTheme()
   local animRows = isBootLinked and 3 or 4
   local animCardH = cardHdrH + (smallBtnH * animRows) + (gap * animRows) + 4
-  drawAccentCard(sx, optY, sw, animCardH, t)
+  drawOptCard(sx, optY, sw, animCardH)
   ui.setCursor(vec2(tx, optY + 4))
   pushFontStyle("small")
   ui.textColored("ANIMATIONS", t.cardTitle)
@@ -6652,7 +6705,7 @@ local function drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH
   end
 
   optY = optY + smallBtnH + gap
-  if drawBtn(vec2(sx, optY), vec2(sw, btnH), "< Back to [RACE] MENU", true, "main") and not anyOptDrop then
+  if drawBtn(vec2(sx, optY), vec2(sw, btnH), backLbl, true, "main") and not anyOptDrop then
     navigateToPage("menu")
   end
 
