@@ -48,7 +48,7 @@ local animState = {
 }
 
 -- === 01B. MODULAR THEME & TYPOGRAPHY ENGINE =================================
-local THEME_ORDER = { "wrc_dark", "alpine", "motec", "hks", "defi", "apexi", "trip", "frosted_glass" }
+local THEME_ORDER = { "wrc_dark", "alpine", "motec", "hks", "defi", "apexi", "trip", "sony" }
 local THEMES = {
   wrc_dark = {
     name = "WRC Dark",
@@ -239,32 +239,32 @@ local THEMES = {
     idleBoxBg = rgbm(0.15, 0.11, 0.06, 0.92),
     radius = 3, cardRadius = 2
   },
-  frosted_glass = {
-    name = "Frosted Glass",
-    winBg = rgbm(0.09, 0.11, 0.14, 0.68),
-    winBorder = rgbm(0.75, 0.82, 0.92, 0.55),
-    cardBg = rgbm(0.14, 0.17, 0.22, 0.62),
-    rowAltBg = rgbm(1, 1, 1, 0.04),
-    rowHoverBg = rgbm(0.45, 0.55, 0.70, 0.42),
-    menuBg = rgbm(0.10, 0.12, 0.16, 0.95),
-    accent = rgbm(0.45, 0.92, 0.75, 1.00),
-    accentSoft = rgbm(0.45, 0.92, 0.75, 0.20),
-    titleText = rgbm(1.00, 1.00, 1.00, 1.00),
-    textPrimary = rgbm(0.96, 0.98, 1.00, 1.00),
-    textMuted = rgbm(0.74, 0.80, 0.88, 0.95),
-    btnBg = rgbm(0.18, 0.22, 0.28, 0.68),
-    btnHover = rgbm(0.28, 0.34, 0.44, 0.82),
-    btnActive = rgbm(0.32, 0.42, 0.56, 0.90),
-    btnBorder = rgbm(0.62, 0.70, 0.82, 0.48),
-    btnHoverBorder = rgbm(0.82, 0.88, 0.98, 0.78),
-    btnActiveBorder = rgbm(0.95, 0.98, 1.00, 0.92),
-    gapText = rgbm(1.00, 0.64, 0.54, 0.98),
-    fastBg = rgbm(0.16, 0.48, 0.30, 0.82),
-    fastText = rgbm(0.74, 1.00, 0.82, 1.00),
-    slowBg = rgbm(0.54, 0.20, 0.22, 0.82),
-    slowText = rgbm(1.00, 0.78, 0.76, 1.00),
-    idleBoxBg = rgbm(0.18, 0.21, 0.27, 0.65),
-    radius = 8, cardRadius = 6
+sony = {
+    name = "SONY Mobile ES",
+    winBg = rgbm(0.04, 0.11, 0.11, 0.76),
+    winBorder = rgbm(0.32, 0.86, 0.72, 0.72),
+    cardBg = rgbm(0.06, 0.16, 0.16, 0.70),
+    rowAltBg = rgbm(0.38, 0.96, 0.80, 0.04),
+    rowHoverBg = rgbm(0.16, 0.44, 0.42, 0.52),
+    menuBg = rgbm(0.04, 0.12, 0.12, 0.96),
+    accent = rgbm(0.38, 0.96, 0.80, 1.00),
+    accentSoft = rgbm(0.38, 0.96, 0.80, 0.20),
+    titleText = rgbm(0.92, 1.00, 0.98, 1.00),
+    textPrimary = rgbm(0.86, 0.98, 0.94, 1.00),
+    textMuted = rgbm(0.48, 0.76, 0.70, 0.95),
+    btnBg = rgbm(0.07, 0.19, 0.19, 0.78),
+    btnHover = rgbm(0.12, 0.30, 0.30, 0.88),
+    btnActive = rgbm(0.16, 0.40, 0.38, 0.94),
+    btnBorder = rgbm(0.28, 0.68, 0.60, 0.60),
+    btnHoverBorder = rgbm(0.45, 0.96, 0.82, 0.88),
+    btnActiveBorder = rgbm(0.65, 1.00, 0.90, 0.96),
+    gapText = rgbm(1.00, 0.64, 0.48, 0.98),
+    fastBg = rgbm(0.12, 0.48, 0.34, 0.86),
+    fastText = rgbm(0.68, 1.00, 0.84, 1.00),
+    slowBg = rgbm(0.52, 0.20, 0.22, 0.86),
+    slowText = rgbm(1.00, 0.76, 0.74, 1.00),
+    idleBoxBg = rgbm(0.08, 0.20, 0.20, 0.74),
+    radius = 4, cardRadius = 3
   }
 }
 
@@ -1727,6 +1727,47 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
       ui.setCursor(vec2(bx + 12, by + 30))
       ui.textColored(distTxt, dim)
       ui.popFont()
+    elseif bStyle == "sony" then
+      -- Early-90s SONY Mobile ES Cyan-Green VFD Head Unit Boot & EQ Self-Test
+      local vfdBright = rgbm(0.38, 0.98, 0.82, alpha)
+      local vfdDim    = rgbm(0.14, 0.44, 0.38, alpha * 0.65)
+      local vfdAmber  = rgbm(1.00, 0.68, 0.22, alpha)
+      local boxW = math.min(winSize.x - 40, 344)
+      local bx = cxMid - math.floor(boxW * 0.5)
+      local by = cyMid - 32
+      ui.drawRectFilled(vec2(bx, by), vec2(bx + boxW, by + 64), rgbm(0.02, 0.08, 0.08, 0.94 * alpha), 3)
+      ui.drawRect(vec2(bx, by), vec2(bx + boxW, by + 64), vfdBright, 3, 1.2)
+      ui.drawRectFilled(vec2(bx + 1, by + 1), vec2(bx + boxW - 1, by + 3), vfdBright, 1)
+
+      ui.pushFont(ui.Font.Title)
+      ui.setCursor(vec2(bx + 12, by + 7))
+      ui.textColored("SONY", vfdBright)
+      ui.popFont()
+
+      ui.pushFont(ui.Font.Monospace)
+      ui.setCursor(vec2(bx + 74, by + 10))
+      ui.textColored(bootBrand .. " // MOBILE ES", vfdDim)
+
+      local statusTxt = (p < 0.35) and "VFD CHECK  [DSP ON]"
+        or ((p < 0.72) and "STAGE TUNER  LOCKED" or "SYSTEM READY")
+      ui.setCursor(vec2(bx + 12, by + 30))
+      ui.textColored(statusTxt, vfdBright)
+      ui.popFont()
+
+      -- 9-band VFD spectrum analyzer wave sweep on the right side
+      local eqBands = 9
+      local eqX = bx + boxW - 12 - (eqBands * 8)
+      for b = 1, eqBands do
+        local phase = (p * 7.5) - (b * 0.45)
+        local wave = (phase > 0) and math.abs(math.sin(phase)) * math.max(0, 1.15 - p * 0.75) or 0
+        local litSegs = math.min(5, math.floor(wave * 6 + 0.5))
+        for seg = 1, 5 do
+          local sx = eqX + (b - 1) * 8
+          local sy = by + 54 - (seg * 4)
+          local col = (seg <= litSegs) and ((seg == 5) and vfdAmber or vfdBright) or vfdDim
+          ui.drawRectFilled(vec2(sx, sy), vec2(sx + 6, sy + 2.5), col, 0.5)
+        end
+      end
     else
       -- Modern Automotive Sweep (Default)
       local sweepW = (winSize.x - 48) * math.min(1, p * 1.35)
@@ -2021,10 +2062,11 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
       settingsOpen = false
     end
     local aR3 = aR2 + smallBtnH + gap
-    local bStyles = { "modern", "alpine", "motec", "hks", "defi", "apexi", "trip" }
+    local bStyles = { "modern", "alpine", "motec", "hks", "defi", "apexi", "trip", "sony" }
     local bNames = {
       modern = "Modern Sweep", alpine = "ALPINE CVA", motec = "MoTeC ADL",
-      hks = "HKS CAMP", defi = "Defi-Link", apexi = "APEXi RSM", trip = "Nakamichi CD-45z"
+      hks = "HKS CAMP", defi = "Defi-Link", apexi = "APEXi RSM",
+      trip = "Nakamichi CD-45z", sony = "SONY XTL"
     }
     local curBStyle = uiStore.bootStyle or "modern"
     local styleW = math.floor(tw * 0.62)
