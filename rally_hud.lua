@@ -352,50 +352,53 @@ end
 
 local THEME_RENDERERS = {}
 
--- [RACE] 2.0 (wrc_dark) Bespoke Frame & Header Chrome
+-- [RACE] 2.0 (wrc_dark) Flagship Telemetry Frame & Active 9-Sector Gate Chrome
 THEME_RENDERERS.wrc_dark = {
   hoverRate = 14,
   cascadeRate = 4.2,
   frame = function(pos, sz, t)
     local c = 10
     local x0, y0, x1, y1 = pos.x, pos.y, pos.x + sz.x, pos.y + sz.y
-    ui.pathClear()
-    ui.pathLineTo(vec2(x0 + c, y0))
-    ui.pathLineTo(vec2(x1 - c, y0))
-    ui.pathLineTo(vec2(x1, y0 + c))
-    ui.pathLineTo(vec2(x1, y1 - c))
-    ui.pathLineTo(vec2(x1 - c, y1))
-    ui.pathLineTo(vec2(x0 + c, y1))
-    ui.pathLineTo(vec2(x0, y1 - c))
-    ui.pathLineTo(vec2(x0, y0 + c))
-    ui.pathFillConvex(t.winBg)
-
     local pts = {
       vec2(x0 + c, y0), vec2(x1 - c, y0), vec2(x1, y0 + c), vec2(x1, y1 - c),
       vec2(x1 - c, y1), vec2(x0 + c, y1), vec2(x0, y1 - c), vec2(x0, y0 + c)
     }
+    ui.pathClear()
+    for i = 1, 8 do ui.pathLineTo(pts[i]) end
+    ui.pathFillConvex(t.winBg)
     for i = 1, 8 do
       ui.drawLine(pts[i], pts[(i % 8) + 1], t.winBorder, 1.2)
     end
-
-    -- Gold chamfered top accent bar + corner telemetry brackets
+    -- Gold top telemetry horizon + all 4 corner framing brackets
     ui.drawRectFilled(vec2(x0 + c + 2, y0 + 1), vec2(x1 - c - 2, y0 + 3.5), t.accent, 1)
     ui.drawLine(vec2(x0 + 4, y0 + 18), vec2(x0 + 4, y0 + c), t.accent, 1.8)
     ui.drawLine(vec2(x0 + 4, y0 + c), vec2(x0 + c, y0 + 4), t.accent, 1.8)
     ui.drawLine(vec2(x1 - 4, y0 + 18), vec2(x1 - 4, y0 + c), t.accent, 1.8)
     ui.drawLine(vec2(x1 - 4, y0 + c), vec2(x1 - c, y0 + 4), t.accent, 1.8)
+    ui.drawLine(vec2(x0 + 4, y1 - 18), vec2(x0 + 4, y1 - c), t.accent, 1.6)
+    ui.drawLine(vec2(x0 + 4, y1 - c), vec2(x0 + c, y1 - 4), t.accent, 1.6)
   end,
   header = function(winPos, winSize, hdrH, verEndX, rightLimitX, t)
-    -- Live 9-sector micro-gate progress ticks in header when space permits
-    local gateW = 72
     local gx = verEndX + 12
-    if gx + gateW + 8 < rightLimitX then
+    if gx + 86 < rightLimitX then
       local gy = winPos.y + math.floor((hdrH - 6) * 0.5)
       local secs = (telRec and telRec.sectors) or {}
+      local isLive = telRec and telRec.active
+      local pulse = 0.45 + 0.55 * math.abs(math.sin((timer or 0) * 5.0))
+      local nextSec = 10
       for s = 1, 9 do
-        local tx = gx + (s - 1) * 8
+        if (secs[s] or 0) == 0 then nextSec = s break end
+      end
+      -- Status beacon dot (Green = Live/Armed, Gold = Ready)
+      local dotCol = stageArmed and t.gainText or (isLive and t.gainText or t.accent)
+      ui.drawCircleFilled(vec2(gx + 3, gy + 3), 3, dotCol, 10)
+      -- 9-Sector gate blocks with pulsing active sector
+      for s = 1, 9 do
+        local tx = gx + 12 + (s - 1) * 8
         local hit = (secs[s] or 0) > 0
-        ui.drawRectFilled(vec2(tx, gy), vec2(tx + 5, gy + 6), hit and t.accent or t.cardBg, 1)
+        local isCur = isLive and (s == nextSec)
+        local col = hit and t.accent or (isCur and rgbm(t.accent.r, t.accent.g, t.accent.b, pulse) or t.cardBg)
+        ui.drawRectFilled(vec2(tx, gy), vec2(tx + 5, gy + 6), col, 1)
       end
     end
   end
