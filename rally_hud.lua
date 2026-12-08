@@ -43,6 +43,15 @@ local function setBootLinkedToTheme(v)
   uiStore.finishSpMap = cleaned .. "_linkBoot=" .. (v and "1" or "0") .. ";"
 end
 
+local function isThemeFxEnabled()
+  local m = string.match(uiStore.finishSpMap or "", "_themeFx=([01])")
+  return m ~= "0"
+end
+local function setThemeFxEnabled(v)
+  local cleaned = string.gsub(uiStore.finishSpMap or "", "_themeFx=[01];?", "")
+  uiStore.finishSpMap = cleaned .. "_themeFx=" .. (v and "1" or "0") .. ";"
+end
+
 
 local function nextBootDuration()
   return 1.20 + math.random() * 1.80
@@ -341,8 +350,71 @@ local function getTheme()
   return activeThemeCache
 end
 
+local THEME_RENDERERS = {}
+
+-- [RACE] 2.0 (wrc_dark) Bespoke Frame & Header Chrome
+THEME_RENDERERS.wrc_dark = {
+  hoverRate = 14,
+  cascadeRate = 4.2,
+  frame = function(pos, sz, t)
+    local c = 10
+    local x0, y0, x1, y1 = pos.x, pos.y, pos.x + sz.x, pos.y + sz.y
+    ui.pathClear()
+    ui.pathLineTo(vec2(x0 + c, y0))
+    ui.pathLineTo(vec2(x1 - c, y0))
+    ui.pathLineTo(vec2(x1, y0 + c))
+    ui.pathLineTo(vec2(x1, y1 - c))
+    ui.pathLineTo(vec2(x1 - c, y1))
+    ui.pathLineTo(vec2(x0 + c, y1))
+    ui.pathLineTo(vec2(x0, y1 - c))
+    ui.pathLineTo(vec2(x0, y0 + c))
+    ui.pathFillConvex(t.winBg)
+
+    ui.pathClear()
+    ui.pathLineTo(vec2(x0 + c, y0))
+    ui.pathLineTo(vec2(x1 - c, y0))
+    ui.pathLineTo(vec2(x1, y0 + c))
+    ui.pathLineTo(vec2(x1, y1 - c))
+    ui.pathLineTo(vec2(x1 - c, y1))
+    ui.pathLineTo(vec2(x0 + c, y1))
+    ui.pathLineTo(vec2(x0, y1 - c))
+    ui.pathLineTo(vec2(x0, y0 + c))
+    ui.pathStroke(t.winBorder, true, 1.2)
+
+    -- Gold chamfered top accent bar + corner telemetry brackets
+    ui.drawRectFilled(vec2(x0 + c + 2, y0 + 1), vec2(x1 - c - 2, y0 + 3.5), t.accent, 1)
+    ui.drawLine(vec2(x0 + 4, y0 + 18), vec2(x0 + 4, y0 + c), t.accent, 1.8)
+    ui.drawLine(vec2(x0 + 4, y0 + c), vec2(x0 + c, y0 + 4), t.accent, 1.8)
+    ui.drawLine(vec2(x1 - 4, y0 + 18), vec2(x1 - 4, y0 + c), t.accent, 1.8)
+    ui.drawLine(vec2(x1 - 4, y0 + c), vec2(x1 - c, y0 + 4), t.accent, 1.8)
+  end,
+  header = function(winPos, winSize, hdrH, verEndX, rightLimitX, t)
+    -- Live 9-sector micro-gate progress ticks in header when space permits
+    local gateW = 72
+    local gx = verEndX + 12
+    if gx + gateW + 8 < rightLimitX then
+      local gy = winPos.y + math.floor((hdrH - 6) * 0.5)
+      for s = 1, 9 do
+        local tx = gx + (s - 1) * 8
+        local hit = (telRec.sectors[s] or 0) > 0
+        ui.drawRectFilled(vec2(tx, gy), vec2(tx + 5, gy + 6), hit and t.accent or t.cardBg, 1)
+      end
+    end
+  end
+}
+
+local function getActiveThemeRenderer()
+  if not isThemeFxEnabled() then return nil end
+  return THEME_RENDERERS[uiStore.themeId or "wrc_dark"]
+end
+
 local function drawWinFrame(pos, sz)
   local t = getTheme()
+  local tr = getActiveThemeRenderer()
+  if tr and tr.frame then
+    tr.frame(pos, sz, t)
+    return
+  end
   ui.drawRectFilled(pos, pos + sz, t.winBg, t.radius)
   ui.drawRect(pos, pos + sz, t.winBorder, t.radius, 1.2)
   ui.drawRectFilled(pos + vec2(1, 1), pos + vec2(sz.x - 1, 3.5), t.accent, t.radius)
@@ -874,7 +946,9 @@ local function drawBtn(pos, sz, lbl, act, role)
   if uiStore.animButtons then
     local prev = animState.btnHover[bKey] or 0
     local dt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
-    hProg = prev + (hProg - prev) * math.min(1, dt * 16)
+    local tr = getActiveThemeRenderer()
+    local rate = (tr and tr.hoverRate) or 16
+    hProg = prev + (hProg - prev) * math.min(1, dt * rate)
     animState.btnHover[bKey] = hProg
   end
   local bg = act and T.btnActive or (hov and T.btnHover or T.btnBg)
@@ -2045,12 +2119,18 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     return
   end
   local menuBtnPos, menuBtnSz = vec2(winPos.x + winSize.x - xW - 36, topBtnY), vec2(26, 20)
-  pushFontStyle("small")
+    pushFontStyle("small")
   local verEndX = winPos.x + 24 + titleM.x + ui.measureText(HUD_VERSION).x
   local hintTxt = "(Open/Close HUD shortcut: Alt+L)"
   local hintW = ui.measureText(hintTxt).x
   local hintX = menuBtnPos.x - hintW - 8
-  if hintX > verEndX + 8 then
+  local tr = getActiveThemeRenderer()
+  local headerLeftEnd = verEndX
+  if tr and tr.header then
+    tr.header(winPos, winSize, hdrH, verEndX, (hintX > verEndX + 90) and hintX or menuBtnPos.x, t)
+    headerLeftEnd = verEndX + 84
+  end
+  if hintX > headerLeftEnd + 8 then
     ui.setCursor(vec2(hintX, winPos.y + math.max(7, math.floor((hdrH - smallLineH) * 0.5))))
     ui.textColored(hintTxt, t.textMuted)
   end
@@ -2335,9 +2415,15 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     optY = optY + animCardH + gap
 
 
-    local lsClk = drawBtn(vec2(sx, optY), vec2(sw, smallBtnH), uiStore.showLiveStrip and "[x] Show Time & Sectors (Live Strip)" or "[ ] Show Time & Sectors (Live Strip)", uiStore.showLiveStrip, "small")
+        local fxOn = isThemeFxEnabled()
+    local lsW = math.floor(sw * 0.58)
+    local lsClk = drawBtn(vec2(sx, optY), vec2(lsW, smallBtnH), uiStore.showLiveStrip and "[x] Live Time & Sectors" or "[ ] Live Time & Sectors", uiStore.showLiveStrip, "small")
     if lsClk and not anyOptDrop then
       uiStore.showLiveStrip = not uiStore.showLiveStrip
+    end
+    local fxClk = drawBtn(vec2(sx + lsW + 6, optY), vec2(sw - lsW - 6, smallBtnH), fxOn and "[x] Theme HUD Layout" or "[ ] Theme HUD Layout", fxOn, "small")
+    if fxClk and not anyOptDrop then
+      setThemeFxEnabled(not fxOn)
     end
 
     optY = optY + smallBtnH + 4
