@@ -6373,9 +6373,13 @@ local function drawAvatarBox(pos, sz, avUrl, isZoomed, hoverAlphaKey, inBounds, 
     ui.drawLine(vec2(mc.x - 3, mc.y), vec2(mc.x + 3, mc.y), mCol, 1.3)
     ui.drawLine(vec2(mc.x, mc.y - 3), vec2(mc.x, mc.y + 3), mCol, 1.3)
   end
-
   if hov and ui.mouseClicked(ui.MouseButton.Left) then
-    pfpState.zoomModalUrl = (pfpState.zoomModalUrl == safeUrl) and nil or safeUrl
+    if pfpState.zoomModalUrl == safeUrl then
+      pfpState.zoomModalUrl = nil
+    else
+      pfpState.zoomModalUrl = safeUrl
+      pfpState.zoomOpenedAt = timer or 0
+    end
   end
   return true, false
 end
@@ -6407,7 +6411,7 @@ local function drawPfpZoomModal()
   if isRdy and timer > 1.2 and pfpState.firstReadyAt[safeUrl] and (timer - pfpState.firstReadyAt[safeUrl]) >= 0.4 then
     pcall(function() ui.drawImage(safeUrl, imgP0, imgP1) end)
   end
-  if ui.mouseClicked(ui.MouseButton.Left) and not isHovered(mPos.x, mPos.y, mSz.x, mSz.y) then
+  if ((timer or 0) - (pfpState.zoomOpenedAt or 0)) > 0.15 and ui.mouseClicked(ui.MouseButton.Left) and not isHovered(mPos.x, mPos.y, mSz.x, mSz.y) then
     pfpState.zoomModalUrl = nil
   end
 end
