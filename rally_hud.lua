@@ -27,6 +27,7 @@ local uiStore = ac.storage({
   autoScale = false,
   timerSize = "medium",
   animBoot = true,
+  linkBootTheme = true,
   bootOnReopen = true,
   bootStyle = "modern",
   animButtons = true,
@@ -1597,12 +1598,14 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
   -- Main frame
   drawWinFrame(winPos, winSize)
 
-    -- Optional 90s / WRC TV Automotive Dash Boot Sequence (Full-Window Scalable)
+  -- Optional 90s / WRC TV Automotive Dash Boot Sequence (Full-Window Scalable)
   if uiStore.animBoot and animState.bootTimer < bootDur then
     local p = animState.bootTimer / bootDur
     local alpha = (p < 0.16) and (p / 0.16) or ((p > 0.84) and ((1.0 - p) / 0.16) or 1.0)
     alpha = math.max(0, math.min(1, alpha))
-    local bStyle = uiStore.bootStyle or "modern"
+    local activeTid = uiStore.themeId or "wrc_dark"
+    local linkedStyle = (activeTid == "wrc_dark") and "modern" or activeTid
+    local bStyle = (uiStore.linkBootTheme ~= false) and linkedStyle or (uiStore.bootStyle or "modern")
     local pad = 12
     local ix, iy = winPos.x + pad, winPos.y + pad
     local iw, ih = math.max(120, winSize.x - pad * 2), math.max(90, winSize.y - pad * 2)
@@ -2470,7 +2473,9 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
 
     -- 3. ANIMATION TOGGLES CARD
     optY = optY + smallBtnH + gap
-    local animCardH = cardHdrH + (smallBtnH * 3) + (gap * 3) + 4
+    local isBootLinked = (uiStore.linkBootTheme ~= false)
+    local animRows = isBootLinked and 3 or 4
+    local animCardH = cardHdrH + (smallBtnH * animRows) + (gap * animRows) + 4
     drawAccentCard(sx, optY, sw, animCardH, t)
     ui.setCursor(vec2(tx, optY + 4))
     pushFontStyle("small")
@@ -2503,40 +2508,47 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
       settingsOpen = false
     end
     local aR3 = aR2 + smallBtnH + gap
+    local lnkClk = drawBtn(vec2(tx, aR3), vec2(tHalf, smallBtnH), isBootLinked and "[x] Link Boot to Theme" or "[ ] Link Boot to Theme", isBootLinked, "small")
+    if lnkClk and not anyOptDrop then
+      uiStore.linkBootTheme = not isBootLinked
+      if uiStore.linkBootTheme then bootDropdownOpen = false end
+    end
+    local reoClk = drawBtn(vec2(tx + tHalf + 6, aR3), vec2(tHalf, smallBtnH), uiStore.bootOnReopen and "[x] On Re-open" or "[ ] On Re-open", uiStore.bootOnReopen, "small")
+    if reoClk and not anyOptDrop then
+      uiStore.bootOnReopen = not uiStore.bootOnReopen
+    end
+
     local bStyles = { "modern", "alpine", "motec", "hks", "defi", "apexi", "trip", "sony" }
-        local bNames = {
+    local bNames = {
       modern = "[RACE] 2.0", alpine = "ALPINE CVA", motec = "MoTeC ADL",
       hks = "HKS CAMP", defi = "Defi-Link", apexi = "APEXi RSM",
       trip = "STACK ST8100", sony = "Sony GT / ES"
     }
-
     local curBStyle = uiStore.bootStyle or "modern"
-    local styleW = math.floor(tw * 0.62)
-    local btPos, btSz = vec2(tx, aR3), vec2(styleW, smallBtnH)
-    local btCenterPos = vec2(btPos.x + bW + 2, btPos.y)
-    local btCenterSz = vec2(btSz.x - (bW * 2) - 4, btSz.y)
-    local btLabel = "Boot: " .. (bNames[curBStyle] or "[RACE] 2.0") .. (bootDropdownOpen and " [v]" or " [>]")
-    local btPrevClk = drawBtn(btPos, vec2(bW, btSz.y), "<", false, "small")
-    if btPrevClk and not anyOptDrop then
-      for i, bs in ipairs(bStyles) do
-        if bs == curBStyle then uiStore.bootStyle = bStyles[((i - 2) % #bStyles) + 1] break end
+    local btPos, btSz = vec2(tx, aR3 + smallBtnH + gap), vec2(tw, smallBtnH)
+    if not isBootLinked then
+      local btCenterPos = vec2(btPos.x + bW + 2, btPos.y)
+      local btCenterSz = vec2(btSz.x - (bW * 2) - 4, btSz.y)
+      local btLabel = "Boot: " .. (bNames[curBStyle] or "[RACE] 2.0") .. (bootDropdownOpen and " [v]" or " [>]")
+      local btPrevClk = drawBtn(btPos, vec2(bW, btSz.y), "<", false, "small")
+      if btPrevClk and not anyOptDrop then
+        for i, bs in ipairs(bStyles) do
+          if bs == curBStyle then uiStore.bootStyle = bStyles[((i - 2) % #bStyles) + 1] break end
+        end
       end
-    end
-    local btMidClk = drawBtn(btCenterPos, btCenterSz, btLabel, bootDropdownOpen, "small")
-    if btMidClk and (not themeDropdownOpen and not fontDropdownOpen) then
-      bootDropdownOpen = not bootDropdownOpen
-    end
-    local btNextClk = drawBtn(vec2(btPos.x + btSz.x - bW, btPos.y), vec2(bW, btSz.y), ">", false, "small")
-    if btNextClk and not anyOptDrop then
-      for i, bs in ipairs(bStyles) do
-        if bs == curBStyle then uiStore.bootStyle = bStyles[(i % #bStyles) + 1] break end
+      local btMidClk = drawBtn(btCenterPos, btCenterSz, btLabel, bootDropdownOpen, "small")
+      if btMidClk and (not themeDropdownOpen and not fontDropdownOpen) then
+        bootDropdownOpen = not bootDropdownOpen
       end
-    end
-    local reoClk = drawBtn(vec2(tx + styleW + 6, aR3), vec2(tw - styleW - 6, smallBtnH), uiStore.bootOnReopen and "[x] On Re-open" or "[ ] On Re-open", uiStore.bootOnReopen, "small")
-    if reoClk and not anyOptDrop then
-      uiStore.bootOnReopen = not uiStore.bootOnReopen
+      local btNextClk = drawBtn(vec2(btPos.x + btSz.x - bW, btPos.y), vec2(bW, btSz.y), ">", false, "small")
+      if btNextClk and not anyOptDrop then
+        for i, bs in ipairs(bStyles) do
+          if bs == curBStyle then uiStore.bootStyle = bStyles[(i % #bStyles) + 1] break end
+        end
+      end
     end
     optY = optY + animCardH + gap
+
 
     local lsClk = drawBtn(vec2(sx, optY), vec2(sw, smallBtnH), uiStore.showLiveStrip and "[x] Show Time & Sectors (Live Strip)" or "[ ] Show Time & Sectors (Live Strip)", uiStore.showLiveStrip, "small")
     if lsClk and not anyOptDrop then
