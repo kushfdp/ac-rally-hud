@@ -4691,9 +4691,6 @@ THEME_RENDERERS.trip = {
     pushFontStyle("small")
     ui.textColored(title, rgbm(1.00, 0.78, 0.30, 1.0))
     popFontStyle()
-  end
-}
-
 local function drawSonyPaddockGrid(sx, curY, sw, inView, gap, t)
   local myName = ac.getDriverName(0) or "Driver"
   local myLow = string.lower(myName)
@@ -4775,11 +4772,7 @@ local function drawSonyPaddockGrid(sx, curY, sw, inView, gap, t)
   popFontStyle()
   return feedH
 end
-
     ui.setCursor(vec2(lX, y + 5))
-    pushFontStyle("small")
-    ui.textColored(title, rgbm(1.00, 0.78, 0.30, 1.0))
-    popFontStyle()
   end,
   socialBg = function(pos, sz, t)
     local dim = rgbm(0.42, 0.18, 0.02, 0.45)
