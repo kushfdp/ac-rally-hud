@@ -3844,6 +3844,7 @@ local function drawAvatarBox(pos, sz, avUrl, isZoomed, hoverAlphaKey, inBounds, 
   local pEnd = pos + vec2(sz, sz)
   ui.drawRectFilled(pos, pEnd, t.btnBg, barRad)
   ui.drawRect(pos, pEnd, t.accent, barRad, 1.2)
+  --[[ TEMP ISOLATION TEST: Web image decode/draw disabled
   local imgShown = false
   local texObj = getDecodedImgurTex(avUrl)
   if texObj and ui.drawImage then
@@ -3852,15 +3853,14 @@ local function drawAvatarBox(pos, sz, avUrl, isZoomed, hoverAlphaKey, inBounds, 
       imgShown = true
     end)
   end
+  ]]
+  local hc = vec2(pos.x + math.floor(sz * 0.5), pos.y + math.floor(sz * 0.40))
+  local r = math.max(9, math.floor(sz * 0.20))
+  ui.drawCircle(hc, r, t.titleText, 18, 1.5)
+  ui.drawRectFilled(vec2(hc.x - r + 2, hc.y - 3), vec2(hc.x + r - 1, hc.y + 2), t.accent, 1)
+  ui.drawRectFilled(vec2(hc.x - r - 2, hc.y + r + 1), vec2(hc.x + r + 2, pEnd.y - 5), t.textMuted, 2)
+  if true then return false, false end
 
-  if not imgShown then
-    local hc = vec2(pos.x + math.floor(sz * 0.5), pos.y + math.floor(sz * 0.40))
-    local r = math.max(9, math.floor(sz * 0.20))
-    ui.drawCircle(hc, r, t.titleText, 18, 1.5)
-    ui.drawRectFilled(vec2(hc.x - r + 2, hc.y - 3), vec2(hc.x + r - 1, hc.y + 2), t.accent, 1)
-    ui.drawRectFilled(vec2(hc.x - r - 2, hc.y + r + 1), vec2(hc.x + r + 2, pEnd.y - 5), t.textMuted, 2)
-    return false, isZoomed
-  end
 
   local hov = inBounds and isHovered(pos.x, pos.y, sz, sz)
   local targetA = (hov and not isZoomed) and 1.0 or 0.0
@@ -4184,7 +4184,7 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
   popFontStyle()
 
   local rightMaxX = ix + iw - editW - 8
-  pushFontStyle("huge")
+  pushFontStyle("title")
   local hugeM = ui.measureText(myName)
   local nameRowY = curY + math.max(0, math.floor((plateH - hugeM.y) * 0.5))
   ui.setCursor(vec2(npX, nameRowY))
