@@ -11,6 +11,14 @@ local carDropdownOpen, groupDropdownOpen, themeDropdownOpen, fontDropdownOpen, b
 local carInitialized, groupInitialized, standingFilter, hudVisible, initialSynced, lbReceived = false, false, false, true, false, false
 local activePage, activeAppletId, activeAppletTitle = "hud", nil, ""
 local loadedApplets = {}
+local appLoaderState = {
+  activeBuiltin = nil,
+  treePhase = "idle",
+  treeTimer = 0,
+  treeDropDelay = 2.0,
+  lastReactMs = nil,
+  bestReactMs = nil
+}
 local socialSelectedCarIdx = 0
 local licWinOpen, licWinPos, licDragging, licDragOffset = false, vec2(564, 180), false, vec2(0, 0)
 local licCompareMode, selectedLicenseProf, myCachedProf, licScrollY = false, nil, nil, 0
@@ -4443,14 +4451,235 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
   drawPageChrome(winSize, t)
 end
 
-local function drawAppLoaderPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
-  drawSkeletonStubPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap,
-    "APP LOADER // DYNAMIC EXTERNAL LUA LAUNCHER",
-    {
-      "Skeleton module & pcall(require) sandbox loader ready.",
-      "Next: Dynamic APPS_REGISTRY + built-in toys & external .lua modules."
-    }, t)
+local APPS_REGISTRY = {
+  { id = "react_tree",      code = "01", title = "LAUNCH LIGHT TRAINER", desc = "5-lamp start tree reaction timer (ms) — hold brake & release on green", kind = "builtin" },
+  { id = "boot_bench",      code = "02", title = "BOOT SCREEN BENCH",    desc = "Preview all 8 brand startup sequences on demand",                     kind = "builtin" },
+  { id = "race_toy_apex",   code = "03", title = "G-FORCE BALANCE TOY",  desc = "Interactive weight-transfer physics ball (race_toy_apex.lua)",        kind = "external", module = "race_toy_apex" },
+  { id = "race_toy_rhythm", code = "04", title = "PEDAL MODULATION LAB", desc = "Smooth throttle & trail-braking trainer (race_toy_rhythm.lua)",       kind = "external", module = "race_toy_rhythm" },
+  { id = "race_minigame",   code = "05", title = "PADDOCK ARCADE",       desc = "Keyboard mini-game for start-line downtime (race_minigame.lua)",      kind = "external", module = "race_minigame" }
+}
+
+local function drawBuiltinReactTree(sx, sy, sw, smallBtnH, smallLineH, gap, t)
+  local barRad = math.max(0, t.radius - 2)
+  local dt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
+  local car = ac.getCar(0)
+  local holding = car and (((car.brake or 0) > 0.35) or ((car.handbrake or 0) > 0.35)) or false
+
+  if appLoaderState.treePhase == "staging" then
+    if not holding then
+      appLoaderState.treePhase = "idle"
+      appLoaderState.treeTimer = 0
+    else
+      appLoaderState.treeTimer = appLoaderState.treeTimer + dt
+      if appLoaderState.treeTimer >= appLoaderState.treeDropDelay then
+        appLoaderState.treePhase = "go"
+        appLoaderState.treeTimer = 0
+      end
+    end
+  elseif appLoaderState.treePhase == "go" then
+    appLoaderState.treeTimer = appLoaderState.treeTimer + dt
+    if not holding then
+      local ms = math.max(1, math.floor(appLoaderState.treeTimer * 1000 + 0.5))
+      appLoaderState.lastReactMs = ms
+      if not appLoaderState.bestReactMs or ms < appLoaderState.bestReactMs then
+        appLoaderState.bestReactMs = ms
+      end
+      appLoaderState.treePhase = "done"
+    elseif appLoaderState.treeTimer > 4.0 then
+      appLoaderState.treePhase = "idle"
+    end
+  end
+
+  local cardH = 128
+  drawAccentCard(sx, sy, sw, cardH, t)
+  local ix, iw = sx + 10, sw - 20
+
+  pushFontStyle("small")
+  ui.setCursor(vec2(ix, sy + 6))
+  ui.textColored("TOY // LAUNCH LIGHT REACTION TRAINER", t.cardTitle)
+  if drawBtn(vec2(ix + iw - 64, sy + 4), vec2(64, 20), "Close", false, "small") then
+    appLoaderState.activeBuiltin = nil
+    appLoaderState.treePhase = "idle"
+  end
+
+  -- 5 Start-Tree Lamps
+  local lampR = 11
+  local spanW = math.min(iw - 20, 240)
+  local startX = ix + math.floor((iw - spanW) * 0.5) + math.floor(spanW / 10)
+  local stepX = math.floor(spanW / 5)
+  local lampY = sy + 44
+  local litCount = 0
+  if appLoaderState.treePhase == "staging" then
+    litCount = math.min(5, math.floor((appLoaderState.treeTimer / appLoaderState.treeDropDelay) * 5) + 1)
+  end
+  for l = 1, 5 do
+    local lx = startX + (l - 1) * stepX
+    local col = t.btnBg
+    if appLoaderState.treePhase == "go" then
+      col = t.gainText
+    elseif appLoaderState.treePhase == "staging" and l <= litCount then
+      col = rgbm(0.96, 0.22, 0.22, 1.0)
+    end
+    ui.drawCircleFilled(vec2(lx, lampY), lampR, col, 18)
+    ui.drawCircle(vec2(lx, lampY), lampR, t.btnBorder, 18, 1.2)
+  end
+
+  local promptTxt, promptCol = "Hold BRAKE or HANDBRAKE (or click Stage) to arm lights", t.textMuted
+  if appLoaderState.treePhase == "staging" then
+    promptTxt = "STAGED — Release immediately when lights turn GREEN!"
+    promptCol = t.accent
+  elseif appLoaderState.treePhase == "go" then
+    promptTxt = string.format("GO! RELEASE NOW!  (%.3fs)", appLoaderState.treeTimer)
+    promptCol = t.gainText
+  elseif appLoaderState.treePhase == "done" and appLoaderState.lastReactMs then
+    promptTxt = string.format("REACTION: %d ms   |   SESSION BEST: %d ms", appLoaderState.lastReactMs, appLoaderState.bestReactMs or appLoaderState.lastReactMs)
+    promptCol = t.gold
+  end
+  ui.setCursor(vec2(ix + math.max(0, math.floor((iw - ui.measureText(promptTxt).x) * 0.5)), sy + 68))
+  ui.textColored(promptTxt, promptCol)
+
+  if holding and (appLoaderState.treePhase == "idle" or appLoaderState.treePhase == "done") then
+    appLoaderState.treePhase = "staging"
+    appLoaderState.treeTimer = 0
+    appLoaderState.treeDropDelay = 1.4 + math.random() * 1.8
+  end
+  if drawBtn(vec2(ix, sy + 92), vec2(iw, smallBtnH), (appLoaderState.treePhase == "staging" or appLoaderState.treePhase == "go") and "Reset Tree" or "Arm Start Tree (Hold Brake/HB)", false, "small") then
+    appLoaderState.treePhase = "idle"
+    appLoaderState.treeTimer = 0
+  end
+  popFontStyle()
+  return cardH + gap
 end
+
+local function drawBuiltinBootBench(sx, sy, sw, smallBtnH, gap, t)
+  local bStyles = {
+    { id = "modern", name = "[RACE] 2.0" }, { id = "alpine", name = "ALPINE CVA" },
+    { id = "motec",  name = "MoTeC ADL" },  { id = "hks",    name = "HKS CAMP" },
+    { id = "defi",   name = "Defi-Link" },  { id = "apexi",  name = "APEXi RSM" },
+    { id = "trip",   name = "STACK ST8100" },{ id = "sony",   name = "Sony GT / ES" }
+  }
+  local rows = 4
+  local cardH = 30 + rows * (smallBtnH + gap) + 4
+  drawAccentCard(sx, sy, sw, cardH, t)
+  local ix, iw = sx + 10, sw - 20
+
+  pushFontStyle("small")
+  ui.setCursor(vec2(ix, sy + 6))
+  ui.textColored("TOY // 8-BRAND BOOT ANIMATION BENCH", t.cardTitle)
+  if drawBtn(vec2(ix + iw - 64, sy + 4), vec2(64, 20), "Close", false, "small") then
+    appLoaderState.activeBuiltin = nil
+  end
+  local colW = math.floor((iw - gap) / 2)
+  for idx, b in ipairs(bStyles) do
+    local cIdx = (idx - 1) % 2
+    local rIdx = math.floor((idx - 1) / 2)
+    local bx = ix + cIdx * (colW + gap)
+    local by = sy + 28 + rIdx * (smallBtnH + gap)
+    if drawBtn(vec2(bx, by), vec2(colW, smallBtnH), "Play: " .. b.name, false, "small") then
+      setBootLinkedToTheme(false)
+      uiStore.bootStyle = b.id
+      animState.bootTimer = 0
+      animState.bootDur = nextBootDuration()
+      navigateToPage("hud")
+    end
+  end
+  popFontStyle()
+  return cardH + gap
+endlocal function drawAppLoaderPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
+  local tr = getActiveThemeRenderer()
+  if isThemeFxEnabled() and tr and tr.appLoaderPage then
+    tr.appLoaderPage(vec2(winPos.x + 12, viewTop), vec2(winWidth - 24, viewH), APPS_REGISTRY, t)
+    drawPageChrome(winSize, t)
+    return
+  end
+
+  local inView = isHovered(winPos.x, viewTop, winSize.x, viewH)
+  if inView and maxScrollY > 0 and ui.mouseWheel then
+    local mw = ui.mouseWheel()
+    local wy = (type(mw) == "number") and mw or (mw and mw.y or 0)
+    if wy ~= 0 then
+      scrollY = math.max(0, math.min(maxScrollY, scrollY - wy * 28))
+    end
+  end
+  scrollY = math.max(0, math.min(maxScrollY, scrollY))
+
+  local sbPad = (maxScrollY > 0) and 8 or 0
+  local sx, sy, sw = winPos.x + 12, viewTop + 2 - scrollY, winWidth - 24 - sbPad
+  local smallBtnH = math.max(22, math.ceil(smallLineH) + 8)
+  local barRad = math.max(0, t.radius - 2)
+
+  ui.pushClipRect(vec2(winPos.x + 2, viewTop), vec2(winPos.x + winSize.x - 2, viewBot), true)
+
+  local curY = sy
+  if appLoaderState.activeBuiltin == "react_tree" then
+    curY = curY + drawBuiltinReactTree(sx, curY, sw, smallBtnH, smallLineH, gap, t)
+  elseif appLoaderState.activeBuiltin == "boot_bench" then
+    curY = curY + drawBuiltinBootBench(sx, curY, sw, smallBtnH, gap, t)
+  end
+
+  local itemH = math.max(48, smallBtnH + math.ceil(smallLineH) + 14)
+  for _, app in ipairs(APPS_REGISTRY) do
+    drawAccentCard(sx, curY, sw, itemH, t)
+    local ix, iw = sx + 10, sw - 20
+    local isBuiltin = (app.kind == "builtin")
+    local modCached = (not isBuiltin) and loadedApplets[app.module] or nil
+    local statusLbl = isBuiltin and "BUILT-IN" or ((modCached and modCached.ok) and "LOADED" or "LUA MODULE")
+    local statusCol = isBuiltin and t.gainText or ((modCached and modCached.ok) and t.accent or t.textMuted)
+
+    pushFontStyle("small")
+    local badgeW = math.max(76, math.ceil(ui.measureText(statusLbl).x) + 14)
+    local launchW = 74
+    local titleMaxW = iw - badgeW - launchW - 12
+
+    ui.setCursor(vec2(ix, curY + 7))
+    ui.textColored(app.code .. "  |  " .. app.title, t.titleText)
+
+    local bPos = vec2(ix + iw - launchW - badgeW - 6, curY + 5)
+    ui.drawRectFilled(bPos, bPos + vec2(badgeW, smallBtnH - 2), t.btnBg, barRad)
+    ui.setCursor(vec2(bPos.x + math.max(4, math.floor((badgeW - ui.measureText(statusLbl).x) * 0.5)), bPos.y + 3))
+    ui.textColored(statusLbl, statusCol)
+
+    local btnLbl = (isBuiltin and appLoaderState.activeBuiltin == app.id) and "Active" or "Launch"
+    if drawBtn(vec2(ix + iw - launchW, curY + 4), vec2(launchW, smallBtnH), btnLbl, btnLbl == "Active", "small") then
+      if isBuiltin then
+        appLoaderState.activeBuiltin = (appLoaderState.activeBuiltin == app.id) and nil or app.id
+        appLoaderState.treePhase = "idle"
+        scrollY = 0
+      else
+        local loaded = loadExternalApplet(app.module)
+        activeAppletId = app.module
+        activeAppletTitle = app.title
+        navigateToPage("applet")
+      end
+    end
+
+    ui.setCursor(vec2(ix + 2, curY + 6 + smallBtnH + 2))
+    ui.textColored(app.desc, t.textMuted)
+    popFontStyle()
+
+    curY = curY + itemH + gap
+  end
+
+  if drawBtn(vec2(sx, curY), vec2(sw, btnH), "< Back to [RACE] MENU", true, "main") then
+    appLoaderState.activeBuiltin = nil
+    appLoaderState.treePhase = "idle"
+    navigateToPage("menu")
+  end
+
+  local totalH = (curY + btnH + 8 + scrollY) - viewTop
+  maxScrollY = math.max(0, totalH - viewH)
+  ui.popClipRect()
+
+  if maxScrollY > 0 then
+    local sbX = winPos.x + winSize.x - 7
+    local thumbH = math.max(18, viewH * (viewH / totalH))
+    local thumbY = viewTop + (scrollY / maxScrollY) * (viewH - thumbH)
+    ui.drawRectFilled(vec2(sbX, viewTop), vec2(sbX + 4, viewBot), t.cardBg, 2)
+    ui.drawRectFilled(vec2(sbX, thumbY), vec2(sbX + 4, thumbY + thumbH), t.accent, 2)
+  end
+  drawPageChrome(winSize, t)
+end
+
 
 local function drawTrackInfoPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
   drawSkeletonStubPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap,
