@@ -213,33 +213,34 @@ local THEMES = {
     radius = 3, cardRadius = 2
   },
 
-  trip = {
-    name = "Nakamichi CD-45z",
-    winBg = rgbm(0.07, 0.05, 0.02, 0.93),
-    winBorder = rgbm(0.68, 0.48, 0.16, 0.86),
-    cardBg = rgbm(0.11, 0.08, 0.04, 0.93),
-    rowAltBg = rgbm(1.00, 0.72, 0.18, 0.03),
-    rowHoverBg = rgbm(0.28, 0.20, 0.08, 0.68),
-    menuBg = rgbm(0.09, 0.06, 0.03, 0.99),
-    accent = rgbm(1.00, 0.72, 0.18, 1.00),
-    accentSoft = rgbm(1.00, 0.72, 0.18, 0.18),
-    titleText = rgbm(1.00, 0.96, 0.88, 1.00),
-    textPrimary = rgbm(0.96, 0.90, 0.78, 1.00),
-    textMuted = rgbm(0.70, 0.60, 0.44, 0.95),
-    btnBg = rgbm(0.13, 0.09, 0.05, 0.94),
-    btnHover = rgbm(0.24, 0.17, 0.08, 0.96),
-    btnActive = rgbm(0.32, 0.22, 0.10, 0.98),
-    btnBorder = rgbm(0.38, 0.28, 0.12, 0.78),
-    btnHoverBorder = rgbm(0.82, 0.58, 0.20, 0.92),
-    btnActiveBorder = rgbm(1.00, 0.78, 0.26, 0.98),
-    gapText = rgbm(0.98, 0.52, 0.34, 0.96),
-    fastBg = rgbm(0.14, 0.42, 0.22, 0.92),
-    fastText = rgbm(0.66, 1.00, 0.74, 1.00),
-    slowBg = rgbm(0.48, 0.18, 0.16, 0.92),
-    slowText = rgbm(1.00, 0.72, 0.68, 1.00),
-    idleBoxBg = rgbm(0.15, 0.11, 0.06, 0.92),
+    trip = {
+    name = "Blaupunkt",
+    winBg = rgbm(0.06, 0.03, 0.01, 0.94),
+    winBorder = rgbm(1.00, 0.44, 0.04, 0.88),
+    cardBg = rgbm(0.11, 0.05, 0.015, 0.94),
+    rowAltBg = rgbm(1.00, 0.44, 0.04, 0.04),
+    rowHoverBg = rgbm(0.32, 0.14, 0.02, 0.68),
+    menuBg = rgbm(0.08, 0.04, 0.015, 0.99),
+    accent = rgbm(1.00, 0.46, 0.05, 1.00),
+    accentSoft = rgbm(1.00, 0.46, 0.05, 0.22),
+    titleText = rgbm(1.00, 0.96, 0.90, 1.00),
+    textPrimary = rgbm(0.98, 0.88, 0.74, 1.00),
+    textMuted = rgbm(0.82, 0.48, 0.16, 0.95),
+    btnBg = rgbm(0.13, 0.06, 0.02, 0.94),
+    btnHover = rgbm(0.26, 0.12, 0.03, 0.96),
+    btnActive = rgbm(0.38, 0.17, 0.03, 0.98),
+    btnBorder = rgbm(0.54, 0.25, 0.04, 0.80),
+    btnHoverBorder = rgbm(1.00, 0.48, 0.06, 0.94),
+    btnActiveBorder = rgbm(1.00, 0.62, 0.14, 0.98),
+    gapText = rgbm(1.00, 0.36, 0.14, 0.96),
+    fastBg = rgbm(0.14, 0.42, 0.20, 0.92),
+    fastText = rgbm(0.66, 1.00, 0.72, 1.00),
+    slowBg = rgbm(0.50, 0.15, 0.12, 0.92),
+    slowText = rgbm(1.00, 0.70, 0.64, 1.00),
+    idleBoxBg = rgbm(0.15, 0.07, 0.02, 0.92),
     radius = 3, cardRadius = 2
   },
+
 sony = {
     name = "SONY XTL",
     winBg = rgbm(0.04, 0.11, 0.11, 0.76),
@@ -1985,29 +1986,65 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
         ui.drawRectFilled(vec2(sx, bBaseY - bh), vec2(sx + bW, bBaseY), (b <= litBars) and ((b >= 17) and apxBright or apxRed) or apxDim, 1)
       end
 
-    elseif bStyle == "trip" then
-      local amb = rgbm(1.00, 0.72, 0.18, alpha)
-      local dim = rgbm(0.48, 0.32, 0.08, alpha * 0.65)
-      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.06, 0.04, 0.01, 0.95 * alpha), 4)
-      ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), amb, 4, 1.4)
-      local knobR = math.max(24, math.min(math.floor(ih * 0.34), 44))
-      local knobC = vec2(ix + knobR + 20, cyMid)
-      ui.drawCircle(knobC, knobR, amb, 24, 2.0)
-      ui.drawCircle(knobC, knobR - 6, dim, 24, 1.0)
-      local kAng = math.rad(-140 + math.min(1, p * 1.3) * 260)
-      ui.drawLine(knobC, knobC + vec2(math.cos(kAng) * (knobR - 4), math.sin(kAng) * (knobR - 4)), amb, 2.2)
-      local tx = knobC.x + knobR + 22
+        elseif bStyle == "trip" then
+      -- 90s BLAUPUNKT Bremen: Signature Blue Dot + Anti-Theft CODE Unlock + Orange FM Tuner Scale
+      local bpOrg  = rgbm(1.00, 0.46, 0.05, alpha)
+      local bpGlow = rgbm(1.00, 0.72, 0.26, alpha)
+      local bpDim  = rgbm(0.46, 0.20, 0.03, alpha * 0.65)
+      local bpDot  = rgbm(0.16, 0.62, 1.00, alpha)
+
+      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.06, 0.025, 0.008, 0.95 * alpha), 3)
+      ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), bpOrg, 3, 1.4)
+
+      -- Header: Iconic Blaupunkt Blue Dot emblem + BLAUPUNKT wordmark + RDS/ARI badge
+      ui.drawCircleFilled(vec2(ix + 21, iy + 18), 6, bpDot, 16)
+      ui.drawCircle(vec2(ix + 21, iy + 18), 6, bpGlow, 16, 1.0)
       ui.pushFont(ui.Font.Title)
-      ui.setCursor(vec2(tx, cyMid - 28))
-      ui.textColored("Nakamichi CD-45z", amb)
+      ui.setCursor(vec2(ix + 34, iy + 8))
+      ui.textColored("BLAUPUNKT", bpOrg)
       ui.popFont()
+
       ui.pushFont(ui.Font.Monospace)
-      ui.setCursor(vec2(tx, cyMid - 4))
-      ui.textColored(bootBrand .. "  //  24-BIT STAGE DAC", dim)
-      local blink = (math.floor(p * 10) % 2 == 0) and "_" or " "
-      local stMsg = (p < 0.45) and ("LOADING STAGE DATA" .. blink) or ("CALIBRATION 00.00 READY" .. blink)
-      ui.setCursor(vec2(tx, cyMid + 16))
-      ui.textColored(stMsg, amb)
+      ui.setCursor(vec2(ix + 144, iy + 11))
+      ui.textColored(bootBrand, bpDim)
+      local rdsTxt = (p > 0.45) and "[RDS / ARI]" or "[KEYCARD]"
+      ui.setCursor(vec2(ix + iw - ui.measureText(rdsTxt).x - 14, iy + 11))
+      ui.textColored(rdsTxt, (p > 0.45) and bpGlow or bpDim)
+
+      -- Middle LCD Window: Classic 90s Anti-Theft CODE scramble -> UNLOCKED + Frequency Readout
+      local lcdTop = iy + 34
+      local lcdBot = iy + ih - 32
+      local lcdH = math.max(34, lcdBot - lcdTop)
+      ui.drawRectFilled(vec2(ix + 14, lcdTop), vec2(ix + iw - 14, lcdBot), rgbm(0.14, 0.06, 0.01, 0.75 * alpha), 2)
+      ui.drawRect(vec2(ix + 14, lcdTop), vec2(ix + iw - 14, lcdBot), bpDim, 2, 1.0)
+
+      local midLcdY = lcdTop + math.floor(lcdH * 0.5) - 7
+      local codeMsg = ""
+      if p < 0.35 then
+        local d1 = math.floor((p * 37) % 10)
+        local d2 = math.floor((p * 53) % 10)
+        codeMsg = string.format("CODE  1 9 %d %d", d1, d2)
+      elseif p < 0.62 then
+        codeMsg = "CODE  1 9 9 4  [OK]"
+      else
+        codeMsg = "STAGE FM  104.8 MHz  STEREO"
+      end
+      ui.setCursor(vec2(ix + 24, midLcdY))
+      ui.textColored(codeMsg, (p >= 0.35) and bpGlow or bpOrg)
+
+      -- Bottom Analog/LCD FM Frequency Scale (88 .. 96 .. 104 .. 108 MHz) with sweeping tuner needle
+      local scaleY = iy + ih - 22
+      local sx0, sx1 = ix + 14, ix + iw - 14
+      local sW = math.max(40, sx1 - sx0)
+      local ticks = 20
+      for tk = 0, ticks do
+        local tx = sx0 + math.floor((sW / ticks) * tk)
+        local major = (tk % 5 == 0)
+        ui.drawLine(vec2(tx, scaleY + (major and 2 or 5)), vec2(tx, scaleY + 12), major and bpOrg or bpDim, major and 1.5 or 1.0)
+      end
+      local tunePos = math.min(0.84, p * 1.15)
+      local needleX = sx0 + math.floor(sW * tunePos)
+      ui.drawRectFilled(vec2(needleX - 2, scaleY), vec2(needleX + 2, scaleY + 14), bpDot, 1)
       ui.popFont()
 
     elseif bStyle == "sony" then
@@ -2384,11 +2421,12 @@ else
     end
     local aR3 = aR2 + smallBtnH + gap
     local bStyles = { "modern", "alpine", "motec", "hks", "defi", "apexi", "trip", "sony" }
-    local bNames = {
-      modern = "Modern", alpine = "ALPINE CVA", motec = "MoTeC ADL",
+        local bNames = {
+      modern = "[RACE] 2.0", alpine = "ALPINE CVA", motec = "MoTeC ADL",
       hks = "HKS CAMP", defi = "Defi-Link", apexi = "APEXi RSM",
-      trip = "Nakamichi CD-45z", sony = "Sony XTL"
+      trip = "Blaupunkt", sony = "Sony XTL"
     }
+
     local curBStyle = uiStore.bootStyle or "modern"
     local styleW = math.floor(tw * 0.62)
     local btPos, btSz = vec2(tx, aR3), vec2(styleW, smallBtnH)
