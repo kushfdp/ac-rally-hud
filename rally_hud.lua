@@ -267,8 +267,8 @@ sony = {
     slowText = rgbm(1.00, 0.74, 0.74, 1.00),
     idleBoxBg = rgbm(0.07, 0.19, 0.19, 0.74),
     radius = 4, cardRadius = 3
-  },
-
+  }
+}
 
 local ACCENT_SWATCHES = {
   { name = "Theme Default", col = nil },
@@ -2115,9 +2115,8 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
         ui.drawRectFilled(vec2(ix + 14 + head - 6, trailY - 1), vec2(ix + 14 + head, trailY + 5), vfdWht, 1)
       end
       ui.popFont()
-  end
 
-else
+    else
       -- [RACE] Flagship Boot — Precision Bracket Lock-In & 9-Sector Timing Pulse
       local rawT = math.min(1, p * 1.4)
       local ease = 1.0 - math.pow(1.0 - rawT, 3)
