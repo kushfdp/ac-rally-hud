@@ -3284,7 +3284,7 @@ THEME_RENDERERS.sony = {
     popFontStyle()
     return stripH
   end,
-
+}
 
 local function drawCornerSignature(winPos, winSize, t)
   ui.pushFont(ui.Font.Small)
