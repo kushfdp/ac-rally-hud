@@ -1,7 +1,7 @@
 -- ============================================================================
 -- [RACE] HUD & TELEMETRY SUITE (rally_hud.lua)
 -- ============================================================================
-local HUD_VERSION = "v1.5.0-beta1"
+local HUD_VERSION = "v1.5.0-beta2"
 
 -- === 01. STATE & CONFIGURATION ==============================================
 local lists = { overall = {}, overall_ss = {} }
@@ -4944,13 +4944,121 @@ local function drawTrackInfoPage(winSize, viewTop, viewBot, viewH, btnH, smallLi
   drawPageChrome(winSize, t)
 end
 
+local function getHelpSystemData()
+  local srvName, trkName = "Rally Stage Server", "Active Stage"
+  pcall(function()
+    if ac.getServerName then
+      local s = ac.getServerName()
+      if s and s ~= "" then srvName = s end
+    end
+    if ac.getTrackName then
+      local trk = ac.getTrackName()
+      if trk and trk ~= "" then trkName = trk end
+    end
+  end)
+  local activeTh = (THEMES[uiStore.themeId or "wrc_dark"] and THEMES[uiStore.themeId or "wrc_dark"].name) or "[RACE] 2.0"
+  return {
+    version = HUD_VERSION,
+    author = "DBWorks",
+    serverName = srvName,
+    trackName = trkName,
+    activeTheme = activeTh,
+    dynamicSkins = isThemeFxEnabled()
+  }
+end
+
 local function drawHelpPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
-  drawSkeletonStubPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap,
-    "HELP // ABOUT [RACE] HUD & FIELD MANUAL",
+  local hInfo = getHelpSystemData()
+  local tr = getActiveThemeRenderer()
+  if isThemeFxEnabled() and tr and tr.helpPage then
+    tr.helpPage(vec2(winPos.x + 12, viewTop), vec2(winWidth - 24, viewH), hInfo, t)
+    drawPageChrome(winSize, t)
+    return
+  end
+
+  local inView = isHovered(winPos.x, viewTop, winSize.x, viewH)
+  if inView and maxScrollY > 0 and ui.mouseWheel then
+    local mw = ui.mouseWheel()
+    local wy = (type(mw) == "number") and mw or (mw and mw.y or 0)
+    if wy ~= 0 then
+      scrollY = math.max(0, math.min(maxScrollY, scrollY - wy * 28))
+    end
+  end
+  scrollY = math.max(0, math.min(maxScrollY, scrollY))
+
+  local sbPad = (maxScrollY > 0) and 8 or 0
+  local sx, sy, sw = winPos.x + 12, viewTop + 2 - scrollY, winWidth - 24 - sbPad
+  local lineStep = math.ceil(smallLineH) + 4
+  local hdrH = math.ceil(smallLineH) + 10
+
+  ui.pushClipRect(vec2(winPos.x + 2, viewTop), vec2(winPos.x + winSize.x - 2, viewBot), true)
+
+  local cards = {
     {
-      "Skeleton module wired and ready.",
-      "Next: About [RACE] HUD 2.0, menu guide, launch start & shortcuts."
-    }, t)
+      title = "1. ABOUT [RACE] HUD 2.0  (" .. hInfo.version .. "  •  BY " .. hInfo.author .. ")",
+      lines = {
+        "Event / Server: " .. hInfo.serverName,
+        "Active Stage: " .. hInfo.trackName .. "   |   Skin: " .. hInfo.activeTheme,
+        "Toggle Dynamic Skins vs. clean Legacy layout anytime inside [05 | OPTIONS]."
+      }
+    },
+    {
+      title = "2. [RACE] MENU PORTAL DIRECTORY",
+      lines = {
+        "01 GAMEPLAY: Live leaderboards, Launch Start gate & 9-sector stage timer.",
+        "02 SOCIAL: Your all-map Driver License, PFP/quote, friends & rival compare.",
+        "03 APP LOADER: Start-light reaction trainer, boot bench & external .lua toys.",
+        "04 TRACK INFO: Live road grip, surface temps, wind & WeatherFX radar forecast."
+      }
+    },
+    {
+      title = "3. HOW STAGE TIMING & TELEMETRY WORK",
+      lines = {
+        "Launch Start: Stop in the start box & hold Handbrake for 1.5s until ARMED.",
+        "9-Sector Splits: Green = faster than car PB; Red = slower than car PB.",
+        "Run Inspector: Click any row on the leaderboard to inspect 26 run metrics."
+      }
+    },
+    {
+      title = "4. CONTROLS & CHAT SHORTCUTS",
+      lines = {
+        "Alt + L  or  !hud  —  Show or hide the entire HUD overlay.",
+        "!lb  —  Force-sync latest stage times   |   Drag header to move, bottom-right to resize."
+      }
+    }
+  }
+
+  local curY = sy
+  for _, c in ipairs(cards) do
+    local cH = hdrH + (#c.lines * lineStep) + 8
+    drawAccentCard(sx, curY, sw, cH, t)
+    pushFontStyle("small")
+    ui.setCursor(vec2(sx + 10, curY + 5))
+    ui.textColored(c.title, t.cardTitle)
+    for i, ln in ipairs(c.lines) do
+      ui.setCursor(vec2(sx + 10, curY + hdrH + (i - 1) * lineStep))
+      ui.textColored(ln, t.textPrimary)
+    end
+    popFontStyle()
+    curY = curY + cH + gap
+  end
+
+  if drawBtn(vec2(sx, curY), vec2(sw, btnH), "< Back to [RACE] MENU", true, "main") then
+    navigateToPage("menu")
+  end
+
+  local totalH = (curY + btnH + 8 + scrollY) - viewTop
+  maxScrollY = math.max(0, totalH - viewH)
+  ui.popClipRect()
+
+  if maxScrollY > 0 then
+    local sbX = winPos.x + winSize.x - 7
+    local thumbH = math.max(18, viewH * (viewH / totalH))
+    local thumbY = viewTop + (scrollY / maxScrollY) * (viewH - thumbH)
+    ui.drawRectFilled(vec2(sbX, viewTop), vec2(sbX + 4, viewBot), t.cardBg, 2)
+    ui.drawRectFilled(vec2(sbX, thumbY), vec2(sbX + 4, thumbY + thumbH), t.accent, 2)
+  end
+  drawPageChrome(winSize, t)
 end
 
 local function drawExternalAppletPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, frameDt, t)
