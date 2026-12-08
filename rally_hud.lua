@@ -3955,7 +3955,7 @@ local function drawLicenseViewerWindow()
       if licCompareMode and not myCachedProf then requestDriverProfile(myName) end
     end
     local frNow = isFriendDriver(p.driver)
-    if drawBtn(vec2(pX + math.floor(cW * 0.54), curY), vec2(cW - math.floor(cW * 0.54), 22), frNow and "★ Friend (Remove)" or "+ Add Friend", frNow, "small") then
+    if drawBtn(vec2(pX + math.floor(cW * 0.54), curY), vec2(cW - math.floor(cW * 0.54), 22), frNow and "* Friend (Remove)" or "+ Add Friend", frNow, "small") then
       toggleFriendDriver(p.driver)
     end
     curY = curY + 28
@@ -4012,10 +4012,10 @@ local function drawLicenseViewerWindow()
 
     if p.quote and p.quote ~= "" and rAfterX < (pX + cW - 20) then
       pushFontStyle("small")
-      local rqDisp = "“" .. p.quote .. "”"
+      local rqDisp = "\"" .. p.quote .. "\""
       local rAvail = (pX + cW) - rAfterX
       while #rqDisp > 5 and ui.measureText(rqDisp).x > rAvail do
-        rqDisp = string.sub(rqDisp, 1, #rqDisp - 4) .. "…”"
+        rqDisp = string.sub(rqDisp, 1, #rqDisp - 4) .. "...\""
       end
       ui.setCursor(vec2(rAfterX, rNameY + math.max(0, math.floor((rNameM.y - smallLineH) * 0.5))))
       ui.textColored(rqDisp, t.textPrimary)
@@ -4207,10 +4207,10 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
   local activeQuote = getSavedCustomQuote()
   if activeQuote ~= "" and afterRankX < rightMaxX - 24 then
     pushFontStyle("small")
-    local qDisp = "“" .. activeQuote .. "”"
+    local qDisp = "\"" .. activeQuote .. "\""
     local availQ = rightMaxX - afterRankX
     while #qDisp > 5 and ui.measureText(qDisp).x > availQ do
-      qDisp = string.sub(qDisp, 1, #qDisp - 4) .. "…”"
+      qDisp = string.sub(qDisp, 1, #qDisp - 4) .. "...\""
     end
     ui.setCursor(vec2(afterRankX, nameRowY + math.max(0, math.floor((hugeM.y - smallLineH) * 0.5))))
     ui.textColored(qDisp, t.textPrimary)
@@ -4424,16 +4424,12 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
       ui.drawRectFilled(cPos, cPos + cSz, drv.isFriend and t.accentSoft or t.btnBg, barRad)
       ui.drawRect(cPos, cPos + cSz, hov and t.accent or (drv.isFriend and t.accent or t.btnBorder), barRad, (hov or drv.isFriend) and 1.2 or 1.0)
 
-      -- Online / Offline status dot (top-left) + Larger Friend Star toggle button (top-right)
+      -- Online / Offline status dot (top-left) + Clean ASCII Friend Star toggle (top-right)
       ui.drawCircleFilled(vec2(cx + 10, cy + 12), 4.0, drv.isOnline and drv.statusCol or t.btnBorder, 10)
-      local starPos = vec2(cx + cardW - 26, cy + 2)
-      local starHov = inView and isHovered(starPos.x, starPos.y, 24, 22)
-      popFontStyle()
-      pushFontStyle("title")
-      ui.setCursor(vec2(starPos.x + 4, starPos.y))
-      ui.textColored(drv.isFriend and "★" or "☆", (drv.isFriend or starHov) and t.gold or t.textMuted)
-      popFontStyle()
-      pushFontStyle("small")
+      local starPos = vec2(cx + cardW - 26, cy + 3)
+      local starHov = inView and isHovered(starPos.x, starPos.y, 22, 18)
+      ui.setCursor(vec2(starPos.x + 3, starPos.y + 1))
+      ui.textColored(drv.isFriend and "[*]" or "[+]", (drv.isFriend or starHov) and t.gold or t.textMuted)
       if starHov and ui.mouseClicked(ui.MouseButton.Left) then
         toggleFriendDriver(drv.name)
       elseif hov and not starHov and ui.mouseClicked(ui.MouseButton.Left) then
