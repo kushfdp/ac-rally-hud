@@ -185,31 +185,31 @@ local THEMES = {
     idleBoxBg = rgbm(0.07, 0.07, 0.085, 0.94),
     radius = 2, cardRadius = 2
   },
-  apexi = {
+    apexi = {
     name = "APEXi RSM",
-    winBg = rgbm(0.02, 0.05, 0.09, 0.93),
-    winBorder = rgbm(0.14, 0.76, 1.00, 0.88),
-    cardBg = rgbm(0.04, 0.08, 0.15, 0.93),
-    rowAltBg = rgbm(0.14, 0.82, 1.00, 0.035),
-    rowHoverBg = rgbm(0.09, 0.24, 0.40, 0.68),
-    menuBg = rgbm(0.03, 0.06, 0.11, 0.99),
-    accent = rgbm(0.14, 0.82, 1.00, 1.00),
-    accentSoft = rgbm(0.14, 0.82, 1.00, 0.20),
-    titleText = rgbm(0.94, 0.99, 1.00, 1.00),
-    textPrimary = rgbm(0.88, 0.96, 1.00, 1.00),
-    textMuted = rgbm(0.46, 0.72, 0.88, 0.95),
-    btnBg = rgbm(0.05, 0.11, 0.19, 0.94),
-    btnHover = rgbm(0.10, 0.21, 0.34, 0.96),
-    btnActive = rgbm(0.13, 0.30, 0.48, 0.98),
-    btnBorder = rgbm(0.16, 0.38, 0.56, 0.80),
-    btnHoverBorder = rgbm(0.26, 0.84, 1.00, 0.94),
-    btnActiveBorder = rgbm(0.42, 0.92, 1.00, 0.98),
-    gapText = rgbm(1.00, 0.56, 0.38, 0.96),
-    fastBg = rgbm(0.08, 0.42, 0.38, 0.92),
-    fastText = rgbm(0.56, 1.00, 0.88, 1.00),
-    slowBg = rgbm(0.48, 0.16, 0.22, 0.92),
-    slowText = rgbm(1.00, 0.70, 0.72, 1.00),
-    idleBoxBg = rgbm(0.06, 0.13, 0.22, 0.92),
+    winBg = rgbm(0.04, 0.05, 0.06, 0.94),
+    winBorder = rgbm(0.88, 0.16, 0.22, 0.88),
+    cardBg = rgbm(0.07, 0.09, 0.11, 0.94),
+    rowAltBg = rgbm(0.10, 0.92, 0.78, 0.03),
+    rowHoverBg = rgbm(0.24, 0.10, 0.13, 0.68),
+    menuBg = rgbm(0.05, 0.06, 0.08, 0.99),
+    accent = rgbm(0.10, 0.92, 0.78, 1.00),
+    accentSoft = rgbm(0.88, 0.16, 0.22, 0.20),
+    titleText = rgbm(0.96, 0.98, 0.99, 1.00),
+    textPrimary = rgbm(0.90, 0.95, 0.97, 1.00),
+    textMuted = rgbm(0.56, 0.64, 0.70, 0.95),
+    btnBg = rgbm(0.09, 0.11, 0.14, 0.94),
+    btnHover = rgbm(0.18, 0.14, 0.17, 0.96),
+    btnActive = rgbm(0.28, 0.12, 0.15, 0.98),
+    btnBorder = rgbm(0.32, 0.36, 0.42, 0.80),
+    btnHoverBorder = rgbm(0.88, 0.16, 0.22, 0.94),
+    btnActiveBorder = rgbm(0.10, 0.92, 0.78, 0.98),
+    gapText = rgbm(0.96, 0.30, 0.34, 0.96),
+    fastBg = rgbm(0.08, 0.42, 0.34, 0.92),
+    fastText = rgbm(0.56, 1.00, 0.86, 1.00),
+    slowBg = rgbm(0.48, 0.14, 0.18, 0.92),
+    slowText = rgbm(1.00, 0.68, 0.70, 1.00),
+    idleBoxBg = rgbm(0.10, 0.12, 0.15, 0.92),
     radius = 3, cardRadius = 2
   },
 
@@ -1906,27 +1906,33 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
       ui.textColored(warnFlash and ">> LINK BUS: ALL 6 SENSORS ONLINE <<" or "DEFI-LINK BUS // DAISY-CHAIN SELF-TEST", warnFlash and dAmb or dDim)
       ui.popFont()
       
-    elseif bStyle == "apexi" then
-      -- Early-2000s A'PEXi RSM-GP: Cobalt-Cyan EL Backlight + 2D G-Sensor Crosshair + Stepped Tach
-      local apxGlow = rgbm(0.14, 0.84, 1.00, alpha)
-      local apxBright = rgbm(0.86, 0.98, 1.00, alpha)
-      local apxDim  = rgbm(0.08, 0.30, 0.46, alpha * 0.65)
-      local apxPeak = rgbm(1.00, 0.42, 0.24, alpha)
+        elseif bStyle == "apexi" then
+      -- Early-2000s A'PEXi RSM-GP: Gunmetal Casing + Vector A'PEXi Mark + 2D G-Sensor Crosshair
+      local apxAqua   = rgbm(0.10, 0.92, 0.78, alpha)
+      local apxRed    = rgbm(0.92, 0.16, 0.22, alpha)
+      local apxBright = rgbm(0.94, 0.98, 1.00, alpha)
+      local apxDim    = rgbm(0.22, 0.28, 0.34, alpha * 0.75)
 
-      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.015, 0.045, 0.085, 0.95 * alpha), 3)
-      ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), apxGlow, 3, 1.4)
+      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.03, 0.04, 0.05, 0.95 * alpha), 3)
+      ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), apxRed, 3, 1.4)
 
-      -- Header: Stylized A'PEXi + RSM-GP EL-DISPLAY
+      -- Vector A'PEXi stylized delta-A wing + crimson speed-slash + apostrophe spark
+      local lx, ly = ix + 14, iy + 9
+      ui.drawLine(vec2(lx, ly + 16), vec2(lx + 9, ly + 1), apxBright, 2.2)
+      ui.drawLine(vec2(lx + 9, ly + 1), vec2(lx + 15, ly + 16), apxBright, 2.2)
+      ui.drawLine(vec2(lx - 2, ly + 11), vec2(lx + 19, ly + 8), apxRed, 2.0)
+      ui.drawLine(vec2(lx + 18, ly + 1), vec2(lx + 16, ly + 5), apxRed, 2.0)
       ui.pushFont(ui.Font.Title)
-      ui.setCursor(vec2(ix + 14, iy + 8))
-      ui.textColored("A'PEXi", apxBright)
+      ui.setCursor(vec2(lx + 21, iy + 7))
+      ui.textColored("PEXi", apxBright)
       ui.popFont()
+
       ui.pushFont(ui.Font.Monospace)
-      ui.setCursor(vec2(ix + 86, iy + 11))
-      ui.textColored(bootBrand .. " // RSM-GP", apxGlow)
+      ui.setCursor(vec2(ix + 96, iy + 11))
+      ui.textColored(bootBrand .. " // RSM-GP", apxAqua)
       local gMode = (p < 0.65) and "G-SENSOR CAL" or "0-100m READY"
       ui.setCursor(vec2(ix + iw - ui.measureText(gMode).x - 14, iy + 11))
-      ui.textColored(gMode, (p < 0.65) and apxPeak or apxGlow)
+      ui.textColored(gMode, (p < 0.65) and apxRed or apxAqua)
 
       -- Scalable Middle Stage: Left 2D G-Sensor Ballistic Target + Right 4-Row EL Data
       local midTop = iy + 34
@@ -1935,21 +1941,18 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
       local gR = math.max(24, math.min(math.floor(midH * 0.46), math.floor(iw * 0.17)))
       local gC = vec2(ix + gR + 24, midTop + math.floor(midH * 0.5))
 
-      -- Concentric G-rings (0.75G & 1.50G) + Crosshair axes
       ui.drawCircle(gC, gR, apxDim, 24, 1.2)
       ui.drawCircle(gC, math.floor(gR * 0.5), apxDim, 20, 1.0)
       ui.drawLine(vec2(gC.x - gR - 4, gC.y), vec2(gC.x + gR + 4, gC.y), apxDim, 1.0)
       ui.drawLine(vec2(gC.x, gC.y - gR - 4), vec2(gC.x, gC.y + gR + 4), apxDim, 1.0)
 
-      -- G-Sensor calibration figure-8 orbit damping smoothly to center (0.00 G)
       local damp = math.max(0, 1.0 - math.pow(math.min(1, p * 1.25), 2))
       local gx = math.sin(p * 11.0) * (gR * 0.72) * damp
       local gy = math.sin(p * 22.0) * (gR * 0.42) * damp
       local dotPos = gC + vec2(gx, gy)
-      ui.drawLine(gC, dotPos, apxGlow, 1.5)
-      ui.drawCircleFilled(dotPos, 4, (damp > 0.25) and apxPeak or apxBright, 10)
+      ui.drawLine(gC, dotPos, apxAqua, 1.5)
+      ui.drawCircleFilled(dotPos, 4, (damp > 0.25) and apxRed or apxAqua, 10)
 
-      -- Right-side 4-row APEXi EL digital telemetry readout
       local rx0 = gC.x + gR + 24
       local rx1 = ix + iw - 14
       local sweep = (p < 0.62) and math.sin((p / 0.62) * math.pi) or 0
@@ -1966,12 +1969,11 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
           ui.setCursor(vec2(rx0, ry))
           ui.textColored(r.k, apxDim)
           ui.setCursor(vec2(rx1 - ui.measureText(r.v).x, ry))
-          ui.textColored(r.v, (i == 4 and p > 0.45) and apxGlow or apxBright)
+          ui.textColored(r.v, (i == 4 and p > 0.45) and apxAqua or apxBright)
         end
       end
       ui.popFont()
 
-      -- Bottom stepped exponential RPM curve bar across full width
       local bars = 20
       local bW = math.max(4, math.floor((iw - 28 - (bars - 1) * 3) / bars))
       local bBaseY = iy + ih - 8
@@ -1980,7 +1982,7 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
       for b = 1, bars do
         local sx = ix + 14 + (b - 1) * (bW + 3)
         local bh = math.max(4, math.floor(math.pow(b / bars, 1.5) * maxBarH))
-        ui.drawRectFilled(vec2(sx, bBaseY - bh), vec2(sx + bW, bBaseY), (b <= litBars) and ((b >= 17) and apxPeak or apxGlow) or apxDim, 1)
+        ui.drawRectFilled(vec2(sx, bBaseY - bh), vec2(sx + bW, bBaseY), (b <= litBars) and ((b >= 17) and apxRed or apxAqua) or apxDim, 1)
       end
 
     elseif bStyle == "trip" then
