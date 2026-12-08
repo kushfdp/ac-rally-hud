@@ -1668,8 +1668,14 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
           for ch = 0, 4 do
             local sx = bx + ch * stStep
             local c = (ch == 0) and alpAmb or alpBlue
-            ui.drawQuadFilled(vec2(sx + slant, barTop), vec2(sx + slant + stW, barTop), vec2(sx + stW, barTop + logoH), vec2(sx, barTop + logoH), rgbm(c.r, c.g, c.b, uAlpha))
+            ui.pathClear()
+            ui.pathLineTo(vec2(sx + slant, barTop))
+            ui.pathLineTo(vec2(sx + slant + stW, barTop))
+            ui.pathLineTo(vec2(sx + stW, barTop + logoH))
+            ui.pathLineTo(vec2(sx, barTop + logoH))
+            ui.pathFillConvex(rgbm(c.r, c.g, c.b, uAlpha))
           end
+
 
           ui.setCursor(vec2(bx + chevSpan, txtY))
           ui.textColored("ALPINE", rgbm(alpWht.r, alpWht.g, alpWht.b, uAlpha))
@@ -2122,7 +2128,10 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
 
       -- Classic Sony Diamond Emblem + SONY Typography Header
       local dC = vec2(ix + 22, iy + 18)
-      ui.drawQuad(vec2(dC.x, dC.y - 7), vec2(dC.x + 9, dC.y), vec2(dC.x, dC.y + 7), vec2(dC.x - 9, dC.y), sBlue, 1.6)
+      ui.drawLine(vec2(dC.x, dC.y - 7), vec2(dC.x + 9, dC.y), sBlue, 1.6)
+      ui.drawLine(vec2(dC.x + 9, dC.y), vec2(dC.x, dC.y + 7), sBlue, 1.6)
+      ui.drawLine(vec2(dC.x, dC.y + 7), vec2(dC.x - 9, dC.y), sBlue, 1.6)
+      ui.drawLine(vec2(dC.x - 9, dC.y), vec2(dC.x, dC.y - 7), sBlue, 1.6)
       ui.drawCircleFilled(dC, 2.5, sWht, 10)
       ui.pushFont(ui.Font.Title)
       ui.setCursor(vec2(ix + 36, iy + 8))
@@ -2153,7 +2162,12 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
         local lit = p >= symTimes[s]
         local col = lit and symCols[s] or sDim
         if s == 1 then
-          ui.drawTriangle(vec2(sx, cySym - symR), vec2(sx + symR, cySym + symR - 2), vec2(sx - symR, cySym + symR - 2), col, 2.0)
+          local pTop = vec2(sx, cySym - symR)
+          local pRgt = vec2(sx + symR, cySym + symR - 2)
+          local pLft = vec2(sx - symR, cySym + symR - 2)
+          ui.drawLine(pTop, pRgt, col, 2.0)
+          ui.drawLine(pRgt, pLft, col, 2.0)
+          ui.drawLine(pLft, pTop, col, 2.0)
         elseif s == 2 then
           ui.drawCircle(vec2(sx, cySym), symR - 1, col, 20, 2.0)
         elseif s == 3 then
