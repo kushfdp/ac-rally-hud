@@ -1608,40 +1608,67 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     local bootBrand = "[RACE] HUD 2.0"
 
     if bStyle == "alpine" then
-      local alpBlue = rgbm(0.18, 0.78, 1.00, alpha)
-      local alpDim  = rgbm(0.10, 0.36, 0.54, alpha * 0.55)
-      local alpAmb  = rgbm(1.00, 0.62, 0.15, alpha)
-      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.02, 0.04, 0.09, 0.94 * alpha), 4)
-      ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), alpBlue, 4, 1.4)
-      local btnCnt = 6
-      local btnW = math.min(44, math.floor((iw - 24 - (btnCnt - 1) * 6) / btnCnt))
-      for b = 1, btnCnt do
-        local bx = ix + 12 + (b - 1) * (btnW + 6)
-        ui.drawRectFilled(vec2(bx, iy + 8), vec2(bx + btnW, iy + 14), ((p * 8) >= b) and alpAmb or alpDim, 1.5)
-      end
-      ui.pushFont(ui.Font.Title)
-      local aW = ui.measureText("ALPINE").x
-      ui.setCursor(vec2(cxMid - math.floor(aW * 0.5), iy + 22))
-      ui.textColored("ALPINE", alpBlue)
-      ui.popFont()
-      ui.pushFont(ui.Font.Monospace)
-      local subTxt = bootBrand .. "  //  CVA-1014R WIDE MONITOR"
-      ui.setCursor(vec2(cxMid - math.floor(ui.measureText(subTxt).x * 0.5), iy + 46))
-      ui.textColored(subTxt, alpAmb)
-      ui.popFont()
-      local cols = 18
-      local colW = math.max(4, math.floor((iw - 24 - (cols - 1) * 4) / cols))
-      local eqBot = iy + ih - 22
-      local rows = math.max(4, math.floor(math.max(20, eqBot - (iy + 68)) / 6))
-      for c = 1, cols do
-        local wave = math.abs(math.sin((p * 6.5) + c * 0.42)) * math.min(1, p * 2.2)
-        local litR = math.floor(wave * rows + 0.5)
-        for r = 1, rows do
-          local rx = ix + 12 + (c - 1) * (colW + 4)
-          local ry = eqBot - r * 6
-          local col = (r <= litR) and ((r > math.floor(rows * 0.72)) and alpAmb or alpBlue) or alpDim
-          ui.drawRectFilled(vec2(rx, ry), vec2(rx + colW, ry + 4), col, 1)
+      -- 90s/2000s ALPINE CVA-1014R Motorized Flip-Out Monitor & 5-Chevron Emblem
+      local alpBlue = rgbm(0.16, 0.74, 1.00, alpha)
+      local alpDeep = rgbm(0.05, 0.24, 0.46, alpha * 0.70)
+      local alpWht  = rgbm(0.95, 0.98, 1.00, alpha)
+      local alpAmb  = rgbm(1.00, 0.62, 0.14, alpha)
+
+      -- Outer single-DIN chassis housing
+      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.01, 0.03, 0.07, 0.95 * alpha), 4)
+      ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), alpDeep, 4, 1.2)
+
+      -- Phase 1 (0 -> 0.42): Motorized flip-out LCD panel rises smoothly from bottom DIN slot
+      local deploy = math.min(1, p / 0.42)
+      local easeDep = 1.0 - math.pow(1.0 - deploy, 3)
+      local slotH = 14
+      local scrTop = (iy + ih - slotH) - math.floor((ih - slotH - 6) * easeDep)
+      local scrBot = iy + ih - slotH - 2
+
+      if scrBot > scrTop + 8 then
+        ui.drawRectFilled(vec2(ix + 6, scrTop), vec2(ix + iw - 6, scrBot), rgbm(0.03, 0.08, 0.16, 0.96 * alpha), 3)
+        ui.drawRect(vec2(ix + 6, scrTop), vec2(ix + iw - 6, scrBot), alpBlue, 3, 1.4)
+
+        -- Phase 2 (0.35 -> 1.0): Alpine 5-chevron emblem + navigation/telemetry screen reveal
+        if p > 0.32 then
+          local uiP = math.min(1, (p - 0.32) / 0.45)
+          local uiEase = 1.0 - math.pow(1.0 - uiP, 3)
+          local midY = math.floor((scrTop + scrBot) * 0.5)
+
+          -- Iconic 5 angled Alpine chevrons + ALPINE wordmark centered
+          ui.pushFont(ui.Font.Title)
+          local logoW = ui.measureText("ALPINE").x
+          local chevSpan = 34
+          local blockX = cxMid - math.floor((chevSpan + logoW) * 0.5)
+          local logoY = midY - 18
+          for ch = 0, 4 do
+            local cx = blockX + ch * 6
+            local col = (ch == 0) and alpAmb or alpBlue
+            ui.drawLine(vec2(cx, logoY + 15), vec2(cx + 8, logoY + 2), rgbm(col.r, col.g, col.b, alpha * uiEase), 2.2)
+          end
+          ui.setCursor(vec2(blockX + chevSpan, logoY - 1))
+          ui.textColored("ALPINE", rgbm(alpWht.r, alpWht.g, alpWht.b, alpha * uiEase))
+          ui.popFont()
+
+          -- Crisp CVA-1014R subtitle & motorized tilt indicator
+          ui.pushFont(ui.Font.Monospace)
+          local sub = bootBrand .. "  //  CVA-1014R MOBILE MEDIA"
+          local subW = ui.measureText(sub).x
+          ui.setCursor(vec2(cxMid - math.floor(subW * 0.5), midY + 4))
+          ui.textColored(sub, rgbm(alpBlue.r, alpBlue.g, alpBlue.b, alpha * uiEase))
+          ui.popFont()
         end
+      end
+
+      -- Bottom single-DIN faceplate bezel with classic Alpine square backlit keys
+      local dinY = iy + ih - slotH
+      ui.drawRectFilled(vec2(ix + 4, dinY), vec2(ix + iw - 4, iy + ih - 3), rgbm(0.02, 0.05, 0.11, alpha), 2)
+      local keys = 6
+      local kW = math.min(36, math.floor((iw - 24 - (keys - 1) * 6) / keys))
+      for k = 1, keys do
+        local kx = ix + 12 + (k - 1) * (kW + 6)
+        local keyCol = (k == 1) and alpAmb or alpBlue
+        ui.drawRectFilled(vec2(kx, dinY + 3), vec2(kx + kW, dinY + 9), keyCol, 1)
       end
 
     elseif bStyle == "motec" then
