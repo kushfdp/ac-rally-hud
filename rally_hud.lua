@@ -2085,7 +2085,7 @@ THEME_RENDERERS.motec = {
 }
 
 
--- HKS CAMP (hks) 1998 JDM Composite Video OSD & Live Analog Pod Suite
+-- HKS CAMP (hks) 1998 JDM Composite Video OSD + Live EVC-IV Turbo Boost & Peak-Hold Suite (Pass 2)
 THEME_RENDERERS.hks = {
   hoverRate = 20,
   cascadeRate = 5.5,
@@ -2094,14 +2094,12 @@ THEME_RENDERERS.hks = {
     local hksMag, hksCyn, hksLime = rgbm(0.92, 0.18, 0.52, 0.95), rgbm(0.16, 0.90, 0.96, 0.95), rgbm(0.74, 0.96, 0.20, 0.95)
     ui.drawRectFilled(pos, pos + sz, t.winBg, 2)
     ui.drawRect(pos, pos + sz, t.winBorder, 2, 1.3)
-    -- 4-color HKS Oil-Slick Livery top bar
     local segW = math.floor((sz.x - 2) / 4)
     local cols = { t.accent, hksMag, hksCyn, hksLime }
     for s = 1, 4 do
       local sx0 = x0 + 1 + (s - 1) * segW
       ui.drawRectFilled(vec2(sx0, y0 + 1), vec2((s == 4) and (x1 - 1) or (sx0 + segW), y0 + 4), cols[s], 0)
     end
-    -- Bottom NTSC OSD viewfinder corner brackets
     ui.drawLine(vec2(x0 + 3, y1 - 3), vec2(x0 + 15, y1 - 3), hksCyn, 1.6)
     ui.drawLine(vec2(x0 + 3, y1 - 3), vec2(x0 + 3, y1 - 13), hksCyn, 1.6)
     ui.drawLine(vec2(x1 - 3, y1 - 3), vec2(x1 - 15, y1 - 3), hksMag, 1.6)
@@ -2128,7 +2126,7 @@ THEME_RENDERERS.hks = {
       ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, 2)
       ui.setCursor(vec2(x0 + 10, textY))
       ui.textColored("OSD ERR // RE-ARM AT START", rgbm(1, 0.95, 0.95, 1))
-    elseif stageArmed then
+    elseif stageArmed and not telRec.active then
       ui.drawRectFilled(barPos, barPos + barSize, serverConfirmedArm and t.armedBg or t.syncingBg, 2)
       ui.setCursor(vec2(x0 + 10, textY))
       ui.textColored(serverConfirmedArm and "F-CON LAUNCH: ARMED - GO!" or "F-CON LINK // SYNCING...", rgbm(0.95, 1, 0.96, 1))
@@ -2141,30 +2139,38 @@ THEME_RENDERERS.hks = {
       local cC = ac.getCar(0)
       local sp = cC and cC.splinePosition or 0
       local inZone = math.abs(signedSplineDelta(sp, targetStartSp or 0)) <= (startTolerance or 0.0045)
+      local boost = (cC and cC.turboBoost) or 0
+      local leftTxt = telRec.active and string.format("EVC BOOST: %.2f bar  |  TPS: %d%%", boost, math.floor(((cC and cC.gas) or 0) * 100))
+        or (inZone and "START BOX: LOCKED (HB 1.5s)" or string.format("EVC BOOST: %.2f bar // SP %.3f", boost, sp))
       ui.setCursor(vec2(x0 + 10, textY))
-      ui.textColored(inZone and "START BOX: LOCKED (HB 1.5s)" or string.format("CH1 POS: %.3f // TGT %.3f", sp, targetStartSp or 0), inZone and hksLime or hksCyn)
-      -- Live Turbo/Gas & Lateral-G OSD channel mini-meters
-      local gas = (cC and cC.gas) or 0
+      ui.textColored(leftTxt, (telRec.active or inZone) and hksLime or hksCyn)
+      local bPct = math.max(0, math.min(1, (boost > 0.01) and (boost / 2.2) or ((cC and cC.gas) or 0)))
       local latG = (cC and cC.acceleration) and math.min(1, math.abs(cC.acceleration.x or 0) / 1.8) or 0
       local bx0 = x1 - 76
       ui.drawRectFilled(vec2(bx0, y0 + 5), vec2(bx0 + 34, y1 - 5), t.btnBg, 1)
-      ui.drawRectFilled(vec2(bx0, y0 + 5), vec2(bx0 + math.floor(34 * gas), y1 - 5), hksCyn, 1)
+      ui.drawRectFilled(vec2(bx0, y0 + 5), vec2(bx0 + math.floor(34 * bPct), y1 - 5), hksCyn, 1)
       ui.drawRectFilled(vec2(bx0 + 38, y0 + 5), vec2(bx0 + 72, y1 - 5), t.btnBg, 1)
       ui.drawRectFilled(vec2(bx0 + 38, y0 + 5), vec2(bx0 + 38 + math.floor(34 * latG), y1 - 5), hksLime, 1)
     end
     popFontStyle()
   end,
-  timerStrip = function(stPos, contentW, tSizeMode, t)
+    timerStrip = function(stPos, contentW, tSizeMode, t)
     local liveMs = telRec.active and (ac.getCar(0) and ac.getCar(0).lapTimeMs or (telRec.runElapsed * 1000)) or lastRunTimeMs
     local stateLbl = telRec.active and "REC" or (telRec.finishedRun and "FIN" or "OSD")
     local hksMag, hksCyn, hksLime = rgbm(0.92, 0.18, 0.52, 1.0), rgbm(0.16, 0.90, 0.96, 1.0), rgbm(0.74, 0.96, 0.20, 1.0)
     local stateCol = telRec.active and hksLime or (telRec.finishedRun and hksMag or hksCyn)
     local timeStr = formatLiveTimer(liveMs)
 
+    local timerRole = (tSizeMode == "large") and "huge" or ((tSizeMode == "medium") and "title" or "small")
+    pushFontStyle(timerRole)
+    local timerM = ui.measureText(timeStr)
+    popFontStyle()
     pushFontStyle("small")
     local smallH = ui.measureText("Ag").y
+    local badgeW = ui.measureText("[" .. stateLbl .. "]").x
     popFontStyle()
-    local topH = math.max(24, math.ceil(smallH) + 8)
+
+    local topH = math.max(math.ceil(timerM.y) + 8, math.ceil(smallH) + 8)
     local botH = math.max(24, math.ceil(smallH * 2) + 6)
     local stripH = topH + botH + 8
     local x0, y0 = stPos.x, stPos.y
@@ -2172,40 +2178,40 @@ THEME_RENDERERS.hks = {
     ui.drawRectFilled(stPos, stPos + vec2(contentW, stripH), t.cardBg, 2)
     ui.drawRect(stPos, stPos + vec2(contentW, stripH), t.winBorder, 2, 1.0)
 
-    -- Left Circular Analog RPM/Speed OSD Pod
+    -- Left Circular Analog Boost/RPM OSD Pod (auto-scaled to stripH)
     local podW = math.max(76, stripH + 14)
     local podR = math.floor((stripH - 12) * 0.5)
     local podC = vec2(x0 + math.floor(podW * 0.5), y0 + math.floor(stripH * 0.5))
     local cC = ac.getCar(0)
+    local boost = (cC and cC.turboBoost) or 0
     local rpm = (cC and cC.rpm) or 0
     local lim = (cC and cC.rpmLimiter and cC.rpmLimiter > 0) and cC.rpmLimiter or 8000
-    local rpmFrac = math.max(0, math.min(1, rpm / lim))
+    local dialFrac = math.max(0, math.min(1, (boost > 0.05) and (boost / 2.2) or (rpm / lim)))
     local a0, aSpan = math.rad(135), math.rad(270)
     for tk = 0, 10 do
       local frac = tk / 10
       local ang = a0 + aSpan * frac
       local p1 = podC + vec2(math.cos(ang) * (podR - 5), math.sin(ang) * (podR - 5))
       local p2 = podC + vec2(math.cos(ang) * podR, math.sin(ang) * podR)
-      ui.drawLine(p1, p2, (frac <= rpmFrac) and ((tk >= 8) and hksMag or hksCyn) or t.btnBorder, 1.8)
+      ui.drawLine(p1, p2, (frac <= dialFrac) and ((tk >= 8) and hksMag or hksCyn) or t.btnBorder, 1.8)
     end
-    local nAng = a0 + aSpan * rpmFrac
+    local nAng = a0 + aSpan * dialFrac
     ui.drawLine(podC, podC + vec2(math.cos(nAng) * (podR - 6), math.sin(nAng) * (podR - 6)), hksMag, 2.0)
-    local spdTxt = string.format("%d", math.floor((cC and cC.speedKmh or 0) + 0.5))
+    local podTxt = (boost > 0.05) and string.format("%.2fb", boost) or string.format("%d", math.floor((cC and cC.speedKmh or 0) + 0.5))
     ui.pushFont(ui.Font.Small)
-    ui.setCursor(vec2(podC.x - math.floor(ui.measureText(spdTxt).x * 0.5), podC.y + 2))
-    ui.textColored(spdTxt, hksLime)
+    ui.setCursor(vec2(podC.x - math.floor(ui.measureText(podTxt).x * 0.5), podC.y + 2))
+    ui.textColored(podTxt, hksLime)
     ui.popFont()
 
-    -- Right Side: HKS OSD Stage Timer + 9-Sector Splits
+    -- Right Side: Scaled HKS OSD Stage Timer + 9-Sector Splits
     local rx0 = x0 + podW + 4
     local rW = contentW - podW - 10
-    ui.setCursor(vec2(rx0, y0 + 4))
-    pushFontStyle((tSizeMode == "small") and "small" or "main")
-    ui.textColored("CAMP // " .. timeStr, stateCol)
+    ui.setCursor(vec2(rx0, y0 + 3))
+    pushFontStyle(timerRole)
+    ui.textColored((tSizeMode == "small") and ("CAMP // " .. timeStr) or timeStr, stateCol)
     popFontStyle()
     pushFontStyle("small")
-    local bW = ui.measureText("[" .. stateLbl .. "]").x
-    ui.setCursor(vec2(rx0 + rW - bW, y0 + 5))
+    ui.setCursor(vec2(rx0 + rW - badgeW, y0 + 4 + math.max(0, math.floor((timerM.y - smallH) * 0.5))))
     ui.textColored("[" .. stateLbl .. "]", stateCol)
 
     local pbSplits = refSectorsByBucket[string.lower(ac.getCarID(0) or "")]
