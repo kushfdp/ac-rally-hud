@@ -1610,8 +1610,8 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     local cyMid = winPos.y + math.floor(winSize.y * 0.5)
     local bootBrand = "[RACE] HUD 2.0"
 
-        if bStyle == "alpine" then
-      -- 90s/2000s ALPINE CVA-1014R: Motorized Flip-Out LCD + Vector 5-Stripe Emblem & Subtle Micro-EQ
+    if bStyle == "alpine" then
+      -- 90s/2000s ALPINE CVA-1014R: Full-Window Hero Emblem + Italic Bar-Free A + Dynamic F&F1 EQ
       local alpBlue = rgbm(0.16, 0.76, 1.00, alpha)
       local alpDeep = rgbm(0.05, 0.24, 0.46, alpha * 0.70)
       local alpWht  = rgbm(0.95, 0.98, 1.00, alpha)
@@ -1620,8 +1620,8 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
       ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.01, 0.03, 0.07, 0.95 * alpha), 4)
       ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), alpDeep, 4, 1.2)
 
-      -- Phase 1 (0 -> 0.42): Motorized flip-out LCD rises from bottom single-DIN slot
-      local deploy = math.min(1, p / 0.42)
+      -- Phase 1 (0 -> 0.40): Motorized flip-out LCD rises from bottom single-DIN slot
+      local deploy = math.min(1, p / 0.40)
       local easeDep = 1.0 - math.pow(1.0 - deploy, 3)
       local slotH = 14
       local scrTop = (iy + ih - slotH) - math.floor((ih - slotH - 6) * easeDep)
@@ -1631,68 +1631,81 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
         ui.drawRectFilled(vec2(ix + 6, scrTop), vec2(ix + iw - 6, scrBot), rgbm(0.03, 0.08, 0.16, 0.96 * alpha), 3)
         ui.drawRect(vec2(ix + 6, scrTop), vec2(ix + iw - 6, scrBot), alpBlue, 3, 1.4)
 
-        -- Phase 2 (0.30 -> 1.0): Prominent Vector 5-Stripe ALPINE Emblem + Subtle Bottom Micro-EQ
-        if p > 0.30 then
-          local uiP = math.min(1, (p - 0.30) / 0.45)
+        -- Phase 2 (0.28 -> 1.0): Full-Window Scaled Hero ///// ALPINE Emblem + Dynamic EQ
+        if p > 0.28 then
+          local uiP = math.min(1, (p - 0.28) / 0.42)
           local uiEase = 1.0 - math.pow(1.0 - uiP, 3)
-          local midY = math.floor((scrTop + scrBot) * 0.5) - 4
-          local logoH = 18
-          local logoY = midY - 16
-          local bx = cxMid - 68
+          local scrH = scrBot - scrTop
+          local sc = math.max(1.0, math.min((iw - 48) / 185, scrH / 68))
+          local logoH = math.floor(24 * sc)
+          local totalW = math.floor(172 * sc)
+          local bx = cxMid - math.floor(totalW * 0.5)
+          local logoY = scrTop + math.max(10, math.floor(scrH * 0.22))
 
-          -- 5 Slanted Alpine Parallelogram Speed-Stripes lighting up 1 -> 5
+          -- 5 Bold Slanted Alpine Parallelogram Speed-Stripes lighting up 1 -> 5
+          local stStep = 10 * sc
+          local stW = 6.5 * sc
+          local slant = 7 * sc
           for ch = 0, 4 do
-            local stLit = (uiP * 5.5) > ch
-            local sx = bx + ch * 8
+            local stLit = (uiP * 5.6) > ch
+            local sx = bx + ch * stStep
             local c = stLit and ((ch == 0) and alpAmb or alpBlue) or alpDeep
-            ui.drawQuadFilled(vec2(sx + 5, logoY), vec2(sx + 10, logoY), vec2(sx + 5, logoY + logoH), vec2(sx, logoY + logoH), rgbm(c.r, c.g, c.b, alpha * uiEase))
+            ui.drawQuadFilled(vec2(sx + slant, logoY), vec2(sx + slant + stW, logoY), vec2(sx + stW, logoY + logoH), vec2(sx, logoY + logoH), rgbm(c.r, c.g, c.b, alpha * uiEase))
           end
 
-          -- Crisp geometric ALPINE wordmark (clean line strokes, zero twisted quads)
-          local wx = bx + 48
+          -- Crisp Italic Bar-Free A + ALPINE Geometric Wordmark
+          local wx = bx + 56 * sc
           local wCol = rgbm(alpWht.r, alpWht.g, alpWht.b, alpha * uiEase)
-          local th = 2.4
-          -- A
-          ui.drawLine(vec2(wx, logoY + logoH), vec2(wx + 7, logoY + 1), wCol, th)
-          ui.drawLine(vec2(wx + 7, logoY + 1), vec2(wx + 14, logoY + logoH), wCol, th)
-          ui.drawLine(vec2(wx + 3, logoY + 12), vec2(wx + 11, logoY + 12), wCol, th)
+          local th = math.max(2.4, 3.0 * sc)
+          local y0, y1 = logoY + 1, logoY + logoH - 1
+          -- Italic Bar-Free A (slanted inverted V)
+          ui.drawLine(vec2(wx, y1), vec2(wx + 11 * sc, y0), wCol, th)
+          ui.drawLine(vec2(wx + 11 * sc, y0), vec2(wx + 16 * sc, y1), wCol, th)
           -- L
-          ui.drawLine(vec2(wx + 20, logoY + 1), vec2(wx + 20, logoY + logoH), wCol, th)
-          ui.drawLine(vec2(wx + 20, logoY + logoH), vec2(wx + 30, logoY + logoH), wCol, th)
-          -- P (3 clean box strokes so top loop stays razor-sharp)
-          ui.drawLine(vec2(wx + 36, logoY + 1), vec2(wx + 36, logoY + logoH), wCol, th)
-          ui.drawLine(vec2(wx + 36, logoY + 1), vec2(wx + 46, logoY + 1), wCol, th)
-          ui.drawLine(vec2(wx + 46, logoY + 1), vec2(wx + 46, logoY + 10), wCol, th)
-          ui.drawLine(vec2(wx + 36, logoY + 10), vec2(wx + 46, logoY + 10), wCol, th)
+          ui.drawLine(vec2(wx + 23 * sc, y0), vec2(wx + 23 * sc, y1), wCol, th)
+          ui.drawLine(vec2(wx + 22 * sc, y1), vec2(wx + 34 * sc, y1), wCol, th)
+          -- P
+          ui.drawLine(vec2(wx + 40 * sc, y0), vec2(wx + 40 * sc, y1), wCol, th)
+          ui.drawLine(vec2(wx + 39 * sc, y0), vec2(wx + 51 * sc, y0), wCol, th)
+          ui.drawLine(vec2(wx + 51 * sc, y0), vec2(wx + 51 * sc, y0 + 11 * sc), wCol, th)
+          ui.drawLine(vec2(wx + 40 * sc, y0 + 11 * sc), vec2(wx + 52 * sc, y0 + 11 * sc), wCol, th)
           -- I
-          ui.drawLine(vec2(wx + 53, logoY + 1), vec2(wx + 53, logoY + logoH), wCol, th)
+          ui.drawLine(vec2(wx + 59 * sc, y0), vec2(wx + 59 * sc, y1), wCol, th)
           -- N
-          ui.drawLine(vec2(wx + 60, logoY + logoH), vec2(wx + 60, logoY + 1), wCol, th)
-          ui.drawLine(vec2(wx + 60, logoY + 1), vec2(wx + 71, logoY + logoH), wCol, th)
-          ui.drawLine(vec2(wx + 71, logoY + logoH), vec2(wx + 71, logoY + 1), wCol, th)
+          ui.drawLine(vec2(wx + 67 * sc, y1), vec2(wx + 67 * sc, y0), wCol, th)
+          ui.drawLine(vec2(wx + 67 * sc, y0), vec2(wx + 80 * sc, y1), wCol, th)
+          ui.drawLine(vec2(wx + 80 * sc, y1), vec2(wx + 80 * sc, y0), wCol, th)
           -- E
-          ui.drawLine(vec2(wx + 78, logoY + 1), vec2(wx + 78, logoY + logoH), wCol, th)
-          ui.drawLine(vec2(wx + 78, logoY + 1), vec2(wx + 89, logoY + 1), wCol, th)
-          ui.drawLine(vec2(wx + 78, logoY + 9), vec2(wx + 87, logoY + 9), wCol, th)
-          ui.drawLine(vec2(wx + 78, logoY + logoH), vec2(wx + 89, logoY + logoH), wCol, th)
+          ui.drawLine(vec2(wx + 88 * sc, y0), vec2(wx + 88 * sc, y1), wCol, th)
+          ui.drawLine(vec2(wx + 87 * sc, y0), vec2(wx + 100 * sc, y0), wCol, th)
+          ui.drawLine(vec2(wx + 88 * sc, y0 + 10 * sc), vec2(wx + 98 * sc, y0 + 10 * sc), wCol, th)
+          ui.drawLine(vec2(wx + 87 * sc, y1), vec2(wx + 100 * sc, y1), wCol, th)
 
           ui.pushFont(ui.Font.Monospace)
           local sub = bootBrand .. "  //  CVA-1014R MOBILE MEDIA"
-          ui.setCursor(vec2(cxMid - math.floor(ui.measureText(sub).x * 0.5), midY + 6))
+          ui.setCursor(vec2(cxMid - math.floor(ui.measureText(sub).x * 0.5), y1 + math.max(6, math.floor(8 * sc))))
           ui.textColored(sub, rgbm(alpBlue.r, alpBlue.g, alpBlue.b, alpha * uiEase))
           ui.popFont()
 
-          -- Subtle low-profile F&F1 micro-EQ strip along bottom edge of flipped-up LCD
-          if scrBot - (midY + 22) > 12 then
-            local eqCols = 22
-            local eqW = math.max(3, math.floor((iw - 32 - (eqCols - 1) * 3) / eqCols))
+          -- Dynamic Multi-Harmonic F&F1 Spectrum EQ with Amber Peak-Hold Caps
+          local eqTopMax = y1 + math.max(22, math.floor(24 * sc))
+          local eqAvail = (scrBot - 6) - eqTopMax
+          if eqAvail > 8 then
+            local eqCols = 24
+            local eqW = math.max(3, math.floor((iw - 28 - (eqCols - 1) * 3) / eqCols))
             local eqBase = scrBot - 5
+            local maxH = math.min(24, eqAvail)
             for c = 1, eqCols do
-              local ex = ix + 16 + (c - 1) * (eqW + 3)
-              local wave = math.abs(math.sin((p * 8.0) + c * 0.55)) * uiEase
-              local bh = 2 + math.floor(wave * 8)
-              local eCol = (wave > 0.78) and alpAmb or alpBlue
-              ui.drawRectFilled(vec2(ex, eqBase - bh), vec2(ex + eqW, eqBase), rgbm(eCol.r, eCol.g, eCol.b, 0.55 * alpha * uiEase), 0.5)
+              local ex = ix + 14 + (c - 1) * (eqW + 3)
+              local b1 = math.abs(math.sin((p * 11.5) + c * 0.48))
+              local b2 = math.abs(math.cos((p * 17.0) - c * 0.85))
+              local level = math.min(1, (b1 * 0.65 + b2 * 0.45)) * uiEase
+              local bh = math.max(2, math.floor(level * maxH))
+              local eCol = (level > 0.76) and alpAmb or alpBlue
+              ui.drawRectFilled(vec2(ex, eqBase - bh), vec2(ex + eqW, eqBase), rgbm(eCol.r, eCol.g, eCol.b, 0.72 * alpha * uiEase), 0.5)
+              if bh > 5 then
+                ui.drawRectFilled(vec2(ex, eqBase - bh - 2), vec2(ex + eqW, eqBase - bh - 1), rgbm(alpAmb.r, alpAmb.g, alpAmb.b, 0.85 * alpha * uiEase), 0)
+              end
             end
           end
         end
