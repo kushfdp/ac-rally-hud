@@ -400,31 +400,31 @@ local THEMES = {
   },
 
   sony = {
-    name = "Sony GT / ES",
-    winBg = rgbm(0.08, 0.09, 0.11, 0.78),
-    winBorder = rgbm(0.84, 0.88, 0.94, 0.82),
-    cardBg = rgbm(0.13, 0.15, 0.18, 0.76),
-    rowAltBg = rgbm(1, 1, 1, 0.045),
-    rowHoverBg = rgbm(0.38, 0.42, 0.48, 0.55),
-    menuBg = rgbm(0.09, 0.10, 0.12, 0.97),
-    accent = rgbm(0.92, 0.95, 1.00, 1.00),
-    accentSoft = rgbm(0.92, 0.95, 1.00, 0.20),
-    titleText = rgbm(1.00, 1.00, 1.00, 1.00),
-    textPrimary = rgbm(0.94, 0.96, 0.99, 1.00),
-    textMuted = rgbm(0.68, 0.72, 0.78, 0.95),
-    btnBg = rgbm(0.15, 0.17, 0.20, 0.82),
-    btnHover = rgbm(0.25, 0.28, 0.33, 0.90),
-    btnActive = rgbm(0.34, 0.38, 0.45, 0.95),
-    btnBorder = rgbm(0.56, 0.60, 0.68, 0.68),
-    btnHoverBorder = rgbm(0.86, 0.90, 0.96, 0.92),
-    btnActiveBorder = rgbm(1.00, 1.00, 1.00, 0.98),
-    gapText = rgbm(1.00, 0.52, 0.46, 0.98),
-    fastBg = rgbm(0.12, 0.46, 0.32, 0.88),
-    fastText = rgbm(0.64, 1.00, 0.82, 1.00),
-    slowBg = rgbm(0.52, 0.18, 0.22, 0.88),
-    slowText = rgbm(1.00, 0.74, 0.76, 1.00),
-    idleBoxBg = rgbm(0.16, 0.18, 0.22, 0.78),
-    radius = 5, cardRadius = 3
+    name = "Sony PS2 BIOS",
+    winBg = rgbm(0.02, 0.04, 0.11, 0.88),
+    winBorder = rgbm(0.28, 0.64, 1.00, 0.85),
+    cardBg = rgbm(0.04, 0.08, 0.20, 0.84),
+    rowAltBg = rgbm(0.24, 0.58, 1.00, 0.05),
+    rowHoverBg = rgbm(0.14, 0.34, 0.68, 0.58),
+    menuBg = rgbm(0.025, 0.05, 0.14, 0.98),
+    accent = rgbm(0.32, 0.74, 1.00, 1.00),
+    accentSoft = rgbm(0.24, 0.64, 1.00, 0.22),
+    titleText = rgbm(0.95, 0.98, 1.00, 1.00),
+    textPrimary = rgbm(0.88, 0.94, 1.00, 1.00),
+    textMuted = rgbm(0.52, 0.68, 0.90, 0.95),
+    btnBg = rgbm(0.05, 0.10, 0.24, 0.86),
+    btnHover = rgbm(0.10, 0.22, 0.46, 0.92),
+    btnActive = rgbm(0.16, 0.36, 0.70, 0.96),
+    btnBorder = rgbm(0.22, 0.48, 0.84, 0.74),
+    btnHoverBorder = rgbm(0.42, 0.80, 1.00, 0.94),
+    btnActiveBorder = rgbm(0.75, 0.92, 1.00, 0.98),
+    gapText = rgbm(1.00, 0.46, 0.48, 0.98),
+    fastBg = rgbm(0.08, 0.42, 0.36, 0.88),
+    fastText = rgbm(0.56, 1.00, 0.86, 1.00),
+    slowBg = rgbm(0.48, 0.14, 0.24, 0.88),
+    slowText = rgbm(1.00, 0.70, 0.76, 1.00),
+    idleBoxBg = rgbm(0.05, 0.10, 0.22, 0.82),
+    radius = 4, cardRadius = 3
   }
 
 }
@@ -2961,35 +2961,59 @@ THEME_RENDERERS.trip = {
   end
 }
 
--- Sony GT / ES (sony) PS2 & Gran Turismo 3/4 Frosted Platinum Broadcast Suite
+-- Helper: Famous PS2 BIOS 7-Orb Dancing Luminous Light Ring with Fading Trails
+local function drawPs2BiosOrbs(cx, cy, rx, ry, nowT, alphaScale)
+  local aScale = alphaScale or 1.0
+  local orbCount = 7
+  local trailSteps = 10
+  for o = 1, orbCount do
+    local phase0 = (o - 1) * ((math.pi * 2) / orbCount)
+    for tr = trailSteps, 0, -1 do
+      local tBack = nowT - tr * 0.042
+      local ang = tBack * 1.45 + phase0
+      local wobbleX = math.sin(tBack * 2.1 + phase0 * 2.0) * (rx * 0.22)
+      local wobbleY = math.cos(tBack * 1.7 - phase0) * (ry * 0.26)
+      local ox = cx + math.cos(ang) * rx + wobbleX
+      local oy = cy + math.sin(ang * 1.15) * ry + wobbleY
+      local frac = 1.0 - (tr / (trailSteps + 1))
+      local rad = (tr == 0) and 4.2 or (1.2 + frac * 2.4)
+      local glowA = ((tr == 0) and 0.95 or (frac * frac * 0.48)) * aScale
+      ui.drawCircleFilled(vec2(ox, oy), rad + 2.5, rgbm(0.16, 0.52, 1.00, glowA * 0.35), 12)
+      ui.drawCircleFilled(vec2(ox, oy), rad, (tr == 0) and rgbm(0.84, 0.96, 1.00, glowA) or rgbm(0.28, 0.72, 1.00, glowA), 12)
+    end
+  end
+end
+
+-- Sony PS2 BIOS (sony) Deep Midnight Sapphire + Dancing Orbs + BIOS Browser Suite
 THEME_RENDERERS.sony = {
   hoverRate = 12,
   cascadeRate = 4.0,
   frame = function(pos, sz, t)
     local x0, y0, x1, y1 = pos.x, pos.y, pos.x + sz.x, pos.y + sz.y
-    ui.drawRectFilled(pos, pos + sz, t.winBg, 5)
-    -- Subtle PS2-inspired translucent crystal pillars drifting in background
-    local pSpan = math.floor((sz.x - 24) / 6)
-    if pSpan >= 24 then
-      for k = 1, 6 do
-        local px = x0 + 12 + (k - 1) * pSpan + math.floor(pSpan * 0.25)
-        local wave = math.sin((timer or 0) * 1.4 + k * 1.1) * 0.5 + 0.5
-        local pH = math.floor((sz.y - 16) * (0.25 + 0.45 * wave))
-        ui.drawRectFilled(vec2(px, y1 - 4 - pH), vec2(px + math.floor(pSpan * 0.35), y1 - 4), rgbm(0.86, 0.90, 0.98, 0.045), 2)
+    ui.drawRectFilled(pos, pos + sz, t.winBg, 4)
+    -- Deep PS2 midnight radial sapphire glow + drifting translucent crystal towers
+    local mid = vec2(x0 + sz.x * 0.5, y0 + sz.y * 0.52)
+    ui.drawCircleFilled(mid, math.min(sz.x, sz.y) * 0.46, rgbm(0.08, 0.24, 0.58, 0.14), 28)
+    local pSpan = math.floor((sz.x - 24) / 7)
+    if pSpan >= 20 then
+      for k = 1, 7 do
+        local px = x0 + 12 + (k - 1) * pSpan + math.floor(pSpan * 0.22)
+        local wave = math.sin((timer or 0) * 1.2 + k * 0.95) * 0.5 + 0.5
+        local pH = math.floor((sz.y - 18) * (0.22 + 0.42 * wave))
+        ui.drawRectFilled(vec2(px, y1 - 4 - pH), vec2(px + math.floor(pSpan * 0.36), y1 - 4), rgbm(0.24, 0.56, 1.00, 0.055), 1)
       end
     end
-    ui.drawRect(pos, pos + sz, t.winBorder, 5, 1.3)
+    ui.drawRect(pos, pos + sz, t.winBorder, 4, 1.3)
     ui.drawRectFilled(vec2(x0 + 3, y0 + 1), vec2(x1 - 3, y0 + 3), t.accent, 2)
   end,
   header = function(winPos, winSize, hdrH, verEndX, rightLimitX, t)
     local gx = verEndX + 10
-    if gx + 102 < rightLimitX then
+    if gx + 106 < rightLimitX then
       local cy = winPos.y + math.floor(hdrH * 0.5)
       local cols = {
         rgbm(0.24, 0.88, 0.64, 1.0), rgbm(0.98, 0.34, 0.36, 1.0),
         rgbm(0.36, 0.64, 1.00, 1.0), rgbm(0.94, 0.46, 0.76, 1.0)
       }
-      -- Iconic PlayStation △ ○ × □ micro-emblems
       ui.drawLine(vec2(gx + 4, cy - 4), vec2(gx + 8, cy + 4), cols[1], 1.4)
       ui.drawLine(vec2(gx + 8, cy + 4), vec2(gx, cy + 4), cols[1], 1.4)
       ui.drawLine(vec2(gx, cy + 4), vec2(gx + 4, cy - 4), cols[1], 1.4)
@@ -2998,8 +3022,96 @@ THEME_RENDERERS.sony = {
       ui.drawLine(vec2(gx + 29, cy - 3.5), vec2(gx + 22, cy + 3.5), cols[3], 1.5)
       ui.drawRect(vec2(gx + 33, cy - 3.5), vec2(gx + 40, cy + 3.5), cols[4], 0.5, 1.4)
       ui.setCursor(vec2(gx + 46, winPos.y + math.max(7, math.floor((hdrH - ui.measureText("Ag").y) * 0.5))))
-      ui.textColored("GT-SPEC", t.titleText)
+      ui.textColored("PS2 BIOS", t.accent)
     end
+  end,
+  menuPage = function(pos, sz, sections, onSelect, t)
+    local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
+    -- Background dancing PS2 BIOS luminous orb ring
+    drawPs2BiosOrbs(x0 + w * 0.24, y0 + h * 0.46, math.min(w * 0.19, 86), math.min(h * 0.30, 56), timer or 0, 0.90)
+
+    -- Left Column: PS2 BIOS Browser Emblem + Clock
+    pushFontStyle("small")
+    local sH = ui.measureText("Ag").y
+    ui.setCursor(vec2(x0 + 10, y0 + 8))
+    ui.textColored("BROWSER // SYSTEM MENU", t.accent)
+    local clk = os.date and os.date("%H:%M:%S") or "00:00:00"
+    ui.setCursor(vec2(x0 + 10, y0 + h - sH - 28))
+    ui.textColored("SYSTEM CLOCK  " .. clk, t.textMuted)
+    popFontStyle()
+
+    -- Right Column: Floating PS2 BIOS Menu List with Cyan Cursor Glow
+    local listX = x0 + math.floor(w * 0.44)
+    local listW = w - math.floor(w * 0.44) - 8
+    local rowStep = math.max(26, math.floor((h - 46) / #sections))
+    for idx, sec in ipairs(sections) do
+      local ry = y0 + 10 + (idx - 1) * rowStep
+      local rH = rowStep - 4
+      local hov = isHovered(listX, ry, listW, rH)
+      if hov or sec.primary then
+        ui.drawRectFilled(vec2(listX, ry), vec2(listX + listW, ry + rH), hov and rgbm(0.18, 0.46, 0.92, 0.55) or rgbm(0.10, 0.26, 0.56, 0.32), 3)
+        ui.drawRect(vec2(listX, ry), vec2(listX + listW, ry + rH), hov and t.accent or t.btnBorder, 3, hov and 1.2 or 0.8)
+      end
+      if hov then
+        -- Glowing PS2 pointer triangle
+        ui.pathClear()
+        ui.pathLineTo(vec2(listX + 8, ry + rH * 0.5 - 4))
+        ui.pathLineTo(vec2(listX + 15, ry + rH * 0.5))
+        ui.pathLineTo(vec2(listX + 8, ry + rH * 0.5 + 4))
+        ui.pathFillConvex(t.accent)
+      end
+      pushFontStyle("main")
+      local mH = ui.measureText("Ag").y
+      ui.setCursor(vec2(listX + 22, ry + math.max(2, math.floor((rH - mH) * 0.5))))
+      ui.textColored(sec.title, hov and t.titleText or t.textPrimary)
+      popFontStyle()
+      if hov and ui.mouseClicked(ui.MouseButton.Left) then
+        onSelect(sec.target)
+      end
+    end
+
+    -- Bottom PS2 BIOS Prompt Strip (X Enter   O Back   [] Replay Boot)
+    local botY = y0 + h - 22
+    ui.drawLine(vec2(x0 + 6, botY - 4), vec2(x0 + w - 6, botY - 4), t.btnBorder, 1.0)
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 12, botY))
+    ui.textColored("[X] Enter     [O] Return to HUD", t.textMuted)
+    if drawBtn(vec2(x0 + w - 104, botY - 2), vec2(98, 20), "Replay Boot", false, "small") then
+      animState.previewBootStyle = "sony"
+      animState.bootReturnPage = "menu"
+      animState.bootTimer = 0
+      animState.bootDur = nextBootDuration()
+    end
+    popFontStyle()
+  end,
+  helpPage = function(pos, sz, hInfo, t)
+    local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
+    drawPs2BiosOrbs(x0 + w * 0.78, y0 + h * 0.44, math.min(w * 0.16, 72), math.min(h * 0.28, 52), timer or 0, 0.85)
+    pushFontStyle("title")
+    ui.setCursor(vec2(x0 + 14, y0 + 10))
+    ui.textColored("Version", t.titleText)
+    popFontStyle()
+
+    local rows = {
+      { k = "Console",        v = "[RACE] HUD 2.0  (" .. hInfo.version .. ")" },
+      { k = "Browser",        v = "Sony PS2 BIOS Interface" },
+      { k = "CD/DVD Player",  v = hInfo.trackName },
+      { k = "Network Event",  v = hInfo.serverName },
+      { k = "System Author",  v = hInfo.author .. "  |  Shortcut: Alt+L / !hud" }
+    }
+    pushFontStyle("small")
+    local sH = ui.measureText("Ag").y
+    for i, r in ipairs(rows) do
+      local ry = y0 + 42 + (i - 1) * (sH + 10)
+      ui.setCursor(vec2(x0 + 18, ry))
+      ui.textColored(r.k, t.textMuted)
+      ui.setCursor(vec2(x0 + 140, ry))
+      ui.textColored(r.v, t.titleText)
+    end
+    if drawBtn(vec2(x0 + 14, y0 + h - 32), vec2(w - 28, 24), "[O] Back to BIOS Browser", true, "small") then
+      navigateToPage("menu")
+    end
+    popFontStyle()
   end,
   launchBar = function(barPos, barSize, smallLineH, t)
     local x0, y0, x1, y1 = barPos.x, barPos.y, barPos.x + barSize.x, barPos.y + barSize.y
@@ -3437,55 +3549,96 @@ local function drawBootScreen(winPos, winSize, t, bootDur)
     ui.popFont()
 
   elseif bStyle == "sony" then
-    local sBlue, sWht, sDim = rgbm(0.86, 0.90, 0.96, alpha), rgbm(1.00, 1.00, 1.00, alpha), rgbm(0.32, 0.35, 0.40, alpha * 0.60)
-    local psCols, symTimes = { rgbm(0.24, 0.88, 0.64, alpha), rgbm(0.98, 0.34, 0.36, alpha), rgbm(0.36, 0.64, 1.00, alpha), rgbm(0.94, 0.46, 0.76, alpha) }, { 0.12, 0.26, 0.40, 0.54 }
-    ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.06, 0.07, 0.09, 0.90 * alpha), 5)
-    ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), sBlue, 5, 1.4)
-    local pSpan = math.floor((iw - 28) / 7)
-    for k = 1, 7 do
-      local px = ix + 14 + (k - 1) * pSpan + math.floor(pSpan * 0.25)
-      local pH = math.floor((ih - 24) * (0.35 + 0.55 * (math.sin((p * 3.5) + k * 0.9) * 0.5 + 0.5)) * math.min(1, p * 1.6))
-      ui.drawRectFilled(vec2(px, iy + ih - 8 - pH), vec2(px + math.max(6, math.floor(pSpan * 0.4)), iy + ih - 8), rgbm(0.82, 0.86, 0.94, 0.12 * alpha), 2)
-    end
-    local dC = vec2(ix + 22, iy + 18)
-    ui.drawLine(vec2(dC.x, dC.y - 7), vec2(dC.x + 9, dC.y), sBlue, 1.6)
-    ui.drawLine(vec2(dC.x + 9, dC.y), vec2(dC.x, dC.y + 7), sBlue, 1.6)
-    ui.drawLine(vec2(dC.x, dC.y + 7), vec2(dC.x - 9, dC.y), sBlue, 1.6)
-    ui.drawLine(vec2(dC.x - 9, dC.y), vec2(dC.x, dC.y - 7), sBlue, 1.6)
-    ui.drawCircleFilled(dC, 2.5, sWht, 10)
-    ui.pushFont(ui.Font.Title)
-    ui.setCursor(vec2(ix + 36, iy + 8))
-    ui.textColored("SONY", sWht)
-    ui.popFont()
-    ui.pushFont(ui.Font.Monospace)
-    ui.setCursor(vec2(ix + 96, iy + 11))
-    ui.textColored(bootBrand .. " // GT-SPEC", sBlue)
-    local sysTag = (p >= 0.70) and "SYSTEM READY" or "BOOTING OS..."
-    ui.setCursor(vec2(ix + iw - ui.measureText(sysTag).x - 14, iy + 11))
-    ui.textColored(sysTag, (p >= 0.70) and sWht or sBlue)
-    local midH = math.max(36, (iy + ih - 26) - (iy + 36))
-    local cySym, symR = iy + 36 + math.floor(midH * 0.5), math.max(11, math.min(18, math.floor(midH * 0.34)))
-    local spanW = math.min(iw - 40, 260)
-    local startX, stepX = cxMid - math.floor(spanW * 0.5) + math.floor(spanW / 8), math.floor(spanW / 4)
-    for s = 1, 4 do
-      local sx, col = startX + (s - 1) * stepX, (p >= symTimes[s]) and psCols[s] or sDim
-      local d = symR - 3
-      if s == 1 then
-        ui.drawLine(vec2(sx, cySym - symR), vec2(sx + symR, cySym + symR - 2), col, 2.0)
-        ui.drawLine(vec2(sx + symR, cySym + symR - 2), vec2(sx - symR, cySym + symR - 2), col, 2.0)
-        ui.drawLine(vec2(sx - symR, cySym + symR - 2), vec2(sx, cySym - symR), col, 2.0)
-      elseif s == 2 then
-        ui.drawCircle(vec2(sx, cySym), symR - 1, col, 20, 2.0)
-      elseif s == 3 then
-        ui.drawLine(vec2(sx - d, cySym - d), vec2(sx + d, cySym + d), col, 2.2)
-        ui.drawLine(vec2(sx + d, cySym - d), vec2(sx - d, cySym + d), col, 2.2)
-      else
-        ui.drawRect(vec2(sx - d, cySym - d), vec2(sx + d, cySym + d), col, 1, 2.0)
+    ui.pushClipRect(vec2(ix, iy), vec2(ix + iw, iy + ih), true)
+    if p < 0.58 then
+      -- STAGE 1: Top-Down View Zooming Into Crystal Pillars Fading From Distance With Parallax
+      local sp = p / 0.58
+      local stageFade = (sp < 0.14) and (sp / 0.14) or ((sp > 0.84) and ((1.0 - sp) / 0.16) or 1.0)
+      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.01, 0.02, 0.08, 0.97 * stageFade), 4)
+      -- Deep midnight radial core + starlight dust
+      ui.drawCircleFilled(vec2(cxMid, cyMid), math.min(iw, ih) * 0.45, rgbm(0.06, 0.22, 0.58, 0.28 * stageFade), 28)
+      for st = 1, 14 do
+        local ang = st * 2.39996
+        local dist = ((st * 19 + sp * 95) % math.max(30, math.floor(math.min(iw, ih) * 0.48)))
+        local sx = cxMid + math.cos(ang) * dist
+        local sy = cyMid + math.sin(ang) * dist * 0.65
+        ui.drawCircleFilled(vec2(sx, sy), 1.4, rgbm(0.55, 0.82, 1.00, 0.45 * stageFade), 6)
       end
+
+      -- 3 Parallax Depth Rings of Top-Down Crystal Pillars Zooming Outward From Vanishing Point
+      local pillars = {
+        { ox = -0.34, oy = -0.26, sz = 1.15, z0 = 0.15 }, { ox =  0.32, oy = -0.24, sz = 1.05, z0 = 0.22 },
+        { ox = -0.36, oy =  0.25, sz = 1.10, z0 = 0.30 }, { ox =  0.34, oy =  0.26, sz = 1.20, z0 = 0.18 },
+        { ox = -0.16, oy = -0.30, sz = 0.90, z0 = 0.42 }, { ox =  0.18, oy =  0.28, sz = 0.95, z0 = 0.36 },
+        { ox = -0.22, oy =  0.04, sz = 0.85, z0 = 0.52 }, { ox =  0.20, oy = -0.06, sz = 0.88, z0 = 0.48 },
+        { ox = -0.09, oy = -0.14, sz = 0.72, z0 = 0.65 }, { ox =  0.10, oy =  0.13, sz = 0.75, z0 = 0.60 },
+        { ox = -0.12, oy =  0.16, sz = 0.68, z0 = 0.74 }, { ox =  0.12, oy = -0.15, sz = 0.70, z0 = 0.70 }
+      }
+      for _, pl in ipairs(pillars) do
+        local z = (pl.z0 + sp * 1.15) % 1.15
+        local persp = 0.18 + math.pow(z, 1.65) * 1.85
+        local px = cxMid + pl.ox * iw * persp
+        local py = cyMid + pl.oy * ih * persp
+        local bw = math.max(6, math.floor(24 * pl.sz * persp))
+        local bh = math.max(6, math.floor(20 * pl.sz * persp))
+        -- Distance fog fade (fades in from deep mist, fades out as camera flies past)
+        local distAlpha = math.sin(math.min(1, z / 1.10) * math.pi) * stageFade
+        if distAlpha > 0.03 then
+          -- Extruded top-down pillar shaft toward vanishing point
+          local vx = (px - cxMid) * 0.22
+          local vy = (py - cyMid) * 0.22
+          ui.drawRectFilled(vec2(px - bw * 0.5 - vx, py - bh * 0.5 - vy), vec2(px + bw * 0.5, py + bh * 0.5), rgbm(0.08, 0.26, 0.68, 0.36 * distAlpha), 1)
+          -- Glowing crystal top cap
+          ui.drawRectFilled(vec2(px - bw * 0.5, py - bh * 0.5), vec2(px + bw * 0.5, py + bh * 0.5), rgbm(0.24, 0.62, 1.00, 0.52 * distAlpha), 1)
+          ui.drawRect(vec2(px - bw * 0.5, py - bh * 0.5), vec2(px + bw * 0.5, py + bh * 0.5), rgbm(0.68, 0.90, 1.00, 0.75 * distAlpha), 1, 1.1)
+        end
+      end
+
+      -- Center luminous PS2 orb swirl
+      drawPs2BiosOrbs(cxMid, cyMid, 24 + sp * 16, 16 + sp * 10, sp * 5.0, stageFade * 0.85)
+      ui.pushFont(ui.Font.Small)
+      local scTag = "Sony Computer Entertainment"
+      ui.setCursor(vec2(cxMid - math.floor(ui.measureText(scTag).x * 0.5), iy + ih - 24))
+      ui.textColored(scTag, rgbm(0.66, 0.86, 1.00, 0.85 * stageFade))
+      ui.popFont()
+    else
+      -- STAGE 2: Fade-In-From-Distorted-Blur PlayStation 2 Logo on Pure Black
+      local bp = (p - 0.58) / 0.42
+      local bAlpha = (bp < 0.22) and (bp / 0.22) or ((bp > 0.82) and ((1.0 - bp) / 0.18) or 1.0)
+      local blurAmt = math.pow(math.max(0, 1.0 - math.min(1, bp * 1.65)), 2.2)
+      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.0, 0.0, 0.0, 0.98 * bAlpha), 4)
+
+      local logoTxt = "PlayStation 2"
+      local subTxt = bootBrand .. "  //  SYSTEM READY"
+      ui.pushFont((iw >= 360) and ui.Font.Huge or ui.Font.Title)
+      local lM = ui.measureText(logoTxt)
+      local lx = cxMid - math.floor(lM.x * 0.5)
+      local ly = cyMid - math.floor(lM.y * 0.5) - 6
+
+      -- Multi-tap distorted horizontal smear echoes converging into crisp focus
+      local taps = 6
+      for k = taps, 1, -1 do
+        local spread = blurAmt * (k * 9.5)
+        local waveY = math.sin(bp * 26.0 + k * 1.7) * (blurAmt * 4.0)
+        local ghostA = (0.14 + (1.0 - blurAmt) * 0.06) * bAlpha
+        ui.setCursor(vec2(lx - spread, ly + waveY))
+        ui.textColored(logoTxt, rgbm(0.18, 0.62, 1.00, ghostA))
+        ui.setCursor(vec2(lx + spread, ly - waveY))
+        ui.textColored(logoTxt, rgbm(0.42, 0.86, 1.00, ghostA))
+      end
+
+      -- Sharp focal logo layer
+      local sharpA = math.max(0.15, 1.0 - blurAmt * 0.75) * bAlpha
+      ui.setCursor(vec2(lx, ly))
+      ui.textColored(logoTxt, rgbm(0.95, 0.98, 1.00, sharpA))
+      ui.popFont()
+
+      ui.pushFont(ui.Font.Monospace)
+      ui.setCursor(vec2(cxMid - math.floor(ui.measureText(subTxt).x * 0.5), ly + lM.y + 8))
+      ui.textColored(subTxt, rgbm(0.32, 0.74, 1.00, sharpA * 0.9))
+      ui.popFont()
     end
-    ui.drawRectFilled(vec2(ix + 14, iy + ih - 16), vec2(ix + iw - 14, iy + ih - 13), sDim, 1)
-    ui.drawRectFilled(vec2(ix + 14, iy + ih - 16), vec2(ix + 14 + math.floor((iw - 28) * math.min(1, p * 1.35)), iy + ih - 13), sBlue, 1)
-    ui.popFont()
+    ui.popClipRect()
 
   else
     local ease = 1.0 - math.pow(1.0 - math.min(1, p * 1.4), 3)
