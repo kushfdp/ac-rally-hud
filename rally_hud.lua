@@ -19,6 +19,14 @@ local appLoaderState = {
   lastReactMs = nil,
   bestReactMs = nil
 }
+local weatherForecastState = {
+  lastWeatherId = -1,
+  predictedId = 15,
+  predictedProb = 32,
+  runnerUpId = 31,
+  runnerUpProb = 27,
+  etaMins = 18
+}
 local socialSelectedCarIdx = 0
 local licWinOpen, licWinPos, licDragging, licDragOffset = false, vec2(564, 180), false, vec2(0, 0)
 local licCompareMode, selectedLicenseProf, myCachedProf, licScrollY = false, nil, nil, 0
@@ -4686,13 +4694,254 @@ local function drawAppLoaderPage(winSize, viewTop, viewBot, viewH, btnH, smallLi
 end
 
 
+local MARKOV_TRANSITIONS = {
+  -- 15: Clear
+  [15] = { gate = "HOME BASE // BREEZY SUN", risk = "LOW", edges = { { 15, 3.8 }, { 31, 3.2 }, { 16, 2.2 }, { 17, 1.5 }, { 21, 0.6 }, { 19, 0.6 } } },
+  -- 31: Windy
+  [31] = { gate = "HOME BASE // NORTHERN BREEZE", risk = "LOW", edges = { { 15, 3.2 }, { 16, 2.5 }, { 31, 2.3 }, { 17, 1.5 }, { 19, 0.5 } } },
+  -- 21: Mist
+  [21] = { gate = "MORNING MIST // BURN-OFF", risk = "LOW", edges = { { 15, 3.0 }, { 16, 3.0 }, { 20, 1.5 } } },
+  -- 20: Fog
+  [20] = { gate = "DENSE FOG // LOW VISIBILITY", risk = "MED", edges = { { 16, 4.0 }, { 21, 2.0 }, { 9, 0.03 }, { 12, 0.03 } } },
+  -- 17: ScatteredClouds (Gate 1: 80% Rain / 20% Passing Clouds)
+  [17] = { gate = "GATE 1 // RAIN FRONT (80% WET)", risk = "HIGH", edges = { { 6, 5.0 }, { 8, 3.0 }, { 16, 2.0 } } },
+  -- 6: LightRain
+  [6]  = { gate = "WET STAGE // LIGHT RAIN", risk = "HIGH", edges = { { 16, 7.5 }, { 8, 2.5 } } },
+  -- 8: HeavyRain
+  [8]  = { gate = "WET STAGE // HEAVY DOWNPOUR", risk = "HIGH", edges = { { 16, 6.5 }, { 0, 2.0 }, { 6, 1.5 } } },
+  -- 19: OvercastClouds (Gate 2: ~84% Thunderstorm / ~15% Passing)
+  [19] = { gate = "GATE 2 // STORM FRONT (84% THUNDER)", risk = "HIGH", edges = { { 0, 5.5 }, { 2, 3.0 }, { 16, 1.5 }, { 9, 0.04 }, { 12, 0.04 } } },
+  -- 0: LightThunderstorm
+  [0]  = { gate = "STORM CELL // LIGHT THUNDER", risk = "HIGH", edges = { { 16, 7.5 }, { 2, 2.5 } } },
+  -- 2: HeavyThunderstorm
+  [2]  = { gate = "SEVERE STORM // HEAVY THUNDER", risk = "HIGH", edges = { { 16, 8.0 }, { 0, 2.0 } } },
+  -- 16: FewClouds (Gate 3: Sole Exit Back to Sunny/Windy - 75%)
+  [16] = { gate = "GATE 3 // CLEARING EXIT (75% SUN)", risk = "LOW", edges = { { 15, 4.0 }, { 31, 3.5 }, { 16, 1.6 }, { 17, 0.7 }, { 0, 0.2 } } },
+  -- 9 / 12: Rare Snow / Sleet Fluke
+  [9]  = { gate = "COLD FLUKE // LIGHT SNOW", risk = "HIGH", edges = { { 16, 1.0 } } },
+  [12] = { gate = "COLD FLUKE // LIGHT SLEET", risk = "HIGH", edges = { { 16, 1.0 } } }
+}
+
+local function degToCompass(deg)
+  local dirs = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" }
+  local idx = (math.floor(((deg % 360) + 22.5) / 45) % 8) + 1
+  return dirs[idx] or "N"
+end
+
+local function rollMarkovForecast(curW, forceReroll)
+  local node = MARKOV_TRANSITIONS[curW] or MARKOV_TRANSITIONS[15]
+  local totalW = 0
+  for _, e in ipairs(node.edges) do totalW = totalW + e[2] end
+  if totalW <= 0 then return node end
+
+  if forceReroll or weatherForecastState.lastWeatherId ~= curW then
+    weatherForecastState.lastWeatherId = curW
+    local r = math.random() * totalW
+    local acc, picked = 0, node.edges[1]
+    for _, e in ipairs(node.edges) do
+      acc = acc + e[2]
+      if r <= acc then picked = e break end
+    end
+    local second = (picked == node.edges[1] and node.edges[2]) or node.edges[1]
+    weatherForecastState.predictedId = picked[1]
+    weatherForecastState.predictedProb = math.max(1, math.floor((picked[2] / totalW) * 100 + 0.5))
+    weatherForecastState.runnerUpId = second and second[1] or picked[1]
+    weatherForecastState.runnerUpProb = second and math.max(1, math.floor((second[2] / totalW) * 100 + 0.5)) or 0
+    weatherForecastState.etaMins = math.random(7, 24)
+  end
+  return node
+end
+
+local function getTrackBriefingData()
+  local sim = ac.getSim()
+  local trkName = "Unknown Stage"
+  pcall(function()
+    if ac.getTrackName then trkName = ac.getTrackName() or getTrackKeySafe() end
+  end)
+  local wType, nextWType, wTrans = 15, 15, 0
+  local gripPct, ambT, roadT, windSpd, windDeg = 100, 16, 20, 0, 0
+  local clockStr = "12:00"
+  pcall(function()
+    if sim then
+      wType = sim.weatherType or 15
+      nextWType = sim.nextWeatherType or wType
+      wTrans = sim.weatherTransition or 0
+      gripPct = math.floor(((sim.roadGrip or 1.0) * 100) + 0.5)
+      ambT = math.floor((sim.ambientTemperature or 16) + 0.5)
+      roadT = math.floor((sim.roadTemperature or 20) + 0.5)
+      windSpd = math.floor((sim.windSpeedKmh or 0) + 0.5)
+      windDeg = math.floor((sim.windDirectionDeg or 0) + 0.5)
+      if sim.time then
+        local mins = math.floor((sim.time / 60) % 1440)
+        clockStr = string.format("%02d:%02d", math.floor(mins / 60), mins % 60)
+      end
+    end
+  end)
+  local node = rollMarkovForecast(wType, false)
+  return {
+    trackName = trkName,
+    trackId = getTrackKeySafe(),
+    clock = clockStr,
+    grip = gripPct,
+    ambTemp = ambT,
+    roadTemp = roadT,
+    windSpeed = windSpd,
+    windDir = degToCompass(windDeg),
+    windDeg = windDeg,
+    curWeather = wType,
+    nextWeather = nextWType,
+    transition = wTrans,
+    node = node,
+    forecast = weatherForecastState
+  }
+end
 local function drawTrackInfoPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
-  drawSkeletonStubPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap,
-    "TRACK INFO // SURFACE & MARKOV WEATHER FORECAST",
-    {
-      "Skeleton module wired and ready.",
-      "Next: Live grip/temps/spline + RandomWeatherPlugin Markov forecast."
-    }, t)
+  local info = getTrackBriefingData()
+  local tr = getActiveThemeRenderer()
+  if isThemeFxEnabled() and tr and tr.trackInfoPage then
+    tr.trackInfoPage(vec2(winPos.x + 12, viewTop), vec2(winWidth - 24, viewH), info, t)
+    drawPageChrome(winSize, t)
+    return
+  end
+
+  local inView = isHovered(winPos.x, viewTop, winSize.x, viewH)
+  if inView and maxScrollY > 0 and ui.mouseWheel then
+    local mw = ui.mouseWheel()
+    local wy = (type(mw) == "number") and mw or (mw and mw.y or 0)
+    if wy ~= 0 then
+      scrollY = math.max(0, math.min(maxScrollY, scrollY - wy * 28))
+    end
+  end
+  scrollY = math.max(0, math.min(maxScrollY, scrollY))
+
+  local sbPad = (maxScrollY > 0) and 8 or 0
+  local sx, sy, sw = winPos.x + 12, viewTop + 2 - scrollY, winWidth - 24 - sbPad
+  local barRad = math.max(0, t.radius - 2)
+  local smallBtnH = math.max(22, math.ceil(smallLineH) + 8)
+  local lineStep = math.ceil(smallLineH) + 4
+
+  ui.pushClipRect(vec2(winPos.x + 2, viewTop), vec2(winPos.x + winSize.x - 2, viewBot), true)
+
+  -- 1. STAGE SURFACE & CONDITIONS CARD
+  local kpiH = 48
+  local surfCardH = 26 + kpiH + lineStep + 14
+  drawAccentCard(sx, sy, sw, surfCardH, t)
+  local ix, iw = sx + 10, sw - 20
+
+  pushFontStyle("small")
+  ui.setCursor(vec2(ix, sy + 5))
+  ui.textColored("STAGE // " .. string.upper(info.trackName), t.cardTitle)
+  local clkTxt = "LOCAL TIME: " .. info.clock
+  ui.setCursor(vec2(ix + iw - ui.measureText(clkTxt).x, sy + 5))
+  ui.textColored(clkTxt, t.titleText)
+  popFontStyle()
+
+  local kY = sy + 24
+  local kW = math.floor((iw - 18) / 4)
+  local gripCol = (info.grip >= 96) and t.gainText or ((info.grip >= 90) and t.accent or t.gapText)
+  local kpis = {
+    { lbl = "TRACK GRIP", val = tostring(info.grip) .. "%", col = gripCol },
+    { lbl = "ROAD TEMP",  val = tostring(info.roadTemp) .. "°C", col = t.titleText },
+    { lbl = "AIR TEMP",   val = tostring(info.ambTemp) .. "°C", col = t.textPrimary },
+    { lbl = "WIND",       val = string.format("%d %s", info.windSpeed, info.windDir), col = t.accent }
+  }
+  for idx, k in ipairs(kpis) do
+    local kx = ix + (idx - 1) * (kW + 6)
+    ui.drawRectFilled(vec2(kx, kY), vec2(kx + kW, kY + kpiH), t.btnBg, barRad)
+    ui.drawRectFilled(vec2(kx, kY), vec2(kx + kW, kY + 2), k.col, 0)
+    pushFontStyle("title")
+    ui.setCursor(vec2(kx + math.max(3, math.floor((kW - ui.measureText(k.val).x) * 0.5)), kY + 5))
+    ui.textColored(k.val, k.col)
+    popFontStyle()
+    pushFontStyle("small")
+    ui.setCursor(vec2(kx + math.max(3, math.floor((kW - ui.measureText(k.lbl).x) * 0.5)), kY + 30))
+    ui.textColored(k.lbl, t.textMuted)
+    popFontStyle()
+  end
+
+  local footY = kY + kpiH + 6
+  pushFontStyle("small")
+  local gripNote = (info.grip < 92) and "Low surface grip — brake early & watch standing water."
+    or ((info.roadTemp >= 32) and "Warm tarmac — peak tire bite on soft/medium compounds."
+    or "Balanced surface conditions — steady grip across stage.")
+  ui.setCursor(vec2(ix, footY))
+  ui.textColored(gripNote, t.textMuted)
+  popFontStyle()
+
+  -- 2. MARKOV-CHAIN WEATHERFX RADAR & FORECAST CARD
+  local curY = sy + surfCardH + gap
+  local wxCardH = 126
+  drawAccentCard(sx, curY, sw, wxCardH, t)
+
+  pushFontStyle("small")
+  ui.setCursor(vec2(ix, curY + 5))
+  ui.textColored("WEATHERFX RADAR // " .. info.node.gate, t.cardTitle)
+  if drawBtn(vec2(ix + iw - 78, curY + 3), vec2(78, 20), "Re-Scan", false, "small") then
+    rollMarkovForecast(info.curWeather, true)
+  end
+  popFontStyle()
+
+  local isBlending = (info.transition > 0.02 and info.nextWeather ~= info.curWeather)
+  local curLbl = weatherLabel(info.curWeather)
+  local nextLbl = isBlending and weatherLabel(info.nextWeather) or weatherLabel(info.forecast.predictedId)
+  local riskCol = (info.node.risk == "HIGH") and t.gapText or ((info.node.risk == "MED") and t.accent or t.gainText)
+
+  local boxY = curY + 26
+  local halfW = math.floor((iw - gap) / 2)
+  ui.drawRectFilled(vec2(ix, boxY), vec2(ix + halfW, boxY + 52), t.btnBg, barRad)
+  ui.drawRectFilled(vec2(ix + halfW + gap, boxY), vec2(ix + iw, boxY + 52), t.btnBg, barRad)
+
+  pushFontStyle("small")
+  ui.setCursor(vec2(ix + 8, boxY + 5))
+  ui.textColored("NOW ON STAGE", t.textMuted)
+  ui.setCursor(vec2(ix + halfW + gap + 8, boxY + 5))
+  ui.textColored(isBlending and "TRANSITIONING TO" or "NEXT UP FORECAST", riskCol)
+  popFontStyle()
+
+  pushFontStyle("title")
+  ui.setCursor(vec2(ix + 8, boxY + 22))
+  ui.textColored(curLbl, t.titleText)
+  ui.setCursor(vec2(ix + halfW + gap + 8, boxY + 22))
+  ui.textColored(nextLbl, riskCol)
+  popFontStyle()
+
+  -- Transition Progress Bar or Markov Probability Outlook
+  local barY = boxY + 58
+  pushFontStyle("small")
+  if isBlending then
+    local pct = math.max(0, math.min(1, info.transition))
+    local remSec = math.floor((1.0 - pct) * 660)
+    ui.drawRectFilled(vec2(ix, barY), vec2(ix + iw, barY + 8), t.btnBg, 2)
+    ui.drawRectFilled(vec2(ix, barY), vec2(ix + math.floor(iw * pct), barY + 8), riskCol, 2)
+    ui.setCursor(vec2(ix, barY + 11))
+    ui.textColored(string.format("FRONT MOVING IN: %d%% COMPLETE (~%dm %02ds remaining)", math.floor(pct * 100), math.floor(remSec / 60), remSec % 60), t.textPrimary)
+  else
+    local fc = info.forecast
+    local altLbl = weatherLabel(fc.runnerUpId)
+    ui.setCursor(vec2(ix, barY + 2))
+    ui.textColored(string.format("OUTLOOK (~%d min window):  %s (%d%%)   |   Alt: %s (%d%%)", fc.etaMins, nextLbl, fc.predictedProb, altLbl, fc.runnerUpProb), t.textPrimary)
+    ui.setCursor(vec2(ix, barY + 2 + lineStep))
+    ui.textColored("Transition blend duration: 7–15 min once weather shift triggers.", t.textMuted)
+  end
+  popFontStyle()
+
+  curY = curY + wxCardH + gap
+  if drawBtn(vec2(sx, curY), vec2(sw, btnH), "< Back to [RACE] MENU", true, "main") then
+    navigateToPage("menu")
+  end
+
+  local totalH = (curY + btnH + 8 + scrollY) - viewTop
+  maxScrollY = math.max(0, totalH - viewH)
+  ui.popClipRect()
+
+  if maxScrollY > 0 then
+    local sbX = winPos.x + winSize.x - 7
+    local thumbH = math.max(18, viewH * (viewH / totalH))
+    local thumbY = viewTop + (scrollY / maxScrollY) * (viewH - thumbH)
+    ui.drawRectFilled(vec2(sbX, viewTop), vec2(sbX + 4, viewBot), t.cardBg, 2)
+    ui.drawRectFilled(vec2(sbX, thumbY), vec2(sbX + 4, thumbY + thumbH), t.accent, 2)
+  end
+  drawPageChrome(winSize, t)
 end
 
 local function drawHelpPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
