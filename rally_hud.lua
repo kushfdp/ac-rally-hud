@@ -1699,7 +1699,7 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
       ui.drawRect(vec2(bx, by), vec2(bx + boxW, by + 60), apxGlow, 3, 1.2)
       ui.pushFont(ui.Font.Monospace)
       ui.setCursor(vec2(bx + 12, by + 8))
-      ui.textColored(bootBrand .. "  [APEXi RSM]", apxGlow)
+      ui.textColored(bootBrand .. "  APEXi RSM", apxGlow)
       ui.popFont()
       local bars = 16
       local lit = math.floor(math.min(1, p * 1.35) * bars)
@@ -1746,10 +1746,10 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
 
       ui.pushFont(ui.Font.Monospace)
       ui.setCursor(vec2(bx + 74, by + 10))
-      ui.textColored(bootBrand .. " // MOBILE ES", vfdDim)
+      ui.textColored(bootBrand .. "       // SONY XTL", vfdDim)
 
       local statusTxt = (p < 0.35) and "VFD CHECK  [DSP ON]"
-        or ((p < 0.72) and "STAGE TUNER  LOCKED" or "SYSTEM READY")
+        or ((p < 0.72) and "TELEMETRY SYSTEMS LOCKED" or "SYSTEM READY")
       ui.setCursor(vec2(bx + 12, by + 30))
       ui.textColored(statusTxt, vfdBright)
       ui.popFont()
