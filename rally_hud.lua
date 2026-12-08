@@ -1672,41 +1672,69 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
       end
 
     elseif bStyle == "motec" then
+      -- 90s WRC MoTeC ADL-800 Pit-Lane Dash Logger: SLM Shift-Tree + Sensor Zero-Calibration
       local lcdFg  = rgbm(0.45, 0.98, 0.52, alpha)
       local lcdDim = rgbm(0.16, 0.42, 0.20, alpha * 0.65)
-      local shiftR = rgbm(1.00, 0.28, 0.24, alpha)
-      local shiftA = rgbm(1.00, 0.76, 0.18, alpha)
+      local slmGrn = rgbm(0.30, 0.96, 0.44, alpha)
+      local slmAmb = rgbm(1.00, 0.76, 0.16, alpha)
+      local slmRed = rgbm(1.00, 0.26, 0.22, alpha)
+
       ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.03, 0.08, 0.04, 0.95 * alpha), 2)
       ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), lcdFg, 2, 1.5)
-      local leds = 12
-      local ledW = math.floor((iw - 24 - (leds - 1) * 5) / leds)
-      local sweepIdx = math.floor(math.min(1, p * 1.45) * leds)
-      for l = 1, leds do
-        local lx = ix + 12 + (l - 1) * (ledW + 5)
-        local onCol = (l > 9) and shiftR or ((l > 6) and shiftA or lcdFg)
-        ui.drawRectFilled(vec2(lx, iy + 8), vec2(lx + ledW, iy + 16), (l <= sweepIdx) and onCol or lcdDim, 2)
+
+      -- External 10-LED Shift Light Module (SLM): sweeps up, double-flashes redline, drops to 0
+      local leds = 10
+      local ledW = math.floor((iw - 28 - (leds - 1) * 5) / leds)
+      local litCount = 0
+      if p < 0.40 then
+        litCount = math.floor((p / 0.40) * leds + 0.5)
+      elseif p < 0.68 then
+        local flashOn = (math.floor((p - 0.40) * 18) % 2 == 0)
+        litCount = flashOn and leds or 0
+      else
+        litCount = math.max(0, math.floor((1.0 - (p - 0.68) / 0.22) * leds + 0.5))
       end
+      for l = 1, leds do
+        local lx = ix + 14 + (l - 1) * (ledW + 5)
+        local onCol = (l >= 8) and slmRed or ((l >= 5) and slmAmb or slmGrn)
+        ui.drawRectFilled(vec2(lx, iy + 8), vec2(lx + ledW, iy + 16), (l <= litCount) and onCol or lcdDim, 2)
+      end
+
+      -- Classic MoTeC bordered LCD header & PAGE 1: STAGE badge
+      ui.drawLine(vec2(ix + 10, iy + 22), vec2(ix + iw - 10, iy + 22), lcdDim, 1)
       ui.pushFont(ui.Font.Monospace)
-      ui.setCursor(vec2(ix + 14, iy + 24))
-      ui.textColored(bootBrand .. "  [MoTeC ADL-800]", lcdFg)
-      local checks = {
-        { t = 0.15, lbl = "SRAM 2048KB ..... OK" },
-        { t = 0.35, lbl = "CAN-BUS 1MBPS ... LOCKED" },
-        { t = 0.55, lbl = "9-SEC SPLINE .... SYNCED" },
-        { t = 0.72, lbl = "TELEMETRY LOG ... ARMED" }
+      ui.setCursor(vec2(ix + 14, iy + 26))
+      ui.textColored(bootBrand .. "  [MoTeC ADL]", lcdFg)
+      local pgTxt = (p < 0.72) and "CAL: ZEROING" or "PAGE 1: STAGE"
+      local pgW = ui.measureText(pgTxt).x
+      ui.setCursor(vec2(ix + iw - pgW - 14, iy + 26))
+      ui.textColored(pgTxt, (p < 0.72) and slmAmb or lcdFg)
+
+      -- Live rolling hex SRAM counter + 3 analog sensor zero-point sweeps
+      local hexVal = math.min(0x7FFF, math.floor(p * 1.4 * 0x7FFF))
+      ui.setCursor(vec2(ix + 14, iy + 46))
+      ui.textColored(string.format("SRAM 0x%04X  |  CAN 1MBPS: %s", hexVal, (p > 0.35) and "OK" or "SYNC"), lcdDim)
+
+      local calSweep = (p < 0.55) and math.sin((p / 0.55) * math.pi) or 0
+      local chs = {
+        { lbl = "TPS", val = string.format("%3d%%", math.floor(calSweep * 100)) },
+        { lbl = "MAP", val = string.format("%.2fb", calSweep * 2.40) },
+        { lbl = "SPD", val = string.format("%3d", math.floor(calSweep * 220)) }
       }
-      for idx, chk in ipairs(checks) do
-        local cy = iy + 44 + (idx - 1) * 16
-        if cy < iy + ih - 32 then
-          local ready = p >= chk.t
-          ui.setCursor(vec2(ix + 14, cy))
-          ui.textColored(ready and ("[+] " .. chk.lbl) or ("[ ] " .. string.sub(chk.lbl, 1, 14) .. "..."), ready and lcdFg or lcdDim)
+      local colSpan = math.floor((iw - 28) / 3)
+      local chY = iy + 66
+      if chY < iy + ih - 24 then
+        for i, ch in ipairs(chs) do
+          local cx = ix + 14 + (i - 1) * colSpan
+          ui.drawRect(vec2(cx, chY), vec2(cx + colSpan - 8, chY + 26), lcdDim, 1, 1)
+          ui.setCursor(vec2(cx + 6, chY + 3))
+          ui.textColored(ch.lbl, lcdDim)
+          ui.setCursor(vec2(cx + 6, chY + 14))
+          ui.textColored(ch.val, lcdFg)
         end
       end
       ui.popFont()
-      local barY = iy + ih - 26
-      ui.drawRect(vec2(ix + 14, barY), vec2(ix + iw - 14, barY + 8), lcdDim, 1, 1)
-      ui.drawRectFilled(vec2(ix + 16, barY + 2), vec2(ix + 16 + math.floor((iw - 32) * math.min(1, p * 1.25)), barY + 6), lcdFg, 1)
+
 
     elseif bStyle == "hks" then
       local hksMag = rgbm(0.92, 0.24, 0.72, alpha)
