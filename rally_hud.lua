@@ -3185,26 +3185,41 @@ THEME_RENDERERS.sony = {
     ui.drawRect(stPos, stPos + vec2(contentW, stripH), t.winBorder, 3, 1.2)
     ui.drawRectFilled(vec2(x0 + 2, y0 + 1), vec2(x0 + contentW - 2, y0 + 3), t.accent, 1)
 
-    -- Left Pod: PS2 64k-Demoscene 3D Flat-Shaded Crystal Polyhedron (Emotion Engine GS Tribute)
+    -- Left Pod: PS2 64k-Demoscene 3D Flat-Shaded Crystal Polyhedron + Crash Shock Easter Egg
+    local cC = ac.getCar(0)
+    local hitDepth = (cC and cC.collisionDepth) and ((cC.collisionDepth + 0) > 0.002) or false
+    local hardImpact = (cC and cC.acceleration) and (((cC.acceleration.z or 0) + 0) < -2.4) or false
+    if hitDepth or hardImpact then
+      animState.sonyCrashUntil = (timer or 0) + 0.65
+    end
+    local shockRem = math.max(0, (animState.sonyCrashUntil or 0) - (timer or 0))
+    local shockFrac = math.min(1.0, shockRem / 0.65)
+    local shakeX = (shockFrac > 0) and (math.sin((timer or 0) * 78.0) * 4.5 * shockFrac) or 0
+    local shakeY = (shockFrac > 0) and (math.cos((timer or 0) * 63.0) * 3.5 * shockFrac) or 0
+    local redFlash = (shockFrac > 0.45) and ((shockFrac - 0.45) / 0.55) or 0
+
     local podW = math.max(82, stripH + 10)
     local podPos = vec2(x0 + 5, y0 + 5)
     local podEnd = vec2(x0 + podW, y0 + stripH - 5)
-    ui.drawRectFilled(podPos, podEnd, rgbm(0.006, 0.012, 0.042, 0.96), 2)
-    ui.drawRect(podPos, podEnd, rgbm(0.26, 0.68, 1.00, 0.62), 2, 1.0)
-    ui.drawLine(vec2(podEnd.x - 10, podPos.y), vec2(podEnd.x, podPos.y + 10), rgbm(0.26, 0.68, 1.00, 0.45), 1.0)
+    local podBorder = (redFlash > 0) and rgbm(0.98, 0.18, 0.26, 0.85) or rgbm(0.26, 0.68, 1.00, 0.62)
+    ui.drawRectFilled(podPos, podEnd, (redFlash > 0) and rgbm(0.12 * redFlash, 0.01, 0.03, 0.96) or rgbm(0.006, 0.012, 0.042, 0.96), 2)
+    ui.drawRect(podPos, podEnd, podBorder, 2, 1.0)
+    ui.drawLine(vec2(podEnd.x - 10, podPos.y), vec2(podEnd.x, podPos.y + 10), podBorder, 1.0)
 
-    local cC = ac.getCar(0)
     local spinT = (timer or 0) * 0.85
     local breath = 0.5 + 0.5 * math.sin((timer or 0) * 1.05)
     local isLive = telRec.active and true or false
-    local ax, ay, az = 0.38 + math.sin(spinT * 0.45) * 0.18, spinT * 1.15, 0.22
+    local ax = 0.38 + math.sin(spinT * 0.45) * 0.18 + shakeY * 0.08
+    local ay = spinT * 1.15 + shakeX * 0.08
+    local az = 0.22 + shakeX * 0.05
     local cx3, sx3 = math.cos(ax), math.sin(ax)
     local cy3, sy3 = math.cos(ay), math.sin(ay)
     local cz3, sz3 = math.cos(az), math.sin(az)
 
-    local pCx = podPos.x + (podEnd.x - podPos.x) * 0.5
-    local pCy = podPos.y + (podEnd.y - podPos.y) * 0.5
+    local pCx = podPos.x + (podEnd.x - podPos.x) * 0.5 + shakeX
+    local pCy = podPos.y + (podEnd.y - podPos.y) * 0.5 + shakeY
     local scaleR = math.min(podEnd.x - podPos.x, podEnd.y - podPos.y) * 0.34
+
 
     -- Calm PS2 BIOS meditative radial halo (6s breath cycle)
     ui.drawCircleFilled(vec2(pCx, pCy), scaleR * 1.18, rgbm(0.12, 0.42, 0.96, 0.12 + breath * 0.08), 18)
@@ -3255,9 +3270,11 @@ THEME_RENDERERS.sony = {
         local ny = (p1.vy + p2.vy + p3.vy) / 3
         local nz = (p1.vz + p2.vz + p3.vz) / 3
         local shade = math.max(0.20, math.min(1.0, (-nx * 0.45 - ny * 0.65 + nz * 0.60) * 0.55 + 0.52))
-        local fCol = isLive
-          and rgbm(0.16 + shade * 0.54, 0.44 + shade * 0.52, 0.88 + shade * 0.12, 0.88)
-          or  rgbm(0.08 + shade * 0.36, 0.30 + shade * 0.52, 0.76 + shade * 0.24, 0.84)
+        local fCol = (redFlash > 0)
+          and rgbm(0.65 + shade * 0.35, 0.10 + shade * 0.18, 0.18 + shade * 0.22, 0.90)
+          or (isLive
+            and rgbm(0.16 + shade * 0.54, 0.44 + shade * 0.52, 0.88 + shade * 0.12, 0.88)
+            or  rgbm(0.08 + shade * 0.36, 0.30 + shade * 0.52, 0.76 + shade * 0.24, 0.84))
         ui.pathClear()
         ui.pathLineTo(vec2(p1.x, p1.y))
         ui.pathLineTo(vec2(p2.x, p2.y))
