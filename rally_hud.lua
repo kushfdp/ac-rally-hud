@@ -2224,6 +2224,132 @@ THEME_RENDERERS.alpine = {
       drawBuiltinBootBench(x0, y0 + 4, w, 22, 6, t); maxScrollY = 0; return
     end
 
+    local total = #registry
+    local selIdx = appLoaderState.alpineIdx or 1
+    if selIdx < 1 or selIdx > total then selIdx = 1 end
+    appLoaderState.alpineIdx = selIdx
+    local curAnim = appLoaderState.alpineAnim or selIdx
+    local dt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
+    -- Subtle 2001 head-unit DSP micro-hesitation on initial sweep, then smooth glide
+    local diff = selIdx - curAnim
+    if math.abs(diff) > 0.005 then
+      local spd = (math.abs(diff) > 0.65) and 4.2 or 9.5
+      curAnim = curAnim + diff * math.min(1, dt * spd)
+    else
+      curAnim = selIdx
+    end
+    appLoaderState.alpineAnim = curAnim
+    -- Quantize slightly for authentic 30fps head-unit LCD cadence
+    local dispPos = math.floor(curAnim * 24 + 0.5) / 24
+
+    pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 4, y0 + 4))
+    ui.textColored("ALPINE AI-NET // REVOLVING MEDIA DECK", alpAmb)
+    local idxTxt = string.format("DISC %02d / %02d", selIdx, total)
+    ui.setCursor(vec2(x0 + w - ui.measureText(idxTxt).x - 4, y0 + 4))
+    ui.textColored(idxTxt, t.accent)
+    popFontStyle()
+
+    -- Revolving Coverflow Stage
+    local stageY = y0 + 24
+    local stageH = h - 86
+    local cxMid = x0 + math.floor(w * 0.5)
+    local cyMid = stageY + math.floor(stageH * 0.48)
+
+    local function drawAppVectorIcon(icCx, icCy, r, idx, col, hiCol)
+      if idx == 1 then
+        for l = -2, 2 do
+          ui.drawCircleFilled(vec2(icCx + l * (r * 0.44), icCy), r * 0.16, (l == 2) and hiCol or col, 10)
+        end
+      elseif idx == 2 then
+        ui.drawRect(vec2(icCx - r * 0.65, icCy - r * 0.48), vec2(icCx + r * 0.65, icCy + r * 0.35), col, 2, 1.5)
+        ui.drawLine(vec2(icCx - r * 0.3, icCy + r * 0.52), vec2(icCx + r * 0.3, icCy + r * 0.52), hiCol, 2.0)
+      elseif idx == 3 then
+        ui.drawCircle(vec2(icCx, icCy), r * 0.58, col, 16, 1.3)
+        ui.drawCircleFilled(vec2(icCx + r * 0.22, icCy - r * 0.15), r * 0.20, hiCol, 10)
+      elseif idx == 4 then
+        ui.drawLine(vec2(icCx - r * 0.6, icCy + r * 0.3), vec2(icCx - r * 0.1, icCy - r * 0.35), col, 1.8)
+        ui.drawLine(vec2(icCx - r * 0.1, icCy - r * 0.35), vec2(icCx + r * 0.6, icCy + r * 0.1), hiCol, 1.8)
+      else
+        ui.drawRect(vec2(icCx - r * 0.6, icCy - r * 0.35), vec2(icCx + r * 0.6, icCy + r * 0.35), col, 3, 1.4)
+        ui.drawCircleFilled(vec2(icCx + r * 0.28, icCy), r * 0.14, hiCol, 8)
+      end
+    end
+
+    -- Draw back-to-front by distance from dispPos so center card always overlaps neighbors
+    local order = {}
+    for i = 1, total do table.insert(order, i) end
+    table.sort(order, function(a, b) return math.abs(a - dispPos) > math.abs(b - dispPos) end)
+
+    for _, idx in ipairs(order) do
+      local off = idx - dispPos
+      if math.abs(off) <= 2.2 then
+        local absO = math.abs(off)
+        local sc = math.max(0.55, 1.0 - absO * 0.26)
+        local cW = math.floor(math.min(w * 0.54, 240) * sc)
+        local cH = math.floor(stageH * 0.86 * sc)
+        local cardCx = cxMid + off * (w * 0.30)
+        local p0 = vec2(cardCx - cW * 0.5, cyMid - cH * 0.5)
+        local p1 = vec2(cardCx + cW * 0.5, cyMid + cH * 0.5)
+        local isCenter = absO < 0.35
+        local fade = math.max(0.30, 1.0 - absO * 0.38)
+
+        ui.drawRectFilled(p0, p1, rgbm(0.02, 0.05, 0.12, 0.94 * fade), 4)
+        ui.drawRect(p0, p1, isCenter and alpAmb or rgbm(t.accent.r, t.accent.g, t.accent.b, 0.70 * fade), 4, isCenter and 1.5 or 1.0)
+        ui.drawRectFilled(vec2(p0.x + 2, p0.y + 1), vec2(p1.x - 2, p0.y + 3.5), isCenter and alpAmb or t.accent, 1)
+
+        local app = registry[idx]
+        drawAppVectorIcon(cardCx, p0.y + cH * 0.36, math.min(cW, cH) * 0.28, idx,
+          rgbm(t.accent.r, t.accent.g, t.accent.b, fade), rgbm(alpAmb.r, alpAmb.g, alpAmb.b, fade))
+
+        pushFontStyle(isCenter and "main" or "small")
+        local tLbl = app.title
+        while #tLbl > 6 and ui.measureText(tLbl).x > (cW - 12) do
+          tLbl = string.sub(tLbl, 1, #tLbl - 4) .. ".."
+        end
+        ui.setCursor(vec2(cardCx - math.floor(ui.measureText(tLbl).x * 0.5), p0.y + cH * 0.62))
+        ui.textColored(tLbl, isCenter and t.titleText or rgbm(t.textMuted.r, t.textMuted.g, t.textMuted.b, fade))
+        popFontStyle()
+
+        if isCenter then
+          pushFontStyle("small")
+          local dLbl = app.desc
+          while #dLbl > 8 and ui.measureText(dLbl).x > (cW - 14) do
+            dLbl = string.sub(dLbl, 1, #dLbl - 4) .. ".."
+          end
+          ui.setCursor(vec2(cardCx - math.floor(ui.measureText(dLbl).x * 0.5), p0.y + cH * 0.79))
+          ui.textColored(dLbl, t.accent)
+          popFontStyle()
+        elseif isHovered(p0.x, p0.y, cW, cH) and ui.mouseClicked(ui.MouseButton.Left) then
+          appLoaderState.alpineIdx = idx
+        end
+      end
+    end
+
+    -- Bottom Rotary Transport Bar: [< PREV] [LAUNCH DISC] [NEXT >] + [< SOURCE]
+    local navY = y0 + h - 54
+    local sideW = 72
+    local midW = w - (sideW * 2) - 12
+    if drawBtn(vec2(x0, navY), vec2(sideW, 24), "<< PREV", false, "small") then
+      appLoaderState.alpineIdx = ((selIdx - 2) % total) + 1
+    end
+    if drawBtn(vec2(x0 + sideW + 6, navY), vec2(midW, 24), "LOAD: " .. registry[selIdx].title, true, "small") then
+      local app = registry[selIdx]
+      if app.kind == "builtin" then
+        appLoaderState.activeBuiltin = app.id; appLoaderState.treePhase = "idle"
+      else
+        loadExternalApplet(app.module); activeAppletId = app.module; activeAppletTitle = app.title; navigateToPage("applet")
+      end
+    end
+    if drawBtn(vec2(x0 + w - sideW, navY), vec2(sideW, 24), "NEXT >>", false, "small") then
+      appLoaderState.alpineIdx = (selIdx % total) + 1
+    end
+    if drawBtn(vec2(x0, y0 + h - 24), vec2(w, 22), "< EJECT TO SOURCE MENU", false, "small") then
+      navigateToPage("menu")
+    end
+    maxScrollY = 0
+  end,
+
     pushFontStyle("small")
     ui.setCursor(vec2(x0 + 4, y0 + 4))
     ui.textColored("ALPINE AI-NET // 6-DISC UTILITY CHANGER", alpAmb)
