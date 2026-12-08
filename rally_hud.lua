@@ -160,30 +160,30 @@ local THEMES = {
   },
   defi = {
     name = "Defi-Link",
-    winBg = rgbm(0.04, 0.04, 0.05, 0.93),
-    winBorder = rgbm(0.52, 0.55, 0.62, 0.86),
-    cardBg = rgbm(0.08, 0.08, 0.10, 0.93),
-    rowAltBg = rgbm(1, 1, 1, 0.03),
-    rowHoverBg = rgbm(0.26, 0.22, 0.18, 0.68),
-    menuBg = rgbm(0.06, 0.06, 0.08, 0.99),
-    accent = rgbm(1.00, 0.48, 0.14, 1.00),
-    accentSoft = rgbm(1.00, 0.48, 0.14, 0.18),
-    titleText = rgbm(1.00, 1.00, 1.00, 1.00),
-    textPrimary = rgbm(0.95, 0.96, 0.98, 1.00),
-    textMuted = rgbm(0.64, 0.66, 0.72, 0.95),
-    btnBg = rgbm(0.10, 0.10, 0.12, 0.94),
-    btnHover = rgbm(0.20, 0.19, 0.22, 0.96),
-    btnActive = rgbm(0.28, 0.22, 0.18, 0.98),
-    btnBorder = rgbm(0.32, 0.34, 0.38, 0.78),
-    btnHoverBorder = rgbm(0.85, 0.52, 0.24, 0.92),
-    btnActiveBorder = rgbm(1.00, 0.56, 0.20, 0.98),
-    gapText = rgbm(1.00, 0.52, 0.22, 0.96),
-    fastBg = rgbm(0.14, 0.42, 0.24, 0.92),
-    fastText = rgbm(0.66, 1.00, 0.76, 1.00),
-    slowBg = rgbm(0.48, 0.18, 0.18, 0.92),
-    slowText = rgbm(1.00, 0.72, 0.70, 1.00),
-    idleBoxBg = rgbm(0.12, 0.12, 0.15, 0.92),
-    radius = 4, cardRadius = 3
+    winBg = rgbm(0.02, 0.02, 0.025, 0.94),
+    winBorder = rgbm(0.32, 0.34, 0.38, 0.86),
+    cardBg = rgbm(0.05, 0.05, 0.06, 0.94),
+    rowAltBg = rgbm(1, 1, 1, 0.025),
+    rowHoverBg = rgbm(0.20, 0.14, 0.12, 0.68),
+    menuBg = rgbm(0.03, 0.03, 0.04, 0.99),
+    accent = rgbm(1.00, 0.36, 0.14, 1.00),
+    accentSoft = rgbm(1.00, 0.36, 0.14, 0.18),
+    titleText = rgbm(0.98, 0.98, 1.00, 1.00),
+    textPrimary = rgbm(0.92, 0.93, 0.95, 1.00),
+    textMuted = rgbm(0.54, 0.56, 0.60, 0.95),
+    btnBg = rgbm(0.06, 0.06, 0.075, 0.95),
+    btnHover = rgbm(0.14, 0.13, 0.15, 0.96),
+    btnActive = rgbm(0.22, 0.14, 0.11, 0.98),
+    btnBorder = rgbm(0.22, 0.23, 0.26, 0.80),
+    btnHoverBorder = rgbm(0.85, 0.38, 0.18, 0.92),
+    btnActiveBorder = rgbm(1.00, 0.42, 0.16, 0.98),
+    gapText = rgbm(1.00, 0.42, 0.22, 0.96),
+    fastBg = rgbm(0.10, 0.36, 0.20, 0.92),
+    fastText = rgbm(0.64, 0.98, 0.74, 1.00),
+    slowBg = rgbm(0.44, 0.12, 0.12, 0.92),
+    slowText = rgbm(1.00, 0.68, 0.66, 1.00),
+    idleBoxBg = rgbm(0.07, 0.07, 0.085, 0.94),
+    radius = 2, cardRadius = 2
   },
   apexi = {
     name = "APEXi RSM",
@@ -1839,71 +1839,70 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
       ui.textColored("F-CON V PRO  |  EVC-IV  |  KNOCK AMP: ONLINE", hksPurp)
       ui.popFont()
       
-        elseif bStyle == "defi" then
-      -- Early-2000s Defi-Link BF "Black Face" Smoked-Glass Opening Ceremony
-      local glassP = math.min(1, p / 0.22)
-      local dWht   = rgbm(0.96, 0.98, 1.00, alpha * glassP)
-      local dRed   = rgbm(1.00, 0.22, 0.16, alpha * glassP)
-      local dAmb   = rgbm(1.00, 0.52, 0.14, alpha * glassP)
-      local dDim   = rgbm(0.24, 0.26, 0.30, alpha * glassP * 0.70)
+            elseif bStyle == "defi" then
+      -- 90s Defi-Link Display: Obsidian Dot-Matrix LCD + Daisy-Chain Sensor Bus Check
+      local dWht = rgbm(0.94, 0.95, 0.98, alpha)
+      local dAmb = rgbm(1.00, 0.36, 0.14, alpha)
+      local dDim = rgbm(0.24, 0.26, 0.30, alpha * 0.75)
 
-      -- Pitch-black smoked glass faceplate
-      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.015, 0.015, 0.02, 0.96 * alpha), 5)
-      ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.45, 0.48, 0.55, 0.75 * alpha), 5, 1.4)
+      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.015, 0.015, 0.02, 0.96 * alpha), 2)
+      ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), dDim, 2, 1.4)
 
-      -- Header bar
-      ui.pushFont(ui.Font.Title)
-      ui.setCursor(vec2(ix + 14, iy + 9))
-      ui.textColored("Defi-Link BF", dWht)
-      ui.popFont()
+      -- Top LCD Header + Blinking Cursor
+      local blink = (math.floor(p * 12) % 2 == 0) and "_" or " "
       ui.pushFont(ui.Font.Monospace)
-      ui.setCursor(vec2(ix + 138, iy + 12))
-      ui.textColored(bootBrand .. " // BLACK FACE", dAmb)
+      ui.setCursor(vec2(ix + 14, iy + 10))
+      ui.textColored("DEFI-LINK DISPLAY // " .. bootBrand, dWht)
+      local verTag = "ROM v1.98" .. blink
+      ui.setCursor(vec2(ix + iw - ui.measureText(verTag).x - 14, iy + 10))
+      ui.textColored(verTag, dAmb)
 
-      -- Ceremonial sweep up (0.15 -> 0.58) and smooth return to zero (0.58 -> 0.90)
-      local rawCer = 0
-      if p >= 0.12 and p < 0.56 then
-        rawCer = (p - 0.12) / 0.44
-      elseif p >= 0.56 and p < 0.90 then
-        rawCer = 1.0 - ((p - 0.56) / 0.34)
+      -- Full-width 90s ASCII / Block-Matrix Peak Waveform Strip
+      local waveY = iy + 30
+      local blocks = math.max(12, math.floor((iw - 28) / 10))
+      local bW = math.floor((iw - 28 - (blocks - 1) * 2) / blocks)
+      local scanHead = math.floor(math.min(1, p * 1.35) * blocks)
+      for b = 1, blocks do
+        local bx = ix + 14 + (b - 1) * (bW + 2)
+        local active = b <= scanHead
+        local col = (active and b > math.floor(blocks * 0.78)) and dAmb or (active and dWht or dDim)
+        ui.drawRectFilled(vec2(bx, waveY), vec2(bx + bW, waveY + 10), col, 0)
       end
-      local cer = rawCer * rawCer * (3.0 - 2.0 * rawCer) -- Smooth mechanical stepper curve
 
-      -- Twin full-height scalable analog BF dials (BOOST & TACHO)
-      local midTop = iy + 36
-      local midBot = iy + ih - 28
-      local midH = math.max(38, midBot - midTop)
-      local dialR = math.max(24, math.min(math.floor(midH * 0.46), math.floor(iw * 0.19)))
-      local dialY = midTop + math.floor(midH * 0.5)
-      local dials = {
-        { cx = ix + math.floor(iw * 0.28), lbl = "BOOST", val = string.format("%.2f b", cer * 2.00) },
-        { cx = ix + math.floor(iw * 0.72), lbl = "TACHO", val = string.format("%04d", math.floor(cer * 9000)) }
+      -- Scalable 6-Channel Daisy-Chain Sensor Matrix (fills vertical height cleanly)
+      local nodes = {
+        { id = "01:BOOST", unit = "kPa", t = 0.12 },
+        { id = "02:OIL.P", unit = "kPa", t = 0.24 },
+        { id = "03:OIL.T", unit = "deg", t = 0.36 },
+        { id = "04:WTR.T", unit = "deg", t = 0.48 },
+        { id = "05:FUEL ", unit = "kPa", t = 0.60 },
+        { id = "06:EXH.T", unit = "deg", t = 0.72 }
       }
-      local aStart, aSpan = math.rad(135), math.rad(270)
-      for _, d in ipairs(dials) do
-        local cPos = vec2(d.cx, dialY)
-        ui.drawCircle(cPos, dialR + 2, dDim, 28, 1.2)
-        for tk = 0, 12 do
-          local frac = tk / 12
-          local ang = aStart + aSpan * frac
-          local rIn = (tk % 3 == 0) and (dialR - 8) or (dialR - 5)
-          ui.drawLine(cPos + vec2(math.cos(ang) * rIn, math.sin(ang) * rIn), cPos + vec2(math.cos(ang) * dialR, math.sin(ang) * dialR), (tk >= 9) and dRed or dWht, (tk % 3 == 0) and 2.0 or 1.2)
+      local gridTop = iy + 50
+      local gridBot = iy + ih - 28
+      local gridH = math.max(36, gridBot - gridTop)
+      local rowH = math.max(14, math.floor(gridH / 3))
+      local halfW = math.floor((iw - 36) / 2)
+      for idx, nd in ipairs(nodes) do
+        local colIdx = (idx - 1) % 2
+        local rowIdx = math.floor((idx - 1) / 2)
+        local nx = ix + 14 + colIdx * (halfW + 8)
+        local ny = gridTop + rowIdx * rowH
+        if ny + 12 <= gridBot + 2 then
+          local linked = p >= nd.t
+          ui.drawRect(vec2(nx, ny), vec2(nx + halfW, ny + math.min(18, rowH - 3)), linked and dDim or rgbm(0.12, 0.13, 0.15, alpha), 1, 1)
+          ui.setCursor(vec2(nx + 6, ny + 2))
+          ui.textColored(nd.id .. " [" .. nd.unit .. "]", linked and dWht or dDim)
+          local st = linked and "LINK" or "----"
+          ui.setCursor(vec2(nx + halfW - ui.measureText(st).x - 6, ny + 2))
+          ui.textColored(st, linked and dAmb or dDim)
         end
-        local nAng = aStart + aSpan * cer
-        ui.drawLine(cPos, cPos + vec2(math.cos(nAng) * (dialR - 4), math.sin(nAng) * (dialR - 4)), dRed, 2.4)
-        ui.drawCircleFilled(cPos, 4, dWht, 12)
-        ui.setCursor(vec2(d.cx - math.floor(ui.measureText(d.val).x * 0.5), dialY + 6))
-        ui.textColored(d.val, dWht)
-        ui.setCursor(vec2(d.cx - math.floor(ui.measureText(d.lbl).x * 0.5), dialY + 18))
-        ui.textColored(d.lbl, dAmb)
       end
 
-      -- Bottom Defi-Link Control Unit II status bar + glowing red WARN LED at peak
-      local warnOn = (cer > 0.82)
-      local ledCol = warnOn and dRed or rgbm(0.28, 0.08, 0.08, alpha * glassP)
-      ui.drawCircleFilled(vec2(ix + 18, iy + ih - 14), 4, ledCol, 10)
-      ui.setCursor(vec2(ix + 28, iy + ih - 20))
-      ui.textColored(warnOn and "CONTROL UNIT II  [WARN PEAK]" or "CONTROL UNIT II  //  OPENING CEREMONY", warnOn and dRed or dDim)
+      -- Bottom Defi-Link Control Unit Status Line
+      local warnFlash = (p > 0.76 and p < 0.90)
+      ui.setCursor(vec2(ix + 14, iy + ih - 20))
+      ui.textColored(warnFlash and ">> LINK BUS: ALL 6 SENSORS ONLINE <<" or "DEFI-LINK BUS // DAISY-CHAIN SELF-TEST", warnFlash and dAmb or dDim)
       ui.popFont()
       
     elseif bStyle == "apexi" then
