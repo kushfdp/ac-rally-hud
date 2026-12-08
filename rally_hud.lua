@@ -3453,199 +3453,13 @@ THEME_RENDERERS.sony = {
     for k = 1, 4 do
       ui.drawCircleFilled(vec2(pX + cW - 44 + (k - 1) * 9, y + 9), 2.5, cols[k], 8)
     end
-    ui.setCursor(vec2(lX, y + 4))
+       ui.setCursor(vec2(lX, y + 4))
     pushFontStyle("small")
     ui.textColored(title, t.titleText)
     popFontStyle()
   end,
-  socialPage = function(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
-    local inView = isHovered(winPos.x, viewTop, winSize.x, viewH)
-    if inView and maxScrollY > 0 and ui.mouseWheel then
-      local mw = ui.mouseWheel()
-      local wy = (type(mw) == "number") and mw or (mw and mw.y or 0)
-      if wy ~= 0 then scrollY = math.max(0, math.min(maxScrollY, scrollY - wy * 28)) end
-    end
-    scrollY = math.max(0, math.min(maxScrollY, scrollY))
-
-    local sbPad = (maxScrollY > 0) and 8 or 0
-    local sx, sy, sw = winPos.x + 12, viewTop + 2 - scrollY, winWidth - 24 - sbPad
-    local myName = ac.getDriverName(0) or "Driver"
-    local myProf = buildFallbackProfile(myName, (ac.getCarID and ac.getCarID(0)) or selectedCarId or "")
-    if not myProf.isServerSynced and profCooldown <= 0 and not queuedProfReq then
-      requestDriverProfile(myName)
-    end
-    local styleTag, styleDesc = classifyDrivingStyle(myProf)
-    local licGrade = (myProf.bestRank == "#1") and "A+ ACE" or ((myProf.runs > 0) and "A- RALLY" or "ROOKIE")
-
-    ui.pushClipRect(vec2(winPos.x + 2, viewTop), vec2(winPos.x + winSize.x - 2, viewBot), true)
-    drawPs2BiosOrbs(winPos.x + winSize.x * 0.84, viewTop + viewH * 0.22, 62, 38, timer or 0, 0.45)
-
-    local photoSz = pfpState.myZoomed and 104 or 52
-    local editH = pfpState.editOpen and 54 or 0
-    local licH = 26 + photoSz + editH + 46 + 22 + 80 + 40 + (gap * 5) + 10
-    ui.drawRectFilled(vec2(sx, sy), vec2(sx + sw, sy + licH), t.cardBg, 3)
-    ui.drawRect(vec2(sx, sy), vec2(sx + sw, sy + licH), t.winBorder, 3, 1.1)
-    ui.drawRectFilled(vec2(sx + 2, sy + 1), vec2(sx + sw - 2, sy + 3), t.accent, 1)
-
-    local ix, iw = sx + 10, sw - 20
-    pushFontStyle("small")
-    ui.setCursor(vec2(ix, sy + 6))
-    ui.textColored("MEMORY CARD (PS2) / SLOT 1  //  DRIVER LICENSE", t.accent)
-    local editLbl = pfpState.editOpen and "Close" or "Edit Card"
-    local editW = math.max(56, math.ceil(ui.measureText(editLbl).x) + 14)
-    if drawBtn(vec2(ix + iw - editW, sy + 4), vec2(editW, 20), editLbl, pfpState.editOpen, "small") then
-      pfpState.editOpen = not pfpState.editOpen
-      if pfpState.editOpen then
-        pfpState.inputDraft = getSavedCustomPfp() or ""
-        pfpState.quoteDraft = getSavedCustomQuote()
-      end
-    end
-    popFontStyle()
-
-    local curY = sy + 26
-    local hasImg, nextZoom = drawAvatarBox(vec2(ix, curY), photoSz, getActiveMyAvatarUrl(), pfpState.myZoomed, "myHoverAlpha", inView, t)
-    pfpState.myZoomed = hasImg and nextZoom or false
-
-    local npX = ix + photoSz + 12
-    pushFontStyle("title")
-    local nameM = ui.measureText(myName)
-    local nameY = curY + math.max(0, math.floor((photoSz - nameM.y) * 0.5))
-    ui.setCursor(vec2(npX, nameY))
-    ui.textColored(myName, t.titleText)
-    local rkTxt = "[" .. licGrade .. "]"
-    local rkX = npX + nameM.x + 10
-    ui.setCursor(vec2(rkX, nameY))
-    ui.textColored(rkTxt, t.accent)
-    local afterX = rkX + ui.measureText(rkTxt).x + 12
-    popFontStyle()
-
-    local qt = getSavedCustomQuote()
-    if qt ~= "" and afterX < ix + iw - 24 then
-      pushFontStyle("small")
-      local qDisp = "\"" .. qt .. "\""
-      while #qDisp > 5 and ui.measureText(qDisp).x > (ix + iw - afterX) do
-        qDisp = string.sub(qDisp, 1, #qDisp - 4) .. "...\""
-      end
-      ui.setCursor(vec2(afterX, nameY + math.max(0, math.floor((nameM.y - smallLineH) * 0.5))))
-      ui.textColored(qDisp, t.textPrimary)
-      popFontStyle()
-    end
-    curY = curY + photoSz + gap
-
-    if pfpState.editOpen then
-      pushFontStyle("small")
-      local inpW = math.max(120, iw - 188)
-      ui.setCursor(vec2(ix, curY))
-      local u1 = ui.inputText("##pfpUrl", pfpState.inputDraft or "", ui.InputTextFlags.None, vec2(inpW, 22))
-      if u1 ~= nil then pfpState.inputDraft = string.sub(string.gsub(u1, "[%c;|%s]", ""), 1, 80) end
-      if (pfpState.inputDraft or "") == "" then
-        ui.setCursor(vec2(ix + 6, curY + 4))
-        ui.textColored("Paste any imgur.com link...", t.textMuted)
-      end
-      local bx = ix + inpW + 4
-      if drawBtn(vec2(bx, curY), vec2(48, 22), "Paste", false, "small") then
-        local clip = (ac.getClipboardText and ac.getClipboardText()) or ""
-        if clip ~= "" then pfpState.inputDraft = string.sub(string.gsub(clip, "[%c;|%s]", ""), 1, 80) end
-      end
-      if drawBtn(vec2(bx + 52, curY), vec2(46, 22), "Save", true, "small") then
-        setSavedCustomProfile(pfpState.inputDraft, pfpState.quoteDraft)
-        pfpState.editOpen = false
-      end
-      if drawBtn(vec2(bx + 102, curY), vec2(78, 22), "Clear PFP", false, "small") then
-        pfpState.inputDraft, pfpState.myZoomed = "", false
-        setSavedCustomProfile("", pfpState.quoteDraft)
-        pfpState.editOpen = false
-      end
-      ui.setCursor(vec2(ix, curY + 26))
-      local u2 = ui.inputText("##pfpQuote", pfpState.quoteDraft or "", ui.InputTextFlags.None, vec2(iw, 22))
-      if u2 ~= nil then pfpState.quoteDraft = string.sub(string.gsub(u2, "[%c;|]", ""), 1, 42) end
-      if (pfpState.quoteDraft or "") == "" then
-        ui.setCursor(vec2(ix + 6, curY + 30))
-        ui.textColored("Driver quote (optional, max 42 chars)", t.textMuted)
-      end
-      popFontStyle()
-      curY = curY + editH
-    end
-
-    local kpiW = math.floor((iw - 12) / 3)
-    for idx, k in ipairs({
-      { num = tostring(myProf.stages or 0),  lbl = "STAGES",     col = t.titleText },
-      { num = tostring(myProf.runs or 0),    lbl = "CLEAN RUNS", col = t.accent },
-      { num = tostring(myProf.podiums or 0), lbl = "PODIUMS",    col = t.gold }
-    }) do
-      local kx = ix + (idx - 1) * (kpiW + 6)
-      ui.drawRectFilled(vec2(kx, curY), vec2(kx + kpiW, curY + 46), t.btnBg, 2)
-      ui.drawRectFilled(vec2(kx, curY), vec2(kx + kpiW, curY + 2), k.col, 0)
-      pushFontStyle("title")
-      ui.setCursor(vec2(kx + math.floor((kpiW - ui.measureText(k.num).x) * 0.5), curY + 4))
-      ui.textColored(k.num, k.col)
-      popFontStyle()
-      pushFontStyle("small")
-      ui.setCursor(vec2(kx + math.floor((kpiW - ui.measureText(k.lbl).x) * 0.5), curY + 28))
-      ui.textColored(k.lbl, t.textMuted)
-      popFontStyle()
-    end
-    curY = curY + 46 + gap
-
-    ui.drawRectFilled(vec2(ix, curY), vec2(ix + iw, curY + 22), t.btnBg, 2)
-    pushFontStyle("small")
-    ui.setCursor(vec2(ix + 8, curY + 4))
-    ui.textColored("FAV: " .. (myProf.favCar or "Unknown"), t.titleText)
-    local pbTxt = "STAGE PB: " .. (myProf.bestRank or "--") .. " (" .. (myProf.bestTime or "--") .. ")"
-    ui.setCursor(vec2(ix + iw - ui.measureText(pbTxt).x - 8, curY + 4))
-    ui.textColored(pbTxt, t.accent)
-    popFontStyle()
-    curY = curY + 22 + gap
-
-    ui.drawRectFilled(vec2(ix, curY), vec2(ix + iw, curY + 80), t.btnBg, 2)
-    pushFontStyle("small")
-    ui.setCursor(vec2(ix + 8, curY + 4))
-    ui.textColored("DRIVING SIGNATURE", t.textMuted)
-    popFontStyle()
-    pushFontStyle("title")
-    ui.setCursor(vec2(ix + 8, curY + 17))
-    ui.textColored(styleTag, t.accent)
-    popFontStyle()
-    pushFontStyle("small")
-    ui.setCursor(vec2(ix + 8, curY + 39))
-    ui.textColored(styleDesc, t.textPrimary)
-    local wotP, brkP = math.max(0, math.min(100, myProf.wot or 0)), math.max(0, math.min(100, myProf.brk or 0))
-    local bX, bY, bW = ix + 8, curY + 58, iw - 16
-    ui.drawRectFilled(vec2(bX, bY), vec2(bX + bW, bY + 6), t.cardBg, 2)
-    if wotP > 0 then ui.drawRectFilled(vec2(bX, bY), vec2(bX + math.floor(bW * (wotP / 100)), bY + 6), t.accent, 2) end
-    if brkP > 0 then ui.drawRectFilled(vec2(bX + bW - math.floor(bW * (brkP / 100)), bY), vec2(bX + bW, bY + 6), t.gapText, 2) end
-    ui.setCursor(vec2(bX, bY + 8))
-    ui.textColored(string.format("WOT: %d%%", wotP), t.accent)
-    local brkL = string.format("BRAKE: %d%%", brkP)
-    ui.setCursor(vec2(bX + bW - ui.measureText(brkL).x, bY + 8))
-    ui.textColored(brkL, t.gapText)
-    popFontStyle()
-    curY = curY + 80 + gap
-
-    local detW = math.floor((iw - 18) / 4)
-    pushFontStyle("small")
-    for idx, d in ipairs({
-      { lbl = "AVG SLIDE", val = tostring(myProf.slide or 0) .. " s" },
-      { lbl = "4W AIR",    val = tostring(myProf.air or 0) .. " s" },
-      { lbl = "LAT G",     val = tostring(myProf.latG or 0) .. " G" },
-      { lbl = "AVG DMG",   val = tostring(myProf.dmg or 0) .. "%" }
-    }) do
-      local dx = ix + (idx - 1) * (detW + 6)
-      ui.drawRectFilled(vec2(dx, curY), vec2(dx + detW, curY + 40), t.btnBg, 2)
-      ui.setCursor(vec2(dx + math.max(3, math.floor((detW - ui.measureText(d.lbl).x) * 0.5)), curY + 4))
-      ui.textColored(d.lbl, t.textMuted)
-      ui.setCursor(vec2(dx + math.max(3, math.floor((detW - ui.measureText(d.val).x) * 0.5)), curY + 20))
-      ui.textColored(d.val, t.textPrimary)
-    end
-    popFontStyle()
-
-    curY = sy + licH + gap
-    local feedH = drawSonyPaddockGrid(sx, curY, sw, inView, gap, t)
-    curY = curY + feedH + gap
-    if drawBtn(vec2(sx, curY), vec2(sw, btnH), "[O] Back to BIOS Browser", true, "main") then navigateToPage("menu") end
-    maxScrollY = math.max(0, (curY + btnH + 8 + scrollY) - viewTop - viewH)
-    ui.popClipRect()
-    drawPageChrome(winSize, t)
+  socialBg = function(pos, sz, t)
+    drawPs2BiosOrbs(pos.x + sz.x * 0.84, pos.y + sz.y * 0.24, 58, 36, timer or 0, 0.42)
   end,
   appLoaderPage = function(pos, sz, registry, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
@@ -5031,6 +4845,10 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
   local licGrade = (myProf.bestRank == "#1") and "A+ ACE" or ((myProf.runs > 0) and "A- RALLY" or "ROOKIE")
 
   ui.pushClipRect(vec2(winPos.x + 2, viewTop), vec2(winPos.x + winSize.x - 2, viewBot), true)
+  local trSoc = getActiveThemeRenderer()
+  if isThemeFxEnabled() and trSoc and trSoc.socialBg then
+    trSoc.socialBg(vec2(winPos.x + 12, viewTop), vec2(winWidth - 24, viewH), t)
+  end
 
   -- 1. EMBEDDED FULL DRIVER LICENSE (HERO PFP — NAME — RANK + QUOTE BELOW)
   local avUrl = getActiveMyAvatarUrl()
