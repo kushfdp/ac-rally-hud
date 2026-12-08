@@ -2508,6 +2508,148 @@ THEME_RENDERERS.apexi = {
   end
 }
 
+-- STACK ST8100 (trip) 90s Group A / WRC Blazing Orange Dot-Matrix Motorsport Dash Suite
+THEME_RENDERERS.trip = {
+  hoverRate = 24,
+  cascadeRate = 6.5,
+  frame = function(pos, sz, t)
+    local x0, y0, x1, y1 = pos.x, pos.y, pos.x + sz.x, pos.y + sz.y
+    ui.drawRectFilled(pos, pos + sz, t.winBg, 3)
+    ui.drawRect(pos, pos + sz, t.winBorder, 3, 1.5)
+    ui.drawRectFilled(vec2(x0 + 2, y0 + 1), vec2(x1 - 2, y0 + 3.5), t.accent, 1)
+    -- Corner motorsport bezel rivets
+    local dim = rgbm(0.42, 0.18, 0.02, 0.85)
+    ui.drawCircleFilled(vec2(x0 + 6, y1 - 6), 2, dim, 8)
+    ui.drawCircleFilled(vec2(x1 - 6, y1 - 6), 2, dim, 8)
+  end,
+  header = function(winPos, winSize, hdrH, verEndX, rightLimitX, t)
+    local gx = verEndX + 10
+    if gx + 102 < rightLimitX then
+      local gy = winPos.y + math.floor(hdrH * 0.5)
+      local cC = ac.getCar(0)
+      local rpm = (cC and cC.rpm) or 0
+      local lim = (cC and cC.rpmLimiter and cC.rpmLimiter > 0) and cC.rpmLimiter or 8000
+      local pct = math.max(0, math.min(1, rpm / lim))
+      local lit = (pct > 0.55) and math.floor(((pct - 0.55) / 0.42) * 4 + 0.5) or 0
+      local cols = { rgbm(0.32, 0.96, 0.44, 1.0), t.accent, t.accent, rgbm(1.0, 0.22, 0.16, 1.0) }
+      for l = 1, 4 do
+        ui.drawCircleFilled(vec2(gx + (l - 1) * 11 + 4, gy), 3.8, (l <= lit) and cols[l] or rgbm(0.28, 0.12, 0.02, 0.8), 10)
+      end
+      ui.setCursor(vec2(gx + 48, winPos.y + math.max(7, math.floor((hdrH - ui.measureText("Ag").y) * 0.5))))
+      ui.textColored("ST8100", t.accent)
+    end
+  end,
+  launchBar = function(barPos, barSize, smallLineH, t)
+    local x0, y0, x1, y1 = barPos.x, barPos.y, barPos.x + barSize.x, barPos.y + barSize.y
+    local textY = y0 + math.max(2, math.floor((barSize.y - smallLineH) * 0.5))
+    ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, 2)
+    ui.drawRect(barPos, barPos + barSize, t.btnBorder, 2, 1.0)
+    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + 3, y1), t.accent, 0)
+    pushFontStyle("small")
+    if armDesynced then
+      ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, 2)
+      ui.setCursor(vec2(x0 + 9, textY))
+      ui.textColored("STACK ERR // RE-ARM AT START", rgbm(1, 0.95, 0.95, 1))
+    elseif stageArmed then
+      ui.drawRectFilled(barPos, barPos + barSize, serverConfirmedArm and t.armedBg or t.syncingBg, 2)
+      ui.setCursor(vec2(x0 + 9, textY))
+      ui.textColored(serverConfirmedArm and "STAGE START: ARMED - GO!" or "ST8100 // SYNCING GATE...", rgbm(0.95, 1, 0.96, 1))
+    elseif holdTimer > 0 then
+      local pct = math.min(1, holdTimer / armDuration)
+      ui.drawRectFilled(barPos, vec2(x0 + barSize.x * pct, y1), t.syncingBg, 2)
+      ui.setCursor(vec2(x0 + 9, textY))
+      ui.textColored(string.format("CALIBRATING START... %d%%", math.floor(pct * 100)), rgbm(1, 0.96, 0.88, 1))
+    else
+      local cC = ac.getCar(0)
+      local sp = cC and cC.splinePosition or 0
+      local inZone = math.abs(signedSplineDelta(sp, targetStartSp or 0)) <= (startTolerance or 0.0045)
+      ui.setCursor(vec2(x0 + 9, textY))
+      ui.textColored(inZone and "START LINE: READY (HB 1.5s)" or string.format("DIST SP: %.3f // TGT %.3f", sp, targetStartSp or 0), inZone and t.accent or t.textMuted)
+      local g = (cC and cC.gear) or 1
+      local gStr = (g == 0) and "R" or ((g == 1) and "N" or tostring(g - 1))
+      local spd = math.floor((cC and cC.speedKmh or 0) + 0.5)
+      local rTxt = string.format("G:%s | %03d km/h", gStr, spd)
+      ui.setCursor(vec2(x1 - ui.measureText(rTxt).x - 8, textY))
+      ui.textColored(rTxt, t.titleText)
+    end
+    popFontStyle()
+  end,
+  timerStrip = function(stPos, contentW, tSizeMode, t)
+    local liveMs = telRec.active and (ac.getCar(0) and ac.getCar(0).lapTimeMs or (telRec.runElapsed * 1000)) or lastRunTimeMs
+    local stateLbl = telRec.active and "STAGE" or (telRec.finishedRun and "FIN" or "STBY")
+    local stGlow = rgbm(1.00, 0.78, 0.30, 1.0)
+    local stateCol = telRec.active and stGlow or (telRec.finishedRun and t.accent or t.textMuted)
+    local timeStr = formatLiveTimer(liveMs)
+
+    local timerRole = (tSizeMode == "large") and "huge" or ((tSizeMode == "medium") and "title" or "small")
+    pushFontStyle(timerRole)
+    local timerTextH = ui.measureText(timeStr).y
+    popFontStyle()
+    pushFontStyle("small")
+    local smallH = ui.measureText("Ag").y
+    local badgeW = ui.measureText("[" .. stateLbl .. "]").x
+    popFontStyle()
+
+    local secTopOff = math.ceil(timerTextH) + 10
+    local bH = math.max(24, math.ceil(smallH * 2) + 6)
+    local stripH = secTopOff + bH + 6
+    local x0, y0 = stPos.x, stPos.y
+
+    -- Blazing Orange Backlit Dot-Matrix LCD Housing
+    ui.drawRectFilled(stPos, stPos + vec2(contentW, stripH), rgbm(0.14, 0.055, 0.01, 0.88), 2)
+    ui.drawRect(stPos, stPos + vec2(contentW, stripH), t.accent, 2, 1.2)
+    -- Subtle etched dot-matrix grid dots across top timer bar
+    local dotCol = rgbm(0.45, 0.19, 0.02, 0.35)
+    for dx = x0 + 8, x0 + contentW - 10, 8 do
+      for dy = y0 + 5, y0 + secTopOff - 5, 6 do
+        ui.drawRectFilled(vec2(dx, dy), vec2(dx + 3, dy + 2), dotCol, 0)
+      end
+    end
+
+    ui.setCursor(vec2(x0 + 10, y0 + 3))
+    pushFontStyle(timerRole)
+    ui.textColored((tSizeMode == "small") and ("ST8100 // " .. timeStr) or timeStr, stateCol)
+    popFontStyle()
+    ui.setCursor(vec2(x0 + contentW - badgeW - 10, y0 + 4 + math.max(0, math.floor((timerTextH - smallH) * 0.5))))
+    pushFontStyle("small")
+    ui.textColored("[" .. stateLbl .. "]", stateCol)
+
+    local pbSplits = refSectorsByBucket[string.lower(ac.getCarID(0) or "")]
+    local boxW = math.floor((contentW - 48) / 9)
+    local bY, prevCum = y0 + secTopOff, 0
+    for s = 1, 9 do
+      local bx = x0 + 8 + (s - 1) * (boxW + 4)
+      local cum = telRec.sectors[s] or 0
+      local hit = cum > 0
+      local splitVal = hit and math.max(0, cum - prevCum) or 0
+      if hit then prevCum = cum end
+      local pbVal = (pbSplits and pbSplits[s] and pbSplits[s] > 0) and pbSplits[s] or nil
+      local delta = (hit and pbVal) and (splitVal - pbVal) or nil
+      local isF = not (delta ~= nil and delta > 0.005)
+      ui.drawRectFilled(vec2(bx, bY), vec2(bx + boxW, bY + bH), not hit and t.secIdleBg or (isF and t.secFastBg or t.secSlowBg), 1)
+      if hit then
+        ui.drawRectFilled(vec2(bx, bY), vec2(bx + boxW, bY + 2), isF and stGlow or t.accent, 0)
+      end
+      ui.setCursor(vec2(bx + 4, bY + 3))
+      ui.textColored("S" .. s, t.textMain)
+      ui.setCursor(vec2(bx + 4, bY + 3 + smallH))
+      ui.textColored(not hit and "--" or (delta and string.format("%+.2f", delta) or string.format("%.2f", splitVal)), not hit and t.secIdleTx or (isF and t.secFastTx or t.secSlowTx))
+    end
+    popFontStyle()
+    return stripH
+  end,
+  telCard = function(pX, y, cW, h, title, lX, t)
+    ui.drawRectFilled(vec2(pX, y), vec2(pX + cW, y + h), t.cardBg, 2)
+    ui.drawRect(vec2(pX, y), vec2(pX + cW, y + h), t.btnBorder, 2, 1.0)
+    ui.drawRectFilled(vec2(pX + 2, y + 1), vec2(pX + cW - 2, y + 3.5), t.accent, 0)
+    ui.setCursor(vec2(lX, y + 5))
+    pushFontStyle("small")
+    ui.textColored(title, rgbm(1.00, 0.78, 0.30, 1.0))
+    popFontStyle()
+  end
+}
+
+
 
 local function drawCornerSignature(winPos, winSize, t)
   ui.pushFont(ui.Font.Small)
