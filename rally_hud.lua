@@ -110,7 +110,7 @@ local pfpState = {
   rivalZoomed = false,
   myHoverAlpha = 0,
   rivalHoverAlpha = 0,
-  texCache = {}
+  firstReadyAt = {}
 }
 
 local function sanitizeImgurUrl(url)
@@ -167,34 +167,6 @@ local function setSavedCustomProfile(url, quote)
   pushMyProfileToServer()
 end
 
-local function getDecodedImgurTex(url)
-  local cleanUrl = sanitizeImgurUrl(url)
-  if not cleanUrl then return nil end
-  local entry = pfpState.texCache[cleanUrl]
-  if not entry then
-    entry = { state = "fetching", tex = nil }
-    pfpState.texCache[cleanUrl] = entry
-    if web and web.get and ui and ui.decodeImage then
-      pcall(function()
-        web.get(cleanUrl, function(err, res)
-          if not err and res and res.body and #res.body > 32 and #res.body < 2097152 then
-            local okDec, imgObj = pcall(ui.decodeImage, res.body)
-            if okDec and imgObj then
-              entry.tex = imgObj
-              entry.state = "ready"
-              return
-            end
-          end
-          entry.state = "failed"
-        end)
-      end)
-    else
-      entry.state = "failed"
-    end
-  end
-  return (entry.state == "ready") and entry.tex or nil
-end
-
 local function getActiveMyAvatarUrl()
   local active = getSavedCustomPfp()
   if not pfpState.syncedToServer and (active or getSavedCustomQuote() ~= "") then
@@ -202,6 +174,7 @@ local function getActiveMyAvatarUrl()
   end
   return active
 end
+
 
 
 
@@ -3844,22 +3817,32 @@ local function drawAvatarBox(pos, sz, avUrl, isZoomed, hoverAlphaKey, inBounds, 
   local pEnd = pos + vec2(sz, sz)
   ui.drawRectFilled(pos, pEnd, t.btnBg, barRad)
   ui.drawRect(pos, pEnd, t.accent, barRad, 1.2)
-  --[[ TEMP ISOLATION TEST: Web image decode/draw disabled
+
   local imgShown = false
-  local texObj = getDecodedImgurTex(avUrl)
-  if texObj and ui.drawImage then
-    pcall(function()
-      ui.drawImage(texObj, pos + vec2(2, 2), pEnd - vec2(2, 2))
-      imgShown = true
-    end)
+  local safeUrl = sanitizeImgurUrl(avUrl)
+  if safeUrl and timer > 1.2 and ui.drawImage and ui.isImageReady then
+    local isRdy = false
+    pcall(function() isRdy = ui.isImageReady(safeUrl) end)
+    if isRdy then
+      if not pfpState.firstReadyAt[safeUrl] then
+        pfpState.firstReadyAt[safeUrl] = timer
+      elseif (timer - pfpState.firstReadyAt[safeUrl]) >= 0.4 then
+        pcall(function()
+          ui.drawImage(safeUrl, pos + vec2(2, 2), pEnd - vec2(2, 2))
+          imgShown = true
+        end)
+      end
+    end
   end
-  ]]
-  local hc = vec2(pos.x + math.floor(sz * 0.5), pos.y + math.floor(sz * 0.40))
-  local r = math.max(9, math.floor(sz * 0.20))
-  ui.drawCircle(hc, r, t.titleText, 18, 1.5)
-  ui.drawRectFilled(vec2(hc.x - r + 2, hc.y - 3), vec2(hc.x + r - 1, hc.y + 2), t.accent, 1)
-  ui.drawRectFilled(vec2(hc.x - r - 2, hc.y + r + 1), vec2(hc.x + r + 2, pEnd.y - 5), t.textMuted, 2)
-  if true then return false, false end
+
+  if not imgShown then
+    local hc = vec2(pos.x + math.floor(sz * 0.5), pos.y + math.floor(sz * 0.40))
+    local r = math.max(9, math.floor(sz * 0.20))
+    ui.drawCircle(hc, r, t.titleText, 18, 1.5)
+    ui.drawRectFilled(vec2(hc.x - r + 2, hc.y - 3), vec2(hc.x + r - 1, hc.y + 2), t.accent, 1)
+    ui.drawRectFilled(vec2(hc.x - r - 2, hc.y + r + 1), vec2(hc.x + r + 2, pEnd.y - 5), t.textMuted, 2)
+    return false, false
+  end
 
 
   local hov = inBounds and isHovered(pos.x, pos.y, sz, sz)
