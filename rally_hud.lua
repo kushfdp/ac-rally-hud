@@ -1959,7 +1959,7 @@ THEME_RENDERERS.motec = {
       ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, 1)
       ui.setCursor(vec2(x0 + 8, textY))
       ui.textColored("ERR: CAN DESYNC - RE-ARM AT START", rgbm(1, 0.95, 0.95, 1))
-    elseif stageArmed and not telRec.active then
+    elseif stageArmed then
       ui.drawRectFilled(barPos, barPos + barSize, serverConfirmedArm and t.armedBg or t.syncingBg, 1)
       ui.setCursor(vec2(x0 + 8, textY))
       ui.textColored(serverConfirmedArm and "LAUNCH CTRL: ARMED [OK]" or "LAUNCH CTRL: CAN SYNC...", rgbm(0.95, 1, 0.96, 1))
@@ -2133,7 +2133,7 @@ THEME_RENDERERS.hks = {
       ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, 2)
       ui.setCursor(vec2(x0 + 10, textY))
       ui.textColored("OSD ERR // RE-ARM AT START", rgbm(1, 0.95, 0.95, 1))
-    elseif stageArmed and not telRec.active then
+    elseif stageArmed then
       ui.drawRectFilled(barPos, barPos + barSize, serverConfirmedArm and t.armedBg or t.syncingBg, 2)
       ui.setCursor(vec2(x0 + 10, textY))
       ui.textColored(serverConfirmedArm and "F-CON LAUNCH: ARMED - GO!" or "F-CON LINK // SYNCING...", rgbm(0.95, 1, 0.96, 1))
@@ -2293,7 +2293,7 @@ THEME_RENDERERS.defi = {
       ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, 1)
       ui.setCursor(vec2(x0 + 9, textY))
       ui.textColored("BUS ERR // RE-ARM AT START", rgbm(1, 0.95, 0.95, 1))
-    elseif stageArmed and not telRec.active then
+    elseif stageArmed then
       ui.drawRectFilled(barPos, barPos + barSize, serverConfirmedArm and t.armedBg or t.syncingBg, 1)
       ui.setCursor(vec2(x0 + 9, textY))
       ui.textColored(serverConfirmedArm and "DEFI-BUS: LAUNCH ARMED [OK]" or "DEFI-BUS: SYNCING NODE...", rgbm(0.95, 1, 0.96, 1))
@@ -2615,7 +2615,7 @@ THEME_RENDERERS.trip = {
       ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, 2)
       ui.setCursor(vec2(x0 + 9, textY))
       ui.textColored("STACK ERR // RE-ARM AT START", rgbm(1, 0.95, 0.95, 1))
-    elseif stageArmed and not telRec.active then
+    elseif stageArmed then
       ui.drawRectFilled(barPos, barPos + barSize, serverConfirmedArm and t.armedBg or t.syncingBg, 2)
       ui.setCursor(vec2(x0 + 9, textY))
       ui.textColored(serverConfirmedArm and "STAGE START: ARMED - GO!" or "ST8100 // SYNCING GATE...", rgbm(0.95, 1, 0.96, 1))
