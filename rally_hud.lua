@@ -3114,25 +3114,29 @@ THEME_RENDERERS.sony = {
   launchBar = function(barPos, barSize, smallLineH, t)
     local x0, y0, x1, y1 = barPos.x, barPos.y, barPos.x + barSize.x, barPos.y + barSize.y
     local textY = y0 + math.max(2, math.floor((barSize.y - smallLineH) * 0.5))
-    ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, 2)
-    ui.drawRect(barPos, barPos + barSize, t.btnBorder, 2, 1.0)
-    -- Glowing crystal-blue Emotion Engine memory-bus bar on left
-    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + 3, y1), t.accent, 0)
     pushFontStyle("small")
     if armDesynced then
       ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, 2)
+      ui.drawRect(barPos, barPos + barSize, rgbm(1, 0.55, 0.55, 0.85), 2, 1.0)
       ui.setCursor(vec2(x0 + 10, textY))
       ui.textColored("DISC READ ERR // RE-ARM AT START", rgbm(1, 0.95, 0.95, 1))
     elseif stageArmed then
       ui.drawRectFilled(barPos, barPos + barSize, serverConfirmedArm and t.armedBg or t.syncingBg, 2)
+      ui.drawRect(barPos, barPos + barSize, serverConfirmedArm and t.gainText or t.accent, 2, 1.0)
       ui.setCursor(vec2(x0 + 10, textY))
       ui.textColored(serverConfirmedArm and "EE LAUNCH GATE: ARMED - GO!" or "MEMCARD SYNC // ARMING...", rgbm(0.95, 1, 0.96, 1))
     elseif holdTimer > 0 then
       local pct = math.min(1, holdTimer / armDuration)
+      ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, 2)
       ui.drawRectFilled(barPos, vec2(x0 + barSize.x * pct, y1), t.syncingBg, 2)
+      ui.drawRect(barPos, barPos + barSize, t.accent, 2, 1.0)
       ui.setCursor(vec2(x0 + 10, textY))
       ui.textColored(string.format("LOCKING OPTICAL GATE... %d%%", math.floor(pct * 100)), rgbm(1, 0.96, 0.88, 1))
     else
+      ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, 2)
+      ui.drawRect(barPos, barPos + barSize, t.btnBorder, 2, 1.0)
+      ui.drawRectFilled(vec2(x0, y0), vec2(x0 + 3, y1), t.accent, 0)
+
       local cC = ac.getCar(0)
       local sp = cC and cC.splinePosition or 0
       local delta = signedSplineDelta(sp, targetStartSp or 0)
@@ -3140,7 +3144,7 @@ THEME_RENDERERS.sony = {
       ui.setCursor(vec2(x0 + 10, textY))
       ui.textColored(inZone and "START GATE: LOCKED (Hold HB 1.5s)" or string.format("SECTOR POS: %.3f  //  GATE %.3f", sp, targetStartSp or 0), inZone and t.accent or t.textMuted)
 
-      -- Exclusive PS2 Optical Disc Laser & Throttle/Brake Vector Scope on right
+      -- Integrated PS2 Optical Disc & Throttle/Brake Vector Scope (only shown in standby state)
       local discC = vec2(x1 - 14, y0 + math.floor(barSize.y * 0.5))
       local discR = math.max(6, math.floor(barSize.y * 0.36))
       ui.drawCircle(discC, discR, t.accent, 16, 1.1)
@@ -3181,43 +3185,62 @@ THEME_RENDERERS.sony = {
     ui.drawRect(stPos, stPos + vec2(contentW, stripH), t.winBorder, 3, 1.2)
     ui.drawRectFilled(vec2(x0 + 2, y0 + 1), vec2(x0 + contentW - 2, y0 + 3), t.accent, 1)
 
-    -- EXCLUSIVE FEATURE: Live PS2 Emotion Engine 3D Ribbon Oscilloscope (Reacts to RPM, Speed & Lateral G!)
-    local podW = math.max(84, stripH + 14)
+    -- Left Pod: PS2 Memory Card Save Slot with 3D Spinning Metallic Silver "GT" Emblem
+    local podW = math.max(82, stripH + 10)
     local podPos = vec2(x0 + 5, y0 + 5)
     local podEnd = vec2(x0 + podW, y0 + stripH - 5)
-    ui.drawRectFilled(podPos, podEnd, rgbm(0.006, 0.012, 0.038, 0.95), 2)
-    ui.drawRect(podPos, podEnd, rgbm(0.22, 0.56, 0.96, 0.55), 2, 1.0)
+    ui.drawRectFilled(podPos, podEnd, rgbm(0.008, 0.016, 0.052, 0.96), 2)
+    ui.drawRect(podPos, podEnd, rgbm(0.26, 0.68, 1.00, 0.62), 2, 1.0)
+    -- Subtle PS2 Memory Card notched corner line
+    ui.drawLine(vec2(podEnd.x - 10, podPos.y), vec2(podEnd.x, podPos.y + 10), rgbm(0.26, 0.68, 1.00, 0.45), 1.0)
 
     local cC = ac.getCar(0)
-    local rpm = (cC and cC.rpm) or 0
-    local lim = (cC and cC.rpmLimiter and cC.rpmLimiter > 0) and cC.rpmLimiter or 8000
-    local rpmPct = math.max(0.12, math.min(1.0, rpm / lim))
-    local latG = (cC and cC.acceleration) and math.min(1.8, math.abs(cC.acceleration.x or 0)) or 0
-    local wCx = podPos.x + (podEnd.x - podPos.x) * 0.5
-    local wCy = podPos.y + (podEnd.y - podPos.y) * 0.5
-    local wRx = (podEnd.x - podPos.x) * 0.40
-    local wRy = (podEnd.y - podPos.y) * (0.24 + rpmPct * 0.16)
-    local phase = (timer or 0) * (1.8 + rpmPct * 5.2)
+    local spd = (cC and cC.speedKmh) or 0
+    local spinPhase = (timer or 0) * (1.8 + math.min(3.5, spd / 65.0))
+    local cosA = math.cos(spinPhase)
+    local absCos = math.abs(cosA)
+    local edgeThick = math.max(1.5, (1.0 - absCos) * 4.5)
+    local gCx = podPos.x + (podEnd.x - podPos.x) * 0.5
+    local gCy = podPos.y + (podEnd.y - podPos.y) * 0.5
+    local scX = math.max(0.08, absCos) * ((podEnd.x - podPos.x) * 0.34)
+    local scY = (podEnd.y - podPos.y) * 0.25
 
-    -- Draw 3 intertwined translucent Emotion Engine energy ribbons
-    for rib = 1, 3 do
-      local rOff = (rib - 1) * 1.15
-      local ribCol = (rib == 1) and rgbm(0.85, 0.96, 1.00, 0.90)
-        or ((rib == 2) and rgbm(0.26, 0.72, 1.00, 0.65) or rgbm(0.46, 0.34, 1.00, 0.55))
-      local prevPt = nil
-      for seg = 0, 18 do
-        local a = (seg / 18) * math.pi * 2
-        local px = wCx + math.sin(a * 2.0 + phase + rOff) * wRx
-        local py = wCy + math.cos(a * 3.0 - phase * 0.8 + rOff + latG) * wRy
-        local curPt = vec2(px, py)
-        if prevPt then
-          ui.drawLine(prevPt, curPt, ribCol, (rib == 1) and 1.5 or 1.1)
-        end
-        prevPt = curPt
-      end
+    -- Brushed metallic silver shading (brighter when facing camera, darker edge-on)
+    local lum = 0.62 + 0.36 * absCos
+    local silverFace = rgbm(lum, lum * 1.02, lum * 1.06, 0.98)
+    local silverSpec = rgbm(0.96, 0.99, 1.00, 0.95)
+    local silverEdge = rgbm(0.24, 0.44, 0.72, 0.90)
+
+    -- 3D extrusion shadow offset
+    local offX = (cosA >= 0 and -1 or 1) * edgeThick
+    local function drawGtGlyphs(ox, oy, col, lw)
+      -- Stylized "G" on left half (-1.05 .. -0.10)
+      local gx0, gx1 = gCx + ox - scX * 1.02, gCx + ox - scX * 0.12
+      local gy0, gy1 = gCy + oy - scY, gCy + oy + scY
+      local gMidY = gCy + oy + scY * 0.08
+      local gMidX = (gx0 + gx1) * 0.52
+      ui.drawLine(vec2(gx1, gy0), vec2(gx0 + scX * 0.12, gy0), col, lw)
+      ui.drawLine(vec2(gx0 + scX * 0.12, gy0), vec2(gx0, gCy + oy), col, lw)
+      ui.drawLine(vec2(gx0, gCy + oy), vec2(gx0 + scX * 0.12, gy1), col, lw)
+      ui.drawLine(vec2(gx0 + scX * 0.12, gy1), vec2(gx1, gy1), col, lw)
+      ui.drawLine(vec2(gx1, gy1), vec2(gx1, gMidY), col, lw)
+      ui.drawLine(vec2(gx1, gMidY), vec2(gMidX, gMidY), col, lw)
+
+      -- Stylized "T" on right half (+0.08 .. +1.05)
+      local tx0, tx1 = gCx + ox + scX * 0.08, gCx + ox + scX * 1.05
+      local tMidX = (tx0 + tx1) * 0.5
+      ui.drawLine(vec2(tx0, gy0), vec2(tx1, gy0), col, lw)
+      ui.drawLine(vec2(tMidX, gy0), vec2(tMidX - scX * 0.08, gy1), col, lw)
     end
 
-    -- Right Side: Futuristic PS2 Chronometer + Emotion Engine Core Telemetry + 9 Crystal Splits
+    local strokeW = math.max(1.8, (podEnd.y - podPos.y) * 0.055)
+    drawGtGlyphs(offX, 1.5, silverEdge, strokeW + 0.8)
+    drawGtGlyphs(0, 0, silverFace, strokeW)
+    if absCos > 0.45 then
+      drawGtGlyphs(0, -0.8, silverSpec, math.max(1.0, strokeW * 0.42))
+    end
+
+    -- Right Side: Futuristic PS2 Chronometer + Emotion Engine Telemetry + 9 Crystal Splits
     local rx0 = x0 + podW + 8
     local rW = contentW - podW - 14
     ui.setCursor(vec2(rx0, y0 + 4))
@@ -3230,7 +3253,9 @@ THEME_RENDERERS.sony = {
     ui.setCursor(vec2(rx0 + rW - badgeW, topMidY))
     ui.textColored("[" .. stateLbl .. "]", telRec.active and t.accent or stateCol)
 
-    local eeTxt = string.format("EE %d%%  |  %.2fG", math.floor(rpmPct * 100), latG)
+    local latG = (cC and cC.acceleration) and math.min(1.8, math.abs(cC.acceleration.x or 0)) or 0
+    local rpmPct = math.max(0, math.min(100, math.floor((((cC and cC.rpm) or 0) / math.max(1000, (cC and cC.rpmLimiter) or 8000)) * 100 + 0.5)))
+    local eeTxt = string.format("EE %d%%  |  %.2fG", rpmPct, latG)
     local eeW = ui.measureText(eeTxt).x
     if rx0 + 130 + eeW < rx0 + rW - badgeW - 8 then
       ui.setCursor(vec2(rx0 + rW - badgeW - eeW - 10, topMidY))
@@ -3259,20 +3284,6 @@ THEME_RENDERERS.sony = {
     popFontStyle()
     return stripH
   end,
-  telCard = function(pX, y, cW, h, title, lX, t)
-    ui.drawRectFilled(vec2(pX, y), vec2(pX + cW, y + h), t.cardBg, 2)
-    ui.drawRect(vec2(pX, y), vec2(pX + cW, y + h), t.btnBorder, 2, 1.0)
-    ui.drawRectFilled(vec2(pX, y + 2), vec2(pX + 3, y + h - 2), t.accent, 1)
-    local cols = { rgbm(0.24, 0.88, 0.64, 1.0), rgbm(0.98, 0.34, 0.36, 1.0), rgbm(0.36, 0.64, 1.00, 1.0), rgbm(0.94, 0.46, 0.76, 1.0) }
-    for k = 1, 4 do
-      ui.drawCircleFilled(vec2(pX + cW - 44 + (k - 1) * 9, y + 9), 2.5, cols[k], 8)
-    end
-    ui.setCursor(vec2(lX, y + 4))
-    pushFontStyle("small")
-    ui.textColored(title, t.accent)
-    popFontStyle()
-  end
-}
 
 
 local function drawCornerSignature(winPos, winSize, t)
@@ -3605,76 +3616,88 @@ local function drawBootScreen(winPos, winSize, t, bootDur)
 
   elseif bStyle == "sony" then
     ui.pushClipRect(vec2(ix, iy), vec2(ix + iw, iy + ih), true)
-    if p < 0.58 then
-      -- STAGE 1: Top-Down View Zooming Into Crystal Pillars Fading From Distance With Parallax
-      local sp = p / 0.58
-      local stageFade = (sp < 0.14) and (sp / 0.14) or ((sp > 0.84) and ((1.0 - sp) / 0.16) or 1.0)
-      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.01, 0.02, 0.08, 0.97 * stageFade), 4)
-      -- Deep midnight radial core + starlight dust
-      ui.drawCircleFilled(vec2(cxMid, cyMid), math.min(iw, ih) * 0.45, rgbm(0.06, 0.22, 0.58, 0.28 * stageFade), 28)
-      for st = 1, 14 do
-        local ang = st * 2.39996
-        local dist = ((st * 19 + sp * 95) % math.max(30, math.floor(math.min(iw, ih) * 0.48)))
+    if p < 0.62 then
+      -- STAGE 1: Slow Top-Down Hover Over Prominent Crystal Towers With Gentle Camera Twist -> Zoom Fade to Black
+      local sp = p / 0.62
+      local entryFade = (sp < 0.12) and (sp / 0.12) or 1.0
+      -- Late zoom-out/dive acceleration and fade to pure black at sp = 0.78 .. 1.0
+      local diveT = math.max(0, (sp - 0.76) / 0.24)
+      local diveEase = diveT * diveT * diveT
+      local stageFade = entryFade * (1.0 - diveEase)
+
+      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.006, 0.012, 0.042, 0.98 * entryFade), 4)
+      ui.drawCircleFilled(vec2(cxMid, cyMid), math.min(iw, ih) * 0.48, rgbm(0.05, 0.22, 0.62, 0.34 * stageFade), 28)
+
+      -- Gentle camera roll/twist angle + slow drift that accelerates into a dive at the end
+      local twistAng = -0.22 + sp * 0.42 + diveEase * 0.35
+      local cosT, sinT = math.cos(twistAng), math.sin(twistAng)
+      local zoomProg = sp * 0.45 + diveEase * 1.45
+
+      for st = 1, 16 do
+        local ang = st * 2.39996 + twistAng * 0.6
+        local dist = ((st * 17 + zoomProg * 75) % math.max(30, math.floor(math.min(iw, ih) * 0.48)))
         local sx = cxMid + math.cos(ang) * dist
-        local sy = cyMid + math.sin(ang) * dist * 0.65
-        ui.drawCircleFilled(vec2(sx, sy), 1.4, rgbm(0.55, 0.82, 1.00, 0.45 * stageFade), 6)
+        local sy = cyMid + math.sin(ang) * dist * 0.68
+        ui.drawCircleFilled(vec2(sx, sy), 1.4, rgbm(0.55, 0.84, 1.00, 0.48 * stageFade), 6)
       end
 
-      -- 3 Parallax Depth Rings of Top-Down Crystal Pillars Zooming Outward From Vanishing Point
-      local pillars = {
-        { ox = -0.34, oy = -0.26, sz = 1.15, z0 = 0.15 }, { ox =  0.32, oy = -0.24, sz = 1.05, z0 = 0.22 },
-        { ox = -0.36, oy =  0.25, sz = 1.10, z0 = 0.30 }, { ox =  0.34, oy =  0.26, sz = 1.20, z0 = 0.18 },
-        { ox = -0.16, oy = -0.30, sz = 0.90, z0 = 0.42 }, { ox =  0.18, oy =  0.28, sz = 0.95, z0 = 0.36 },
-        { ox = -0.22, oy =  0.04, sz = 0.85, z0 = 0.52 }, { ox =  0.20, oy = -0.06, sz = 0.88, z0 = 0.48 },
-        { ox = -0.09, oy = -0.14, sz = 0.72, z0 = 0.65 }, { ox =  0.10, oy =  0.13, sz = 0.75, z0 = 0.60 },
-        { ox = -0.12, oy =  0.16, sz = 0.68, z0 = 0.74 }, { ox =  0.12, oy = -0.15, sz = 0.70, z0 = 0.70 }
+      -- Prominent top-down crystal towers arranged in a grid that slowly rotates & zooms in
+      local towers = {
+        { ox = -0.30, oy = -0.22, sz = 1.45, z0 = 0.32 }, { ox =  0.28, oy = -0.20, sz = 1.38, z0 = 0.38 },
+        { ox = -0.32, oy =  0.22, sz = 1.42, z0 = 0.44 }, { ox =  0.30, oy =  0.24, sz = 1.50, z0 = 0.35 },
+        { ox = -0.14, oy = -0.26, sz = 1.25, z0 = 0.54 }, { ox =  0.16, oy =  0.25, sz = 1.28, z0 = 0.50 },
+        { ox = -0.20, oy =  0.03, sz = 1.22, z0 = 0.62 }, { ox =  0.19, oy = -0.04, sz = 1.24, z0 = 0.58 },
+        { ox = -0.07, oy = -0.11, sz = 1.05, z0 = 0.72 }, { ox =  0.08, oy =  0.10, sz = 1.08, z0 = 0.68 },
+        { ox = -0.09, oy =  0.13, sz = 1.02, z0 = 0.78 }, { ox =  0.09, oy = -0.12, sz = 1.04, z0 = 0.75 }
       }
-      for _, pl in ipairs(pillars) do
-        local z = (pl.z0 + sp * 1.15) % 1.15
-        local persp = 0.18 + math.pow(z, 1.65) * 1.85
-        local px = cxMid + pl.ox * iw * persp
-        local py = cyMid + pl.oy * ih * persp
-        local bw = math.max(6, math.floor(24 * pl.sz * persp))
-        local bh = math.max(6, math.floor(20 * pl.sz * persp))
-        -- Distance fog fade (fades in from deep mist, fades out as camera flies past)
-        local distAlpha = math.sin(math.min(1, z / 1.10) * math.pi) * stageFade
+      for _, tw in ipairs(towers) do
+        local z = (tw.z0 + zoomProg * 0.55) % 1.25
+        local persp = 0.32 + math.pow(z, 1.45) * 1.65
+        -- Apply camera twist rotation to tower coordinates
+        local rx = tw.ox * cosT - tw.oy * sinT
+        local ry = tw.ox * sinT + tw.oy * cosT
+        local px = cxMid + rx * iw * persp
+        local py = cyMid + ry * ih * persp
+        local bw = math.max(10, math.floor(32 * tw.sz * persp))
+        local bh = math.max(8, math.floor(26 * tw.sz * persp))
+        local distAlpha = math.sin(math.min(1, z / 1.22) * math.pi) * stageFade
         if distAlpha > 0.03 then
-          -- Extruded top-down pillar shaft toward vanishing point
-          local vx = (px - cxMid) * 0.22
-          local vy = (py - cyMid) * 0.22
-          ui.drawRectFilled(vec2(px - bw * 0.5 - vx, py - bh * 0.5 - vy), vec2(px + bw * 0.5, py + bh * 0.5), rgbm(0.08, 0.26, 0.68, 0.36 * distAlpha), 1)
-          -- Glowing crystal top cap
-          ui.drawRectFilled(vec2(px - bw * 0.5, py - bh * 0.5), vec2(px + bw * 0.5, py + bh * 0.5), rgbm(0.24, 0.62, 1.00, 0.52 * distAlpha), 1)
-          ui.drawRect(vec2(px - bw * 0.5, py - bh * 0.5), vec2(px + bw * 0.5, py + bh * 0.5), rgbm(0.68, 0.90, 1.00, 0.75 * distAlpha), 1, 1.1)
+          local vx = (px - cxMid) * 0.28
+          local vy = (py - cyMid) * 0.28
+          ui.drawRectFilled(vec2(px - bw * 0.5 - vx, py - bh * 0.5 - vy), vec2(px + bw * 0.5, py + bh * 0.5), rgbm(0.06, 0.24, 0.68, 0.44 * distAlpha), 1)
+          ui.drawRectFilled(vec2(px - bw * 0.5, py - bh * 0.5), vec2(px + bw * 0.5, py + bh * 0.5), rgbm(0.24, 0.66, 1.00, 0.62 * distAlpha), 1)
+          ui.drawRect(vec2(px - bw * 0.5, py - bh * 0.5), vec2(px + bw * 0.5, py + bh * 0.5), rgbm(0.74, 0.94, 1.00, 0.85 * distAlpha), 1, 1.2)
         end
       end
 
-      -- Center luminous PS2 orb swirl
-      drawPs2BiosOrbs(cxMid, cyMid, 24 + sp * 16, 16 + sp * 10, sp * 5.0, stageFade * 0.85)
       ui.pushFont(ui.Font.Small)
       local scTag = "Sony Computer Entertainment"
       ui.setCursor(vec2(cxMid - math.floor(ui.measureText(scTag).x * 0.5), iy + ih - 24))
-      ui.textColored(scTag, rgbm(0.66, 0.86, 1.00, 0.85 * stageFade))
+      ui.textColored(scTag, rgbm(0.66, 0.88, 1.00, 0.88 * stageFade))
       ui.popFont()
+    elseif p < 0.71 then
+      -- STAGE 2: Pure Black Suspense Hang Between Tower Dive & PS2 Logo Reveal
+      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.0, 0.0, 0.0, 1.0), 4)
     else
-      -- STAGE 2: Fade-In-From-Distorted-Blur PlayStation 2 Logo on Pure Black
-      local bp = (p - 0.58) / 0.42
-      local bAlpha = (bp < 0.22) and (bp / 0.22) or ((bp > 0.82) and ((1.0 - bp) / 0.18) or 1.0)
-      local blurAmt = math.pow(math.max(0, 1.0 - math.min(1, bp * 1.65)), 2.2)
-      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.0, 0.0, 0.0, 0.98 * bAlpha), 4)
+      -- STAGE 3: Fade-In-From-Distorted-Blur PlayStation 2 Logo on Pure Black -> Smooth Dissolve to HUD
+      local bp = (p - 0.71) / 0.29
+      local outFade = (bp > 0.78) and (1.0 - ((bp - 0.78) / 0.22)) or 1.0
+      local inFade = math.min(1.0, bp / 0.25)
+      local bAlpha = inFade * outFade
+      local blurAmt = math.pow(math.max(0, 1.0 - math.min(1, bp * 1.75)), 2.2)
+      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.0, 0.0, 0.0, 0.98 * outFade), 4)
 
       local logoTxt = "PlayStation 2"
-      local subTxt = bootBrand .. "  //  SYSTEM READY"
+      local subTxt = bootBrand .. "  //  EMOTION ENGINE"
       ui.pushFont((iw >= 360) and ui.Font.Huge or ui.Font.Title)
       local lM = ui.measureText(logoTxt)
       local lx = cxMid - math.floor(lM.x * 0.5)
       local ly = cyMid - math.floor(lM.y * 0.5) - 6
 
-      -- Multi-tap distorted horizontal smear echoes converging into crisp focus
       local taps = 6
       for k = taps, 1, -1 do
-        local spread = blurAmt * (k * 9.5)
-        local waveY = math.sin(bp * 26.0 + k * 1.7) * (blurAmt * 4.0)
+        local spread = blurAmt * (k * 10.5)
+        local waveY = math.sin(bp * 28.0 + k * 1.7) * (blurAmt * 4.5)
         local ghostA = (0.14 + (1.0 - blurAmt) * 0.06) * bAlpha
         ui.setCursor(vec2(lx - spread, ly + waveY))
         ui.textColored(logoTxt, rgbm(0.18, 0.62, 1.00, ghostA))
@@ -3682,7 +3705,6 @@ local function drawBootScreen(winPos, winSize, t, bootDur)
         ui.textColored(logoTxt, rgbm(0.42, 0.86, 1.00, ghostA))
       end
 
-      -- Sharp focal logo layer
       local sharpA = math.max(0.15, 1.0 - blurAmt * 0.75) * bAlpha
       ui.setCursor(vec2(lx, ly))
       ui.textColored(logoTxt, rgbm(0.95, 0.98, 1.00, sharpA))
@@ -3690,7 +3712,7 @@ local function drawBootScreen(winPos, winSize, t, bootDur)
 
       ui.pushFont(ui.Font.Monospace)
       ui.setCursor(vec2(cxMid - math.floor(ui.measureText(subTxt).x * 0.5), ly + lM.y + 8))
-      ui.textColored(subTxt, rgbm(0.32, 0.74, 1.00, sharpA * 0.9))
+      ui.textColored(subTxt, rgbm(0.32, 0.76, 1.00, sharpA * 0.92))
       ui.popFont()
     end
     ui.popClipRect()
