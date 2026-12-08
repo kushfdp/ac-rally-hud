@@ -2115,6 +2115,7 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
         ui.drawRectFilled(vec2(ix + 14 + head - 6, trailY - 1), vec2(ix + 14 + head, trailY + 5), vfdWht, 1)
       end
       ui.popFont()
+  end
 
 else
       -- [RACE] Flagship Boot — Precision Bracket Lock-In & 9-Sector Timing Pulse
