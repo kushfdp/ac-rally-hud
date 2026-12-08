@@ -3884,65 +3884,116 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
   local sbPad = (maxScrollY > 0) and 8 or 0
   local sx, sy, sw = winPos.x + 12, viewTop + 2 - scrollY, winWidth - 24 - sbPad
   local barRad = math.max(0, t.radius - 2)
-  local lineStep = math.ceil(smallLineH) + 4
   local smallBtnH = math.max(22, math.ceil(smallLineH) + 8)
+
+  local myName = ac.getDriverName(0) or "Driver"
+  local myCarId = (ac.getCarID and ac.getCarID(0)) or selectedCarId or ""
+  local myProf = buildFallbackProfile(myName, myCarId)
+  if not myProf.isServerSynced and profCooldown <= 0 and not queuedProfReq then
+    requestDriverProfile(myName)
+  end
+  local styleTag, styleDesc = classifyDrivingStyle(myProf)
+  local licGrade = (myProf.bestRank == "#1") and "A+ ACE" or ((myProf.runs > 0) and "A- RALLY" or "ROOKIE")
 
   ui.pushClipRect(vec2(winPos.x + 2, viewTop), vec2(winPos.x + winSize.x - 2, viewBot), true)
 
-  -- 1. YOUR OWN CLICKABLE DRIVER LICENSE CARD
-  local licH = math.max(98, (lineStep * 4) + 32)
-  local licHov = inView and isHovered(sx, sy, sw, licH)
-  drawAccentCard(sx, sy, sw, licH, t)
-  if licHov then
-    ui.drawRect(vec2(sx, sy), vec2(sx + sw, sy + licH), t.accent, t.cardRadius, 1.2)
-  end
-
-  local myName = ac.getDriverName(0) or "Driver"
-  local myCar = ac.getCar(0)
-  local myCarId = (ac.getCarID and ac.getCarID(0)) or selectedCarId or ""
-  local myProf = buildFallbackProfile(myName, myCarId)
-  local myStyle = classifyDrivingStyle(myProf)
-  local licGrade = (myProf.bestRank == "#1") and "A+ ACE" or ((myProf.runs > 0) and "A- RALLY" or "ROOKIE")
-
-  local photoW, photoH = 66, licH - 16
-  local px0, py0 = sx + 10, sy + 8
-  ui.drawRectFilled(vec2(px0, py0), vec2(px0 + photoW, py0 + photoH), t.btnBg, barRad)
-  ui.drawRect(vec2(px0, py0), vec2(px0 + photoW, py0 + photoH), t.accent, barRad, 1.1)
-  local hc = vec2(px0 + math.floor(photoW * 0.5), py0 + math.floor(photoH * 0.38))
-  ui.drawCircle(hc, 13, t.titleText, 18, 1.6)
-  ui.drawRectFilled(vec2(hc.x - 10, hc.y - 4), vec2(hc.x + 11, hc.y + 2), t.accent, 1)
-  ui.drawRectFilled(vec2(hc.x - 15, hc.y + 15), vec2(hc.x + 15, py0 + photoH - 16), t.textMuted, 3)
-  pushFontStyle("small")
-  local idTag = "VIEW STATS"
-  ui.setCursor(vec2(px0 + math.max(3, math.floor((photoW - ui.measureText(idTag).x) * 0.5)), py0 + photoH - smallLineH - 2))
-  ui.textColored(idTag, licHov and t.accent or t.textMuted)
-
-  local dx, dw = px0 + photoW + 10, sw - photoW - 28
-  ui.setCursor(vec2(dx, py0))
-  ui.textColored("YOUR LICENSE // " .. licGrade .. "  [" .. myStyle .. "]", t.cardTitle)
-  local rkTxt = "RANK " .. (myProf.bestRank or "--")
-  ui.setCursor(vec2(dx + dw - ui.measureText(rkTxt).x, py0))
-  ui.textColored(rkTxt, (myProf.bestRank == "#1") and t.gold or t.accent)
-  popFontStyle()
-
-  ui.setCursor(vec2(dx, py0 + lineStep))
-  pushFontStyle("main")
-  ui.textColored(myName, t.titleText)
-  popFontStyle()
+  -- 1. EMBEDDED FULL DRIVER LICENSE (NO POPUP NEEDED FOR YOURSELF)
+  local kpiH, barH, sigH, detH = 50, 24, 86, 42
+  local hdrStripH = math.ceil(smallLineH) + 12
+  local licCardH = hdrStripH + kpiH + barH + sigH + detH + (gap * 4) + 8
+  drawAccentCard(sx, sy, sw, licCardH, t)
 
   pushFontStyle("small")
-  ui.setCursor(vec2(dx, py0 + lineStep * 2 + 2))
-  ui.textColored("Car: " .. getCarLabel(myCarId) .. " [" .. getCarGroupLabel(myCarId) .. "]   |   Runs: " .. tostring(myProf.runs), t.textPrimary)
-  ui.setCursor(vec2(dx, py0 + lineStep * 3 + 2))
-  ui.textColored("PB: " .. (myProf.bestTime or "No PB yet") .. "  |  Click card for full career stats >", licHov and t.accent or t.textMuted)
+  ui.setCursor(vec2(sx + 10, sy + 5))
+  ui.textColored("DRIVER LICENSE // " .. string.upper(myName) .. "  [" .. licGrade .. "]", t.cardTitle)
+  local syncTag = myProf.isServerSynced and "ALL-STAGE CAREER" or "SYNCING..."
+  ui.setCursor(vec2(sx + sw - ui.measureText(syncTag).x - 10, sy + 5))
+  ui.textColored(syncTag, t.textMuted)
   popFontStyle()
 
-  if licHov and ui.mouseClicked(ui.MouseButton.Left) then
-    openLicenseViewer(myName, myCarId)
-  end
+  local ix, iw = sx + 10, sw - 20
+  local curY = sy + hdrStripH
 
-  -- 2. ALL SERVER DRIVERS (ONLINE FRIENDS -> ONLINE -> OFFLINE FRIENDS -> OFFLINE)
-  local curY = sy + licH + gap
+  -- Row A: 3 Hero KPI Tiles
+  local kpiW = math.floor((iw - 12) / 3)
+  local kpis = {
+    { num = tostring(myProf.stages or 0),  lbl = "STAGES",     col = t.titleText },
+    { num = tostring(myProf.runs or 0),    lbl = "CLEAN RUNS", col = t.accent },
+    { num = tostring(myProf.podiums or 0), lbl = "PODIUMS",    col = t.gold }
+  }
+  for idx, k in ipairs(kpis) do
+    local kx = ix + (idx - 1) * (kpiW + 6)
+    ui.drawRectFilled(vec2(kx, curY), vec2(kx + kpiW, curY + kpiH), t.btnBg, barRad)
+    ui.drawRectFilled(vec2(kx, curY), vec2(kx + kpiW, curY + 2.5), k.col, 0)
+    pushFontStyle("title")
+    ui.setCursor(vec2(kx + math.floor((kpiW - ui.measureText(k.num).x) * 0.5), curY + 5))
+    ui.textColored(k.num, k.col)
+    popFontStyle()
+    pushFontStyle("small")
+    ui.setCursor(vec2(kx + math.floor((kpiW - ui.measureText(k.lbl).x) * 0.5), curY + 30))
+    ui.textColored(k.lbl, t.textMuted)
+    popFontStyle()
+  end
+  curY = curY + kpiH + gap
+
+  -- Row B: Favorite Machine & Stage PB Strip
+  ui.drawRectFilled(vec2(ix, curY), vec2(ix + iw, curY + barH), t.btnBg, barRad)
+  pushFontStyle("small")
+  ui.setCursor(vec2(ix + 8, curY + 5))
+  ui.textColored("FAV: " .. (myProf.favCar or "Unknown"), t.titleText)
+  local pbTxt = "STAGE PB: " .. (myProf.bestRank or "--") .. " (" .. (myProf.bestTime or "--") .. ")"
+  ui.setCursor(vec2(ix + iw - ui.measureText(pbTxt).x - 8, curY + 5))
+  ui.textColored(pbTxt, t.accent)
+  popFontStyle()
+  curY = curY + barH + gap
+
+  -- Row C: Driving Signature + WOT vs Brake Commit Bar
+  ui.drawRectFilled(vec2(ix, curY), vec2(ix + iw, curY + sigH), t.btnBg, barRad)
+  pushFontStyle("small")
+  ui.setCursor(vec2(ix + 8, curY + 4))
+  ui.textColored("DRIVING SIGNATURE", t.textMuted)
+  popFontStyle()
+  pushFontStyle("title")
+  ui.setCursor(vec2(ix + 8, curY + 18))
+  ui.textColored(styleTag, t.accent)
+  popFontStyle()
+  pushFontStyle("small")
+  ui.setCursor(vec2(ix + 8, curY + 41))
+  ui.textColored(styleDesc, t.textPrimary)
+  local wotPct = math.max(0, math.min(100, myProf.wot or 0))
+  local brkPct = math.max(0, math.min(100, myProf.brk or 0))
+  local bX, bY, bW = ix + 8, curY + 61, iw - 16
+  ui.drawRectFilled(vec2(bX, bY), vec2(bX + bW, bY + 7), t.cardBg, 2)
+  if wotPct > 0 then ui.drawRectFilled(vec2(bX, bY), vec2(bX + math.floor(bW * (wotPct / 100)), bY + 7), t.gainText, 2) end
+  if brkPct > 0 then ui.drawRectFilled(vec2(bX + bW - math.floor(bW * (brkPct / 100)), bY), vec2(bX + bW, bY + 7), t.gapText, 2) end
+  ui.setCursor(vec2(bX, bY + 9))
+  ui.textColored(string.format("WOT: %d%%", wotPct), t.gainText)
+  local brkLbl = string.format("BRAKE: %d%%", brkPct)
+  ui.setCursor(vec2(bX + bW - ui.measureText(brkLbl).x, bY + 9))
+  ui.textColored(brkLbl, t.gapText)
+  popFontStyle()
+  curY = curY + sigH + gap
+
+  -- Row D: 4 Secondary Detail Cells
+  local detW = math.floor((iw - 18) / 4)
+  local details = {
+    { lbl = "AVG SLIDE",  val = tostring(myProf.slide or 0) .. " s" },
+    { lbl = "4W AIRTIME", val = tostring(myProf.air or 0) .. " s" },
+    { lbl = "PEAK LAT G", val = tostring(myProf.latG or 0) .. " G" },
+    { lbl = "AVG DAMAGE", val = tostring(myProf.dmg or 0) .. "%" }
+  }
+  pushFontStyle("small")
+  for idx, d in ipairs(details) do
+    local dx = ix + (idx - 1) * (detW + 6)
+    ui.drawRectFilled(vec2(dx, curY), vec2(dx + detW, curY + detH), t.btnBg, barRad)
+    ui.setCursor(vec2(dx + math.max(3, math.floor((detW - ui.measureText(d.lbl).x) * 0.5)), curY + 5))
+    ui.textColored(d.lbl, t.textMuted)
+    ui.setCursor(vec2(dx + math.max(3, math.floor((detW - ui.measureText(d.val).x) * 0.5)), curY + 21))
+    ui.textColored(d.val, t.textPrimary)
+  end
+  popFontStyle()
+  -- 2. HORIZONTAL GRID OF OTHER DRIVERS' LICENSES
+  curY = sy + licCardH + gap
   local sim = ac.getSim()
   local totalCars = (sim and sim.carsCount) or 1
   local myLow = string.lower(myName)
@@ -3970,7 +4021,6 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
       end
     end
   end
-
   for i = 1, totalCars - 1 do
     local c = ac.getCar(i)
     local dName = ac.getDriverName and ac.getDriverName(i) or ""
@@ -3990,63 +4040,69 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
   end
 
   local otherDrivers = {}
-  for _, entry in pairs(rosterMap) do
-    table.insert(otherDrivers, entry)
-  end
+  for _, entry in pairs(rosterMap) do table.insert(otherDrivers, entry) end
   table.sort(otherDrivers, function(a, b)
     if a.isOnline ~= b.isOnline then return a.isOnline end
     if a.isFriend ~= b.isFriend then return a.isFriend end
     return string.lower(a.name) < string.lower(b.name)
   end)
 
-  local rowH = math.max(24, smallBtnH + 2)
+  local cols = (sw >= 560) and 4 or ((sw >= 420) and 3 or 2)
+  local cardW = math.floor((sw - 16 - (cols - 1) * gap) / cols)
+  local cardH = 92
+  local numRows = math.max(1, math.ceil(#otherDrivers / cols))
   local feedHdrH = math.ceil(smallLineH) + 10
-  local feedCardH = feedHdrH + (math.max(1, #otherDrivers) * rowH) + 8
+  local feedCardH = feedHdrH + (numRows * (cardH + gap)) + 4
   drawAccentCard(sx, curY, sw, feedCardH, t)
 
-  ui.setCursor(vec2(sx + 10, curY + 5))
   pushFontStyle("small")
-  ui.textColored(string.format("PADDOCK DRIVERS (%d ONLINE / %d TOTAL) — CLICK TO INSPECT / COMPARE", onlineCount, #otherDrivers), t.cardTitle)
+  ui.setCursor(vec2(sx + 10, curY + 5))
+  ui.textColored(string.format("PADDOCK DRIVERS (%d ONLINE / %d TOTAL) — CLICK TO INSPECT & COMPARE", onlineCount, #otherDrivers), t.cardTitle)
 
-  local listY = curY + feedHdrH
+  local gridY = curY + feedHdrH
   if #otherDrivers == 0 then
-    ui.setCursor(vec2(sx + 10, listY + 3))
-    ui.textColored("No other server drivers logged yet. Click your License above to inspect career stats.", t.textMuted)
+    ui.setCursor(vec2(sx + 10, gridY + 6))
+    ui.textColored("No other server drivers logged yet.", t.textMuted)
   else
-    for rIdx, drv in ipairs(otherDrivers) do
-      local ry = listY + (rIdx - 1) * rowH
-      local frBtnW = 68
-      local rPos, rSz = vec2(sx + 8, ry), vec2(sw - 16 - frBtnW - 4, rowH - 2)
-      if drv.isFriend then
-        ui.drawRectFilled(rPos, rPos + rSz, t.accentSoft, barRad)
-      elseif rIdx % 2 == 0 then
-        ui.drawRectFilled(rPos, rPos + rSz, t.rowAlt, barRad)
-      end
-      if inView and isHovered(rPos.x, rPos.y, rSz.x, rSz.y) then
-        ui.drawRectFilled(rPos, rPos + rSz, t.rowHover, barRad)
-        if ui.mouseClicked(ui.MouseButton.Left) then
-          openLicenseViewer(drv.name, drv.carId)
-        end
-      end
+    for idx, drv in ipairs(otherDrivers) do
+      local cIdx = (idx - 1) % cols
+      local rIdx = math.floor((idx - 1) / cols)
+      local cx = sx + 8 + cIdx * (cardW + gap)
+      local cy = gridY + rIdx * (cardH + gap)
+      local cPos, cSz = vec2(cx, cy), vec2(cardW, cardH)
+      local hov = inView and isHovered(cx, cy, cardW, cardH)
 
-      local txY = ry + math.max(2, math.floor((rSz.y - smallLineH) * 0.5))
-      ui.setCursor(vec2(rPos.x + 6, txY))
-      ui.textColored((drv.isFriend and "★ " or "") .. drv.name, drv.isFriend and t.accent or t.textPrimary)
+      ui.drawRectFilled(cPos, cPos + cSz, drv.isFriend and t.accentSoft or t.btnBg, barRad)
+      ui.drawRect(cPos, cPos + cSz, hov and t.accent or (drv.isFriend and t.accent or t.btnBorder), barRad, (hov or drv.isFriend) and 1.2 or 1.0)
 
-      local stBadge = "[" .. drv.status .. "]"
-      local stW = ui.measureText(stBadge).x
-      ui.setCursor(vec2(rPos.x + rSz.x - stW - 6, txY))
-      ui.textColored(stBadge, drv.statusCol)
-
-      local carX = rPos.x + math.floor(rSz.x * 0.40)
-      if carX < rPos.x + rSz.x - stW - 28 then
-        ui.setCursor(vec2(carX, txY))
-        ui.textColored(drv.carName, t.textMuted)
-      end
-
-      if drawBtn(vec2(rPos.x + rSz.x + 4, ry), vec2(frBtnW, rowH - 2), drv.isFriend and "★ Friend" or "+ Friend", drv.isFriend, "small") then
+      -- Online / Offline status dot (top-left) + Friend Star toggle button (top-right)
+      ui.drawCircleFilled(vec2(cx + 10, cy + 11), 3.5, drv.isOnline and drv.statusCol or t.btnBorder, 10)
+      local starPos = vec2(cx + cardW - 22, cy + 3)
+      local starHov = inView and isHovered(starPos.x, starPos.y, 19, 18)
+      ui.setCursor(vec2(starPos.x + 4, starPos.y + 1))
+      ui.textColored(drv.isFriend and "★" or "☆", (drv.isFriend or starHov) and t.gold or t.textMuted)
+      if starHov and ui.mouseClicked(ui.MouseButton.Left) then
         toggleFriendDriver(drv.name)
+      elseif hov and not starHov and ui.mouseClicked(ui.MouseButton.Left) then
+        openLicenseViewer(drv.name, drv.carId)
       end
+
+      -- Centered Vector Helmet Portrait
+      local hc = vec2(cx + math.floor(cardW * 0.5), cy + 34)
+      ui.drawCircle(hc, 13, (hov or drv.isOnline) and t.titleText or t.textMuted, 18, 1.5)
+      ui.drawRectFilled(vec2(hc.x - 10, hc.y - 3), vec2(hc.x + 11, hc.y + 2), drv.isOnline and t.accent or t.btnBorder, 1)
+      ui.drawRectFilled(vec2(hc.x - 14, hc.y + 14), vec2(hc.x + 14, cy + 56), drv.isFriend and t.accent or t.textMuted, 2)
+
+      -- Centered Driver Name & Status Sub-label
+      local dispName = (#drv.name > 14) and (string.sub(drv.name, 1, 12) .. "..") or drv.name
+      local nW = ui.measureText(dispName).x
+      ui.setCursor(vec2(cx + math.max(4, math.floor((cardW - nW) * 0.5)), cy + 60))
+      ui.textColored(dispName, (hov or drv.isOnline) and t.titleText or t.textPrimary)
+
+      local stTxt = drv.isOnline and drv.status or "OFFLINE"
+      local sW = ui.measureText(stTxt).x
+      ui.setCursor(vec2(cx + math.max(4, math.floor((cardW - sW) * 0.5)), cy + 75))
+      ui.textColored(stTxt, drv.isOnline and drv.statusCol or t.textMuted)
     end
   end
   popFontStyle()
