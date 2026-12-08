@@ -35,7 +35,7 @@ local uiStore = ac.storage({
 })
 
 local function nextBootDuration()
-  return 1.20 + math.random() * 1.10
+  return 1.50 + math.random() * 2.10
 end
 
 local animState = {
