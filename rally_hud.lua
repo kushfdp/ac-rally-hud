@@ -401,30 +401,30 @@ local THEMES = {
 
   sony = {
     name = "Sony PS2 BIOS",
-    winBg = rgbm(0.02, 0.04, 0.11, 0.88),
-    winBorder = rgbm(0.28, 0.64, 1.00, 0.85),
-    cardBg = rgbm(0.04, 0.08, 0.20, 0.84),
-    rowAltBg = rgbm(0.24, 0.58, 1.00, 0.05),
-    rowHoverBg = rgbm(0.14, 0.34, 0.68, 0.58),
-    menuBg = rgbm(0.025, 0.05, 0.14, 0.98),
-    accent = rgbm(0.32, 0.74, 1.00, 1.00),
-    accentSoft = rgbm(0.24, 0.64, 1.00, 0.22),
-    titleText = rgbm(0.95, 0.98, 1.00, 1.00),
-    textPrimary = rgbm(0.88, 0.94, 1.00, 1.00),
-    textMuted = rgbm(0.52, 0.68, 0.90, 0.95),
-    btnBg = rgbm(0.05, 0.10, 0.24, 0.86),
-    btnHover = rgbm(0.10, 0.22, 0.46, 0.92),
-    btnActive = rgbm(0.16, 0.36, 0.70, 0.96),
-    btnBorder = rgbm(0.22, 0.48, 0.84, 0.74),
-    btnHoverBorder = rgbm(0.42, 0.80, 1.00, 0.94),
-    btnActiveBorder = rgbm(0.75, 0.92, 1.00, 0.98),
-    gapText = rgbm(1.00, 0.46, 0.48, 0.98),
-    fastBg = rgbm(0.08, 0.42, 0.36, 0.88),
-    fastText = rgbm(0.56, 1.00, 0.86, 1.00),
-    slowBg = rgbm(0.48, 0.14, 0.24, 0.88),
+    winBg = rgbm(0.008, 0.014, 0.045, 0.92),
+    winBorder = rgbm(0.26, 0.68, 1.00, 0.88),
+    cardBg = rgbm(0.016, 0.032, 0.095, 0.88),
+    rowAltBg = rgbm(0.22, 0.62, 1.00, 0.045),
+    rowHoverBg = rgbm(0.10, 0.30, 0.66, 0.62),
+    menuBg = rgbm(0.010, 0.020, 0.065, 0.99),
+    accent = rgbm(0.28, 0.76, 1.00, 1.00),
+    accentSoft = rgbm(0.22, 0.66, 1.00, 0.22),
+    titleText = rgbm(0.96, 0.99, 1.00, 1.00),
+    textPrimary = rgbm(0.88, 0.95, 1.00, 1.00),
+    textMuted = rgbm(0.46, 0.66, 0.92, 0.95),
+    btnBg = rgbm(0.022, 0.046, 0.130, 0.90),
+    btnHover = rgbm(0.07, 0.18, 0.42, 0.94),
+    btnActive = rgbm(0.14, 0.36, 0.74, 0.98),
+    btnBorder = rgbm(0.18, 0.44, 0.82, 0.76),
+    btnHoverBorder = rgbm(0.40, 0.84, 1.00, 0.96),
+    btnActiveBorder = rgbm(0.80, 0.95, 1.00, 1.00),
+    gapText = rgbm(1.00, 0.44, 0.48, 0.98),
+    fastBg = rgbm(0.06, 0.38, 0.36, 0.90),
+    fastText = rgbm(0.56, 1.00, 0.88, 1.00),
+    slowBg = rgbm(0.44, 0.11, 0.22, 0.90),
     slowText = rgbm(1.00, 0.70, 0.76, 1.00),
-    idleBoxBg = rgbm(0.05, 0.10, 0.22, 0.82),
-    radius = 4, cardRadius = 3
+    idleBoxBg = rgbm(0.020, 0.042, 0.115, 0.86),
+    radius = 3, cardRadius = 2
   }
 
 }
@@ -2984,31 +2984,34 @@ local function drawPs2BiosOrbs(cx, cy, rx, ry, nowT, alphaScale)
   end
 end
 
--- Sony PS2 BIOS (sony) Deep Midnight Sapphire + Dancing Orbs + BIOS Browser Suite
+-- Sony PS2 BIOS (sony) Deep Abyssal Midnight + Emotion Engine (EE) Futuristic Suite
 THEME_RENDERERS.sony = {
   hoverRate = 12,
   cascadeRate = 4.0,
   frame = function(pos, sz, t)
     local x0, y0, x1, y1 = pos.x, pos.y, pos.x + sz.x, pos.y + sz.y
-    ui.drawRectFilled(pos, pos + sz, t.winBg, 4)
-    -- Deep PS2 midnight radial sapphire glow + drifting translucent crystal towers
-    local mid = vec2(x0 + sz.x * 0.5, y0 + sz.y * 0.52)
-    ui.drawCircleFilled(mid, math.min(sz.x, sz.y) * 0.46, rgbm(0.08, 0.24, 0.58, 0.14), 28)
-    local pSpan = math.floor((sz.x - 24) / 7)
-    if pSpan >= 20 then
-      for k = 1, 7 do
-        local px = x0 + 12 + (k - 1) * pSpan + math.floor(pSpan * 0.22)
-        local wave = math.sin((timer or 0) * 1.2 + k * 0.95) * 0.5 + 0.5
-        local pH = math.floor((sz.y - 18) * (0.22 + 0.42 * wave))
-        ui.drawRectFilled(vec2(px, y1 - 4 - pH), vec2(px + math.floor(pSpan * 0.36), y1 - 4), rgbm(0.24, 0.56, 1.00, 0.055), 1)
+    ui.drawRectFilled(pos, pos + sz, t.winBg, 3)
+    -- Subtle PS2 perspective horizon grid lines along bottom edge (no circle artifact)
+    local gridTop = y1 - 26
+    if gridTop > y0 + 60 then
+      ui.drawLine(vec2(x0 + 4, gridTop), vec2(x1 - 4, gridTop), rgbm(0.22, 0.62, 1.00, 0.10), 1.0)
+      ui.drawLine(vec2(x0 + 4, y1 - 13), vec2(x1 - 4, y1 - 13), rgbm(0.22, 0.62, 1.00, 0.14), 1.0)
+      local cols = 8
+      for c = 1, cols - 1 do
+        local frac = c / cols
+        local tx = x0 + 16 + (sz.x - 32) * frac
+        local bx = x0 + 4 + (sz.x - 8) * frac
+        ui.drawLine(vec2(tx, gridTop), vec2(bx, y1 - 3), rgbm(0.22, 0.62, 1.00, 0.12), 1.0)
       end
     end
-    ui.drawRect(pos, pos + sz, t.winBorder, 4, 1.3)
-    ui.drawRectFilled(vec2(x0 + 3, y0 + 1), vec2(x1 - 3, y0 + 3), t.accent, 2)
+    -- Double-beveled crystal border + glowing top Emotion Engine light bar
+    ui.drawRect(pos, pos + sz, t.winBorder, 3, 1.3)
+    ui.drawRect(pos + vec2(2, 2), pos + sz - vec2(2, 2), rgbm(0.22, 0.62, 1.00, 0.18), 2, 1.0)
+    ui.drawRectFilled(vec2(x0 + 3, y0 + 1), vec2(x1 - 3, y0 + 3), t.accent, 1)
   end,
   header = function(winPos, winSize, hdrH, verEndX, rightLimitX, t)
     local gx = verEndX + 10
-    if gx + 106 < rightLimitX then
+    if gx + 108 < rightLimitX then
       local cy = winPos.y + math.floor(hdrH * 0.5)
       local cols = {
         rgbm(0.24, 0.88, 0.64, 1.0), rgbm(0.98, 0.34, 0.36, 1.0),
@@ -3022,15 +3025,13 @@ THEME_RENDERERS.sony = {
       ui.drawLine(vec2(gx + 29, cy - 3.5), vec2(gx + 22, cy + 3.5), cols[3], 1.5)
       ui.drawRect(vec2(gx + 33, cy - 3.5), vec2(gx + 40, cy + 3.5), cols[4], 0.5, 1.4)
       ui.setCursor(vec2(gx + 46, winPos.y + math.max(7, math.floor((hdrH - ui.measureText("Ag").y) * 0.5))))
-      ui.textColored("PS2 BIOS", t.accent)
+      ui.textColored("EE-128", t.accent)
     end
   end,
   menuPage = function(pos, sz, sections, onSelect, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
-    -- Background dancing PS2 BIOS luminous orb ring
-    drawPs2BiosOrbs(x0 + w * 0.24, y0 + h * 0.46, math.min(w * 0.19, 86), math.min(h * 0.30, 56), timer or 0, 0.90)
+    drawPs2BiosOrbs(x0 + w * 0.24, y0 + h * 0.46, math.min(w * 0.19, 86), math.min(h * 0.30, 56), timer or 0, 0.95)
 
-    -- Left Column: PS2 BIOS Browser Emblem + Clock
     pushFontStyle("small")
     local sH = ui.measureText("Ag").y
     ui.setCursor(vec2(x0 + 10, y0 + 8))
@@ -3040,7 +3041,6 @@ THEME_RENDERERS.sony = {
     ui.textColored("SYSTEM CLOCK  " .. clk, t.textMuted)
     popFontStyle()
 
-    -- Right Column: Floating PS2 BIOS Menu List with Cyan Cursor Glow
     local listX = x0 + math.floor(w * 0.44)
     local listW = w - math.floor(w * 0.44) - 8
     local rowStep = math.max(26, math.floor((h - 46) / #sections))
@@ -3049,11 +3049,10 @@ THEME_RENDERERS.sony = {
       local rH = rowStep - 4
       local hov = isHovered(listX, ry, listW, rH)
       if hov or sec.primary then
-        ui.drawRectFilled(vec2(listX, ry), vec2(listX + listW, ry + rH), hov and rgbm(0.18, 0.46, 0.92, 0.55) or rgbm(0.10, 0.26, 0.56, 0.32), 3)
+        ui.drawRectFilled(vec2(listX, ry), vec2(listX + listW, ry + rH), hov and rgbm(0.16, 0.46, 0.96, 0.52) or rgbm(0.08, 0.24, 0.58, 0.30), 3)
         ui.drawRect(vec2(listX, ry), vec2(listX + listW, ry + rH), hov and t.accent or t.btnBorder, 3, hov and 1.2 or 0.8)
       end
       if hov then
-        -- Glowing PS2 pointer triangle
         ui.pathClear()
         ui.pathLineTo(vec2(listX + 8, ry + rH * 0.5 - 4))
         ui.pathLineTo(vec2(listX + 15, ry + rH * 0.5))
@@ -3070,7 +3069,6 @@ THEME_RENDERERS.sony = {
       end
     end
 
-    -- Bottom PS2 BIOS Prompt Strip (X Enter   O Back   [] Replay Boot)
     local botY = y0 + h - 22
     ui.drawLine(vec2(x0 + 6, botY - 4), vec2(x0 + w - 6, botY - 4), t.btnBorder, 1.0)
     pushFontStyle("small")
@@ -3086,14 +3084,14 @@ THEME_RENDERERS.sony = {
   end,
   helpPage = function(pos, sz, hInfo, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
-    drawPs2BiosOrbs(x0 + w * 0.78, y0 + h * 0.44, math.min(w * 0.16, 72), math.min(h * 0.28, 52), timer or 0, 0.85)
+    drawPs2BiosOrbs(x0 + w * 0.78, y0 + h * 0.44, math.min(w * 0.16, 72), math.min(h * 0.28, 52), timer or 0, 0.90)
     pushFontStyle("title")
     ui.setCursor(vec2(x0 + 14, y0 + 10))
     ui.textColored("Version", t.titleText)
     popFontStyle()
 
     local rows = {
-      { k = "Console",        v = "[RACE] HUD 2.0  (" .. hInfo.version .. ")" },
+      { k = "Console",        v = "Emotion Engine 128-Bit  (" .. hInfo.version .. ")" },
       { k = "Browser",        v = "Sony PS2 BIOS Interface" },
       { k = "CD/DVD Player",  v = hInfo.trackName },
       { k = "Network Event",  v = hInfo.serverName },
@@ -3105,7 +3103,7 @@ THEME_RENDERERS.sony = {
       local ry = y0 + 42 + (i - 1) * (sH + 10)
       ui.setCursor(vec2(x0 + 18, ry))
       ui.textColored(r.k, t.textMuted)
-      ui.setCursor(vec2(x0 + 140, ry))
+      ui.setCursor(vec2(x0 + 150, ry))
       ui.textColored(r.v, t.titleText)
     end
     if drawBtn(vec2(x0 + 14, y0 + h - 32), vec2(w - 28, 24), "[O] Back to BIOS Browser", true, "small") then
@@ -3116,43 +3114,53 @@ THEME_RENDERERS.sony = {
   launchBar = function(barPos, barSize, smallLineH, t)
     local x0, y0, x1, y1 = barPos.x, barPos.y, barPos.x + barSize.x, barPos.y + barSize.y
     local textY = y0 + math.max(2, math.floor((barSize.y - smallLineH) * 0.5))
-    ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, 3)
-    ui.drawRect(barPos, barPos + barSize, t.btnBorder, 3, 1.0)
-    ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + 3, y1 - 2), t.titleText, 1)
+    ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, 2)
+    ui.drawRect(barPos, barPos + barSize, t.btnBorder, 2, 1.0)
+    -- Glowing crystal-blue Emotion Engine memory-bus bar on left
+    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + 3, y1), t.accent, 0)
     pushFontStyle("small")
     if armDesynced then
-      ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, 3)
+      ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, 2)
       ui.setCursor(vec2(x0 + 10, textY))
-      ui.textColored("GT-SYS ERR // RE-ARM AT START", rgbm(1, 0.95, 0.95, 1))
+      ui.textColored("DISC READ ERR // RE-ARM AT START", rgbm(1, 0.95, 0.95, 1))
     elseif stageArmed then
-      ui.drawRectFilled(barPos, barPos + barSize, serverConfirmedArm and t.armedBg or t.syncingBg, 3)
+      ui.drawRectFilled(barPos, barPos + barSize, serverConfirmedArm and t.armedBg or t.syncingBg, 2)
       ui.setCursor(vec2(x0 + 10, textY))
-      ui.textColored(serverConfirmedArm and "LICENSE START: ARMED - GO!" or "GT-NET // SYNCING GATE...", rgbm(0.95, 1, 0.96, 1))
+      ui.textColored(serverConfirmedArm and "EE LAUNCH GATE: ARMED - GO!" or "MEMCARD SYNC // ARMING...", rgbm(0.95, 1, 0.96, 1))
     elseif holdTimer > 0 then
       local pct = math.min(1, holdTimer / armDuration)
-      ui.drawRectFilled(barPos, vec2(x0 + barSize.x * pct, y1), t.syncingBg, 3)
+      ui.drawRectFilled(barPos, vec2(x0 + barSize.x * pct, y1), t.syncingBg, 2)
       ui.setCursor(vec2(x0 + 10, textY))
-      ui.textColored(string.format("STAGING LAUNCH... %d%%", math.floor(pct * 100)), rgbm(1, 0.96, 0.88, 1))
+      ui.textColored(string.format("LOCKING OPTICAL GATE... %d%%", math.floor(pct * 100)), rgbm(1, 0.96, 0.88, 1))
     else
       local cC = ac.getCar(0)
       local sp = cC and cC.splinePosition or 0
-      local inZone = math.abs(signedSplineDelta(sp, targetStartSp or 0)) <= (startTolerance or 0.0045)
+      local delta = signedSplineDelta(sp, targetStartSp or 0)
+      local inZone = math.abs(delta) <= (startTolerance or 0.0045)
       ui.setCursor(vec2(x0 + 10, textY))
-      ui.textColored(inZone and "START GATE: READY (HB 1.5s)" or string.format("GT-POS: %.3f // TGT %.3f", sp, targetStartSp or 0), inZone and t.titleText or t.textMuted)
-      -- GT4-style center-out Brake (Red Left) / Throttle (Cobalt Right) mirror bar
+      ui.textColored(inZone and "START GATE: LOCKED (Hold HB 1.5s)" or string.format("SECTOR POS: %.3f  //  GATE %.3f", sp, targetStartSp or 0), inZone and t.accent or t.textMuted)
+
+      -- Exclusive PS2 Optical Disc Laser & Throttle/Brake Vector Scope on right
+      local discC = vec2(x1 - 14, y0 + math.floor(barSize.y * 0.5))
+      local discR = math.max(6, math.floor(barSize.y * 0.36))
+      ui.drawCircle(discC, discR, t.accent, 16, 1.1)
+      ui.drawCircle(discC, 2.2, t.titleText, 10, 1.0)
+      local spinAng = (timer or 0) * (telRec.active and 12.0 or 3.5)
+      ui.drawLine(discC + vec2(math.cos(spinAng) * 2.5, math.sin(spinAng) * 2.5), discC + vec2(math.cos(spinAng) * (discR - 1), math.sin(spinAng) * (discR - 1)), t.titleText, 1.3)
+
       local gas, brk = (cC and cC.gas) or 0, (cC and cC.brake) or 0
-      local midX = x1 - 44
-      ui.drawRectFilled(vec2(midX - 36, y0 + 5), vec2(midX + 36, y1 - 5), t.btnBg, 1)
-      ui.drawRectFilled(vec2(midX - math.floor(35 * brk), y0 + 5), vec2(midX, y1 - 5), rgbm(0.98, 0.30, 0.34, 1.0), 0)
-      ui.drawRectFilled(vec2(midX + 1, y0 + 5), vec2(midX + 1 + math.floor(35 * gas), y1 - 5), rgbm(0.36, 0.68, 1.00, 1.0), 0)
-      ui.drawLine(vec2(midX, y0 + 4), vec2(midX, y1 - 4), t.titleText, 1.2)
+      local midX = x1 - 66
+      ui.drawRectFilled(vec2(midX - 32, y0 + 5), vec2(midX + 32, y1 - 5), t.btnBg, 1)
+      ui.drawRectFilled(vec2(midX - math.floor(31 * brk), y0 + 5), vec2(midX, y1 - 5), rgbm(0.98, 0.30, 0.38, 1.0), 0)
+      ui.drawRectFilled(vec2(midX + 1, y0 + 5), vec2(midX + 1 + math.floor(31 * gas), y1 - 5), t.accent, 0)
+      ui.drawLine(vec2(midX, y0 + 4), vec2(midX, y1 - 4), t.titleText, 1.1)
     end
     popFontStyle()
   end,
   timerStrip = function(stPos, contentW, tSizeMode, t)
     local liveMs = telRec.active and (ac.getCar(0) and ac.getCar(0).lapTimeMs or (telRec.runElapsed * 1000)) or lastRunTimeMs
-    local stateLbl = telRec.active and "TOTAL TIME" or (telRec.finishedRun and "FINAL TIME" or "STANDBY")
-    local stateCol = telRec.active and t.titleText or (telRec.finishedRun and t.gold or t.textMuted)
+    local stateLbl = telRec.active and "EE-LIVE" or (telRec.finishedRun and "MEM-SAVED" or "STANDBY")
+    local stateCol = telRec.active and t.titleText or (telRec.finishedRun and t.accent or t.textMuted)
     local timeStr = formatLiveTimer(liveMs)
 
     local timerRole = (tSizeMode == "large") and "huge" or ((tSizeMode == "medium") and "title" or "small")
@@ -3161,31 +3169,79 @@ THEME_RENDERERS.sony = {
     popFontStyle()
     pushFontStyle("small")
     local smallH = ui.measureText("Ag").y
-    local badgeW = ui.measureText(stateLbl).x
+    local badgeW = ui.measureText("[" .. stateLbl .. "]").x
     popFontStyle()
 
-    local secTopOff = math.ceil(timerTextH) + 10
+    local topH = math.max(math.ceil(timerTextH) + 10, math.ceil(smallH) + 10)
     local bH = math.max(24, math.ceil(smallH * 2) + 6)
-    local stripH = secTopOff + bH + 6
+    local stripH = topH + bH + 10
     local x0, y0 = stPos.x, stPos.y
 
-    ui.drawRectFilled(stPos, stPos + vec2(contentW, stripH), t.cardBg, 4)
-    ui.drawRect(stPos, stPos + vec2(contentW, stripH), t.winBorder, 4, 1.1)
-    ui.drawRectFilled(vec2(x0 + 2, y0 + 1), vec2(x0 + contentW - 2, y0 + 3), t.titleText, 1)
+    ui.drawRectFilled(stPos, stPos + vec2(contentW, stripH), t.cardBg, 3)
+    ui.drawRect(stPos, stPos + vec2(contentW, stripH), t.winBorder, 3, 1.2)
+    ui.drawRectFilled(vec2(x0 + 2, y0 + 1), vec2(x0 + contentW - 2, y0 + 3), t.accent, 1)
 
-    ui.setCursor(vec2(x0 + 10, y0 + 4))
+    -- EXCLUSIVE FEATURE: Live PS2 Emotion Engine 3D Ribbon Oscilloscope (Reacts to RPM, Speed & Lateral G!)
+    local podW = math.max(84, stripH + 14)
+    local podPos = vec2(x0 + 5, y0 + 5)
+    local podEnd = vec2(x0 + podW, y0 + stripH - 5)
+    ui.drawRectFilled(podPos, podEnd, rgbm(0.006, 0.012, 0.038, 0.95), 2)
+    ui.drawRect(podPos, podEnd, rgbm(0.22, 0.56, 0.96, 0.55), 2, 1.0)
+
+    local cC = ac.getCar(0)
+    local rpm = (cC and cC.rpm) or 0
+    local lim = (cC and cC.rpmLimiter and cC.rpmLimiter > 0) and cC.rpmLimiter or 8000
+    local rpmPct = math.max(0.12, math.min(1.0, rpm / lim))
+    local latG = (cC and cC.acceleration) and math.min(1.8, math.abs(cC.acceleration.x or 0)) or 0
+    local wCx = podPos.x + (podEnd.x - podPos.x) * 0.5
+    local wCy = podPos.y + (podEnd.y - podPos.y) * 0.5
+    local wRx = (podEnd.x - podPos.x) * 0.40
+    local wRy = (podEnd.y - podPos.y) * (0.24 + rpmPct * 0.16)
+    local phase = (timer or 0) * (1.8 + rpmPct * 5.2)
+
+    -- Draw 3 intertwined translucent Emotion Engine energy ribbons
+    for rib = 1, 3 do
+      local rOff = (rib - 1) * 1.15
+      local ribCol = (rib == 1) and rgbm(0.85, 0.96, 1.00, 0.90)
+        or ((rib == 2) and rgbm(0.26, 0.72, 1.00, 0.65) or rgbm(0.46, 0.34, 1.00, 0.55))
+      local prevPt = nil
+      for seg = 0, 18 do
+        local a = (seg / 18) * math.pi * 2
+        local px = wCx + math.sin(a * 2.0 + phase + rOff) * wRx
+        local py = wCy + math.cos(a * 3.0 - phase * 0.8 + rOff + latG) * wRy
+        local curPt = vec2(px, py)
+        if prevPt then
+          ui.drawLine(prevPt, curPt, ribCol, (rib == 1) and 1.5 or 1.1)
+        end
+        prevPt = curPt
+      end
+    end
+
+    -- Right Side: Futuristic PS2 Chronometer + Emotion Engine Core Telemetry + 9 Crystal Splits
+    local rx0 = x0 + podW + 8
+    local rW = contentW - podW - 14
+    ui.setCursor(vec2(rx0, y0 + 4))
     pushFontStyle(timerRole)
-    ui.textColored((tSizeMode == "small") and ("GT TIME // " .. timeStr) or timeStr, stateCol)
+    ui.textColored((tSizeMode == "small") and ("EE // " .. timeStr) or timeStr, stateCol)
     popFontStyle()
-    ui.setCursor(vec2(x0 + contentW - badgeW - 10, y0 + 4 + math.max(0, math.floor((timerTextH - smallH) * 0.5))))
+
     pushFontStyle("small")
-    ui.textColored(stateLbl, t.textMuted)
+    local topMidY = y0 + 5 + math.max(0, math.floor((timerTextH - smallH) * 0.5))
+    ui.setCursor(vec2(rx0 + rW - badgeW, topMidY))
+    ui.textColored("[" .. stateLbl .. "]", telRec.active and t.accent or stateCol)
+
+    local eeTxt = string.format("EE %d%%  |  %.2fG", math.floor(rpmPct * 100), latG)
+    local eeW = ui.measureText(eeTxt).x
+    if rx0 + 130 + eeW < rx0 + rW - badgeW - 8 then
+      ui.setCursor(vec2(rx0 + rW - badgeW - eeW - 10, topMidY))
+      ui.textColored(eeTxt, t.textMuted)
+    end
 
     local pbSplits = refSectorsByBucket[string.lower(ac.getCarID(0) or "")]
-    local boxW = math.floor((contentW - 48) / 9)
-    local bY, prevCum = y0 + secTopOff, 0
+    local boxW = math.floor((rW - 32) / 9)
+    local bY, prevCum = y0 + topH + 3, 0
     for s = 1, 9 do
-      local bx = x0 + 8 + (s - 1) * (boxW + 4)
+      local bx = rx0 + (s - 1) * (boxW + 4)
       local cum = telRec.sectors[s] or 0
       local hit = cum > 0
       local splitVal = hit and math.max(0, cum - prevCum) or 0
@@ -3194,9 +3250,9 @@ THEME_RENDERERS.sony = {
       local delta = (hit and pbVal) and (splitVal - pbVal) or nil
       local isF = not (delta ~= nil and delta > 0.005)
       ui.drawRectFilled(vec2(bx, bY), vec2(bx + boxW, bY + bH), not hit and t.secIdleBg or (isF and t.secFastBg or t.secSlowBg), 2)
-      ui.drawRectFilled(vec2(bx, bY), vec2(bx + boxW, bY + 2), not hit and t.btnBorder or (isF and rgbm(0.24, 0.88, 0.64, 1.0) or rgbm(0.98, 0.34, 0.36, 1.0)), 0)
+      ui.drawRectFilled(vec2(bx, bY), vec2(bx + boxW, bY + 2), not hit and t.btnBorder or (isF and t.accent or rgbm(0.98, 0.34, 0.42, 1.0)), 0)
       ui.setCursor(vec2(bx + 4, bY + 3))
-      ui.textColored("S" .. s, t.titleText)
+      ui.textColored("S" .. s, hit and t.titleText or t.textMuted)
       ui.setCursor(vec2(bx + 4, bY + 3 + smallH))
       ui.textColored(not hit and "--" or (delta and string.format("%+.2f", delta) or string.format("%.2f", splitVal)), not hit and t.secIdleTx or (isF and t.secFastTx or t.secSlowTx))
     end
@@ -3204,17 +3260,16 @@ THEME_RENDERERS.sony = {
     return stripH
   end,
   telCard = function(pX, y, cW, h, title, lX, t)
-    ui.drawRectFilled(vec2(pX, y), vec2(pX + cW, y + h), t.cardBg, 3)
-    ui.drawRect(vec2(pX, y), vec2(pX + cW, y + h), t.btnBorder, 3, 1.0)
-    ui.drawRectFilled(vec2(pX, y + 3), vec2(pX + 3, y + h - 3), t.titleText, 1)
-    -- 4 PlayStation △ ○ × □ color pips on the right edge of the card header
+    ui.drawRectFilled(vec2(pX, y), vec2(pX + cW, y + h), t.cardBg, 2)
+    ui.drawRect(vec2(pX, y), vec2(pX + cW, y + h), t.btnBorder, 2, 1.0)
+    ui.drawRectFilled(vec2(pX, y + 2), vec2(pX + 3, y + h - 2), t.accent, 1)
     local cols = { rgbm(0.24, 0.88, 0.64, 1.0), rgbm(0.98, 0.34, 0.36, 1.0), rgbm(0.36, 0.64, 1.00, 1.0), rgbm(0.94, 0.46, 0.76, 1.0) }
     for k = 1, 4 do
       ui.drawCircleFilled(vec2(pX + cW - 44 + (k - 1) * 9, y + 9), 2.5, cols[k], 8)
     end
     ui.setCursor(vec2(lX, y + 4))
     pushFontStyle("small")
-    ui.textColored(title, t.titleText)
+    ui.textColored(title, t.accent)
     popFontStyle()
   end
 }
