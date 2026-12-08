@@ -4587,7 +4587,9 @@ local function drawBuiltinBootBench(sx, sy, sw, smallBtnH, gap, t)
   end
   popFontStyle()
   return cardH + gap
-endlocal function drawAppLoaderPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
+end
+
+local function drawAppLoaderPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
   local tr = getActiveThemeRenderer()
   if isThemeFxEnabled() and tr and tr.appLoaderPage then
     tr.appLoaderPage(vec2(winPos.x + 12, viewTop), vec2(winWidth - 24, viewH), APPS_REGISTRY, t)
