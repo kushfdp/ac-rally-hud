@@ -2099,13 +2099,6 @@ THEME_RENDERERS.alpine = {
     pushFontStyle("small")
     ui.textColored(title, t.cardTitle)
     popFontStyle()
-  end
-}
-
-    ui.setCursor(vec2(lX, y + 4))
-    pushFontStyle("small")
-    ui.textColored(title, t.cardTitle)
-    popFontStyle()
   end,
   socialBg = function(pos, sz, t)
     local alpAmb = rgbm(1.00, 0.62, 0.14, 0.35)
