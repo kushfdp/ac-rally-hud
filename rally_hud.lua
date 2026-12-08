@@ -11,6 +11,7 @@ local carDropdownOpen, groupDropdownOpen, themeDropdownOpen, fontDropdownOpen, b
 local carInitialized, groupInitialized, standingFilter, hudVisible, initialSynced, lbReceived = false, false, false, true, false, false
 local activePage, activeAppletId, activeAppletTitle = "hud", nil, ""
 local loadedApplets = {}
+local socialSelectedCarIdx = 0
 local timer, keyCooldown, menuHoverAnim = 0, 0, 0
 local refSectorsByBucket, learnedFinishSp, lastRunTimeMs = {}, 1.0, 0
 
@@ -3494,14 +3495,205 @@ local function drawSkeletonStubPage(winSize, viewTop, viewBot, viewH, btnH, smal
   drawPageChrome(winSize, t)
 end
 
-local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
-  drawSkeletonStubPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap,
-    "SOCIAL // DRIVER LICENSE & LIVE PADDOCK FEED",
-    {
-      "Skeleton module wired and ready.",
-      "Next: Driver License card + interactive live paddock driver roster."
-    }, t)
+local function getDriverBestSummary(driverName)
+  local bestStr, bestRank, totalFound = "No PB yet", "--", 0
+  if not driverName or driverName == "" then return bestStr, bestRank, totalFound end
+  local targetLow = string.lower(driverName)
+  for idx, row in ipairs(lists.overall or {}) do
+    if string.lower(row.driver or "") == targetLow then
+      totalFound = totalFound + 1
+      if bestRank == "--" then
+        bestStr = row.time or "No PB yet"
+        bestRank = "#" .. tostring(idx)
+      end
+    end
+  end
+  return bestStr, bestRank, totalFound
 end
+
+local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
+  local inView = isHovered(winPos.x, viewTop, winSize.x, viewH)
+  if inView and maxScrollY > 0 and ui.mouseWheel then
+    local mw = ui.mouseWheel()
+    local wy = (type(mw) == "number") and mw or (mw and mw.y or 0)
+    if wy ~= 0 then
+      scrollY = math.max(0, math.min(maxScrollY, scrollY - wy * 28))
+    end
+  end
+  scrollY = math.max(0, math.min(maxScrollY, scrollY))
+
+  local sbPad = (maxScrollY > 0) and 8 or 0
+  local sx, sy, sw = winPos.x + 12, viewTop + 2 - scrollY, winWidth - 24 - sbPad
+  local barRad = math.max(0, t.radius - 2)
+  local lineStep = math.ceil(smallLineH) + 4
+  local smallBtnH = math.max(22, math.ceil(smallLineH) + 8)
+
+  ui.pushClipRect(vec2(winPos.x + 2, viewTop), vec2(winPos.x + winSize.x - 2, viewBot), true)
+
+  -- 1. DRIVER LICENSE CARD
+  local licH = math.max(96, (lineStep * 4) + 30)
+  drawAccentCard(sx, sy, sw, licH, t)
+
+  local myName = ac.getDriverName(0) or "Driver"
+  local myCar = ac.getCar(0)
+  local myCarId = (ac.getCarID and ac.getCarID(0)) or selectedCarId or ""
+  local myCarLbl = getCarLabel(myCarId)
+  local myGrpLbl = getCarGroupLabel(myCarId)
+  local bestTime, bestRank, pbCount = getDriverBestSummary(myName)
+  local licGrade = (bestRank == "#1") and "A+ ACE" or ((pbCount > 0) and "A- RALLY" or "ROOKIE")
+
+  -- Left License Photo Box (vector driver helmet + Steam/Discord hook badge)
+  local photoW = 66
+  local photoH = licH - 16
+  local px0, py0 = sx + 10, sy + 8
+  ui.drawRectFilled(vec2(px0, py0), vec2(px0 + photoW, py0 + photoH), t.btnBg, barRad)
+  ui.drawRect(vec2(px0, py0), vec2(px0 + photoW, py0 + photoH), t.accent, barRad, 1.1)
+  local hc = vec2(px0 + math.floor(photoW * 0.5), py0 + math.floor(photoH * 0.38))
+  ui.drawCircle(hc, 13, t.titleText, 18, 1.6)
+  ui.drawRectFilled(vec2(hc.x - 10, hc.y - 4), vec2(hc.x + 11, hc.y + 2), t.accent, 1)
+  ui.drawRectFilled(vec2(hc.x - 15, hc.y + 15), vec2(hc.x + 15, py0 + photoH - 16), t.textMuted, 3)
+  pushFontStyle("small")
+  local idTag = "ID: LOCAL"
+  ui.setCursor(vec2(px0 + math.max(4, math.floor((photoW - ui.measureText(idTag).x) * 0.5)), py0 + photoH - smallLineH - 2))
+  ui.textColored(idTag, t.textMuted)
+
+  -- Right License Details
+  local dx = px0 + photoW + 10
+  local dw = sw - photoW - 28
+  ui.setCursor(vec2(dx, py0))
+  ui.textColored("DRIVER LICENSE // " .. licGrade, t.cardTitle)
+  local rkW = ui.measureText("RANK " .. bestRank).x
+  ui.setCursor(vec2(dx + dw - rkW, py0))
+  ui.textColored("RANK " .. bestRank, (bestRank == "#1") and t.gold or t.accent)
+  popFontStyle()
+
+  ui.setCursor(vec2(dx, py0 + lineStep))
+  pushFontStyle("main")
+  ui.textColored(myName, t.titleText)
+  popFontStyle()
+
+  pushFontStyle("small")
+  ui.setCursor(vec2(dx, py0 + lineStep * 2 + 2))
+  ui.textColored("Car: " .. myCarLbl .. " [" .. myGrpLbl .. "]", t.textPrimary)
+  ui.setCursor(vec2(dx, py0 + lineStep * 3 + 2))
+  ui.textColored("Stage PB: " .. bestTime .. "   |   Setup: " .. detectInputMode(myCar) .. " (" .. getAssistSummary(myCar) .. ")", t.textMuted)
+  popFontStyle()
+  -- 2. INTERACTIVE LIVE PADDOCK FEED
+  local curY = sy + licH + gap
+  local sim = ac.getSim()
+  local totalCars = (sim and sim.carsCount) or 1
+  local activeDrivers = {}
+  for i = 0, totalCars - 1 do
+    local c = ac.getCar(i)
+    local dName = ac.getDriverName and ac.getDriverName(i) or ""
+    if c and dName ~= "" then
+      local cid = (ac.getCarID and ac.getCarID(i)) or ""
+      local inPit = (c.isInPit or c.isInPitlane) and true or false
+      local spd = c.speedKmh or 0
+      local stTxt = inPit and "IN PITS" or ((spd > 12) and "ON STAGE" or "STAGED")
+      local stCol = inPit and t.textMuted or ((spd > 12) and t.gainText or t.accent)
+      table.insert(activeDrivers, {
+        idx = i, name = dName, carId = cid, carName = getCarLabel(cid),
+        status = stTxt, statusCol = stCol, speed = math.floor(spd + 0.5)
+      })
+    end
+  end
+
+  if socialSelectedCarIdx >= totalCars then socialSelectedCarIdx = 0 end
+  local selectedDriver = activeDrivers[1]
+  for _, drv in ipairs(activeDrivers) do
+    if drv.idx == socialSelectedCarIdx then selectedDriver = drv break end
+  end
+
+  local rowH = math.max(22, math.ceil(smallLineH) + 8)
+  local feedHdrH = math.ceil(smallLineH) + 10
+  local feedCardH = feedHdrH + (math.max(1, #activeDrivers) * rowH) + 8
+  drawAccentCard(sx, curY, sw, feedCardH, t)
+
+  ui.setCursor(vec2(sx + 10, curY + 5))
+  pushFontStyle("small")
+  ui.textColored(string.format("LIVE PADDOCK FEED (%d ONLINE)", #activeDrivers), t.cardTitle)
+
+  local listY = curY + feedHdrH
+  for rIdx, drv in ipairs(activeDrivers) do
+    local ry = listY + (rIdx - 1) * rowH
+    local isSel = (selectedDriver and selectedDriver.idx == drv.idx)
+    local rPos, rSz = vec2(sx + 8, ry), vec2(sw - 16, rowH - 2)
+    if isSel then
+      ui.drawRectFilled(rPos, rPos + rSz, t.accentSoft, barRad)
+      ui.drawRect(rPos, rPos + rSz, t.accent, barRad, 1.0)
+    elseif rIdx % 2 == 0 then
+      ui.drawRectFilled(rPos, rPos + rSz, t.rowAlt, barRad)
+    end
+    if inView and isHovered(rPos.x, rPos.y, rSz.x, rSz.y) then
+      if not isSel then ui.drawRectFilled(rPos, rPos + rSz, t.rowHover, barRad) end
+      if ui.mouseClicked(ui.MouseButton.Left) then
+        socialSelectedCarIdx = drv.idx
+      end
+    end
+
+    local txY = ry + math.max(2, math.floor((rSz.y - smallLineH) * 0.5))
+    ui.setCursor(vec2(rPos.x + 6, txY))
+    ui.textColored((drv.idx == 0 and "[YOU] " or "") .. drv.name, isSel and t.titleText or t.textPrimary)
+
+    local stBadge = "[" .. drv.status .. "]"
+    local stW = ui.measureText(stBadge).x
+    ui.setCursor(vec2(rPos.x + rSz.x - stW - 6, txY))
+    ui.textColored(stBadge, drv.statusCol)
+
+    local carMaxX = rPos.x + rSz.x - stW - 14
+    local carX = rPos.x + math.floor(rSz.x * 0.42)
+    if carX < carMaxX - 24 then
+      ui.setCursor(vec2(carX, txY))
+      ui.textColored(drv.carName, t.textMuted)
+    end
+  end
+  popFontStyle()
+
+  -- 3. INTERACTIVE PADDOCK ACTIONS & QUICK RADIO
+  curY = curY + feedCardH + gap
+  if selectedDriver then
+    local actW = math.floor((sw - gap) / 2)
+    if drawBtn(vec2(sx, curY), vec2(actW, smallBtnH), "Filter Car on HUD", false, "small") and selectedDriver.carId ~= "" then
+      ensureCar(selectedDriver.carId)
+      selectedCarId = selectedDriver.carId
+      activeTab = "car"
+      animState.lbReveal = 0
+      navigateToPage("hud")
+    end
+    local targetTag = (selectedDriver.idx ~= 0) and ("@" .. selectedDriver.name .. " ") or ""
+    if drawBtn(vec2(sx + actW + gap, curY), vec2(sw - actW - gap, smallBtnH), "Radio: \"Nice run!\"", false, "small") then
+      ac.sendChatMessage(targetTag .. "Nice run!")
+    end
+    curY = curY + smallBtnH + gap
+
+    if drawBtn(vec2(sx, curY), vec2(actW, smallBtnH), "Radio: \"Stage clear\"", false, "small") then
+      ac.sendChatMessage(targetTag .. "Stage clear!")
+    end
+    if drawBtn(vec2(sx + actW + gap, curY), vec2(sw - actW - gap, smallBtnH), "Radio: \"Heading to start\"", false, "small") then
+      ac.sendChatMessage(targetTag .. "Heading to start!")
+    end
+    curY = curY + smallBtnH + gap
+  end
+
+  if drawBtn(vec2(sx, curY), vec2(sw, btnH), "< Back to [RACE] MENU", true, "main") then
+    navigateToPage("menu")
+  end
+
+  local totalH = (curY + btnH + 8 + scrollY) - viewTop
+  maxScrollY = math.max(0, totalH - viewH)
+  ui.popClipRect()
+
+  if maxScrollY > 0 then
+    local sbX = winPos.x + winSize.x - 7
+    local thumbH = math.max(18, viewH * (viewH / totalH))
+    local thumbY = viewTop + (scrollY / maxScrollY) * (viewH - thumbH)
+    ui.drawRectFilled(vec2(sbX, viewTop), vec2(sbX + 4, viewBot), t.cardBg, 2)
+    ui.drawRectFilled(vec2(sbX, thumbY), vec2(sbX + 4, thumbY + thumbH), t.accent, 2)
+  end
+  drawPageChrome(winSize, t)
+end
+
 
 local function drawAppLoaderPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
   drawSkeletonStubPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap,
