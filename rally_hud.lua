@@ -12,6 +12,9 @@ local carInitialized, groupInitialized, standingFilter, hudVisible, initialSynce
 local activePage, activeAppletId, activeAppletTitle = "hud", nil, ""
 local loadedApplets = {}
 local socialSelectedCarIdx = 0
+local licWinOpen, licWinPos, licDragging, licDragOffset = false, vec2(564, 180), false, vec2(0, 0)
+local licCompareMode, selectedLicenseProf, myCachedProf = false, nil, nil
+local profCooldown, queuedProfReq = 0, nil
 local timer, keyCooldown, menuHoverAnim = 0, 0, 0
 local refSectorsByBucket, learnedFinishSp, lastRunTimeMs = {}, 1.0, 0
 
@@ -54,6 +57,30 @@ end
 local function setThemeFxEnabled(v)
   local cleaned = string.gsub(uiStore.finishSpMap or "", "_themeFx=[01];?", "")
   uiStore.finishSpMap = cleaned .. "_themeFx=" .. (v and "1" or "0") .. ";"
+end
+
+local function isFriendDriver(name)
+  if not name or name == "" then return false end
+  local safe = string.gsub(string.lower(name), "[^%w_%-]", "_")
+  local raw = string.match(uiStore.finishSpMap or "", "_friends=([^;]*)") or ""
+  return string.find("," .. raw .. ",", "," .. safe .. ",", 1, true) ~= nil
+end
+
+local function toggleFriendDriver(name)
+  if not name or name == "" then return end
+  local safe = string.gsub(string.lower(name), "[^%w_%-]", "_")
+  local raw = string.match(uiStore.finishSpMap or "", "_friends=([^;]*)") or ""
+  local list, found = {}, false
+  for tok in string.gmatch(raw, "([^,]+)") do
+    if tok == safe then found = true else table.insert(list, tok) end
+  end
+  if not found then table.insert(list, safe) end
+  local cleaned = string.gsub(uiStore.finishSpMap or "", "_friends=[^;]*;?", "")
+  if #list > 0 then
+    uiStore.finishSpMap = cleaned .. "_friends=" .. table.concat(list, ",") .. ";"
+  else
+    uiStore.finishSpMap = cleaned
+  end
 end
 
 
@@ -1120,6 +1147,14 @@ local function updateHud(dt)
     pendingInspectMeta = q.meta
     ac.sendChatMessage("!stat|" .. q.key)
   end
+  if profCooldown > 0 then
+    profCooldown = profCooldown - dt
+  elseif queuedProfReq then
+    local qName = queuedProfReq
+    queuedProfReq = nil
+    profCooldown = 1.6
+    ac.sendChatMessage("!prof|" .. qName)
+  end
   if ac.isKeyDown(ac.KeyIndex.Menu) and ac.isKeyDown(ac.KeyIndex.L) and keyCooldown <= 0 then
     hudVisible = not hudVisible
     if hudVisible and uiStore.bootOnReopen then
@@ -1384,7 +1419,8 @@ local function onChatHud(message, sender)
 
   -- Swallow outgoing client-to-server silent protocol commands
   if clean == "!arm" or clean == "!disarm" or clean == "!syncarm" or clean == "!lb"
-     or string.sub(clean, 1, 5) == "!tel|" or string.sub(clean, 1, 6) == "!stat|" then
+     or string.sub(clean, 1, 5) == "!tel|" or string.sub(clean, 1, 6) == "!stat|"
+     or string.sub(clean, 1, 6) == "!prof|" then
     return true
   end
 
@@ -1509,6 +1545,31 @@ local function onChatHud(message, sender)
             sectors = secList,
             prog = parseProg(f[29])
           }
+        end
+      end
+    elseif cmd == "PROF" then
+      -- Format: [HUD]PROF|driver|stages|runs|podiums|favCarId|wot%|brk%|slideS|airS|latG|dmg%
+      local f = {}
+      for tok in string.gmatch(payload, "([^|]+)") do table.insert(f, tok) end
+      if #f >= 12 then
+        local prof = {
+          isServerSynced = true,
+          driver = f[2],
+          stages = tonumber(f[3]) or 0,
+          runs = tonumber(f[4]) or 0,
+          podiums = tonumber(f[5]) or 0,
+          favCar = getCarLabel(f[6]),
+          wot = tonumber(f[7]) or 0,
+          brk = tonumber(f[8]) or 0,
+          slide = tonumber(f[9]) or 0,
+          air = tonumber(f[10]) or 0,
+          latG = tonumber(f[11]) or 0,
+          dmg = tonumber(f[12]) or 0
+        }
+        local myN = ac.getDriverName(0) or ""
+        if string.lower(prof.driver) == string.lower(myN) then myCachedProf = prof end
+        if selectedLicenseProf and string.lower(selectedLicenseProf.driver) == string.lower(prof.driver) then
+          selectedLicenseProf = prof
         end
       end
     elseif cmd == "ARMED" then
@@ -3495,23 +3556,354 @@ local function drawSkeletonStubPage(winSize, viewTop, viewBot, viewH, btnH, smal
   drawPageChrome(winSize, t)
 end
 
-local function getDriverBestSummary(driverName)
-  local bestStr, bestRank, totalFound = "No PB yet", "--", 0
-  if not driverName or driverName == "" then return bestStr, bestRank, totalFound end
-  local targetLow = string.lower(driverName)
+local function classifyDrivingStyle(p)
+  if not p or (p.runs or 0) == 0 then return "UNRANKED", "No stage runs logged yet." end
+  if (p.dmg or 0) >= 22 then return "CARELESS", "High bodywork wear & aggressive wall/off-track hits." end
+  if (p.air or 0) >= 2.2 then return "AIRBORNE", "Attacks crests flat-out with big airtime." end
+  if (p.slide or 0) >= 6.0 then return "DRIFTER", "High slip-angle control & sideways rotation." end
+  if (p.wot or 0) >= 68 and (p.dmg or 0) <= 5 then return "FLAT OUT", "Maximum full-throttle commitment with clean lines." end
+  if (p.latG or 0) >= 1.15 and (p.slide or 0) < 3.5 then return "GRIP RACER", "High lateral G-load with planted apex traction." end
+  if (p.dmg or 0) <= 2 and (p.wot or 0) < 52 then return "CAUTIOUS", "Measured throttle & smooth, low-risk braking." end
+  return "CLEAN DRIVER", "Balanced throttle, tidy apexes & consistent pace."
+end
+
+local function buildFallbackProfile(driverName, carId)
+  local targetLow = string.lower(driverName or "")
+  local bestStr, bestRank, runs, podiums = "No PB yet", "--", 0, 0
   for idx, row in ipairs(lists.overall or {}) do
     if string.lower(row.driver or "") == targetLow then
-      totalFound = totalFound + 1
+      runs = runs + 1
+      if idx <= 3 then podiums = podiums + 1 end
       if bestRank == "--" then
         bestStr = row.time or "No PB yet"
         bestRank = "#" .. tostring(idx)
       end
     end
   end
-  return bestStr, bestRank, totalFound
+  local isMe = (string.lower(ac.getDriverName(0) or "") == targetLow)
+  if isMe and myCachedProf then
+    myCachedProf.bestTime, myCachedProf.bestRank = bestStr, bestRank
+    return myCachedProf
+  end
+  local totT = math.max(1, telRec.runElapsed or 0)
+  return {
+    isServerSynced = false,
+    driver = driverName or "Driver",
+    carId = carId or "",
+    favCar = getCarLabel(carId),
+    bestTime = bestStr,
+    bestRank = bestRank,
+    stages = (runs > 0) and 1 or 0,
+    runs = runs,
+    podiums = podiums,
+    wot = isMe and math.floor(((telRec.wotTime or 0) / totT) * 100 + 0.5) or 62,
+    brk = isMe and math.floor(((telRec.brakeTime or 0) / totT) * 100 + 0.5) or 18,
+    slide = isMe and tonumber(string.format("%.1f", telRec.slideTime or 0)) or 3.2,
+    air = isMe and tonumber(string.format("%.1f", telRec.airTime or 0)) or 0.8,
+    latG = isMe and tonumber(string.format("%.2f", telRec.maxLatG or 0)) or 1.05,
+    dmg = 0
+  }
 end
 
+local function buildComparisonSummary(me, rival)
+  local meStyle = classifyDrivingStyle(me)
+  local rvStyle = classifyDrivingStyle(rival)
+  local wotDiff = (me.wot or 0) - (rival.wot or 0)
+  local sldDiff = (me.slide or 0) - (rival.slide or 0)
+  local gDiff = (me.latG or 0) - (rival.latG or 0)
+  local parts = {}
+  if math.abs(wotDiff) >= 6 then
+    table.insert(parts, string.format("%s pushes %+d%% WOT", wotDiff > 0 and "You" or rival.driver, math.abs(wotDiff)))
+  end
+  if math.abs(sldDiff) >= 1.5 then
+    table.insert(parts, string.format("%s holds %.1fs more slide angle", sldDiff > 0 and "you" or rival.driver, math.abs(sldDiff)))
+  elseif math.abs(gDiff) >= 0.12 then
+    table.insert(parts, string.format("%s pulls +%.2fG harder cornering", gDiff > 0 and "you" or rival.driver, math.abs(gDiff)))
+  end
+  if #parts == 0 then
+    return string.format("Closely matched pace: %s (%s) vs %s (%s).", me.driver, meStyle, rival.driver, rvStyle)
+  end
+  return string.format("%s vs %s: %s.", meStyle, rvStyle, table.concat(parts, ", while "))
+end
+
+local function openLicenseViewer(driverName, carId)
+  local prof = buildFallbackProfile(driverName, carId)
+  selectedLicenseProf = prof
+  licCompareMode = false
+  if not licWinOpen then
+    licWinPos = vec2(winPos.x + winWidth + 12, winPos.y)
+    licWinOpen = true
+  end
+  if profCooldown <= 0 then
+    profCooldown = 1.6
+    ac.sendChatMessage("!prof|" .. driverName)
+  else
+    queuedProfReq = driverName
+  end
+end
+
+local function drawLicenseViewerWindow()
+  if not licWinOpen or not selectedLicenseProf then return end
+  local t = getTheme()
+  local p = selectedLicenseProf
+  local myName = ac.getDriverName(0) or "Driver"
+  local isSelf = (string.lower(p.driver or "") == string.lower(myName))
+  local wH = licCompareMode and 348 or 294
+  local wSz = vec2(450, wH)
+  local mp = ui.mousePos()
+
+  local inH = mp.x >= licWinPos.x and mp.x <= (licWinPos.x + wSz.x - 32) and mp.y >= licWinPos.y and mp.y <= (licWinPos.y + 28)
+  if inH and ui.mouseClicked(ui.MouseButton.Left) then
+    licDragging = true
+    licDragOffset = mp - licWinPos
+  end
+  if licDragging then
+    if ui.mouseDown(ui.MouseButton.Left) then licWinPos = mp - licDragOffset else licDragging = false end
+  end
+
+  drawWinFrame(licWinPos, wSz)
+  local styleTag, styleDesc = classifyDrivingStyle(p)
+  ui.setCursor(licWinPos + vec2(12, 6))
+  pushFontStyle("title")
+  ui.textColored("[DRIVER LICENSE] " .. p.driver, t.accent)
+  popFontStyle()
+
+  ui.setCursor(licWinPos + vec2(12, 26))
+  pushFontStyle("small")
+  ui.textColored("Style: " .. styleTag .. "  |  " .. (p.isServerSynced and "All-Stage Career Profile" or "Session & Leaderboard Aggregate"), t.textMuted)
+  popFontStyle()
+
+  if drawBtn(licWinPos + vec2(wSz.x - 32, 6), vec2(24, 20), "X", false, "small") then
+    licWinOpen = false
+    return
+  end
+
+  local pX, cW = licWinPos.x + 12, wSz.x - 24
+  local hW = math.floor((cW - 16) / 2)
+  local lX, rX = pX + 8, pX + hW + 14
+  local y1 = licWinPos.y + 46
+
+  if not isSelf then
+    local cmpClicked = drawBtn(vec2(pX, y1), vec2(math.floor(cW * 0.52), 22), licCompareMode and "[x] Comparing vs You" or "Compare vs You", licCompareMode, "small")
+    if cmpClicked then licCompareMode = not licCompareMode end
+    local frNow = isFriendDriver(p.driver)
+    if drawBtn(vec2(pX + math.floor(cW * 0.54), y1), vec2(cW - math.floor(cW * 0.54), 22), frNow and "★ Friend (Remove)" or "+ Add Friend", frNow, "small") then
+      toggleFriendDriver(p.driver)
+    end
+    y1 = y1 + 28
+  end
+
+  if licCompareMode and not isSelf then
+    local me = buildFallbackProfile(myName, selectedCarId)
+    local meStyle = classifyDrivingStyle(me)
+    drawCardBox(pX, y1, cW, 146, "HEAD-TO-HEAD COMPARISON (YOU VS " .. string.upper(p.driver) .. ")", lX)
+    drawPair(lX, y1 + 20, hW, "Your Style:", meStyle, t.accent)
+    drawPair(rX, y1 + 20, hW, "Rival Style:", styleTag, t.titleText)
+    drawPair(lX, y1 + 36, hW, "Clean Runs:", tostring(me.runs) .. " vs " .. tostring(p.runs))
+    drawPair(rX, y1 + 36, hW, "Podiums:", tostring(me.podiums) .. " vs " .. tostring(p.podiums), t.gold)
+    drawPair(lX, y1 + 52, hW, "Full Throttle:", tostring(me.wot) .. "% vs " .. tostring(p.wot) .. "%")
+    drawPair(rX, y1 + 52, hW, "Braking:", tostring(me.brk) .. "% vs " .. tostring(p.brk) .. "%")
+    drawPair(lX, y1 + 68, hW, "Slide Time:", tostring(me.slide) .. "s vs " .. tostring(p.slide) .. "s")
+    drawPair(rX, y1 + 68, hW, "4-Wheel Air:", tostring(me.air) .. "s vs " .. tostring(p.air) .. "s")
+    drawPair(lX, y1 + 84, hW, "Max Lat G:", tostring(me.latG) .. "G vs " .. tostring(p.latG) .. "G")
+    drawPair(rX, y1 + 84, hW, "Avg Damage:", tostring(me.dmg) .. "% vs " .. tostring(p.dmg) .. "%")
+
+    local y2 = y1 + 152
+    drawCardBox(pX, y2, cW, 64, "DYNAMIC STYLE & PACE VERDICT", lX)
+    ui.setCursor(vec2(lX, y2 + 22))
+    pushFontStyle("small")
+    ui.textWrapped(buildComparisonSummary(me, p), cW - 16)
+    popFontStyle()
+    return
+  end
+
+  drawCardBox(pX, y1, cW, 82, "1. CAREER RECORD & FAVORITE MACHINE", lX)
+  drawPair(lX, y1 + 20, hW, "Stages Conquered:", tostring(p.stages))
+  drawPair(rX, y1 + 20, hW, "Total Clean Runs:", tostring(p.runs))
+  drawPair(lX, y1 + 36, hW, "Podium Finishes:", tostring(p.podiums), t.gold)
+  drawPair(rX, y1 + 36, hW, "Best Rank / PB:", (p.bestRank or "--") .. " (" .. (p.bestTime or "--") .. ")")
+  drawPair(lX, y1 + 52, cW - 16, "Favorite Car:", p.favCar or "Unknown", t.titleText)
+
+  local y2 = y1 + 88
+  drawCardBox(pX, y2, cW, 118, "2. DRIVING STYLE SIGNATURE: " .. styleTag, lX)
+  drawPair(lX, y2 + 20, hW, "Full Throttle (WOT):", tostring(p.wot) .. "%")
+  drawPair(rX, y2 + 20, hW, "Braking Ratio:", tostring(p.brk) .. "%")
+  drawPair(lX, y2 + 36, hW, "Avg Slide Time:", tostring(p.slide) .. " s")
+  drawPair(rX, y2 + 36, hW, "Avg 4-Wheel Air:", tostring(p.air) .. " s")
+  drawPair(lX, y2 + 52, hW, "Peak Lateral G:", tostring(p.latG) .. " G")
+  drawPair(rX, y2 + 52, hW, "Avg Body Damage:", tostring(p.dmg) .. "%")
+  ui.setCursor(vec2(lX, y2 + 74))
+  pushFontStyle("small")
+  ui.textColored(styleDesc, t.accent)
+  popFontStyle()
+end
 local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
+  local inView = isHovered(winPos.x, viewTop, winSize.x, viewH)
+  if inView and maxScrollY > 0 and ui.mouseWheel then
+    local mw = ui.mouseWheel()
+    local wy = (type(mw) == "number") and mw or (mw and mw.y or 0)
+    if wy ~= 0 then
+      scrollY = math.max(0, math.min(maxScrollY, scrollY - wy * 28))
+    end
+  end
+  scrollY = math.max(0, math.min(maxScrollY, scrollY))
+
+  local sbPad = (maxScrollY > 0) and 8 or 0
+  local sx, sy, sw = winPos.x + 12, viewTop + 2 - scrollY, winWidth - 24 - sbPad
+  local barRad = math.max(0, t.radius - 2)
+  local lineStep = math.ceil(smallLineH) + 4
+  local smallBtnH = math.max(22, math.ceil(smallLineH) + 8)
+
+  ui.pushClipRect(vec2(winPos.x + 2, viewTop), vec2(winPos.x + winSize.x - 2, viewBot), true)
+
+  -- 1. YOUR OWN CLICKABLE DRIVER LICENSE CARD
+  local licH = math.max(98, (lineStep * 4) + 32)
+  local licHov = inView and isHovered(sx, sy, sw, licH)
+  drawAccentCard(sx, sy, sw, licH, t)
+  if licHov then
+    ui.drawRect(vec2(sx, sy), vec2(sx + sw, sy + licH), t.accent, t.cardRadius, 1.2)
+  end
+
+  local myName = ac.getDriverName(0) or "Driver"
+  local myCar = ac.getCar(0)
+  local myCarId = (ac.getCarID and ac.getCarID(0)) or selectedCarId or ""
+  local myProf = buildFallbackProfile(myName, myCarId)
+  local myStyle = classifyDrivingStyle(myProf)
+  local licGrade = (myProf.bestRank == "#1") and "A+ ACE" or ((myProf.runs > 0) and "A- RALLY" or "ROOKIE")
+
+  local photoW, photoH = 66, licH - 16
+  local px0, py0 = sx + 10, sy + 8
+  ui.drawRectFilled(vec2(px0, py0), vec2(px0 + photoW, py0 + photoH), t.btnBg, barRad)
+  ui.drawRect(vec2(px0, py0), vec2(px0 + photoW, py0 + photoH), t.accent, barRad, 1.1)
+  local hc = vec2(px0 + math.floor(photoW * 0.5), py0 + math.floor(photoH * 0.38))
+  ui.drawCircle(hc, 13, t.titleText, 18, 1.6)
+  ui.drawRectFilled(vec2(hc.x - 10, hc.y - 4), vec2(hc.x + 11, hc.y + 2), t.accent, 1)
+  ui.drawRectFilled(vec2(hc.x - 15, hc.y + 15), vec2(hc.x + 15, py0 + photoH - 16), t.textMuted, 3)
+  pushFontStyle("small")
+  local idTag = "VIEW STATS"
+  ui.setCursor(vec2(px0 + math.max(3, math.floor((photoW - ui.measureText(idTag).x) * 0.5)), py0 + photoH - smallLineH - 2))
+  ui.textColored(idTag, licHov and t.accent or t.textMuted)
+
+  local dx, dw = px0 + photoW + 10, sw - photoW - 28
+  ui.setCursor(vec2(dx, py0))
+  ui.textColored("YOUR LICENSE // " .. licGrade .. "  [" .. myStyle .. "]", t.cardTitle)
+  local rkTxt = "RANK " .. (myProf.bestRank or "--")
+  ui.setCursor(vec2(dx + dw - ui.measureText(rkTxt).x, py0))
+  ui.textColored(rkTxt, (myProf.bestRank == "#1") and t.gold or t.accent)
+  popFontStyle()
+
+  ui.setCursor(vec2(dx, py0 + lineStep))
+  pushFontStyle("main")
+  ui.textColored(myName, t.titleText)
+  popFontStyle()
+
+  pushFontStyle("small")
+  ui.setCursor(vec2(dx, py0 + lineStep * 2 + 2))
+  ui.textColored("Car: " .. getCarLabel(myCarId) .. " [" .. getCarGroupLabel(myCarId) .. "]   |   Runs: " .. tostring(myProf.runs), t.textPrimary)
+  ui.setCursor(vec2(dx, py0 + lineStep * 3 + 2))
+  ui.textColored("PB: " .. (myProf.bestTime or "No PB yet") .. "  |  Click card for full career stats >", licHov and t.accent or t.textMuted)
+  popFontStyle()
+
+  if licHov and ui.mouseClicked(ui.MouseButton.Left) then
+    openLicenseViewer(myName, myCarId)
+  end
+
+  -- 2. OTHER PLAYERS' LICENSES (FRIENDS SORTED TO TOP + ADD FRIEND + VIEWER)
+  local curY = sy + licH + gap
+  local sim = ac.getSim()
+  local totalCars = (sim and sim.carsCount) or 1
+  local otherDrivers = {}
+  for i = 1, totalCars - 1 do
+    local c = ac.getCar(i)
+    local dName = ac.getDriverName and ac.getDriverName(i) or ""
+    if c and dName ~= "" then
+      local cid = (ac.getCarID and ac.getCarID(i)) or ""
+      local inPit = (c.isInPit or c.isInPitlane) and true or false
+      local spd = c.speedKmh or 0
+      local stTxt = inPit and "IN PITS" or ((spd > 12) and "ON STAGE" or "STAGED")
+      local stCol = inPit and t.textMuted or ((spd > 12) and t.gainText or t.accent)
+      table.insert(otherDrivers, {
+        idx = i, name = dName, carId = cid, carName = getCarLabel(cid),
+        status = stTxt, statusCol = stCol, isFriend = isFriendDriver(dName)
+      })
+    end
+  end
+  table.sort(otherDrivers, function(a, b)
+    if a.isFriend ~= b.isFriend then return a.isFriend end
+    return a.name < b.name
+  end)
+
+  local rowH = math.max(24, smallBtnH + 2)
+  local feedHdrH = math.ceil(smallLineH) + 10
+  local feedCardH = feedHdrH + (math.max(1, #otherDrivers) * rowH) + 8
+  drawAccentCard(sx, curY, sw, feedCardH, t)
+
+  ui.setCursor(vec2(sx + 10, curY + 5))
+  pushFontStyle("small")
+  ui.textColored(string.format("PADDOCK DRIVERS (%d ONLINE) — CLICK LICENSE TO INSPECT / COMPARE", #otherDrivers), t.cardTitle)
+
+  local listY = curY + feedHdrH
+  if #otherDrivers == 0 then
+    ui.setCursor(vec2(sx + 10, listY + 3))
+    ui.textColored("No other drivers currently on server. Click your License above to inspect career stats.", t.textMuted)
+  else
+    for rIdx, drv in ipairs(otherDrivers) do
+      local ry = listY + (rIdx - 1) * rowH
+      local frBtnW = 68
+      local rPos, rSz = vec2(sx + 8, ry), vec2(sw - 16 - frBtnW - 4, rowH - 2)
+      if drv.isFriend then
+        ui.drawRectFilled(rPos, rPos + rSz, t.accentSoft, barRad)
+      elseif rIdx % 2 == 0 then
+        ui.drawRectFilled(rPos, rPos + rSz, t.rowAlt, barRad)
+      end
+      if inView and isHovered(rPos.x, rPos.y, rSz.x, rSz.y) then
+        ui.drawRectFilled(rPos, rPos + rSz, t.rowHover, barRad)
+        if ui.mouseClicked(ui.MouseButton.Left) then
+          openLicenseViewer(drv.name, drv.carId)
+        end
+      end
+
+      local txY = ry + math.max(2, math.floor((rSz.y - smallLineH) * 0.5))
+      ui.setCursor(vec2(rPos.x + 6, txY))
+      ui.textColored((drv.isFriend and "★ " or "") .. drv.name, drv.isFriend and t.accent or t.textPrimary)
+
+      local stBadge = "[" .. drv.status .. "]"
+      local stW = ui.measureText(stBadge).x
+      ui.setCursor(vec2(rPos.x + rSz.x - stW - 6, txY))
+      ui.textColored(stBadge, drv.statusCol)
+
+      local carX = rPos.x + math.floor(rSz.x * 0.40)
+      if carX < rPos.x + rSz.x - stW - 28 then
+        ui.setCursor(vec2(carX, txY))
+        ui.textColored(drv.carName, t.textMuted)
+      end
+
+      if drawBtn(vec2(rPos.x + rSz.x + 4, ry), vec2(frBtnW, rowH - 2), drv.isFriend and "★ Friend" or "+ Friend", drv.isFriend, "small") then
+        toggleFriendDriver(drv.name)
+      end
+    end
+  end
+  popFontStyle()
+
+  curY = curY + feedCardH + gap
+  if drawBtn(vec2(sx, curY), vec2(sw, btnH), "< Back to [RACE] MENU", true, "main") then
+    navigateToPage("menu")
+  end
+
+  local totalH = (curY + btnH + 8 + scrollY) - viewTop
+  maxScrollY = math.max(0, totalH - viewH)
+  ui.popClipRect()
+
+  if maxScrollY > 0 then
+    local sbX = winPos.x + winSize.x - 7
+    local thumbH = math.max(18, viewH * (viewH / totalH))
+    local thumbY = viewTop + (scrollY / maxScrollY) * (viewH - thumbH)
+    ui.drawRectFilled(vec2(sbX, viewTop), vec2(sbX + 4, viewBot), t.cardBg, 2)
+    ui.drawRectFilled(vec2(sbX, thumbY), vec2(sbX + 4, thumbY + thumbH), t.accent, 2)
+  end
+  drawPageChrome(winSize, t)
+end
+
   local inView = isHovered(winPos.x, viewTop, winSize.x, viewH)
   if inView and maxScrollY > 0 and ui.mouseWheel then
     local mw = ui.mouseWheel()
@@ -4226,6 +4618,7 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
       drawExternalAppletPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, frameDt, t)
     end
     drawTelemetryWindow()
+    drawLicenseViewerWindow()
     return
   end
 
@@ -4572,6 +4965,7 @@ if #currentList == 0 then
   ui.drawLine(br - vec2(12, 3), br - vec2(3, 12), t.textMuted, 1.5)
   ui.drawLine(br - vec2(7, 3), br - vec2(3, 7), t.textMuted, 1.5)
   drawTelemetryWindow()
+  drawLicenseViewerWindow()
 end
 
 
