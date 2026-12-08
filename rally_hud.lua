@@ -1526,6 +1526,419 @@ local function drawCornerSignature(winPos, winSize, t)
   ui.textColored(sigTxt, rgbm(t.textMuted.r, t.textMuted.g, t.textMuted.b, 0.28))
   ui.popFont()
 end
+
+local function drawBootScreen(winPos, winSize, t, bootDur)
+  local p = animState.bootTimer / bootDur
+  local alpha = (p < 0.16) and (p / 0.16) or ((p > 0.84) and ((1.0 - p) / 0.16) or 1.0)
+  alpha = math.max(0, math.min(1, alpha))
+  local activeTid = uiStore.themeId or "wrc_dark"
+  local linkedStyle = (activeTid == "wrc_dark") and "modern" or activeTid
+  local bStyle = isBootLinkedToTheme() and linkedStyle or (uiStore.bootStyle or "modern")
+  local pad = 12
+  local ix, iy = winPos.x + pad, winPos.y + pad
+  local iw, ih = math.max(120, winSize.x - pad * 2), math.max(90, winSize.y - pad * 2)
+  local cxMid = winPos.x + math.floor(winSize.x * 0.5)
+  local cyMid = winPos.y + math.floor(winSize.y * 0.5)
+  local bootBrand = "[RACE] HUD 2.0"
+
+  if bStyle == "alpine" then
+    local alpBlue = rgbm(0.16, 0.76, 1.00, alpha)
+    local alpDeep = rgbm(0.05, 0.24, 0.46, alpha * 0.70)
+    local alpWht  = rgbm(0.95, 0.98, 1.00, alpha)
+    local alpAmb  = rgbm(1.00, 0.62, 0.14, alpha)
+    ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.01, 0.03, 0.07, 0.95 * alpha), 4)
+    ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), alpDeep, 4, 1.2)
+    local deploy = math.min(1, p / 0.40)
+    local easeDep = 1.0 - math.pow(1.0 - deploy, 3)
+    local slotH = 14
+    local scrTop = (iy + ih - slotH) - math.floor((ih - slotH - 6) * easeDep)
+    local scrBot = iy + ih - slotH - 2
+    if scrBot > scrTop + 8 then
+      ui.drawRectFilled(vec2(ix + 6, scrTop), vec2(ix + iw - 6, scrBot), rgbm(0.03, 0.08, 0.16, 0.96 * alpha), 3)
+      ui.drawRect(vec2(ix + 6, scrTop), vec2(ix + iw - 6, scrBot), alpBlue, 3, 1.4)
+      if p > 0.28 then
+        local uiP = math.min(1, (p - 0.28) / 0.36)
+        local uiEase = 1.0 - math.pow(1.0 - uiP, 3)
+        local uAlpha = alpha * uiEase
+        local scrH = scrBot - scrTop
+        local useHuge = (scrH >= 96 and iw >= 340)
+        ui.pushFont(useHuge and ui.Font.Huge or ui.Font.Title)
+        local txtM = ui.measureText("ALPINE")
+        local logoH = math.max(18, math.floor(txtM.y * 0.78))
+        local stStep = math.max(7, math.floor(logoH * 0.34))
+        local stW = math.max(4, math.floor(stStep * 0.62))
+        local slant = math.max(5, math.floor(logoH * 0.30))
+        local chevSpan = (4 * stStep) + stW + slant + math.max(8, math.floor(logoH * 0.35))
+        local bx = cxMid - math.floor((chevSpan + txtM.x) * 0.5)
+        local txtY = scrTop + math.max(8, math.floor(scrH * 0.20))
+        local barTop = txtY + math.floor((txtM.y - logoH) * 0.5)
+        for ch = 0, 4 do
+          local sx = bx + ch * stStep
+          local c = (ch == 0) and alpAmb or alpBlue
+          ui.pathClear()
+          ui.pathLineTo(vec2(sx + slant, barTop))
+          ui.pathLineTo(vec2(sx + slant + stW, barTop))
+          ui.pathLineTo(vec2(sx + stW, barTop + logoH))
+          ui.pathLineTo(vec2(sx, barTop + logoH))
+          ui.pathFillConvex(rgbm(c.r, c.g, c.b, uAlpha))
+        end
+        ui.setCursor(vec2(bx + chevSpan, txtY))
+        ui.textColored("ALPINE", rgbm(alpWht.r, alpWht.g, alpWht.b, uAlpha))
+        ui.popFont()
+        ui.pushFont(ui.Font.Monospace)
+        local sub = bootBrand .. "  //  CVA-1014R MOBILE MEDIA"
+        local subY = txtY + txtM.y + 4
+        ui.setCursor(vec2(cxMid - math.floor(ui.measureText(sub).x * 0.5), subY))
+        ui.textColored(sub, rgbm(alpBlue.r, alpBlue.g, alpBlue.b, uAlpha))
+        ui.popFont()
+        local eqTopMax = subY + 18
+        local eqAvail = (scrBot - 6) - eqTopMax
+        if eqAvail > 8 then
+          local eqCols = 24
+          local eqW = math.max(3, math.floor((iw - 28 - (eqCols - 1) * 3) / eqCols))
+          local eqBase = scrBot - 5
+          local maxH = math.min(26, eqAvail)
+          for c = 1, eqCols do
+            local ex = ix + 14 + (c - 1) * (eqW + 3)
+            local b1 = math.abs(math.sin((p * 11.5) + c * 0.48))
+            local b2 = math.abs(math.cos((p * 17.0) - c * 0.85))
+            local level = math.min(1, (b1 * 0.65 + b2 * 0.45)) * uiEase
+            local bh = math.max(2, math.floor(level * maxH))
+            local eCol = (level > 0.76) and alpAmb or alpBlue
+            ui.drawRectFilled(vec2(ex, eqBase - bh), vec2(ex + eqW, eqBase), rgbm(eCol.r, eCol.g, eCol.b, 0.72 * uAlpha), 0.5)
+            if bh > 5 then
+              ui.drawRectFilled(vec2(ex, eqBase - bh - 2), vec2(ex + eqW, eqBase - bh - 1), rgbm(alpAmb.r, alpAmb.g, alpAmb.b, 0.85 * uAlpha), 0)
+            end
+          end
+        end
+      end
+    end
+    local dinY = iy + ih - slotH
+    ui.drawRectFilled(vec2(ix + 4, dinY), vec2(ix + iw - 4, iy + ih - 3), rgbm(0.02, 0.05, 0.11, alpha), 2)
+    local keys = 6
+    local kW = math.min(36, math.floor((iw - 24 - (keys - 1) * 6) / keys))
+    for k = 1, keys do
+      local kx = ix + 12 + (k - 1) * (kW + 6)
+      ui.drawRectFilled(vec2(kx, dinY + 3), vec2(kx + kW, dinY + 9), (k == 1) and alpAmb or alpBlue, 1)
+    end
+  elseif bStyle == "motec" then
+    local lcdBg, lcdFg = rgbm(0.05, 0.08, 0.03, 0.96 * alpha), rgbm(0.68, 0.94, 0.24, alpha)
+    local lcdMid, lcdDim = rgbm(0.38, 0.58, 0.14, alpha * 0.85), rgbm(0.15, 0.24, 0.07, alpha * 0.65)
+    local slmAmb, slmRed = rgbm(1.00, 0.72, 0.14, alpha), rgbm(1.00, 0.24, 0.18, alpha)
+    ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), lcdBg, 2)
+    ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), lcdFg, 2, 1.5)
+    local leds, ledW = 10, math.floor((iw - 28 - 45) / 10)
+    local litCount = (p < 0.40) and math.floor((p / 0.40) * leds + 0.5) or ((p < 0.68) and (((math.floor((p - 0.40) * 18) % 2) == 0) and leds or 0) or math.max(0, math.floor((1.0 - (p - 0.68) / 0.22) * leds + 0.5)))
+    for l = 1, leds do
+      local lx = ix + 14 + (l - 1) * (ledW + 5)
+      ui.drawRectFilled(vec2(lx, iy + 8), vec2(lx + ledW, iy + 15), (l <= litCount) and ((l >= 8) and slmRed or ((l >= 5) and slmAmb or lcdFg)) or lcdDim, 1.5)
+    end
+    ui.drawLine(vec2(ix + 10, iy + 20), vec2(ix + iw - 10, iy + 20), lcdMid, 1)
+    ui.pushFont(ui.Font.Monospace)
+    ui.setCursor(vec2(ix + 14, iy + 24))
+    ui.textColored(bootBrand .. "  [MoTeC ADL]", lcdFg)
+    local pgTxt = (p < 0.72) and "CAL: ZEROING" or "PAGE 1: STAGE"
+    ui.setCursor(vec2(ix + iw - ui.measureText(pgTxt).x - 14, iy + 24))
+    ui.textColored(pgTxt, (p < 0.72) and slmAmb or lcdFg)
+    ui.setCursor(vec2(ix + 14, iy + 40))
+    ui.textColored(string.format("SRAM 0x%04X  |  CAN 1MBPS: %s", math.min(0x7FFF, math.floor(p * 1.4 * 0x7FFF)), (p > 0.35) and "LOCKED" or "SYNC.."), lcdMid)
+    local calSweep = (p < 0.58) and math.sin((p / 0.58) * math.pi) or 0
+    local chs = {
+      { lbl = "RPM", val = string.format("%4d", math.floor(calSweep * 8500)), pct = calSweep },
+      { lbl = "TPS", val = string.format("%3d%%", math.floor(calSweep * 100)), pct = calSweep * 0.92 },
+      { lbl = "MAP", val = string.format("%.2fb", calSweep * 2.40), pct = calSweep * 0.85 },
+      { lbl = "SPD", val = string.format("%3d", math.floor(calSweep * 220)), pct = calSweep * 0.78 }
+    }
+    local rowStep = math.floor(math.max(24, (iy + ih - 32) - (iy + 58)) / #chs)
+    local barH = math.max(6, math.min(14, rowStep - 4))
+    for i, ch in ipairs(chs) do
+      local ry = iy + 58 + (i - 1) * rowStep
+      if ry + barH <= iy + ih - 30 then
+        ui.setCursor(vec2(ix + 14, ry))
+        ui.textColored(ch.lbl, lcdMid)
+        local bx0, bx1 = ix + 48, ix + iw - 56
+        ui.drawRect(vec2(bx0, ry + 1), vec2(bx1, ry + barH), lcdDim, 1, 1)
+        ui.drawRectFilled(vec2(bx0 + 2, ry + 3), vec2(bx0 + 2 + math.floor(math.max(30, bx1 - bx0 - 4) * ch.pct), ry + barH - 2), lcdFg, 0.5)
+        ui.setCursor(vec2(bx1 + 6, ry))
+        ui.textColored(ch.val, lcdFg)
+      end
+    end
+    local fKeys = { "F1:STAGE", "F2:SPLIT", "F3:DIAG", "F4:LOG" }
+    local fkY, fkW = iy + ih - 24, math.floor((iw - 28 - 18) / 4)
+    for k = 1, 4 do
+      local fx = ix + 14 + (k - 1) * (fkW + 6)
+      local activeK = (k == 1 and p >= 0.72)
+      ui.drawRectFilled(vec2(fx, fkY), vec2(fx + fkW, fkY + 14), activeK and lcdFg or lcdDim, 1)
+      ui.setCursor(vec2(fx + math.max(3, math.floor((fkW - ui.measureText(fKeys[k]).x) * 0.5)), fkY + 1))
+      ui.textColored(fKeys[k], activeK and lcdBg or lcdFg)
+    end
+    ui.popFont()
+
+  elseif bStyle == "hks" then
+    local hksPurp, hksMag = rgbm(0.62, 0.28, 0.98, alpha), rgbm(0.92, 0.18, 0.52, alpha)
+    local hksCyn, hksLime, hksDim = rgbm(0.16, 0.90, 0.96, alpha), rgbm(0.74, 0.96, 0.20, alpha), rgbm(0.22, 0.11, 0.38, alpha * 0.65)
+    ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.04, 0.02, 0.09, 0.95 * alpha), 2)
+    ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), hksPurp, 2, 1.4)
+    local segW, livCols = math.floor((iw - 2) / 4), { hksPurp, hksMag, hksCyn, hksLime }
+    for s = 1, 4 do
+      ui.drawRectFilled(vec2(ix + 1 + (s - 1) * segW, iy + 1), vec2((s == 4) and (ix + iw - 1) or (ix + 1 + s * segW), iy + 5), livCols[s], 0)
+    end
+    ui.pushFont(ui.Font.Title)
+    ui.setCursor(vec2(ix + 14, iy + 10))
+    ui.textColored("HKS CAMP", hksPurp)
+    ui.popFont()
+    ui.pushFont(ui.Font.Monospace)
+    ui.setCursor(vec2(ix + 114, iy + 13))
+    ui.textColored(bootBrand, rgbm(0.96, 0.96, 1.00, alpha))
+    local syncTxt = (p < 0.36) and "NTSC SYNC..." or "VIDEO OSD: ON"
+    ui.setCursor(vec2(ix + iw - ui.measureText(syncTxt).x - 14, iy + 13))
+    ui.textColored(syncTxt, (p < 0.36) and hksMag or hksCyn)
+    local sweep = (p < 0.60) and math.sin((p / 0.60) * math.pi) or 0
+    local midH = math.max(36, (iy + ih - 26) - (iy + 36))
+    local podR = math.max(24, math.min(math.floor(midH * 0.44), math.floor(iw * 0.16)))
+    local podC = vec2(ix + podR + 24, iy + 36 + math.floor(midH * 0.5))
+    local a0, aSpan = math.rad(135), math.rad(270)
+    for tk = 0, 12 do
+      local ang = a0 + aSpan * (tk / 12)
+      ui.drawLine(podC + vec2(math.cos(ang) * (podR - 7), math.sin(ang) * (podR - 7)), podC + vec2(math.cos(ang) * podR, math.sin(ang) * podR), ((tk / 12) <= sweep) and ((tk >= 9) and hksMag or hksCyn) or hksDim, 2.0)
+    end
+    local nAng = a0 + aSpan * sweep
+    ui.drawLine(podC, podC + vec2(math.cos(nAng) * (podR - 9), math.sin(nAng) * (podR - 9)), hksMag, 2.2)
+    local bVal = string.format("%.2f", sweep * 1.65)
+    ui.setCursor(vec2(podC.x - math.floor(ui.measureText(bVal).x * 0.5), podC.y + 4))
+    ui.textColored(bVal, hksCyn)
+    ui.setCursor(vec2(podC.x - math.floor(ui.measureText("BOOST").x * 0.5), podC.y + 16))
+    ui.textColored("BOOST", hksPurp)
+    local rx0, rx1 = podC.x + podR + 24, ix + iw - 14
+    if rx1 > rx0 + 60 then
+      local rBars = { { lbl = "RPM ", pct = sweep, col = hksPurp }, { lbl = "WTR ", pct = sweep * 0.72, col = hksCyn }, { lbl = "OIL ", pct = sweep * 0.80, col = hksLime }, { lbl = "EGT ", pct = sweep * 0.90, col = hksMag } }
+      local stepY = math.floor(midH / 4)
+      local bH = math.max(5, math.min(12, stepY - 4))
+      for i, rb in ipairs(rBars) do
+        local by = iy + 36 + (i - 1) * stepY + 2
+        ui.setCursor(vec2(rx0, by))
+        ui.textColored(rb.lbl, hksCyn)
+        local bx, bw = rx0 + 36, math.max(20, rx1 - (rx0 + 36))
+        ui.drawRectFilled(vec2(bx, by + 1), vec2(bx + bw, by + bH), hksDim, 1)
+        ui.drawRectFilled(vec2(bx, by + 1), vec2(bx + math.floor(bw * rb.pct), by + bH), rb.col, 1)
+      end
+    end
+    ui.setCursor(vec2(ix + 14, iy + ih - 20))
+    ui.textColored("F-CON V PRO  |  EVC-IV  |  KNOCK AMP: ONLINE", hksPurp)
+    ui.popFont()
+  elseif bStyle == "defi" then
+    local dWht, dAmb, dDim = rgbm(0.94, 0.95, 0.98, alpha), rgbm(1.00, 0.36, 0.14, alpha), rgbm(0.24, 0.26, 0.30, alpha * 0.75)
+    ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.015, 0.015, 0.02, 0.96 * alpha), 2)
+    ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), dDim, 2, 1.4)
+    ui.pushFont(ui.Font.Monospace)
+    ui.setCursor(vec2(ix + 14, iy + 10))
+    ui.textColored("DEFI-LINK DISPLAY // " .. bootBrand, dWht)
+    local verTag = "ROM v1.98" .. ((math.floor(p * 12) % 2 == 0) and "_" or " ")
+    ui.setCursor(vec2(ix + iw - ui.measureText(verTag).x - 14, iy + 10))
+    ui.textColored(verTag, dAmb)
+    local blocks = math.max(12, math.floor((iw - 28) / 10))
+    local bW, scanHead = math.floor((iw - 28 - (blocks - 1) * 2) / blocks), math.floor(math.min(1, p * 1.35) * blocks)
+    for b = 1, blocks do
+      local bx, active = ix + 14 + (b - 1) * (bW + 2), b <= scanHead
+      ui.drawRectFilled(vec2(bx, iy + 30), vec2(bx + bW, iy + 40), (active and b > math.floor(blocks * 0.78)) and dAmb or (active and dWht or dDim), 0)
+    end
+    local nodes = { { id = "01:BOOST", unit = "kPa", t = 0.12 }, { id = "02:OIL.P", unit = "kPa", t = 0.24 }, { id = "03:OIL.T", unit = "deg", t = 0.36 }, { id = "04:WTR.T", unit = "deg", t = 0.48 }, { id = "05:FUEL ", unit = "kPa", t = 0.60 }, { id = "06:EXH.T", unit = "deg", t = 0.72 } }
+    local rowH, halfW = math.max(14, math.floor(math.max(36, (iy + ih - 28) - (iy + 50)) / 3)), math.floor((iw - 36) / 2)
+    for idx, nd in ipairs(nodes) do
+      local nx, ny = ix + 14 + ((idx - 1) % 2) * (halfW + 8), iy + 50 + math.floor((idx - 1) / 2) * rowH
+      if ny + 12 <= iy + ih - 26 then
+        local linked = p >= nd.t
+        ui.drawRect(vec2(nx, ny), vec2(nx + halfW, ny + math.min(18, rowH - 3)), linked and dDim or rgbm(0.12, 0.13, 0.15, alpha), 1, 1)
+        ui.setCursor(vec2(nx + 6, ny + 2))
+        ui.textColored(nd.id .. " [" .. nd.unit .. "]", linked and dWht or dDim)
+        local st = linked and "LINK" or "----"
+        ui.setCursor(vec2(nx + halfW - ui.measureText(st).x - 6, ny + 2))
+        ui.textColored(st, linked and dAmb or dDim)
+      end
+    end
+    ui.setCursor(vec2(ix + 14, iy + ih - 20))
+    ui.textColored((p > 0.76 and p < 0.90) and ">> LINK BUS: ALL 6 SENSORS ONLINE <<" or "DEFI-LINK BUS // DAISY-CHAIN SELF-TEST", (p > 0.76 and p < 0.90) and dAmb or dDim)
+    ui.popFont()
+
+  elseif bStyle == "apexi" then
+    local apxRed, apxGlow, apxBright, apxDim = rgbm(0.94, 0.18, 0.24, alpha), rgbm(1.00, 0.36, 0.40, alpha), rgbm(0.96, 0.96, 0.98, alpha), rgbm(0.32, 0.22, 0.25, alpha * 0.75)
+    ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.04, 0.03, 0.04, 0.95 * alpha), 3)
+    ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), apxRed, 3, 1.4)
+    local lx, ly = ix + 14, iy + 9
+    ui.drawLine(vec2(lx, ly + 16), vec2(lx + 9, ly + 1), apxBright, 2.2)
+    ui.drawLine(vec2(lx + 9, ly + 1), vec2(lx + 15, ly + 16), apxBright, 2.2)
+    ui.drawLine(vec2(lx - 2, ly + 11), vec2(lx + 19, ly + 8), apxRed, 2.0)
+    ui.drawLine(vec2(lx + 18, ly + 1), vec2(lx + 16, ly + 5), apxRed, 2.0)
+    ui.pushFont(ui.Font.Title)
+    ui.setCursor(vec2(lx + 21, iy + 7))
+    ui.textColored("PEXi", apxBright)
+    ui.popFont()
+    ui.pushFont(ui.Font.Monospace)
+    ui.setCursor(vec2(ix + 96, iy + 11))
+    ui.textColored(bootBrand .. " // RSM-GP", apxGlow)
+    local gMode = (p < 0.65) and "G-SENSOR CAL" or "0-100m READY"
+    ui.setCursor(vec2(ix + iw - ui.measureText(gMode).x - 14, iy + 11))
+    ui.textColored(gMode, (p < 0.65) and apxRed or apxBright)
+    local midH = math.max(40, (iy + ih - 32) - (iy + 34))
+    local gR = math.max(24, math.min(math.floor(midH * 0.46), math.floor(iw * 0.17)))
+    local gC = vec2(ix + gR + 24, iy + 34 + math.floor(midH * 0.5))
+    ui.drawCircle(gC, gR, apxDim, 24, 1.2)
+    ui.drawCircle(gC, math.floor(gR * 0.5), apxDim, 20, 1.0)
+    ui.drawLine(vec2(gC.x - gR - 4, gC.y), vec2(gC.x + gR + 4, gC.y), apxDim, 1.0)
+    ui.drawLine(vec2(gC.x, gC.y - gR - 4), vec2(gC.x, gC.y + gR + 4), apxDim, 1.0)
+    local damp = math.max(0, 1.0 - math.pow(math.min(1, p * 1.25), 2))
+    local gx, gy = math.sin(p * 11.0) * (gR * 0.72) * damp, math.sin(p * 22.0) * (gR * 0.42) * damp
+    ui.drawLine(gC, gC + vec2(gx, gy), apxGlow, 1.5)
+    ui.drawCircleFilled(gC + vec2(gx, gy), 4, (damp > 0.25) and apxRed or apxBright, 10)
+    local rx0, rx1, sweep = gC.x + gR + 24, ix + iw - 14, (p < 0.62) and math.sin((p / 0.62) * math.pi) or 0
+    if rx1 > rx0 + 80 then
+      local rows = { { k = "SPD", v = string.format("%03d km/h", math.floor(sweep * 280)) }, { k = "REV", v = string.format("%04d rpm", math.floor(sweep * 8800)) }, { k = "LAT", v = string.format("%.2f G", math.abs(gx / math.max(1, gR)) * 1.5) }, { k = "CUT", v = (p > 0.45) and "LIMITER OFF" or "CHECKING..." } }
+      for i, r in ipairs(rows) do
+        local ry = iy + 34 + (i - 1) * math.floor(midH / 4) + 2
+        ui.setCursor(vec2(rx0, ry))
+        ui.textColored(r.k, apxDim)
+        ui.setCursor(vec2(rx1 - ui.measureText(r.v).x, ry))
+        ui.textColored(r.v, (i == 4 and p > 0.45) and apxGlow or apxBright)
+      end
+    end
+    ui.popFont()
+    local bW, litBars = math.max(4, math.floor((iw - 28 - 57) / 20)), math.floor(math.min(1, p * 1.35) * 20)
+    for b = 1, 20 do
+      local sx, bh = ix + 14 + (b - 1) * (bW + 3), math.max(4, math.floor(math.pow(b / 20, 1.5) * 18))
+      ui.drawRectFilled(vec2(sx, iy + ih - 8 - bh), vec2(sx + bW, iy + ih - 8), (b <= litBars) and ((b >= 17) and apxBright or apxRed) or apxDim, 1)
+    end
+  elseif bStyle == "trip" then
+    local stOrg, stGlow, stDim, stRed, stGrn = rgbm(1.00, 0.46, 0.05, alpha), rgbm(1.00, 0.76, 0.28, alpha), rgbm(0.42, 0.18, 0.02, alpha * 0.55), rgbm(1.00, 0.22, 0.16, alpha), rgbm(0.32, 0.96, 0.44, alpha)
+    ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.05, 0.025, 0.008, 0.95 * alpha), 3)
+    ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), stOrg, 3, 1.4)
+    ui.pushFont(ui.Font.Title)
+    ui.setCursor(vec2(ix + 14, iy + 8))
+    ui.textColored("STACK", stGlow)
+    ui.popFont()
+    ui.pushFont(ui.Font.Monospace)
+    ui.setCursor(vec2(ix + 78, iy + 11))
+    ui.textColored(bootBrand .. " // ST8100", stOrg)
+    local lamps, litLamps = { stGrn, stOrg, stOrg, stRed }, math.floor(math.min(1, p * 1.4) * 4)
+    for l = 1, 4 do
+      ui.drawCircleFilled(vec2(ix + iw - 14 - (5 - l) * 16 + 6, iy + 17), 4.5, (l <= litLamps) and lamps[l] or stDim, 12)
+    end
+    local lcdTop, lcdBot = iy + 34, iy + ih - 12
+    local lcdH = math.max(38, lcdBot - lcdTop)
+    ui.drawRectFilled(vec2(ix + 12, lcdTop), vec2(ix + iw - 12, lcdBot), rgbm(0.16, 0.065, 0.01, 0.82 * alpha), 2)
+    ui.drawRect(vec2(ix + 12, lcdTop), vec2(ix + iw - 12, lcdBot), stOrg, 2, 1.2)
+    local cols, rows = math.max(16, math.floor((iw - 32) / 9)), math.max(5, math.floor((lcdH - 8) / 7))
+    local cellW, cellH, waveFront = math.floor((iw - 32) / cols), math.floor((lcdH - 8) / rows), p * (cols + 8)
+    for r = 1, rows do
+      for c = 1, cols do
+        local isPulse = (math.abs((c + r * 0.6) - waveFront) < 2.8) and (p < 0.65)
+        ui.drawRectFilled(vec2(ix + 16 + (c - 1) * cellW, lcdTop + 4 + (r - 1) * cellH), vec2(ix + 16 + (c - 1) * cellW + math.max(2, cellW - 3), lcdTop + 4 + (r - 1) * cellH + math.max(2, cellH - 3)), isPulse and stGlow or stDim, 0)
+      end
+    end
+    if p > 0.25 then
+      local rAlpha = math.min(1, (p - 0.25) / 0.25) * alpha
+      local midY = lcdTop + math.floor(lcdH * 0.5)
+      local sRow = (p < 0.60) and "OIL 4.8b  |  WTR 86C  |  FUEL OK" or "OIL 4.8b  |  WTR 86C  |  14.2V [OK]"
+      ui.setCursor(vec2(cxMid - math.floor(ui.measureText(sRow).x * 0.5), midY - 14))
+      ui.textColored(sRow, rgbm(1.00, 0.56, 0.14, rAlpha))
+      local mRow = (p < 0.65) and "DOT-MATRIX TEST: PASS" or "STAGE MODE: 00:00.0  [READY]"
+      ui.setCursor(vec2(cxMid - math.floor(ui.measureText(mRow).x * 0.5), midY + 4))
+      ui.textColored(mRow, rgbm(1.00, 0.88, 0.62, rAlpha))
+    end
+    ui.popFont()
+
+  elseif bStyle == "sony" then
+    local sBlue, sWht, sDim = rgbm(0.86, 0.90, 0.96, alpha), rgbm(1.00, 1.00, 1.00, alpha), rgbm(0.32, 0.35, 0.40, alpha * 0.60)
+    local psCols, symTimes = { rgbm(0.24, 0.88, 0.64, alpha), rgbm(0.98, 0.34, 0.36, alpha), rgbm(0.36, 0.64, 1.00, alpha), rgbm(0.94, 0.46, 0.76, alpha) }, { 0.12, 0.26, 0.40, 0.54 }
+    ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.06, 0.07, 0.09, 0.90 * alpha), 5)
+    ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), sBlue, 5, 1.4)
+    local pSpan = math.floor((iw - 28) / 7)
+    for k = 1, 7 do
+      local px = ix + 14 + (k - 1) * pSpan + math.floor(pSpan * 0.25)
+      local pH = math.floor((ih - 24) * (0.35 + 0.55 * (math.sin((p * 3.5) + k * 0.9) * 0.5 + 0.5)) * math.min(1, p * 1.6))
+      ui.drawRectFilled(vec2(px, iy + ih - 8 - pH), vec2(px + math.max(6, math.floor(pSpan * 0.4)), iy + ih - 8), rgbm(0.82, 0.86, 0.94, 0.12 * alpha), 2)
+    end
+    local dC = vec2(ix + 22, iy + 18)
+    ui.drawLine(vec2(dC.x, dC.y - 7), vec2(dC.x + 9, dC.y), sBlue, 1.6)
+    ui.drawLine(vec2(dC.x + 9, dC.y), vec2(dC.x, dC.y + 7), sBlue, 1.6)
+    ui.drawLine(vec2(dC.x, dC.y + 7), vec2(dC.x - 9, dC.y), sBlue, 1.6)
+    ui.drawLine(vec2(dC.x - 9, dC.y), vec2(dC.x, dC.y - 7), sBlue, 1.6)
+    ui.drawCircleFilled(dC, 2.5, sWht, 10)
+    ui.pushFont(ui.Font.Title)
+    ui.setCursor(vec2(ix + 36, iy + 8))
+    ui.textColored("SONY", sWht)
+    ui.popFont()
+    ui.pushFont(ui.Font.Monospace)
+    ui.setCursor(vec2(ix + 96, iy + 11))
+    ui.textColored(bootBrand .. " // GT-SPEC", sBlue)
+    local sysTag = (p >= 0.70) and "SYSTEM READY" or "BOOTING OS..."
+    ui.setCursor(vec2(ix + iw - ui.measureText(sysTag).x - 14, iy + 11))
+    ui.textColored(sysTag, (p >= 0.70) and sWht or sBlue)
+    local midH = math.max(36, (iy + ih - 26) - (iy + 36))
+    local cySym, symR = iy + 36 + math.floor(midH * 0.5), math.max(11, math.min(18, math.floor(midH * 0.34)))
+    local spanW = math.min(iw - 40, 260)
+    local startX, stepX = cxMid - math.floor(spanW * 0.5) + math.floor(spanW / 8), math.floor(spanW / 4)
+    for s = 1, 4 do
+      local sx, col = startX + (s - 1) * stepX, (p >= symTimes[s]) and psCols[s] or sDim
+      local d = symR - 3
+      if s == 1 then
+        ui.drawLine(vec2(sx, cySym - symR), vec2(sx + symR, cySym + symR - 2), col, 2.0)
+        ui.drawLine(vec2(sx + symR, cySym + symR - 2), vec2(sx - symR, cySym + symR - 2), col, 2.0)
+        ui.drawLine(vec2(sx - symR, cySym + symR - 2), vec2(sx, cySym - symR), col, 2.0)
+      elseif s == 2 then
+        ui.drawCircle(vec2(sx, cySym), symR - 1, col, 20, 2.0)
+      elseif s == 3 then
+        ui.drawLine(vec2(sx - d, cySym - d), vec2(sx + d, cySym + d), col, 2.2)
+        ui.drawLine(vec2(sx + d, cySym - d), vec2(sx - d, cySym + d), col, 2.2)
+      else
+        ui.drawRect(vec2(sx - d, cySym - d), vec2(sx + d, cySym + d), col, 1, 2.0)
+      end
+    end
+    ui.drawRectFilled(vec2(ix + 14, iy + ih - 16), vec2(ix + iw - 14, iy + ih - 13), sDim, 1)
+    ui.drawRectFilled(vec2(ix + 14, iy + ih - 16), vec2(ix + 14 + math.floor((iw - 28) * math.min(1, p * 1.35)), iy + ih - 13), sBlue, 1)
+    ui.popFont()
+
+  else
+    local ease = 1.0 - math.pow(1.0 - math.min(1, p * 1.4), 3)
+    local acc, wht, mute = rgbm(t.accent.r, t.accent.g, t.accent.b, alpha), rgbm(t.titleText.r, t.titleText.g, t.titleText.b, alpha), rgbm(t.textMuted.r, t.textMuted.g, t.textMuted.b, alpha)
+    ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.04, 0.05, 0.07, 0.94 * alpha), 4)
+    ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(t.accent.r, t.accent.g, t.accent.b, 0.45 * alpha), 4, 1.2)
+    pushFontStyle("title")
+    local wL, wR, wBr, wS, lineH = ui.measureText("[").x, ui.measureText("RACE").x, ui.measureText("]").x, ui.measureText(" HUD 2.0").x, ui.measureText("RACE").y
+    local startX, titleY, fly = cxMid - math.floor((wL + wR + wBr + wS) * 0.5), cyMid - math.floor(lineH * 0.5) - 10, math.floor((1.0 - ease) * 38)
+    ui.setCursor(vec2(startX - fly, titleY))
+    ui.textColored("[", acc)
+    ui.setCursor(vec2(startX + wL, titleY))
+    ui.textColored("RACE", wht)
+    ui.setCursor(vec2(startX + wL + wR + fly, titleY))
+    ui.textColored("]", acc)
+    ui.setCursor(vec2(startX + wL + wR + wBr, titleY))
+    ui.textColored(" HUD 2.0", rgbm(wht.r, wht.g, wht.b, alpha * ease))
+    popFontStyle()
+    local barY, halfW = titleY + lineH + 10, math.floor((iw - 56) * 0.5)
+    ui.drawRectFilled(vec2(cxMid - halfW, barY), vec2(cxMid + halfW, barY + 2), rgbm(0.16, 0.19, 0.25, alpha), 1)
+    ui.drawRectFilled(vec2(cxMid - math.floor(halfW * ease), barY), vec2(cxMid + math.floor(halfW * ease), barY + 2), acc, 1)
+    local litTicks = math.floor(math.min(1, math.max(0, (p - 0.18) * 1.45)) * 9)
+    for k = 1, 9 do
+      local tx = (cxMid - halfW) + math.floor(((halfW * 2) / 10) * k)
+      ui.drawRectFilled(vec2(tx - 2, barY + 6), vec2(tx + 2, barY + 10), (k <= litTicks) and acc or rgbm(0.20, 0.24, 0.30, alpha * 0.7), 1)
+    end
+    pushFontStyle("small")
+    local sub = HUD_VERSION .. "  •  TELEMETRY & TIMING SUITE"
+    ui.setCursor(vec2(cxMid - math.floor(ui.measureText(sub).x * 0.5), barY + 16))
+    ui.textColored(sub, mute)
+    popFontStyle()
+  end
+
+
+
+  ui.pushFont(ui.Font.Small)
+  local sigTxt = "DBWorks"
+  local sigW = ui.measureText(sigTxt).x
+  ui.setCursor(vec2(winPos.x + winSize.x - sigW - 18, winPos.y + winSize.y - 20))
+  ui.textColored(sigTxt, rgbm(t.textMuted.r, t.textMuted.g, t.textMuted.b, alpha * 0.75))
+  ui.popFont()
+end
+
 local function drawHudUI()
   if not hudVisible then return end
   local t = getTheme()
@@ -1603,656 +2016,15 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
   elseif not uiStore.animLb then
     animState.lbReveal = 1.0
   end
-
-  -- Main frame
+  
+    -- Main frame
   drawWinFrame(winPos, winSize)
 
-  -- Optional 90s / WRC TV Automotive Dash Boot Sequence (Full-Window Scalable)
+    -- Optional 90s / WRC TV Automotive Dash Boot Sequence
   if uiStore.animBoot and animState.bootTimer < bootDur then
-    local p = animState.bootTimer / bootDur
-    local alpha = (p < 0.16) and (p / 0.16) or ((p > 0.84) and ((1.0 - p) / 0.16) or 1.0)
-    alpha = math.max(0, math.min(1, alpha))
-    local activeTid = uiStore.themeId or "wrc_dark"
-    local linkedStyle = (activeTid == "wrc_dark") and "modern" or activeTid
-    local bStyle = isBootLinkedToTheme() and linkedStyle or (uiStore.bootStyle or "modern")
-    local pad = 12
-    local ix, iy = winPos.x + pad, winPos.y + pad
-    local iw, ih = math.max(120, winSize.x - pad * 2), math.max(90, winSize.y - pad * 2)
-    local cxMid = winPos.x + math.floor(winSize.x * 0.5)
-    local cyMid = winPos.y + math.floor(winSize.y * 0.5)
-    local bootBrand = "[RACE] HUD 2.0"
-
-    if bStyle == "alpine" then
-      -- 90s/2000s ALPINE CVA-1014R: Motorized Flip-Out LCD + Unified ///// ALPINE Emblem + Dynamic EQ
-      local alpBlue = rgbm(0.16, 0.76, 1.00, alpha)
-      local alpDeep = rgbm(0.05, 0.24, 0.46, alpha * 0.70)
-      local alpWht  = rgbm(0.95, 0.98, 1.00, alpha)
-      local alpAmb  = rgbm(1.00, 0.62, 0.14, alpha)
-
-      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.01, 0.03, 0.07, 0.95 * alpha), 4)
-      ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), alpDeep, 4, 1.2)
-
-      -- Phase 1 (0 -> 0.40): Motorized flip-out LCD rises from bottom single-DIN slot
-      local deploy = math.min(1, p / 0.40)
-      local easeDep = 1.0 - math.pow(1.0 - deploy, 3)
-      local slotH = 14
-      local scrTop = (iy + ih - slotH) - math.floor((ih - slotH - 6) * easeDep)
-      local scrBot = iy + ih - slotH - 2
-
-      if scrBot > scrTop + 8 then
-        ui.drawRectFilled(vec2(ix + 6, scrTop), vec2(ix + iw - 6, scrBot), rgbm(0.03, 0.08, 0.16, 0.96 * alpha), 3)
-        ui.drawRect(vec2(ix + 6, scrTop), vec2(ix + iw - 6, scrBot), alpBlue, 3, 1.4)
-
-        -- Phase 2 (0.28 -> 1.0): Unified ///// ALPINE Hero Emblem + Dynamic F&F1 EQ
-        if p > 0.28 then
-          local uiP = math.min(1, (p - 0.28) / 0.36)
-          local uiEase = 1.0 - math.pow(1.0 - uiP, 3)
-          local uAlpha = alpha * uiEase
-          local scrH = scrBot - scrTop
-
-          -- Anti-aliased native Huge/Title font for crisp ALPINE typography
-          local useHuge = (scrH >= 96 and iw >= 340)
-          ui.pushFont(useHuge and ui.Font.Huge or ui.Font.Title)
-          local txtM = ui.measureText("ALPINE")
-          local logoH = math.max(18, math.floor(txtM.y * 0.78))
-          local stStep = math.max(7, math.floor(logoH * 0.34))
-          local stW = math.max(4, math.floor(stStep * 0.62))
-          local slant = math.max(5, math.floor(logoH * 0.30))
-          local chevSpan = (4 * stStep) + stW + slant + math.max(8, math.floor(logoH * 0.35))
-          local totalW = chevSpan + txtM.x
-          local bx = cxMid - math.floor(totalW * 0.5)
-          local txtY = scrTop + math.max(8, math.floor(scrH * 0.20))
-          local barTop = txtY + math.floor((txtM.y - logoH) * 0.5)
-
-          -- All 5 slanted Alpine speed-parallelograms fade in/out together in unison
-          for ch = 0, 4 do
-            local sx = bx + ch * stStep
-            local c = (ch == 0) and alpAmb or alpBlue
-            ui.pathClear()
-            ui.pathLineTo(vec2(sx + slant, barTop))
-            ui.pathLineTo(vec2(sx + slant + stW, barTop))
-            ui.pathLineTo(vec2(sx + stW, barTop + logoH))
-            ui.pathLineTo(vec2(sx, barTop + logoH))
-            ui.pathFillConvex(rgbm(c.r, c.g, c.b, uAlpha))
-          end
-
-
-          ui.setCursor(vec2(bx + chevSpan, txtY))
-          ui.textColored("ALPINE", rgbm(alpWht.r, alpWht.g, alpWht.b, uAlpha))
-          ui.popFont()
-
-          ui.pushFont(ui.Font.Monospace)
-          local sub = bootBrand .. "  //  CVA-1014R MOBILE MEDIA"
-          local subY = txtY + txtM.y + 4
-          ui.setCursor(vec2(cxMid - math.floor(ui.measureText(sub).x * 0.5), subY))
-          ui.textColored(sub, rgbm(alpBlue.r, alpBlue.g, alpBlue.b, uAlpha))
-          ui.popFont()
-
-          -- Dynamic Multi-Harmonic F&F1 Spectrum EQ with Amber Peak-Hold Caps
-          local eqTopMax = subY + 18
-          local eqAvail = (scrBot - 6) - eqTopMax
-          if eqAvail > 8 then
-            local eqCols = 24
-            local eqW = math.max(3, math.floor((iw - 28 - (eqCols - 1) * 3) / eqCols))
-            local eqBase = scrBot - 5
-            local maxH = math.min(26, eqAvail)
-            for c = 1, eqCols do
-              local ex = ix + 14 + (c - 1) * (eqW + 3)
-              local b1 = math.abs(math.sin((p * 11.5) + c * 0.48))
-              local b2 = math.abs(math.cos((p * 17.0) - c * 0.85))
-              local level = math.min(1, (b1 * 0.65 + b2 * 0.45)) * uiEase
-              local bh = math.max(2, math.floor(level * maxH))
-              local eCol = (level > 0.76) and alpAmb or alpBlue
-              ui.drawRectFilled(vec2(ex, eqBase - bh), vec2(ex + eqW, eqBase), rgbm(eCol.r, eCol.g, eCol.b, 0.72 * uAlpha), 0.5)
-              if bh > 5 then
-                ui.drawRectFilled(vec2(ex, eqBase - bh - 2), vec2(ex + eqW, eqBase - bh - 1), rgbm(alpAmb.r, alpAmb.g, alpAmb.b, 0.85 * uAlpha), 0)
-              end
-            end
-          end
-        end
-      end
-
-      -- Bottom single-DIN faceplate bezel with classic Alpine square backlit keys
-      local dinY = iy + ih - slotH
-      ui.drawRectFilled(vec2(ix + 4, dinY), vec2(ix + iw - 4, iy + ih - 3), rgbm(0.02, 0.05, 0.11, alpha), 2)
-      local keys = 6
-      local kW = math.min(36, math.floor((iw - 24 - (keys - 1) * 6) / keys))
-      for k = 1, keys do
-        local kx = ix + 12 + (k - 1) * (kW + 6)
-        ui.drawRectFilled(vec2(kx, dinY + 3), vec2(kx + kW, dinY + 9), (k == 1) and alpAmb or alpBlue, 1)
-      end
-      
-    elseif bStyle == "motec" then
-      -- 80s/90s MoTeC ADL Reflective Supertwist LCD + SLM Shift Tree + Bottom F1-F4 Soft-Keys
-      local lcdBg  = rgbm(0.05, 0.08, 0.03, 0.96 * alpha)
-      local lcdFg  = rgbm(0.68, 0.94, 0.24, alpha)
-      local lcdMid = rgbm(0.38, 0.58, 0.14, alpha * 0.85)
-      local lcdDim = rgbm(0.15, 0.24, 0.07, alpha * 0.65)
-      local slmAmb = rgbm(1.00, 0.72, 0.14, alpha)
-      local slmRed = rgbm(1.00, 0.24, 0.18, alpha)
-
-      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), lcdBg, 2)
-      ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), lcdFg, 2, 1.5)
-
-      -- Top 10-LED Shift Light Module (SLM): sweeps up, double-flashes redline, drops to 0
-      local leds = 10
-      local ledW = math.floor((iw - 28 - (leds - 1) * 5) / leds)
-      local litCount = 0
-      if p < 0.40 then
-        litCount = math.floor((p / 0.40) * leds + 0.5)
-      elseif p < 0.68 then
-        litCount = ((math.floor((p - 0.40) * 18) % 2) == 0) and leds or 0
-      else
-        litCount = math.max(0, math.floor((1.0 - (p - 0.68) / 0.22) * leds + 0.5))
-      end
-      for l = 1, leds do
-        local lx = ix + 14 + (l - 1) * (ledW + 5)
-        local onCol = (l >= 8) and slmRed or ((l >= 5) and slmAmb or lcdFg)
-        ui.drawRectFilled(vec2(lx, iy + 8), vec2(lx + ledW, iy + 15), (l <= litCount) and onCol or lcdDim, 1.5)
-      end
-
-      -- Classic MoTeC LCD Header & Bus Line
-      ui.drawLine(vec2(ix + 10, iy + 20), vec2(ix + iw - 10, iy + 20), lcdMid, 1)
-      ui.pushFont(ui.Font.Monospace)
-      ui.setCursor(vec2(ix + 14, iy + 24))
-      ui.textColored(bootBrand .. "  [MoTeC ADL]", lcdFg)
-      local pgTxt = (p < 0.72) and "CAL: ZEROING" or "PAGE 1: STAGE"
-      ui.setCursor(vec2(ix + iw - ui.measureText(pgTxt).x - 14, iy + 24))
-      ui.textColored(pgTxt, (p < 0.72) and slmAmb or lcdFg)
-
-      local hexVal = math.min(0x7FFF, math.floor(p * 1.4 * 0x7FFF))
-      ui.setCursor(vec2(ix + 14, iy + 40))
-      ui.textColored(string.format("SRAM 0x%04X  |  CAN 1MBPS: %s", hexVal, (p > 0.35) and "LOCKED" or "SYNC.."), lcdMid)
-
-      -- Scalable Middle LCD Channel Bar-Graphs (fills vertical space cleanly in 4:3 or 16:9)
-      local calSweep = (p < 0.58) and math.sin((p / 0.58) * math.pi) or 0
-      local chs = {
-        { lbl = "RPM", val = string.format("%4d", math.floor(calSweep * 8500)), pct = calSweep },
-        { lbl = "TPS", val = string.format("%3d%%", math.floor(calSweep * 100)),  pct = calSweep * 0.92 },
-        { lbl = "MAP", val = string.format("%.2fb", calSweep * 2.40),            pct = calSweep * 0.85 },
-        { lbl = "SPD", val = string.format("%3d", math.floor(calSweep * 220)),   pct = calSweep * 0.78 }
-      }
-      local zoneTop = iy + 58
-      local zoneBot = iy + ih - 32
-      local zoneH = math.max(24, zoneBot - zoneTop)
-      local rowStep = math.floor(zoneH / #chs)
-      local barH = math.max(6, math.min(14, rowStep - 4))
-      for i, ch in ipairs(chs) do
-        local ry = zoneTop + (i - 1) * rowStep
-        if ry + barH <= zoneBot + 2 then
-          ui.setCursor(vec2(ix + 14, ry))
-          ui.textColored(ch.lbl, lcdMid)
-          local bx0 = ix + 48
-          local bx1 = ix + iw - 56
-          local bw = math.max(30, bx1 - bx0)
-          ui.drawRect(vec2(bx0, ry + 1), vec2(bx1, ry + barH), lcdDim, 1, 1)
-          ui.drawRectFilled(vec2(bx0 + 2, ry + 3), vec2(bx0 + 2 + math.floor((bw - 4) * ch.pct), ry + barH - 2), lcdFg, 0.5)
-          ui.setCursor(vec2(bx1 + 6, ry))
-          ui.textColored(ch.val, lcdFg)
-        end
-      end
-
-      -- Bottom MoTeC ADL F1-F4 Soft-Key Tabs anchored to bottom bezel
-      local fKeys = { "F1:STAGE", "F2:SPLIT", "F3:DIAG", "F4:LOG" }
-      local fkY = iy + ih - 24
-      local fkW = math.floor((iw - 28 - (#fKeys - 1) * 6) / #fKeys)
-      for k = 1, #fKeys do
-        local fx = ix + 14 + (k - 1) * (fkW + 6)
-        local activeK = (k == 1 and p >= 0.72)
-        ui.drawRectFilled(vec2(fx, fkY), vec2(fx + fkW, fkY + 14), activeK and lcdFg or lcdDim, 1)
-        local tW = ui.measureText(fKeys[k]).x
-        ui.setCursor(vec2(fx + math.max(3, math.floor((fkW - tW) * 0.5)), fkY + 1))
-        ui.textColored(fKeys[k], activeK and lcdBg or lcdFg)
-      end
-      ui.popFont()
-
-
-        elseif bStyle == "hks" then
-      -- 1998 HKS CAMP Composite Video OSD: Royal Violet + Livery Stripes + Analog Boost & 4-Ch Bars
-      local hksPurp = rgbm(0.62, 0.28, 0.98, alpha)
-      local hksMag  = rgbm(0.92, 0.18, 0.52, alpha)
-      local hksCyn  = rgbm(0.16, 0.90, 0.96, alpha)
-      local hksLime = rgbm(0.74, 0.96, 0.20, alpha)
-      local hksDim  = rgbm(0.22, 0.11, 0.38, alpha * 0.65)
-
-      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.04, 0.02, 0.09, 0.95 * alpha), 2)
-      ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), hksPurp, 2, 1.4)
-
-      -- Iconic 4-color HKS Oil-Slick Livery Header Bar (Purple / Magenta / Cyan / Lime)
-      local segW = math.floor((iw - 2) / 4)
-      local livCols = { hksPurp, hksMag, hksCyn, hksLime }
-      for s = 1, 4 do
-        local sx0 = ix + 1 + (s - 1) * segW
-        local sx1 = (s == 4) and (ix + iw - 1) or (sx0 + segW)
-        ui.drawRectFilled(vec2(sx0, iy + 1), vec2(sx1, iy + 5), livCols[s], 0)
-      end
-
-      -- OSD Header
-      ui.pushFont(ui.Font.Title)
-      ui.setCursor(vec2(ix + 14, iy + 10))
-      ui.textColored("HKS CAMP", hksPurp)
-      ui.popFont()
-      ui.pushFont(ui.Font.Monospace)
-      ui.setCursor(vec2(ix + 114, iy + 13))
-      ui.textColored(bootBrand, rgbm(0.96, 0.96, 1.00, alpha))
-      local syncTxt = (p < 0.36) and "NTSC SYNC..." or "VIDEO OSD: ON"
-      ui.setCursor(vec2(ix + iw - ui.measureText(syncTxt).x - 14, iy + 13))
-      ui.textColored(syncTxt, (p < 0.36) and hksMag or hksCyn)
-
-      -- Scalable Middle Stage: Left Circular BOOST Gauge + Right 4-Channel HKS Telemetry Bars
-      local sweep = (p < 0.60) and math.sin((p / 0.60) * math.pi) or 0
-      local midTop = iy + 36
-      local midBot = iy + ih - 26
-      local midH = math.max(36, midBot - midTop)
-      local podR = math.max(24, math.min(math.floor(midH * 0.44), math.floor(iw * 0.16)))
-      local podC = vec2(ix + podR + 24, midTop + math.floor(midH * 0.5))
-      local a0, aSpan = math.rad(135), math.rad(270)
-      for tk = 0, 12 do
-        local frac = tk / 12
-        local ang = a0 + aSpan * frac
-        local lit = frac <= sweep
-        local tCol = (tk >= 9) and hksMag or hksCyn
-        ui.drawLine(podC + vec2(math.cos(ang) * (podR - 7), math.sin(ang) * (podR - 7)), podC + vec2(math.cos(ang) * podR, math.sin(ang) * podR), lit and tCol or hksDim, 2.0)
-      end
-      local nAng = a0 + aSpan * sweep
-      ui.drawLine(podC, podC + vec2(math.cos(nAng) * (podR - 9), math.sin(nAng) * (podR - 9)), hksMag, 2.2)
-      local bVal = string.format("%.2f", sweep * 1.65)
-      ui.setCursor(vec2(podC.x - math.floor(ui.measureText(bVal).x * 0.5), podC.y + 4))
-      ui.textColored(bVal, hksCyn)
-      ui.setCursor(vec2(podC.x - math.floor(ui.measureText("BOOST").x * 0.5), podC.y + 16))
-      ui.textColored("BOOST", hksPurp)
-
-      -- Right-side 4-channel HKS CAMP bar telemetry filling remaining width & height
-      local rx0 = podC.x + podR + 24
-      local rx1 = ix + iw - 14
-      if rx1 > rx0 + 60 then
-        local rBars = {
-          { lbl = "RPM ", pct = sweep,        col = hksPurp },
-          { lbl = "WTR ", pct = sweep * 0.72, col = hksCyn  },
-          { lbl = "OIL ", pct = sweep * 0.80, col = hksLime },
-          { lbl = "EGT ", pct = sweep * 0.90, col = hksMag  }
-        }
-        local stepY = math.floor(midH / #rBars)
-        local bH = math.max(5, math.min(12, stepY - 4))
-        for i, rb in ipairs(rBars) do
-          local by = midTop + (i - 1) * stepY + 2
-          ui.setCursor(vec2(rx0, by))
-          ui.textColored(rb.lbl, hksCyn)
-          local bx = rx0 + 36
-          local bw = math.max(20, rx1 - bx)
-          ui.drawRectFilled(vec2(bx, by + 1), vec2(bx + bw, by + bH), hksDim, 1)
-          ui.drawRectFilled(vec2(bx, by + 1), vec2(bx + math.floor(bw * rb.pct), by + bH), rb.col, 1)
-        end
-      end
-
-      -- Bottom HKS Hardware Bus Footer
-      ui.setCursor(vec2(ix + 14, iy + ih - 20))
-      ui.textColored("F-CON V PRO  |  EVC-IV  |  KNOCK AMP: ONLINE", hksPurp)
-      ui.popFont()
-      
-            elseif bStyle == "defi" then
-      -- 90s Defi-Link Display: Obsidian Dot-Matrix LCD + Daisy-Chain Sensor Bus Check
-      local dWht = rgbm(0.94, 0.95, 0.98, alpha)
-      local dAmb = rgbm(1.00, 0.36, 0.14, alpha)
-      local dDim = rgbm(0.24, 0.26, 0.30, alpha * 0.75)
-
-      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.015, 0.015, 0.02, 0.96 * alpha), 2)
-      ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), dDim, 2, 1.4)
-
-      -- Top LCD Header + Blinking Cursor
-      local blink = (math.floor(p * 12) % 2 == 0) and "_" or " "
-      ui.pushFont(ui.Font.Monospace)
-      ui.setCursor(vec2(ix + 14, iy + 10))
-      ui.textColored("DEFI-LINK DISPLAY // " .. bootBrand, dWht)
-      local verTag = "ROM v1.98" .. blink
-      ui.setCursor(vec2(ix + iw - ui.measureText(verTag).x - 14, iy + 10))
-      ui.textColored(verTag, dAmb)
-
-      -- Full-width 90s ASCII / Block-Matrix Peak Waveform Strip
-      local waveY = iy + 30
-      local blocks = math.max(12, math.floor((iw - 28) / 10))
-      local bW = math.floor((iw - 28 - (blocks - 1) * 2) / blocks)
-      local scanHead = math.floor(math.min(1, p * 1.35) * blocks)
-      for b = 1, blocks do
-        local bx = ix + 14 + (b - 1) * (bW + 2)
-        local active = b <= scanHead
-        local col = (active and b > math.floor(blocks * 0.78)) and dAmb or (active and dWht or dDim)
-        ui.drawRectFilled(vec2(bx, waveY), vec2(bx + bW, waveY + 10), col, 0)
-      end
-
-      -- Scalable 6-Channel Daisy-Chain Sensor Matrix (fills vertical height cleanly)
-      local nodes = {
-        { id = "01:BOOST", unit = "kPa", t = 0.12 },
-        { id = "02:OIL.P", unit = "kPa", t = 0.24 },
-        { id = "03:OIL.T", unit = "deg", t = 0.36 },
-        { id = "04:WTR.T", unit = "deg", t = 0.48 },
-        { id = "05:FUEL ", unit = "kPa", t = 0.60 },
-        { id = "06:EXH.T", unit = "deg", t = 0.72 }
-      }
-      local gridTop = iy + 50
-      local gridBot = iy + ih - 28
-      local gridH = math.max(36, gridBot - gridTop)
-      local rowH = math.max(14, math.floor(gridH / 3))
-      local halfW = math.floor((iw - 36) / 2)
-      for idx, nd in ipairs(nodes) do
-        local colIdx = (idx - 1) % 2
-        local rowIdx = math.floor((idx - 1) / 2)
-        local nx = ix + 14 + colIdx * (halfW + 8)
-        local ny = gridTop + rowIdx * rowH
-        if ny + 12 <= gridBot + 2 then
-          local linked = p >= nd.t
-          ui.drawRect(vec2(nx, ny), vec2(nx + halfW, ny + math.min(18, rowH - 3)), linked and dDim or rgbm(0.12, 0.13, 0.15, alpha), 1, 1)
-          ui.setCursor(vec2(nx + 6, ny + 2))
-          ui.textColored(nd.id .. " [" .. nd.unit .. "]", linked and dWht or dDim)
-          local st = linked and "LINK" or "----"
-          ui.setCursor(vec2(nx + halfW - ui.measureText(st).x - 6, ny + 2))
-          ui.textColored(st, linked and dAmb or dDim)
-        end
-      end
-
-      -- Bottom Defi-Link Control Unit Status Line
-      local warnFlash = (p > 0.76 and p < 0.90)
-      ui.setCursor(vec2(ix + 14, iy + ih - 20))
-      ui.textColored(warnFlash and ">> LINK BUS: ALL 6 SENSORS ONLINE <<" or "DEFI-LINK BUS // DAISY-CHAIN SELF-TEST", warnFlash and dAmb or dDim)
-      ui.popFont()
-      
-            elseif bStyle == "apexi" then
-      -- Early-2000s A'PEXi RSM-GP: Unified Crimson Red & Gunmetal Carbon
-      local apxRed    = rgbm(0.94, 0.18, 0.24, alpha)
-      local apxGlow   = rgbm(1.00, 0.36, 0.40, alpha)
-      local apxBright = rgbm(0.96, 0.96, 0.98, alpha)
-      local apxDim    = rgbm(0.32, 0.22, 0.25, alpha * 0.75)
-
-      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.04, 0.03, 0.04, 0.95 * alpha), 3)
-      ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), apxRed, 3, 1.4)
-
-      -- Vector A'PEXi stylized delta-A wing + crimson speed-slash + apostrophe spark
-      local lx, ly = ix + 14, iy + 9
-      ui.drawLine(vec2(lx, ly + 16), vec2(lx + 9, ly + 1), apxBright, 2.2)
-      ui.drawLine(vec2(lx + 9, ly + 1), vec2(lx + 15, ly + 16), apxBright, 2.2)
-      ui.drawLine(vec2(lx - 2, ly + 11), vec2(lx + 19, ly + 8), apxRed, 2.0)
-      ui.drawLine(vec2(lx + 18, ly + 1), vec2(lx + 16, ly + 5), apxRed, 2.0)
-      ui.pushFont(ui.Font.Title)
-      ui.setCursor(vec2(lx + 21, iy + 7))
-      ui.textColored("PEXi", apxBright)
-      ui.popFont()
-
-      ui.pushFont(ui.Font.Monospace)
-      ui.setCursor(vec2(ix + 96, iy + 11))
-      ui.textColored(bootBrand .. " // RSM-GP", apxGlow)
-      local gMode = (p < 0.65) and "G-SENSOR CAL" or "0-100m READY"
-      ui.setCursor(vec2(ix + iw - ui.measureText(gMode).x - 14, iy + 11))
-      ui.textColored(gMode, (p < 0.65) and apxRed or apxBright)
-
-      -- Scalable Middle Stage: Left 2D G-Sensor Ballistic Target + Right 4-Row Data
-      local midTop = iy + 34
-      local midBot = iy + ih - 32
-      local midH = math.max(40, midBot - midTop)
-      local gR = math.max(24, math.min(math.floor(midH * 0.46), math.floor(iw * 0.17)))
-      local gC = vec2(ix + gR + 24, midTop + math.floor(midH * 0.5))
-
-      ui.drawCircle(gC, gR, apxDim, 24, 1.2)
-      ui.drawCircle(gC, math.floor(gR * 0.5), apxDim, 20, 1.0)
-      ui.drawLine(vec2(gC.x - gR - 4, gC.y), vec2(gC.x + gR + 4, gC.y), apxDim, 1.0)
-      ui.drawLine(vec2(gC.x, gC.y - gR - 4), vec2(gC.x, gC.y + gR + 4), apxDim, 1.0)
-
-      local damp = math.max(0, 1.0 - math.pow(math.min(1, p * 1.25), 2))
-      local gx = math.sin(p * 11.0) * (gR * 0.72) * damp
-      local gy = math.sin(p * 22.0) * (gR * 0.42) * damp
-      local dotPos = gC + vec2(gx, gy)
-      ui.drawLine(gC, dotPos, apxGlow, 1.5)
-      ui.drawCircleFilled(dotPos, 4, (damp > 0.25) and apxRed or apxBright, 10)
-
-      local rx0 = gC.x + gR + 24
-      local rx1 = ix + iw - 14
-      local sweep = (p < 0.62) and math.sin((p / 0.62) * math.pi) or 0
-      if rx1 > rx0 + 80 then
-        local rows = {
-          { k = "SPD", v = string.format("%03d km/h", math.floor(sweep * 280)) },
-          { k = "REV", v = string.format("%04d rpm", math.floor(sweep * 8800)) },
-          { k = "LAT", v = string.format("%.2f G", math.abs(gx / math.max(1, gR)) * 1.5) },
-          { k = "CUT", v = (p > 0.45) and "LIMITER OFF" or "CHECKING..." }
-        }
-        local stepY = math.floor(midH / #rows)
-        for i, r in ipairs(rows) do
-          local ry = midTop + (i - 1) * stepY + 2
-          ui.setCursor(vec2(rx0, ry))
-          ui.textColored(r.k, apxDim)
-          ui.setCursor(vec2(rx1 - ui.measureText(r.v).x, ry))
-          ui.textColored(r.v, (i == 4 and p > 0.45) and apxGlow or apxBright)
-        end
-      end
-      ui.popFont()
-
-      local bars = 20
-      local bW = math.max(4, math.floor((iw - 28 - (bars - 1) * 3) / bars))
-      local bBaseY = iy + ih - 8
-      local maxBarH = 18
-      local litBars = math.floor(math.min(1, p * 1.35) * bars)
-      for b = 1, bars do
-        local sx = ix + 14 + (b - 1) * (bW + 3)
-        local bh = math.max(4, math.floor(math.pow(b / bars, 1.5) * maxBarH))
-        ui.drawRectFilled(vec2(sx, bBaseY - bh), vec2(sx + bW, bBaseY), (b <= litBars) and ((b >= 17) and apxBright or apxRed) or apxDim, 1)
-      end
-
-          elseif bStyle == "trip" then
-      -- 90s STACK ST8100 Motorsport Dash: Top Shift Lamps + Blazing Orange Dot-Matrix LCD Self-Test
-      local stOrg  = rgbm(1.00, 0.46, 0.05, alpha)
-      local stGlow = rgbm(1.00, 0.76, 0.28, alpha)
-      local stDim  = rgbm(0.42, 0.18, 0.02, alpha * 0.55)
-      local stRed  = rgbm(1.00, 0.22, 0.16, alpha)
-      local stGrn  = rgbm(0.32, 0.96, 0.44, alpha)
-
-      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.05, 0.025, 0.008, 0.95 * alpha), 3)
-      ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), stOrg, 3, 1.4)
-
-      -- STACK Motorsport Header + 4 Sequential Shift/Warning Lamps
-      ui.pushFont(ui.Font.Title)
-      ui.setCursor(vec2(ix + 14, iy + 8))
-      ui.textColored("STACK", stGlow)
-      ui.popFont()
-
-      ui.pushFont(ui.Font.Monospace)
-      ui.setCursor(vec2(ix + 78, iy + 11))
-      ui.textColored(bootBrand .. " // ST8100", stOrg)
-
-      local lamps = { stGrn, stOrg, stOrg, stRed }
-      local litLamps = math.floor(math.min(1, p * 1.4) * 4)
-      for l = 1, 4 do
-        local lx = ix + iw - 14 - (4 - l + 1) * 16
-        ui.drawCircleFilled(vec2(lx + 6, iy + 17), 4.5, (l <= litLamps) and lamps[l] or stDim, 12)
-      end
-
-      -- Full-Window Orange Backlit Dot-Matrix LCD Bezel
-      local lcdTop = iy + 34
-      local lcdBot = iy + ih - 12
-      local lcdH = math.max(38, lcdBot - lcdTop)
-      ui.drawRectFilled(vec2(ix + 12, lcdTop), vec2(ix + iw - 12, lcdBot), rgbm(0.16, 0.065, 0.01, 0.82 * alpha), 2)
-      ui.drawRect(vec2(ix + 12, lcdTop), vec2(ix + iw - 12, lcdBot), stOrg, 2, 1.2)
-
-      -- Animated Dot-Matrix Pixel Grid Sweep across the LCD glass
-      local cols = math.max(16, math.floor((iw - 32) / 9))
-      local rows = math.max(5, math.floor((lcdH - 8) / 7))
-      local cellW = math.floor((iw - 32) / cols)
-      local cellH = math.floor((lcdH - 8) / rows)
-      local waveFront = p * (cols + 8)
-      for r = 1, rows do
-        for c = 1, cols do
-          local dx = ix + 16 + (c - 1) * cellW
-          local dy = lcdTop + 4 + (r - 1) * cellH
-          local dist = math.abs((c + r * 0.6) - waveFront)
-          local isPulse = (dist < 2.8) and (p < 0.65)
-          local col = isPulse and stGlow or stDim
-          ui.drawRectFilled(vec2(dx, dy), vec2(dx + math.max(2, cellW - 3), dy + math.max(2, cellH - 3)), col, 0)
-        end
-      end
-
-      -- High-Contrast Motorsport Telemetry Readout locked over the dot-matrix LCD
-      if p > 0.25 then
-        local rAlpha = math.min(1, (p - 0.25) / 0.25) * alpha
-        local txtBright = rgbm(1.00, 0.88, 0.62, rAlpha)
-        local txtOrg    = rgbm(1.00, 0.56, 0.14, rAlpha)
-        local midY = lcdTop + math.floor(lcdH * 0.5)
-        local sRow = (p < 0.60) and "OIL 4.8b  |  WTR 86C  |  FUEL OK" or "OIL 4.8b  |  WTR 86C  |  14.2V [OK]"
-        ui.setCursor(vec2(cxMid - math.floor(ui.measureText(sRow).x * 0.5), midY - 14))
-        ui.textColored(sRow, txtOrg)
-
-        local mRow = (p < 0.65) and "DOT-MATRIX TEST: PASS" or "STAGE MODE: 00:00.0  [READY]"
-        ui.setCursor(vec2(cxMid - math.floor(ui.measureText(mRow).x * 0.5), midY + 4))
-        ui.textColored(mRow, txtBright)
-      end
-      ui.popFont()
-
-            elseif bStyle == "sony" then
-      -- SONY / PlayStation Gran Turismo Spec: Smoked Platinum Glass + Rising Silver Pillars + Vector △ ○ × □
-      local sBlue = rgbm(0.86, 0.90, 0.96, alpha)
-      local sWht  = rgbm(1.00, 1.00, 1.00, alpha)
-      local sDim  = rgbm(0.32, 0.35, 0.40, alpha * 0.60)
-      local psGrn = rgbm(0.24, 0.88, 0.64, alpha)
-      local psRed = rgbm(0.98, 0.34, 0.36, alpha)
-      local psBlu = rgbm(0.36, 0.64, 1.00, alpha)
-      local psPnk = rgbm(0.94, 0.46, 0.76, alpha)
-
-      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.06, 0.07, 0.09, 0.90 * alpha), 5)
-      ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), sBlue, 5, 1.4)
-
-      -- Subtle PS1/PS2-inspired translucent silver-platinum light pillars rising in the background
-      local pillars = 7
-      local pSpan = math.floor((iw - 28) / pillars)
-      for k = 1, pillars do
-        local px = ix + 14 + (k - 1) * pSpan + math.floor(pSpan * 0.25)
-        local pWave = math.sin((p * 3.5) + k * 0.9) * 0.5 + 0.5
-        local pH = math.floor((ih - 24) * (0.35 + 0.55 * pWave) * math.min(1, p * 1.6))
-        ui.drawRectFilled(vec2(px, iy + ih - 8 - pH), vec2(px + math.max(6, math.floor(pSpan * 0.4)), iy + ih - 8), rgbm(0.82, 0.86, 0.94, 0.12 * alpha), 2)
-      end
-
-      -- Classic Sony Diamond Emblem + SONY Typography Header
-      local dC = vec2(ix + 22, iy + 18)
-      ui.drawLine(vec2(dC.x, dC.y - 7), vec2(dC.x + 9, dC.y), sBlue, 1.6)
-      ui.drawLine(vec2(dC.x + 9, dC.y), vec2(dC.x, dC.y + 7), sBlue, 1.6)
-      ui.drawLine(vec2(dC.x, dC.y + 7), vec2(dC.x - 9, dC.y), sBlue, 1.6)
-      ui.drawLine(vec2(dC.x - 9, dC.y), vec2(dC.x, dC.y - 7), sBlue, 1.6)
-      ui.drawCircleFilled(dC, 2.5, sWht, 10)
-      ui.pushFont(ui.Font.Title)
-      ui.setCursor(vec2(ix + 36, iy + 8))
-      ui.textColored("SONY", sWht)
-      ui.popFont()
-
-      ui.pushFont(ui.Font.Monospace)
-      ui.setCursor(vec2(ix + 96, iy + 11))
-      ui.textColored(bootBrand .. " // GT-SPEC", sBlue)
-      local sysTag = (p >= 0.70) and "SYSTEM READY" or "BOOTING OS..."
-      ui.setCursor(vec2(ix + iw - ui.measureText(sysTag).x - 14, iy + 11))
-      ui.textColored(sysTag, (p >= 0.70) and sWht or sBlue)
-
-      -- Vector PlayStation / Gran Turismo △ ○ × □ emblems lighting up sequentially
-      local midTop = iy + 36
-      local midBot = iy + ih - 26
-      local midH = math.max(36, midBot - midTop)
-      local cySym = midTop + math.floor(midH * 0.5)
-      local symR = math.max(11, math.min(18, math.floor(midH * 0.34)))
-      local symCols = { psGrn, psRed, psBlu, psPnk }
-      local symTimes = { 0.12, 0.26, 0.40, 0.54 }
-      local spanW = math.min(iw - 40, 260)
-      local startX = cxMid - math.floor(spanW * 0.5) + math.floor(spanW / 8)
-      local stepX = math.floor(spanW / 4)
-
-      for s = 1, 4 do
-        local sx = startX + (s - 1) * stepX
-        local lit = p >= symTimes[s]
-        local col = lit and symCols[s] or sDim
-        if s == 1 then
-          local pTop = vec2(sx, cySym - symR)
-          local pRgt = vec2(sx + symR, cySym + symR - 2)
-          local pLft = vec2(sx - symR, cySym + symR - 2)
-          ui.drawLine(pTop, pRgt, col, 2.0)
-          ui.drawLine(pRgt, pLft, col, 2.0)
-          ui.drawLine(pLft, pTop, col, 2.0)
-        elseif s == 2 then
-          ui.drawCircle(vec2(sx, cySym), symR - 1, col, 20, 2.0)
-        elseif s == 3 then
-          local d = symR - 3
-          ui.drawLine(vec2(sx - d, cySym - d), vec2(sx + d, cySym + d), col, 2.2)
-          ui.drawLine(vec2(sx + d, cySym - d), vec2(sx - d, cySym + d), col, 2.2)
-        else
-          local d = symR - 3
-          ui.drawRect(vec2(sx - d, cySym - d), vec2(sx + d, cySym + d), col, 1, 2.0)
-        end
-      end
-
-      -- Bottom Gran Turismo / Sony Telemetry Horizon Sweep
-      local barY = iy + ih - 16
-      local barW = iw - 28
-      ui.drawRectFilled(vec2(ix + 14, barY), vec2(ix + 14 + barW, barY + 3), sDim, 1)
-      ui.drawRectFilled(vec2(ix + 14, barY), vec2(ix + 14 + math.floor(barW * math.min(1, p * 1.35)), barY + 3), sBlue, 1)
-      ui.popFont()
-
-    else
-      -- [RACE] 2.0 Flagship Boot — Precision Bracket Lock-In & 9-Sector Timing Pulse
-      local rawT = math.min(1, p * 1.4)
-      local ease = 1.0 - math.pow(1.0 - rawT, 3)
-      local acc  = rgbm(t.accent.r, t.accent.g, t.accent.b, alpha)
-      local wht  = rgbm(t.titleText.r, t.titleText.g, t.titleText.b, alpha)
-      local mute = rgbm(t.textMuted.r, t.textMuted.g, t.textMuted.b, alpha)
-      local bg   = rgbm(0.04, 0.05, 0.07, 0.94 * alpha)
-
-      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), bg, 4)
-      ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(t.accent.r, t.accent.g, t.accent.b, 0.45 * alpha), 4, 1.2)
-
-      pushFontStyle("title")
-      local bL, rTxt, bR, sTxt = "[", "RACE", "]", " HUD 2.0"
-      local wL = ui.measureText(bL).x
-      local wR = ui.measureText(rTxt).x
-      local wBr = ui.measureText(bR).x
-      local wS = ui.measureText(sTxt).x
-      local lineH = ui.measureText(rTxt).y
-      local totalW = wL + wR + wBr + wS
-      local startX = cxMid - math.floor(totalW * 0.5)
-      local titleY = cyMid - math.floor(lineH * 0.5) - 10
-
-      local fly = math.floor((1.0 - ease) * 38)
-      ui.setCursor(vec2(startX - fly, titleY))
-      ui.textColored(bL, acc)
-      ui.setCursor(vec2(startX + wL, titleY))
-      ui.textColored(rTxt, wht)
-      ui.setCursor(vec2(startX + wL + wR + fly, titleY))
-      ui.textColored(bR, acc)
-      ui.setCursor(vec2(startX + wL + wR + wBr, titleY))
-      ui.textColored(sTxt, rgbm(wht.r, wht.g, wht.b, alpha * ease))
-      popFontStyle()
-
-      local barY = titleY + lineH + 10
-      local halfW = math.floor((iw - 56) * 0.5)
-      local curHalf = math.floor(halfW * ease)
-      ui.drawRectFilled(vec2(cxMid - halfW, barY), vec2(cxMid + halfW, barY + 2), rgbm(0.16, 0.19, 0.25, alpha), 1)
-      ui.drawRectFilled(vec2(cxMid - curHalf, barY), vec2(cxMid + curHalf, barY + 2), acc, 1)
-
-      local ticks = 9
-      local tickSpan = halfW * 2
-      local litTicks = math.floor(math.min(1, math.max(0, (p - 0.18) * 1.45)) * ticks)
-      for k = 1, ticks do
-        local tx = (cxMid - halfW) + math.floor((tickSpan / (ticks + 1)) * k)
-        local isLit = k <= litTicks
-        ui.drawRectFilled(vec2(tx - 2, barY + 6), vec2(tx + 2, barY + 10), isLit and acc or rgbm(0.20, 0.24, 0.30, alpha * 0.7), 1)
-      end
-
-      pushFontStyle("small")
-      local sub = HUD_VERSION .. "  •  TELEMETRY & TIMING SUITE"
-      local subW = ui.measureText(sub).x
-      ui.setCursor(vec2(cxMid - math.floor(subW * 0.5), barY + 16))
-      ui.textColored(sub, mute)
-      popFontStyle()
-    end
-
-    ui.pushFont(ui.Font.Small)
-    local sigTxt = "DBWorks"
-    local sigW = ui.measureText(sigTxt).x
-    ui.setCursor(vec2(winPos.x + winSize.x - sigW - 18, winPos.y + winSize.y - 20))
-    ui.textColored(sigTxt, rgbm(t.textMuted.r, t.textMuted.g, t.textMuted.b, alpha * 0.75))
-    ui.popFont()
+    drawBootScreen(winPos, winSize, t, bootDur)
     return
   end
-
 
   -- Dynamic [RACE] HUD title bar
   local titleY = winPos.y + math.max(5, math.floor((hdrH - titleM.y) * 0.5))
