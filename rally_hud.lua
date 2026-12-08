@@ -102,8 +102,6 @@ local function toggleFriendDriver(name)
 end
 
 local pfpState = {
-  steamFetched = false,
-  steamUrl = nil,
   syncedToServer = false,
   editOpen = false,
   inputDraft = "",
@@ -111,14 +109,14 @@ local pfpState = {
   myZoomed = false,
   rivalZoomed = false,
   myHoverAlpha = 0,
-  rivalHoverAlpha = 0
+  rivalHoverAlpha = 0,
+  texCache = {}
 }
 
-local function sanitizePfpUrl(url)
+local function sanitizeImgurUrl(url)
   local s = string.gsub(url or "", "^%s*(.-)%s*$", "%1")
   s = string.gsub(s, "[;|%c%s]", "")
-  if #s < 24 or #s > 64 then return nil end
-  -- Allow only direct Imgur image files (https://imgur.com<id>.<ext>) or official Steam CDN avatars
+  if #s < 24 or #s > 48 then return nil end
   local imgId, imgExt = string.match(s, "^https?://i%.imgur%.com/([%w]+)%.(%a+)$")
   if imgId and #imgId >= 5 and #imgId <= 12 then
     local extLow = string.lower(imgExt)
@@ -126,23 +124,21 @@ local function sanitizePfpUrl(url)
       return "https://imgur.com" .. imgId .. "." .. extLow
     end
   end
-  local stFile = string.match(s, "^https?://avatars%.steamstatic%.com/([%w_%-]+%.jpg)$")
-  if stFile then
-    return "https://steamstatic.com" .. stFile
-  end
   return nil
 end
 
--- Auto-purge any legacy/invalid saved _pfp URL so it reverts safely to fallback without crashing
+local sanitizePfpUrl = sanitizeImgurUrl
+
+-- Auto-purge any non-Imgur URL saved previously
 do
   local rawSaved = string.match(uiStore.finishSpMap or "", "_pfp=([^;]*)")
-  if rawSaved and rawSaved ~= "" and not sanitizePfpUrl(rawSaved) then
+  if rawSaved and rawSaved ~= "" and not sanitizeImgurUrl(rawSaved) then
     uiStore.finishSpMap = string.gsub(uiStore.finishSpMap or "", "_pfp=[^;]*;?", "")
   end
 end
 
 local function getSavedCustomPfp()
-  return sanitizePfpUrl(string.match(uiStore.finishSpMap or "", "_pfp=([^;]*)"))
+  return sanitizeImgurUrl(string.match(uiStore.finishSpMap or "", "_pfp=([^;]*)"))
 end
 
 local function getSavedCustomQuote()
@@ -151,7 +147,7 @@ local function getSavedCustomQuote()
 end
 
 local function pushMyProfileToServer()
-  local av = sanitizePfpUrl(getSavedCustomPfp() or pfpState.steamUrl) or ""
+  local av = sanitizeImgurUrl(getSavedCustomPfp()) or ""
   local qt = string.gsub(getSavedCustomQuote(), "[;|%c]", "")
   local pkt = "!setprof|" .. av .. "|" .. string.sub(qt, 1, 42)
   if #pkt <= 198 then
@@ -163,7 +159,7 @@ end
 local function setSavedCustomProfile(url, quote)
   local cleaned = string.gsub(uiStore.finishSpMap or "", "_pfp=[^;]*;?", "")
   cleaned = string.gsub(cleaned, "_quote=[^;]*;?", "")
-  local validUrl = sanitizePfpUrl(url)
+  local validUrl = sanitizeImgurUrl(url)
   local cleanQt = string.sub(string.gsub(string.gsub(quote or "", "^%s*(.-)%s*$", "%1"), "[;|%c]", ""), 1, 42)
   if validUrl then cleaned = cleaned .. "_pfp=" .. validUrl .. ";" end
   if cleanQt ~= "" then cleaned = cleaned .. "_quote=" .. cleanQt .. ";" end
@@ -171,30 +167,36 @@ local function setSavedCustomProfile(url, quote)
   pushMyProfileToServer()
 end
 
-local function ensureMyAvatarFetched()
-  if pfpState.steamFetched then return end
-  pfpState.steamFetched = true
-  pcall(function()
-    local sid = ac.getUserSteamID and ac.getUserSteamID() or nil
-    if sid and tostring(sid) ~= "" and tostring(sid) ~= "0" and web and web.get then
-      web.get("https://steamcommunity.com" .. tostring(sid) .. "/?xml=1", function(err, res)
-        if not err and res and res.body then
-          local av = string.match(res.body, "<avatarMedium><!%[CDATA%[(.-)%]%]></avatarMedium>")
-            or string.match(res.body, "<avatarMedium>(.-)</avatarMedium>")
-          local safeAv = sanitizePfpUrl(av)
-          if safeAv then
-            pfpState.steamUrl = safeAv
-            pushMyProfileToServer()
+local function getDecodedImgurTex(url)
+  local cleanUrl = sanitizeImgurUrl(url)
+  if not cleanUrl then return nil end
+  local entry = pfpState.texCache[cleanUrl]
+  if not entry then
+    entry = { state = "fetching", tex = nil }
+    pfpState.texCache[cleanUrl] = entry
+    if web and web.get and ui and ui.decodeImage then
+      pcall(function()
+        web.get(cleanUrl, function(err, res)
+          if not err and res and res.body and #res.body > 32 and #res.body < 2097152 then
+            local okDec, imgObj = pcall(ui.decodeImage, res.body)
+            if okDec and imgObj then
+              entry.tex = imgObj
+              entry.state = "ready"
+              return
+            end
           end
-        end
+          entry.state = "failed"
+        end)
       end)
+    else
+      entry.state = "failed"
     end
-  end)
+  end
+  return (entry.state == "ready") and entry.tex or nil
 end
 
 local function getActiveMyAvatarUrl()
-  ensureMyAvatarFetched()
-  local active = getSavedCustomPfp() or pfpState.steamUrl
+  local active = getSavedCustomPfp()
   if not pfpState.syncedToServer and (active or getSavedCustomQuote() ~= "") then
     pushMyProfileToServer()
   end
@@ -3842,18 +3844,15 @@ local function drawAvatarBox(pos, sz, avUrl, isZoomed, hoverAlphaKey, inBounds, 
   local pEnd = pos + vec2(sz, sz)
   ui.drawRectFilled(pos, pEnd, t.btnBg, barRad)
   ui.drawRect(pos, pEnd, t.accent, barRad, 1.2)
-
   local imgShown = false
-  local safeUrl = sanitizePfpUrl(avUrl)
-  if safeUrl and ui.drawImage then
+  local texObj = getDecodedImgurTex(avUrl)
+  if texObj and ui.drawImage then
     pcall(function()
-      local ready = (not ui.isImageReady) or ui.isImageReady(safeUrl)
-      if ready then
-        ui.drawImage(safeUrl, pos + vec2(2, 2), pEnd - vec2(2, 2))
-        imgShown = true
-      end
+      ui.drawImage(texObj, pos + vec2(2, 2), pEnd - vec2(2, 2))
+      imgShown = true
     end)
   end
+ end
 
   if not imgShown then
     local hc = vec2(pos.x + math.floor(sz * 0.5), pos.y + math.floor(sz * 0.40))
@@ -4222,7 +4221,7 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
 
   if pfpState.editOpen then
     pushFontStyle("small")
-    local inpW = math.max(120, iw - 196)
+    local inpW = math.max(120, iw - 188)
     local p1 = vec2(ix, curY)
     ui.setCursor(p1)
     local u1 = ui.inputText("##pfpUrl", pfpState.inputDraft or "", ui.InputTextFlags.None, vec2(inpW, 22))
@@ -4231,7 +4230,7 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
     end
     if (pfpState.inputDraft or "") == "" then
       ui.setCursor(p1 + vec2(6, 4))
-      ui.textColored("Imgur URL: https://imgur.com", t.textMuted)
+      ui.textColored("https://imgur.com", t.textMuted)
     end
     local bx = ix + inpW + 4
     if drawBtn(vec2(bx, curY), vec2(48, 22), "Paste", false, "small") then
@@ -4244,11 +4243,10 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
       setSavedCustomProfile(pfpState.inputDraft, pfpState.quoteDraft)
       pfpState.editOpen = false
     end
-    if drawBtn(vec2(bx + 102, curY), vec2(86, 22), "Use Steam", false, "small") then
+    if drawBtn(vec2(bx + 102, curY), vec2(78, 22), "Clear PFP", false, "small") then
       pfpState.inputDraft = ""
-      pfpState.steamFetched = false
+      pfpState.myZoomed = false
       setSavedCustomProfile("", pfpState.quoteDraft)
-      ensureMyAvatarFetched()
       pfpState.editOpen = false
     end
 
