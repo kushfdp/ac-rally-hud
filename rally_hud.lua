@@ -1905,7 +1905,7 @@ THEME_RENDERERS.alpine = {
 }
 
 
--- MoTeC ADL (motec) 80s/90s Reflective Supertwist LCD & Live RPM Shift-Tree Suite
+-- MoTeC ADL (motec) 80s/90s Reflective Supertwist LCD + Live Engineer Telemetry Suite (Pass 2)
 THEME_RENDERERS.motec = {
   hoverRate = 28,
   cascadeRate = 7.5,
@@ -1915,16 +1915,12 @@ THEME_RENDERERS.motec = {
     ui.drawRectFilled(pos, pos + sz, t.winBg, 2)
     ui.drawRect(pos, pos + sz, t.winBorder, 2, 1.5)
     ui.drawRect(vec2(x0 + 3, y0 + 3), vec2(x1 - 3, y1 - 3), lcdDim, 1, 1.0)
-    -- Bottom MoTeC F1-F4 soft-key function tabs
-    local fKeys = { "F1:STAGE", "F2:SPLIT", "F3:TELEM", "F4:LOG" }
     local fkY, fkW = y1 - 11, math.floor((sz.x - 44) / 4)
     if fkW >= 36 then
-      ui.pushFont(ui.Font.Small)
       for k = 1, 4 do
         local fx = x0 + 14 + (k - 1) * (fkW + 5)
         ui.drawRectFilled(vec2(fx, fkY), vec2(fx + fkW, y1 - 2), (k == 1) and t.accent or lcdDim, 1)
       end
-      ui.popFont()
     end
   end,
   header = function(winPos, winSize, hdrH, verEndX, rightLimitX, t)
@@ -1956,7 +1952,7 @@ THEME_RENDERERS.motec = {
       ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, 1)
       ui.setCursor(vec2(x0 + 8, textY))
       ui.textColored("ERR: CAN DESYNC - RE-ARM AT START", rgbm(1, 0.95, 0.95, 1))
-    elseif stageArmed then
+    elseif stageArmed and not telRec.active then
       ui.drawRectFilled(barPos, barPos + barSize, serverConfirmedArm and t.armedBg or t.syncingBg, 1)
       ui.setCursor(vec2(x0 + 8, textY))
       ui.textColored(serverConfirmedArm and "LAUNCH CTRL: ARMED [OK]" or "LAUNCH CTRL: CAN SYNC...", rgbm(0.95, 1, 0.96, 1))
@@ -1968,10 +1964,19 @@ THEME_RENDERERS.motec = {
     else
       local cC = ac.getCar(0)
       local sp = cC and cC.splinePosition or 0
-      local delta = signedSplineDelta(sp, targetStartSp or 0)
-      local inZone = math.abs(delta) <= (startTolerance or 0.0045)
+      local inZone = math.abs(signedSplineDelta(sp, targetStartSp or 0)) <= (startTolerance or 0.0045)
+      -- Exclusive MoTeC Engineer Readout: Tire Core Temp + Fuel Remaining
+      local tSum = 0
+      if cC and cC.wheels then
+        for w = 0, 3 do tSum = tSum + ((cC.wheels[w] and cC.wheels[w].tyreCoreTemperature) or 0) end
+      end
+      local avgT = math.floor((tSum / 4) + 0.5)
+      local fuelL = getCarFuelLiters(cC)
+      local leftStr = telRec.active and string.format("TYRE:%dC | FUEL:%.1fL", avgT, fuelL)
+        or (inZone and "START BOX: READY (HB 1.5s)" or string.format("TYRE:%dC | SP %.3f", avgT, sp))
+      local tCol = (avgT > 105) and rgbm(1.0, 0.30, 0.22, 1.0) or ((avgT < 50 and avgT > 0) and rgbm(0.38, 0.84, 1.0, 1.0) or (inZone and t.accent or t.textPrimary))
       ui.setCursor(vec2(x0 + 8, textY))
-      ui.textColored(inZone and "START BOX: READY (HB 1.5s)" or string.format("PAGE 1 // SP %.3f (Δ%+.3f)", sp, delta), inZone and t.accent or t.textMuted)
+      ui.textColored(leftStr, tCol)
       -- Live TPS / BRK dual mini-bars on the right
       local gas, brk = (cC and cC.gas) or 0, (cC and cC.brake) or 0
       local bx0 = x1 - 76
@@ -1986,10 +1991,16 @@ THEME_RENDERERS.motec = {
     local liveMs = telRec.active and (ac.getCar(0) and ac.getCar(0).lapTimeMs or (telRec.runElapsed * 1000)) or lastRunTimeMs
     local timeStr = formatLiveTimer(liveMs)
     local lcdDim = rgbm(0.16, 0.26, 0.08, 0.85)
+
+    local timerRole = (tSizeMode == "large") and "huge" or ((tSizeMode == "medium") and "title" or "small")
+    pushFontStyle(timerRole)
+    local timerM = ui.measureText(timeStr)
+    popFontStyle()
     pushFontStyle("small")
     local smallH = ui.measureText("Ag").y
     popFontStyle()
-    local topH = math.max(28, math.ceil(smallH * 2) + 8)
+
+    local topH = math.max(math.ceil(timerM.y) + 8, math.ceil(smallH * 2) + 8)
     local botH = math.max(26, math.ceil(smallH * 2) + 8)
     local stripH = topH + botH + 8
     local x0, y0 = stPos.x, stPos.y
@@ -1997,7 +2008,6 @@ THEME_RENDERERS.motec = {
     ui.drawRectFilled(stPos, stPos + vec2(contentW, stripH), t.cardBg, 1)
     ui.drawRect(stPos, stPos + vec2(contentW, stripH), t.winBorder, 1, 1.2)
 
-    -- Top 3-Cell MoTeC Data Table: [RUN TIME] | [EST FINISH] | [PEAK SPD]
     local cC = ac.getCar(0)
     local estStr = "--:--.-"
     if telRec.active and cC and telRec.runElapsed > 2.0 then
@@ -2011,20 +2021,31 @@ THEME_RENDERERS.motec = {
       estStr = timeStr
     end
     local spdStr = string.format("%03d km/h", math.floor((telRec.topSpeed or (cC and cC.speedKmh or 0)) + 0.5))
-    local cells = {
-      { lbl = "RUN TIME",   val = timeStr, col = telRec.active and t.accent or t.textPrimary },
-      { lbl = "EST FINISH", val = estStr,  col = t.textPrimary },
-      { lbl = "TOP SPEED",  val = spdStr,  col = t.accent }
+
+    -- Left Box: Scaled RUN TIME
+    local leftW = math.max(math.ceil(timerM.x) + 18, math.floor(contentW * 0.44))
+    ui.drawRect(vec2(x0 + 4, y0 + 3), vec2(x0 + leftW, y0 + topH), lcdDim, 0, 1)
+    ui.setCursor(vec2(x0 + 10, y0 + math.max(4, math.floor((topH - timerM.y) * 0.5) + 1)))
+    pushFontStyle(timerRole)
+    ui.textColored(timeStr, telRec.active and t.accent or t.textPrimary)
+    popFontStyle()
+
+    -- Right 2 Cells: EST FINISH & PEAK SPEED
+    local remW = contentW - leftW - 8
+    local subW = math.floor((remW - 2) / 2)
+    local subCells = {
+      { lbl = "EST FINISH", val = estStr, col = t.textPrimary },
+      { lbl = "PEAK SPD",   val = spdStr, col = t.accent }
     }
-    local colW = math.floor((contentW - 12) / 3)
     pushFontStyle("small")
-    for i, cl in ipairs(cells) do
-      local cx = x0 + 4 + (i - 1) * (colW + 2)
-      ui.drawRect(vec2(cx, y0 + 3), vec2(cx + colW, y0 + topH), lcdDim, 0, 1)
-      ui.setCursor(vec2(cx + 6, y0 + 5))
-      ui.textColored(cl.lbl, t.textMuted)
-      ui.setCursor(vec2(cx + 6, y0 + 5 + smallH))
-      ui.textColored(cl.val, cl.col)
+    for i, sc in ipairs(subCells) do
+      local cx = x0 + leftW + 2 + (i - 1) * (subW + 2)
+      ui.drawRect(vec2(cx, y0 + 3), vec2(cx + subW, y0 + topH), lcdDim, 0, 1)
+      local textTop = y0 + math.max(4, math.floor((topH - smallH * 2) * 0.5))
+      ui.setCursor(vec2(cx + 6, textTop))
+      ui.textColored(sc.lbl, t.textMuted)
+      ui.setCursor(vec2(cx + 6, textTop + smallH))
+      ui.textColored(sc.val, sc.col)
     end
 
     -- Bottom 9-Sector LCD Bar-Graph Row
@@ -2055,7 +2076,6 @@ THEME_RENDERERS.motec = {
   telCard = function(pX, y, cW, h, title, lX, t)
     ui.drawRectFilled(vec2(pX, y), vec2(pX + cW, y + h), t.cardBg, 1)
     ui.drawRect(vec2(pX, y), vec2(pX + cW, y + h), t.winBorder, 1, 1.0)
-    -- Classic MoTeC inverted LCD title bar
     ui.drawRectFilled(vec2(pX, y), vec2(pX + cW, y + 16), t.accent, 0)
     ui.setCursor(vec2(lX, y + 2))
     pushFontStyle("small")
@@ -2063,6 +2083,7 @@ THEME_RENDERERS.motec = {
     popFontStyle()
   end
 }
+
 
 -- HKS CAMP (hks) 1998 JDM Composite Video OSD & Live Analog Pod Suite
 THEME_RENDERERS.hks = {
