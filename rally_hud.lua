@@ -88,24 +88,54 @@ end
 local pfpState = {
   steamFetched = false,
   steamUrl = nil,
+  syncedToServer = false,
   editOpen = false,
-  inputDraft = ""
+  inputDraft = "",
+  quoteDraft = "",
+  myZoomed = false,
+  rivalZoomed = false,
+  myHoverAlpha = 0,
+  rivalHoverAlpha = 0
 }
 
-local function getSavedCustomPfp()
-  local raw = string.match(uiStore.finishSpMap or "", "_pfp=([^;]*)")
-  return (raw and raw ~= "") and raw or nil
+local function sanitizePfpUrl(url)
+  local s = string.gsub(url or "", "^%s*(.-)%s*$", "%1")
+  s = string.gsub(s, "[;|%c]", "")
+  if #s > 150 then return nil end
+  if string.match(string.lower(s), "^https?://[%w%-%._~:/%?#%[%]@!%$&'%(%)%*%+,;=%%]+$") then
+    return s
+  end
+  return nil
 end
 
-local function setSavedCustomPfp(url)
-  local cleaned = string.gsub(uiStore.finishSpMap or "", "_pfp=[^;]*;?", "")
-  local trimmed = string.gsub(url or "", "^%s*(.-)%s*$", "%1")
-  if trimmed ~= "" then
-    trimmed = string.gsub(trimmed, ";", "")
-    uiStore.finishSpMap = cleaned .. "_pfp=" .. trimmed .. ";"
-  else
-    uiStore.finishSpMap = cleaned
+local function getSavedCustomPfp()
+  return sanitizePfpUrl(string.match(uiStore.finishSpMap or "", "_pfp=([^;]*)"))
+end
+
+local function getSavedCustomQuote()
+  local raw = string.match(uiStore.finishSpMap or "", "_quote=([^;]*)")
+  return (raw and raw ~= "") and string.sub(raw, 1, 42) or ""
+end
+
+local function pushMyProfileToServer()
+  local av = sanitizePfpUrl(getSavedCustomPfp() or pfpState.steamUrl) or ""
+  local qt = string.gsub(getSavedCustomQuote(), "[;|%c]", "")
+  local pkt = "!setprof|" .. av .. "|" .. string.sub(qt, 1, 42)
+  if #pkt <= 198 then
+    ac.sendChatMessage(pkt)
+    pfpState.syncedToServer = true
   end
+end
+
+local function setSavedCustomProfile(url, quote)
+  local cleaned = string.gsub(uiStore.finishSpMap or "", "_pfp=[^;]*;?", "")
+  cleaned = string.gsub(cleaned, "_quote=[^;]*;?", "")
+  local validUrl = sanitizePfpUrl(url)
+  local cleanQt = string.sub(string.gsub(string.gsub(quote or "", "^%s*(.-)%s*$", "%1"), "[;|%c]", ""), 1, 42)
+  if validUrl then cleaned = cleaned .. "_pfp=" .. validUrl .. ";" end
+  if cleanQt ~= "" then cleaned = cleaned .. "_quote=" .. cleanQt .. ";" end
+  uiStore.finishSpMap = cleaned
+  pushMyProfileToServer()
 end
 
 local function ensureMyAvatarFetched()
@@ -118,8 +148,10 @@ local function ensureMyAvatarFetched()
         if not err and res and res.body then
           local av = string.match(res.body, "<avatarMedium><!%[CDATA%[(.-)%]%]></avatarMedium>")
             or string.match(res.body, "<avatarMedium>(.-)</avatarMedium>")
-          if av and av ~= "" then
-            pfpState.steamUrl = av
+          local safeAv = sanitizePfpUrl(av)
+          if safeAv then
+            pfpState.steamUrl = safeAv
+            pushMyProfileToServer()
           end
         end
       end)
@@ -129,7 +161,11 @@ end
 
 local function getActiveMyAvatarUrl()
   ensureMyAvatarFetched()
-  return getSavedCustomPfp() or pfpState.steamUrl
+  local active = getSavedCustomPfp() or pfpState.steamUrl
+  if not pfpState.syncedToServer and (active or getSavedCustomQuote() ~= "") then
+    pushMyProfileToServer()
+  end
+  return active
 end
 
 
@@ -1469,7 +1505,7 @@ local function onChatHud(message, sender)
   -- Swallow outgoing client-to-server silent protocol commands
   if clean == "!arm" or clean == "!disarm" or clean == "!syncarm" or clean == "!lb"
      or string.sub(clean, 1, 5) == "!tel|" or string.sub(clean, 1, 6) == "!stat|"
-     or string.sub(clean, 1, 6) == "!prof|" then
+     or string.sub(clean, 1, 6) == "!prof|" or string.sub(clean, 1, 9) == "!setprof|" then
     return true
   end
 
@@ -1627,7 +1663,9 @@ local function onChatHud(message, sender)
           hb = tonumber(f[14]) or 0,
           dirt = tonumber(f[15]) or 0,
           brkG = tonumber(f[16]) or 0,
-          spins = tonumber(f[17]) or 0
+          spins = tonumber(f[17]) or 0,
+          pfpUrl = sanitizePfpUrl(f[18]),
+          quote = (f[19] and f[19] ~= "") and string.sub(f[19], 1, 42) or ""
         }
         local lowKey = string.lower(prof.driver)
         profByDriver[lowKey] = prof
@@ -3763,10 +3801,59 @@ local function requestDriverProfile(driverName)
   end
 end
 
+local function drawAvatarBox(pos, sz, avUrl, isZoomed, hoverAlphaKey, inBounds, t)
+  local barRad = math.max(0, t.radius - 2)
+  local pEnd = pos + vec2(sz, sz)
+  ui.drawRectFilled(pos, pEnd, t.btnBg, barRad)
+  ui.drawRect(pos, pEnd, t.accent, barRad, 1.2)
+
+  local imgShown = false
+  if avUrl and avUrl ~= "" and ui.drawImage then
+    local ready = (not ui.isImageReady) or ui.isImageReady(avUrl)
+    if ready then
+      ui.drawImage(avUrl, pos + vec2(2, 2), pEnd - vec2(2, 2))
+      imgShown = true
+    end
+  end
+
+  if not imgShown then
+    local hc = vec2(pos.x + math.floor(sz * 0.5), pos.y + math.floor(sz * 0.40))
+    local r = math.max(9, math.floor(sz * 0.20))
+    ui.drawCircle(hc, r, t.titleText, 18, 1.5)
+    ui.drawRectFilled(vec2(hc.x - r + 2, hc.y - 3), vec2(hc.x + r - 1, hc.y + 2), t.accent, 1)
+    ui.drawRectFilled(vec2(hc.x - r - 2, hc.y + r + 1), vec2(hc.x + r + 2, pEnd.y - 5), t.textMuted, 2)
+    return false, isZoomed
+  end
+
+  local hov = inBounds and isHovered(pos.x, pos.y, sz, sz)
+  local targetA = (hov and not isZoomed) and 1.0 or 0.0
+  local dt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
+  local curA = pfpState[hoverAlphaKey] or 0
+  curA = curA + (targetA - curA) * math.min(1, dt * 12)
+  pfpState[hoverAlphaKey] = curA
+
+  if curA > 0.03 then
+    ui.drawRectFilled(pos + vec2(2, 2), pEnd - vec2(2, 2), rgbm(0, 0, 0, 0.42 * curA), barRad)
+    local mc = pos + vec2(math.floor(sz * 0.46), math.floor(sz * 0.46))
+    local mr = 6.5
+    local mCol = rgbm(t.titleText.r, t.titleText.g, t.titleText.b, curA)
+    ui.drawCircle(mc, mr, mCol, 16, 1.6)
+    ui.drawLine(mc + vec2(4.5, 4.5), mc + vec2(10, 10), mCol, 2.0)
+    ui.drawLine(vec2(mc.x - 3, mc.y), vec2(mc.x + 3, mc.y), mCol, 1.3)
+    ui.drawLine(vec2(mc.x, mc.y - 3), vec2(mc.x, mc.y + 3), mCol, 1.3)
+  end
+
+  if hov and ui.mouseClicked(ui.MouseButton.Left) then
+    isZoomed = not isZoomed
+  end
+  return true, isZoomed
+end
+
 local function openLicenseViewer(driverName, carId)
   local prof = buildFallbackProfile(driverName, carId)
   selectedLicenseProf = prof
   licCompareMode = false
+  pfpState.rivalZoomed = false
   if not licWinOpen then
     licWinPos = vec2(winPos.x + winWidth + 12, winPos.y)
     licWinOpen = true
@@ -3780,7 +3867,8 @@ local function drawLicenseViewerWindow()
   local p = selectedLicenseProf
   local myName = ac.getDriverName(0) or "Driver"
   local isSelf = (string.lower(p.driver or "") == string.lower(myName))
-  local wH = licCompareMode and 348 or (isSelf and 308 or 336)
+  local extraZoomH = (not licCompareMode and pfpState.rivalZoomed) and 48 or 0
+  local wH = licCompareMode and 348 or ((isSelf and 316 or 344) + extraZoomH)
   local wSz = vec2(456, wH)
   local mp = ui.mousePos()
   local barRad = math.max(0, t.radius - 2)
@@ -3852,6 +3940,18 @@ local function drawLicenseViewerWindow()
     popFontStyle()
     return
   end
+
+  -- Rival Avatar + Quote Strip (if synced from server)
+  local rAvSz = pfpState.rivalZoomed and 92 or 44
+  local hasRImg, nextRZoom = drawAvatarBox(vec2(pX, y1), rAvSz, p.pfpUrl, pfpState.rivalZoomed, "rivalHoverAlpha", true, t)
+  pfpState.rivalZoomed = hasRImg and nextRZoom or false
+  pushFontStyle("small")
+  ui.setCursor(vec2(pX + rAvSz + 10, y1 + 4))
+  ui.textColored("LICENSE: " .. string.upper(p.driver), t.cardTitle)
+  ui.setCursor(vec2(pX + rAvSz + 10, y1 + 22))
+  ui.textColored((p.quote and p.quote ~= "") and ("“" .. p.quote .. "”") or "No status quote set.", (p.quote and p.quote ~= "") and t.titleText or t.textMuted)
+  popFontStyle()
+  y1 = y1 + rAvSz + 6
 
   -- 1. HERO KPI TILES (Big numbers first: Stages, Clean Runs, Podiums)
   local kpiW = math.floor((cW - 12) / 3)
@@ -3970,38 +4070,70 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
 
   ui.pushClipRect(vec2(winPos.x + 2, viewTop), vec2(winPos.x + winSize.x - 2, viewBot), true)
 
-  -- 1. EMBEDDED FULL DRIVER LICENSE (TOP-LEFT PFP PORTRAIT + HERO KPI TILES)
-  local kpiH, barH, sigH, detH = 54, 24, 86, 42
-  local hdrStripH = math.ceil(smallLineH) + 14
-  local pfpEditH = pfpState.editOpen and 28 or 0
-  local licCardH = hdrStripH + pfpEditH + kpiH + barH + sigH + detH + (gap * 4) + 8
+  -- 1. EMBEDDED FULL DRIVER LICENSE (NAMEPLATE/PFP/RANK/QUOTE HERO STRIP + STATS BELOW)
+  local avUrl = getActiveMyAvatarUrl()
+  local photoSz = pfpState.myZoomed and 112 or 52
+  local plateH = math.max(photoSz, 52)
+  local editDrawerH = pfpState.editOpen and 54 or 0
+  local kpiH, barH, sigH, detH = 48, 24, 84, 42
+  local licCardH = plateH + editDrawerH + kpiH + barH + sigH + detH + (gap * 5) + 14
   drawAccentCard(sx, sy, sw, licCardH, t)
 
+  local ix, iw = sx + 10, sw - 20
+  local curY = sy + 7
+
+  -- Nameplate / PFP / Rank / Quote Strip
+  local hasImg, nextZoom = drawAvatarBox(vec2(ix, curY), photoSz, avUrl, pfpState.myZoomed, "myHoverAlpha", inView, t)
+  pfpState.myZoomed = hasImg and nextZoom or false
+
+  local npX = ix + photoSz + 10
+  local npW = iw - photoSz - 10
   pushFontStyle("small")
-  ui.setCursor(vec2(sx + 10, sy + 6))
-  ui.textColored("DRIVER LICENSE // " .. string.upper(myName) .. "  [" .. licGrade .. "]", t.cardTitle)
-  local linkBtnLbl = pfpState.editOpen and "Close PFP" or "Link PFP"
-  local linkBtnW = math.max(58, math.ceil(ui.measureText(linkBtnLbl).x) + 14)
-  if drawBtn(vec2(sx + sw - linkBtnW - 8, sy + 3), vec2(linkBtnW, math.ceil(smallLineH) + 6), linkBtnLbl, pfpState.editOpen, "small") then
+  local editLbl = pfpState.editOpen and "Close" or "Edit Card"
+  local editW = math.max(56, math.ceil(ui.measureText(editLbl).x) + 14)
+  if drawBtn(vec2(ix + iw - editW, curY), vec2(editW, math.ceil(smallLineH) + 6), editLbl, pfpState.editOpen, "small") then
     pfpState.editOpen = not pfpState.editOpen
-    if pfpState.editOpen then pfpState.inputDraft = getSavedCustomPfp() or "" end
+    if pfpState.editOpen then
+      pfpState.inputDraft = getSavedCustomPfp() or ""
+      pfpState.quoteDraft = getSavedCustomQuote()
+    end
   end
+  ui.setCursor(vec2(npX, curY + 1))
+  ui.textColored("DRIVER LICENSE  •  " .. licGrade, t.cardTitle)
   popFontStyle()
 
-  local ix, iw = sx + 10, sw - 20
-  local curY = sy + hdrStripH
+  pushFontStyle("title")
+  local nameY = curY + math.ceil(smallLineH) + 4
+  ui.setCursor(vec2(npX, nameY))
+  ui.textColored(myName, t.titleText)
+  local nameW = ui.measureText(myName).x
+  popFontStyle()
+
+  local activeQuote = getSavedCustomQuote()
+  if activeQuote ~= "" then
+    pushFontStyle("small")
+    local qTxt = "“" .. activeQuote .. "”"
+    if (npX + nameW + 10 + ui.measureText(qTxt).x) < (ix + iw - editW - 6) then
+      ui.setCursor(vec2(npX + nameW + 10, nameY + 4))
+      ui.textColored(qTxt, t.textMuted)
+    else
+      ui.setCursor(vec2(npX, nameY + 22))
+      ui.textColored(qTxt, t.textMuted)
+    end
+    popFontStyle()
+  end
+  curY = curY + plateH + gap
 
   if pfpState.editOpen then
     pushFontStyle("small")
-    local btnRowW = 196
-    local inpW = math.max(120, iw - btnRowW)
-    local inpPos = vec2(ix, curY)
-    ui.setCursor(inpPos)
-    local updated = ui.inputText("##pfpUrl", pfpState.inputDraft or "", ui.InputTextFlags.None, vec2(inpW, 22))
-    if updated ~= nil then pfpState.inputDraft = updated end
+    local inpW = math.max(120, iw - 196)
+    local p1 = vec2(ix, curY)
+    ui.setCursor(p1)
+    local u1 = ui.inputText("##pfpUrl", pfpState.inputDraft or "", ui.InputTextFlags.None, vec2(inpW, 22))
+    if u1 ~= nil then pfpState.inputDraft = u1 end
     if (pfpState.inputDraft or "") == "" then
-      ui.setCursor(inpPos + vec2(6, 4))
-      ui.textColored("e.g. https://discordapp.com", t.textMuted)
+      ui.setCursor(p1 + vec2(6, 4))
+      ui.textColored("PFP URL (https://...)", t.textMuted)
     end
     local bx = ix + inpW + 4
     if drawBtn(vec2(bx, curY), vec2(48, 22), "Paste", false, "small") then
@@ -4009,60 +4141,46 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
       if clip ~= "" then pfpState.inputDraft = clip end
     end
     if drawBtn(vec2(bx + 52, curY), vec2(46, 22), "Save", true, "small") then
-      setSavedCustomPfp(pfpState.inputDraft)
+      setSavedCustomProfile(pfpState.inputDraft, pfpState.quoteDraft)
       pfpState.editOpen = false
     end
     if drawBtn(vec2(bx + 102, curY), vec2(86, 22), "Use Steam", false, "small") then
-      setSavedCustomPfp("")
       pfpState.inputDraft = ""
       pfpState.steamFetched = false
+      setSavedCustomProfile("", pfpState.quoteDraft)
       ensureMyAvatarFetched()
       pfpState.editOpen = false
     end
-    popFontStyle()
-    curY = curY + pfpEditH
-  end
 
-  -- Row A: Top-Left License Portrait (Auto Steam / Discord PFP or Vector Helmet Fallback) + 3 KPI Tiles
-  local photoSz = kpiH
-  local pPos, pEnd = vec2(ix, curY), vec2(ix + photoSz, curY + photoSz)
-  ui.drawRectFilled(pPos, pEnd, t.btnBg, barRad)
-  ui.drawRect(pPos, pEnd, t.accent, barRad, 1.2)
-
-  local avUrl = getActiveMyAvatarUrl()
-  local imgShown = false
-  if avUrl and avUrl ~= "" and ui.drawImage then
-    local ready = (not ui.isImageReady) or ui.isImageReady(avUrl)
-    if ready then
-      ui.drawImage(avUrl, pPos + vec2(2, 2), pEnd - vec2(2, 2))
-      imgShown = true
+    local p2 = vec2(ix, curY + 26)
+    ui.setCursor(p2)
+    local u2 = ui.inputText("##pfpQuote", pfpState.quoteDraft or "", ui.InputTextFlags.None, vec2(iw, 22))
+    if u2 ~= nil then pfpState.quoteDraft = string.sub(u2, 1, 42) end
+    if (pfpState.quoteDraft or "") == "" then
+      ui.setCursor(p2 + vec2(6, 4))
+      ui.textColored("Driver status quote (optional, max 42 chars)", t.textMuted)
     end
-  end
-  if not imgShown then
-    local hc = vec2(ix + math.floor(photoSz * 0.5), curY + math.floor(photoSz * 0.40))
-    ui.drawCircle(hc, 11, t.titleText, 18, 1.5)
-    ui.drawRectFilled(vec2(hc.x - 8, hc.y - 3), vec2(hc.x + 9, hc.y + 2), t.accent, 1)
-    ui.drawRectFilled(vec2(hc.x - 13, hc.y + 12), vec2(hc.x + 13, curY + photoSz - 5), t.textMuted, 2)
+    popFontStyle()
+    curY = curY + editDrawerH
   end
 
-  local kpiAreaX = ix + photoSz + gap
-  local kpiAreaW = iw - photoSz - gap
-  local kpiW = math.floor((kpiAreaW - 12) / 3)
+  -- Row A: 3 Full-Width Hero KPI Tiles
+  local kpiW = math.floor((iw - 12) / 3)
   local kpis = {
     { num = tostring(myProf.stages or 0),  lbl = "STAGES",     col = t.titleText },
     { num = tostring(myProf.runs or 0),    lbl = "CLEAN RUNS", col = t.accent },
     { num = tostring(myProf.podiums or 0), lbl = "PODIUMS",    col = t.gold }
   }
   for idx, k in ipairs(kpis) do
-    local kx = kpiAreaX + (idx - 1) * (kpiW + 6)
+    local kx = ix + (idx - 1) * (kpiW + 6)
     ui.drawRectFilled(vec2(kx, curY), vec2(kx + kpiW, curY + kpiH), t.btnBg, barRad)
     ui.drawRectFilled(vec2(kx, curY), vec2(kx + kpiW, curY + 2.5), k.col, 0)
     pushFontStyle("title")
-    ui.setCursor(vec2(kx + math.floor((kpiW - ui.measureText(k.num).x) * 0.5), curY + 7))
+    ui.setCursor(vec2(kx + math.floor((kpiW - ui.measureText(k.num).x) * 0.5), curY + 5))
     ui.textColored(k.num, k.col)
     popFontStyle()
     pushFontStyle("small")
-    ui.setCursor(vec2(kx + math.floor((kpiW - ui.measureText(k.lbl).x) * 0.5), curY + 33))
+    ui.setCursor(vec2(kx + math.floor((kpiW - ui.measureText(k.lbl).x) * 0.5), curY + 30))
     ui.textColored(k.lbl, t.textMuted)
     popFontStyle()
   end
