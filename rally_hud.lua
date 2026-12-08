@@ -3957,6 +3957,19 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
       }
     end
   end
+  for _, bucket in pairs(lists) do
+    for _, row in ipairs(bucket) do
+      local rDrv = row.driver or ""
+      local rLow = string.lower(rDrv)
+      if rDrv ~= "" and rLow ~= myLow and not rosterMap[rLow] then
+        rosterMap[rLow] = {
+          name = rDrv, carId = "", carName = row.car or "Rally Car",
+          isOnline = false, status = "OFFLINE", statusCol = t.textMuted,
+          isFriend = isFriendDriver(rDrv)
+        }
+      end
+    end
+  end
 
   for i = 1, totalCars - 1 do
     local c = ac.getCar(i)
