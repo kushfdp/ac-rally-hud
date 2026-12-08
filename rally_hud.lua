@@ -133,29 +133,29 @@ local THEMES = {
   },
   hks = {
     name = "HKS CAMP",
-    winBg = rgbm(0.05, 0.03, 0.08, 0.92),
-    winBorder = rgbm(0.76, 0.24, 0.62, 0.86),
-    cardBg = rgbm(0.09, 0.05, 0.13, 0.92),
-    rowAltBg = rgbm(0.92, 0.24, 0.72, 0.03),
-    rowHoverBg = rgbm(0.32, 0.12, 0.34, 0.68),
-    menuBg = rgbm(0.07, 0.04, 0.11, 0.99),
-    accent = rgbm(0.20, 0.92, 0.98, 1.00),
-    accentSoft = rgbm(0.92, 0.24, 0.72, 0.20),
-    titleText = rgbm(0.98, 0.95, 1.00, 1.00),
-    textPrimary = rgbm(0.94, 0.90, 0.98, 1.00),
-    textMuted = rgbm(0.68, 0.56, 0.76, 0.95),
-    btnBg = rgbm(0.11, 0.07, 0.16, 0.94),
-    btnHover = rgbm(0.22, 0.12, 0.28, 0.96),
-    btnActive = rgbm(0.28, 0.16, 0.38, 0.98),
-    btnBorder = rgbm(0.38, 0.20, 0.44, 0.78),
-    btnHoverBorder = rgbm(0.86, 0.32, 0.70, 0.92),
-    btnActiveBorder = rgbm(0.28, 0.94, 1.00, 0.98),
-    gapText = rgbm(0.96, 0.38, 0.72, 0.96),
-    fastBg = rgbm(0.12, 0.42, 0.34, 0.92),
-    fastText = rgbm(0.60, 1.00, 0.88, 1.00),
-    slowBg = rgbm(0.50, 0.16, 0.28, 0.92),
-    slowText = rgbm(1.00, 0.70, 0.80, 1.00),
-    idleBoxBg = rgbm(0.13, 0.08, 0.19, 0.92),
+    winBg = rgbm(0.04, 0.03, 0.07, 0.93),
+    winBorder = rgbm(0.94, 0.22, 0.68, 0.88),
+    cardBg = rgbm(0.07, 0.05, 0.12, 0.93),
+    rowAltBg = rgbm(0.18, 0.92, 0.98, 0.035),
+    rowHoverBg = rgbm(0.28, 0.11, 0.32, 0.68),
+    menuBg = rgbm(0.06, 0.04, 0.10, 0.99),
+    accent = rgbm(0.76, 0.98, 0.18, 1.00),
+    accentSoft = rgbm(0.94, 0.22, 0.68, 0.22),
+    titleText = rgbm(0.98, 0.97, 1.00, 1.00),
+    textPrimary = rgbm(0.93, 0.94, 0.99, 1.00),
+    textMuted = rgbm(0.45, 0.84, 0.92, 0.95),
+    btnBg = rgbm(0.09, 0.06, 0.15, 0.94),
+    btnHover = rgbm(0.18, 0.11, 0.26, 0.96),
+    btnActive = rgbm(0.24, 0.14, 0.36, 0.98),
+    btnBorder = rgbm(0.22, 0.68, 0.78, 0.78),
+    btnHoverBorder = rgbm(0.94, 0.22, 0.68, 0.94),
+    btnActiveBorder = rgbm(0.76, 0.98, 0.18, 0.98),
+    gapText = rgbm(0.96, 0.32, 0.72, 0.98),
+    fastBg = rgbm(0.12, 0.44, 0.32, 0.92),
+    fastText = rgbm(0.76, 0.98, 0.18, 1.00),
+    slowBg = rgbm(0.50, 0.14, 0.28, 0.92),
+    slowText = rgbm(1.00, 0.66, 0.78, 1.00),
+    idleBoxBg = rgbm(0.11, 0.08, 0.18, 0.92),
     radius = 3, cardRadius = 2
   },
   defi = {
@@ -1672,106 +1672,147 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
       end
 
     elseif bStyle == "motec" then
-      -- 90s WRC MoTeC ADL-800 Pit-Lane Dash Logger: SLM Shift-Tree + Sensor Zero-Calibration
-      local lcdFg  = rgbm(0.45, 0.98, 0.52, alpha)
-      local lcdDim = rgbm(0.16, 0.42, 0.20, alpha * 0.65)
-      local slmGrn = rgbm(0.30, 0.96, 0.44, alpha)
-      local slmAmb = rgbm(1.00, 0.76, 0.16, alpha)
-      local slmRed = rgbm(1.00, 0.26, 0.22, alpha)
+      -- 80s/90s MoTeC ADL Reflective Supertwist LCD + SLM Shift Tree + Bottom F1-F4 Soft-Keys
+      local lcdBg  = rgbm(0.05, 0.08, 0.03, 0.96 * alpha)
+      local lcdFg  = rgbm(0.68, 0.94, 0.24, alpha)
+      local lcdMid = rgbm(0.38, 0.58, 0.14, alpha * 0.85)
+      local lcdDim = rgbm(0.15, 0.24, 0.07, alpha * 0.65)
+      local slmAmb = rgbm(1.00, 0.72, 0.14, alpha)
+      local slmRed = rgbm(1.00, 0.24, 0.18, alpha)
 
-      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.03, 0.08, 0.04, 0.95 * alpha), 2)
+      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), lcdBg, 2)
       ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), lcdFg, 2, 1.5)
 
-      -- External 10-LED Shift Light Module (SLM): sweeps up, double-flashes redline, drops to 0
+      -- Top 10-LED Shift Light Module (SLM): sweeps up, double-flashes redline, drops to 0
       local leds = 10
       local ledW = math.floor((iw - 28 - (leds - 1) * 5) / leds)
       local litCount = 0
       if p < 0.40 then
         litCount = math.floor((p / 0.40) * leds + 0.5)
       elseif p < 0.68 then
-        local flashOn = (math.floor((p - 0.40) * 18) % 2 == 0)
-        litCount = flashOn and leds or 0
+        litCount = ((math.floor((p - 0.40) * 18) % 2) == 0) and leds or 0
       else
         litCount = math.max(0, math.floor((1.0 - (p - 0.68) / 0.22) * leds + 0.5))
       end
       for l = 1, leds do
         local lx = ix + 14 + (l - 1) * (ledW + 5)
-        local onCol = (l >= 8) and slmRed or ((l >= 5) and slmAmb or slmGrn)
-        ui.drawRectFilled(vec2(lx, iy + 8), vec2(lx + ledW, iy + 16), (l <= litCount) and onCol or lcdDim, 2)
+        local onCol = (l >= 8) and slmRed or ((l >= 5) and slmAmb or lcdFg)
+        ui.drawRectFilled(vec2(lx, iy + 8), vec2(lx + ledW, iy + 15), (l <= litCount) and onCol or lcdDim, 1.5)
       end
 
-      -- Classic MoTeC bordered LCD header & PAGE 1: STAGE badge
-      ui.drawLine(vec2(ix + 10, iy + 22), vec2(ix + iw - 10, iy + 22), lcdDim, 1)
+      -- Classic MoTeC LCD Header & Bus Line
+      ui.drawLine(vec2(ix + 10, iy + 20), vec2(ix + iw - 10, iy + 20), lcdMid, 1)
       ui.pushFont(ui.Font.Monospace)
-      ui.setCursor(vec2(ix + 14, iy + 26))
+      ui.setCursor(vec2(ix + 14, iy + 24))
       ui.textColored(bootBrand .. "  [MoTeC ADL]", lcdFg)
       local pgTxt = (p < 0.72) and "CAL: ZEROING" or "PAGE 1: STAGE"
-      local pgW = ui.measureText(pgTxt).x
-      ui.setCursor(vec2(ix + iw - pgW - 14, iy + 26))
+      ui.setCursor(vec2(ix + iw - ui.measureText(pgTxt).x - 14, iy + 24))
       ui.textColored(pgTxt, (p < 0.72) and slmAmb or lcdFg)
 
-      -- Live rolling hex SRAM counter + 3 analog sensor zero-point sweeps
       local hexVal = math.min(0x7FFF, math.floor(p * 1.4 * 0x7FFF))
-      ui.setCursor(vec2(ix + 14, iy + 46))
-      ui.textColored(string.format("SRAM 0x%04X  |  CAN 1MBPS: %s", hexVal, (p > 0.35) and "OK" or "SYNC"), lcdDim)
+      ui.setCursor(vec2(ix + 14, iy + 40))
+      ui.textColored(string.format("SRAM 0x%04X  |  CAN 1MBPS: %s", hexVal, (p > 0.35) and "LOCKED" or "SYNC.."), lcdMid)
 
-      local calSweep = (p < 0.55) and math.sin((p / 0.55) * math.pi) or 0
+      -- Scalable Middle LCD Channel Bar-Graphs (fills vertical space cleanly in 4:3 or 16:9)
+      local calSweep = (p < 0.58) and math.sin((p / 0.58) * math.pi) or 0
       local chs = {
-        { lbl = "TPS", val = string.format("%3d%%", math.floor(calSweep * 100)) },
-        { lbl = "MAP", val = string.format("%.2fb", calSweep * 2.40) },
-        { lbl = "SPD", val = string.format("%3d", math.floor(calSweep * 220)) }
+        { lbl = "RPM", val = string.format("%4d", math.floor(calSweep * 8500)), pct = calSweep },
+        { lbl = "TPS", val = string.format("%3d%%", math.floor(calSweep * 100)),  pct = calSweep * 0.92 },
+        { lbl = "MAP", val = string.format("%.2fb", calSweep * 2.40),            pct = calSweep * 0.85 },
+        { lbl = "SPD", val = string.format("%3d", math.floor(calSweep * 220)),   pct = calSweep * 0.78 }
       }
-      local colSpan = math.floor((iw - 28) / 3)
-      local chY = iy + 66
-      if chY < iy + ih - 24 then
-        for i, ch in ipairs(chs) do
-          local cx = ix + 14 + (i - 1) * colSpan
-          ui.drawRect(vec2(cx, chY), vec2(cx + colSpan - 8, chY + 26), lcdDim, 1, 1)
-          ui.setCursor(vec2(cx + 6, chY + 3))
-          ui.textColored(ch.lbl, lcdDim)
-          ui.setCursor(vec2(cx + 6, chY + 14))
+      local zoneTop = iy + 58
+      local zoneBot = iy + ih - 32
+      local zoneH = math.max(24, zoneBot - zoneTop)
+      local rowStep = math.floor(zoneH / #chs)
+      local barH = math.max(6, math.min(14, rowStep - 4))
+      for i, ch in ipairs(chs) do
+        local ry = zoneTop + (i - 1) * rowStep
+        if ry + barH <= zoneBot + 2 then
+          ui.setCursor(vec2(ix + 14, ry))
+          ui.textColored(ch.lbl, lcdMid)
+          local bx0 = ix + 48
+          local bx1 = ix + iw - 56
+          local bw = math.max(30, bx1 - bx0)
+          ui.drawRect(vec2(bx0, ry + 1), vec2(bx1, ry + barH), lcdDim, 1, 1)
+          ui.drawRectFilled(vec2(bx0 + 2, ry + 3), vec2(bx0 + 2 + math.floor((bw - 4) * ch.pct), ry + barH - 2), lcdFg, 0.5)
+          ui.setCursor(vec2(bx1 + 6, ry))
           ui.textColored(ch.val, lcdFg)
         end
+      end
+
+      -- Bottom MoTeC ADL F1-F4 Soft-Key Tabs anchored to bottom bezel
+      local fKeys = { "F1:STAGE", "F2:SPLIT", "F3:DIAG", "F4:LOG" }
+      local fkY = iy + ih - 24
+      local fkW = math.floor((iw - 28 - (#fKeys - 1) * 6) / #fKeys)
+      for k = 1, #fKeys do
+        local fx = ix + 14 + (k - 1) * (fkW + 6)
+        local activeK = (k == 1 and p >= 0.72)
+        ui.drawRectFilled(vec2(fx, fkY), vec2(fx + fkW, fkY + 14), activeK and lcdFg or lcdDim, 1)
+        local tW = ui.measureText(fKeys[k]).x
+        ui.setCursor(vec2(fx + math.max(3, math.floor((fkW - tW) * 0.5)), fkY + 1))
+        ui.textColored(fKeys[k], activeK and lcdBg or lcdFg)
       end
       ui.popFont()
 
 
     elseif bStyle == "hks" then
-      local hksMag = rgbm(0.92, 0.24, 0.72, alpha)
-      local hksCyn = rgbm(0.20, 0.92, 0.98, alpha)
-      local hksDim = rgbm(0.32, 0.12, 0.36, alpha * 0.55)
-      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.04, 0.02, 0.07, 0.94 * alpha), 2)
-      for sy = iy + 4, iy + ih - 4, 6 do
-        ui.drawLine(vec2(ix + 2, sy), vec2(ix + iw - 2, sy), rgbm(0.92, 0.24, 0.72, 0.06 * alpha), 1)
+      -- Late-90s HKS CAMP Composite Video OSD: Twin Circular Meter Pods + Tri-Color Livery
+      local hksMag  = rgbm(0.94, 0.22, 0.68, alpha)
+      local hksCyn  = rgbm(0.18, 0.92, 0.98, alpha)
+      local hksLime = rgbm(0.76, 0.98, 0.18, alpha)
+      local hksDim  = rgbm(0.24, 0.16, 0.34, alpha * 0.65)
+
+      ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.03, 0.02, 0.06, 0.95 * alpha), 2)
+      -- Subtle NTSC video scanlines + HKS tri-color top stripe
+      for sy = iy + 6, iy + ih - 4, 5 do
+        ui.drawLine(vec2(ix + 2, sy), vec2(ix + iw - 2, sy), rgbm(0.18, 0.92, 0.98, 0.045 * alpha), 1)
       end
-      local bLen = 18
-      ui.drawLine(vec2(ix, iy), vec2(ix + bLen, iy), hksCyn, 2)
-      ui.drawLine(vec2(ix, iy), vec2(ix, iy + bLen), hksCyn, 2)
-      ui.drawLine(vec2(ix + iw, iy), vec2(ix + iw - bLen, iy), hksCyn, 2)
-      ui.drawLine(vec2(ix + iw, iy), vec2(ix + iw, iy + bLen), hksCyn, 2)
-      ui.drawLine(vec2(ix, iy + ih), vec2(ix + bLen, iy + ih), hksMag, 2)
-      ui.drawLine(vec2(ix, iy + ih), vec2(ix, iy + ih - bLen), hksMag, 2)
-      ui.drawLine(vec2(ix + iw, iy + ih), vec2(ix + iw - bLen, iy + ih), hksMag, 2)
-      ui.drawLine(vec2(ix + iw, iy + ih), vec2(ix + iw, iy + ih - bLen), hksMag, 2)
+      local thirdW = math.floor((iw - 2) / 3)
+      ui.drawRectFilled(vec2(ix + 1, iy + 1), vec2(ix + 1 + thirdW, iy + 4), hksMag, 0)
+      ui.drawRectFilled(vec2(ix + 1 + thirdW, iy + 1), vec2(ix + 1 + thirdW * 2, iy + 4), hksCyn, 0)
+      ui.drawRectFilled(vec2(ix + 1 + thirdW * 2, iy + 1), vec2(ix + iw - 1, iy + 4), hksLime, 0)
+
+      -- OSD header & NTSC video sync badge
       ui.pushFont(ui.Font.Title)
-      ui.setCursor(vec2(ix + 16, iy + 12))
+      ui.setCursor(vec2(ix + 14, iy + 9))
       ui.textColored("HKS CAMP", hksMag)
       ui.popFont()
       ui.pushFont(ui.Font.Monospace)
-      ui.setCursor(vec2(ix + 16, iy + 36))
-      ui.textColored(bootBrand .. " // COMPUTERIZED AUTOMOBILE MULTI PLAYER", hksCyn)
-      local chNames = { "CH1 BOOST", "CH2 THROTTLE", "CH3 G-SENSOR" }
-      for c = 1, 3 do
-        local cy = iy + 58 + (c - 1) * 20
-        if cy < iy + ih - 24 then
-          local fill = math.min(1, math.max(0, (p * 1.6) - (c - 1) * 0.18))
-          ui.setCursor(vec2(ix + 16, cy))
-          ui.textColored(chNames[c], hksCyn)
-          local bx0 = ix + 126
-          local bwMax = math.max(40, iw - 144)
-          ui.drawRectFilled(vec2(bx0, cy + 2), vec2(bx0 + bwMax, cy + 11), hksDim, 1)
-          ui.drawRectFilled(vec2(bx0, cy + 2), vec2(bx0 + math.floor(bwMax * fill), cy + 11), (c == 1) and hksMag or hksCyn, 1)
+      ui.setCursor(vec2(ix + 114, iy + 12))
+      ui.textColored(bootBrand .. " // NTSC OSD", hksCyn)
+      local lockTxt = (p < 0.38) and "VIDEO SYNC..." or "F-CON V PRO: OK"
+      local lockW = ui.measureText(lockTxt).x
+      ui.setCursor(vec2(ix + iw - lockW - 14, iy + 12))
+      ui.textColored(lockTxt, (p < 0.38) and hksMag or hksLime)
+
+      -- Twin HKS CAMP circular arc meter pods (BOOST & RPM) sweeping up and settling
+      local sweep = (p < 0.58) and math.sin((p / 0.58) * math.pi) or 0
+      local podR = math.max(22, math.min(math.floor((ih - 54) * 0.46), 38))
+      local podY = iy + 36 + podR
+      local pods = {
+        { cx = ix + math.floor(iw * 0.28), lbl = "BOOST", val = string.format("%.2f", sweep * 1.65), col = hksCyn },
+        { cx = ix + math.floor(iw * 0.72), lbl = "RPM",   val = string.format("%04d", math.floor(sweep * 8500)), col = hksLime }
+      }
+      local a0, aSpan = math.rad(140), math.rad(260)
+      for _, pod in ipairs(pods) do
+        local cPos = vec2(pod.cx, podY)
+        for tk = 0, 10 do
+          local frac = tk / 10
+          local ang = a0 + aSpan * frac
+          local lit = frac <= sweep
+          local p1 = cPos + vec2(math.cos(ang) * (podR - 6), math.sin(ang) * (podR - 6))
+          local p2 = cPos + vec2(math.cos(ang) * podR, math.sin(ang) * podR)
+          ui.drawLine(p1, p2, lit and pod.col or hksDim, 2.0)
         end
+        local nAng = a0 + aSpan * sweep
+        ui.drawLine(cPos, cPos + vec2(math.cos(nAng) * (podR - 8), math.sin(nAng) * (podR - 8)), hksMag, 2.0)
+        local vW = ui.measureText(pod.val).x
+        ui.setCursor(vec2(pod.cx - math.floor(vW * 0.5), podY + 4))
+        ui.textColored(pod.val, pod.col)
+        local lW = ui.measureText(pod.lbl).x
+        ui.setCursor(vec2(pod.cx - math.floor(lW * 0.5), podY + 16))
+        ui.textColored(pod.lbl, hksCyn)
       end
       ui.popFont()
 
