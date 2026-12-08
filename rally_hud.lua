@@ -2470,10 +2470,17 @@ THEME_RENDERERS.apexi = {
     local stateCol = telRec.active and t.accent or (telRec.finishedRun and t.titleText or t.textMuted)
     local timeStr = formatLiveTimer(liveMs)
 
+    local timerRole = (tSizeMode == "large") and "huge" or ((tSizeMode == "medium") and "title" or "small")
+    local dispTimer = (tSizeMode == "small") and ("RSM // " .. timeStr) or timeStr
+    pushFontStyle(timerRole)
+    local timerM = ui.measureText(dispTimer)
+    popFontStyle()
     pushFontStyle("small")
     local smallH = ui.measureText("Ag").y
+    local bW = ui.measureText("[" .. stateLbl .. "]").x
     popFontStyle()
-    local topH = math.max(24, math.ceil(smallH) + 8)
+
+    local topH = math.max(math.ceil(timerM.y) + 6, math.ceil(smallH) + 8)
     local botH = math.max(24, math.ceil(smallH * 2) + 6)
     local stripH = topH + botH + 14
     local x0, y0 = stPos.x, stPos.y
@@ -2481,12 +2488,16 @@ THEME_RENDERERS.apexi = {
     ui.drawRectFilled(stPos, stPos + vec2(contentW, stripH), t.cardBg, 2)
     ui.drawRect(stPos, stPos + vec2(contentW, stripH), t.winBorder, 2, 1.2)
 
-    -- Left Live 2D G-Sensor Ballistic Target
-    local podW = math.max(76, stripH + 10)
+    -- Left Live 2D G-Sensor Ballistic Target with Peak-G Envelope Ring
+    local podW = math.max(76, stripH + 8)
     local gR = math.floor((stripH - 12) * 0.5)
     local gC = vec2(x0 + math.floor(podW * 0.5), y0 + math.floor(stripH * 0.5))
     ui.drawCircle(gC, gR, t.btnBorder, 20, 1.1)
     ui.drawCircle(gC, math.floor(gR * 0.5), t.btnBorder, 16, 1.0)
+    local pkG = math.min(1.6, math.max(telRec.maxLatG or 0, telRec.maxBrakeG or 0))
+    if pkG > 0.15 then
+      ui.drawCircle(gC, math.max(4, math.floor((pkG / 1.6) * (gR - 2))), rgbm(0.94, 0.18, 0.24, 0.45), 18, 1.0)
+    end
     ui.drawLine(vec2(gC.x - gR - 2, gC.y), vec2(gC.x + gR + 2, gC.y), t.btnBorder, 1.0)
     ui.drawLine(vec2(gC.x, gC.y - gR - 2), vec2(gC.x, gC.y + gR + 2), t.btnBorder, 1.0)
     local cC = ac.getCar(0)
@@ -2497,17 +2508,27 @@ THEME_RENDERERS.apexi = {
     ui.drawLine(gC, gC + vec2(gx, gy), t.accent, 1.5)
     ui.drawCircleFilled(gC + vec2(gx, gy), 3.5, t.titleText, 10)
 
-    -- Right Side: Stage Chronometer + Stepped Exponential RPM Curve + 9 Splits
+    -- Right Side: Scaled Stage Chronometer + Stepped Exponential RPM Curve + 9 Splits
     local rx0 = x0 + podW + 4
     local rW = contentW - podW - 10
     ui.setCursor(vec2(rx0, y0 + 3))
-    pushFontStyle((tSizeMode == "small") and "small" or "main")
-    ui.textColored(timeStr, stateCol)
+    pushFontStyle(timerRole)
+    ui.textColored(dispTimer, stateCol)
     popFontStyle()
     pushFontStyle("small")
-    local bW = ui.measureText("[" .. stateLbl .. "]").x
-    ui.setCursor(vec2(rx0 + rW - bW, y0 + 4))
+    local topMidY = y0 + 4 + math.max(0, math.floor((timerM.y - smallH) * 0.5))
+    ui.setCursor(vec2(rx0 + rW - bW, topMidY))
     ui.textColored("[" .. stateLbl .. "]", stateCol)
+
+    -- Live 0-100 km/h Sprint Timer Callout when launch-armed
+    if telRec.launchStartActive and (telRec.zeroTo100 or (telRec.launchTimer or 0) > 0) then
+      local zStr = telRec.zeroTo100 and string.format("0-100: %.2fs", telRec.zeroTo100) or string.format("0-100: %.1fs", telRec.launchTimer)
+      local zW = ui.measureText(zStr).x
+      if rx0 + math.ceil(timerM.x) + zW + 16 < rx0 + rW - bW then
+        ui.setCursor(vec2(rx0 + rW - bW - zW - 8, topMidY))
+        ui.textColored(zStr, telRec.zeroTo100 and t.accent or t.titleText)
+      end
+    end
 
     -- Stepped 16-bar exponential RPM curve strip
     local rpm = (cC and cC.rpm) or 0
