@@ -3956,23 +3956,34 @@ local function drawLicenseViewerWindow()
     local rGrade = (p.bestRank == "#1") and "A+ ACE" or ((p.runs > 0) and "A- RALLY" or "ROOKIE")
     pushFontStyle("huge")
     local rNameM = ui.measureText(p.driver)
-    local rNameY = curY + math.max(0, math.floor((rAvSz * 0.52 - rNameM.y) * 0.5))
+    local rNameY = curY + math.max(0, math.floor((rAvSz - rNameM.y) * 0.5))
     ui.setCursor(vec2(rnX, rNameY))
     ui.textColored(p.driver, t.titleText)
     popFontStyle()
 
     pushFontStyle("title")
     local rRkTxt = "[" .. rGrade .. "]"
-    if rnX + rNameM.x + 8 + ui.measureText(rRkTxt).x <= pX + cW then
-      ui.setCursor(vec2(rnX + rNameM.x + 8, rNameY + 2))
+    local rRkM = ui.measureText(rRkTxt)
+    local rRkX = rnX + rNameM.x + 8
+    local rAfterX = rRkX
+    if rRkX + rRkM.x <= pX + cW then
+      ui.setCursor(vec2(rRkX, rNameY + math.max(0, math.floor((rNameM.y - rRkM.y) * 0.5))))
       ui.textColored(rRkTxt, t.accent)
+      rAfterX = rRkX + rRkM.x + 10
     end
     popFontStyle()
 
-    pushFontStyle("small")
-    ui.setCursor(vec2(rnX, rNameY + rNameM.y + 4))
-    ui.textColored((p.quote and p.quote ~= "") and ("“" .. p.quote .. "”") or "No status quote set.", (p.quote and p.quote ~= "") and t.textPrimary or t.textMuted)
-    popFontStyle()
+    if p.quote and p.quote ~= "" and rAfterX < (pX + cW - 20) then
+      pushFontStyle("small")
+      local rqDisp = "“" .. p.quote .. "”"
+      local rAvail = (pX + cW) - rAfterX
+      while #rqDisp > 5 and ui.measureText(rqDisp).x > rAvail do
+        rqDisp = string.sub(rqDisp, 1, #rqDisp - 4) .. "…”"
+      end
+      ui.setCursor(vec2(rAfterX, rNameY + math.max(0, math.floor((rNameM.y - smallLineH) * 0.5))))
+      ui.textColored(rqDisp, t.textPrimary)
+      popFontStyle()
+    end
     curY = curY + rAvSz + 6
 
     -- 1. HERO KPI TILES
@@ -4138,7 +4149,7 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
   local rightMaxX = ix + iw - editW - 8
   pushFontStyle("huge")
   local hugeM = ui.measureText(myName)
-  local nameRowY = curY + math.max(0, math.floor((plateH * 0.52 - hugeM.y) * 0.5))
+  local nameRowY = curY + math.max(0, math.floor((plateH - hugeM.y) * 0.5))
   ui.setCursor(vec2(npX, nameRowY))
   ui.textColored(myName, t.titleText)
   popFontStyle()
@@ -4147,25 +4158,28 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
   local rankBadge = "[" .. licGrade .. "]"
   local rkM = ui.measureText(rankBadge)
   local rkX = npX + hugeM.x + 10
+  local afterRankX = rkX
   if rkX + rkM.x <= rightMaxX then
     ui.setCursor(vec2(rkX, nameRowY + math.max(0, math.floor((hugeM.y - rkM.y) * 0.5))))
     ui.textColored(rankBadge, t.accent)
+    afterRankX = rkX + rkM.x + 12
   end
   popFontStyle()
 
-  -- Quote tucked cleanly underneath Name/Rank right next to the PFP
+  -- Quote placed horizontally to the right of Rank (clamped cleanly to available width)
   local activeQuote = getSavedCustomQuote()
-  pushFontStyle("small")
-  local qY = nameRowY + hugeM.y + 4
-  ui.setCursor(vec2(npX, qY))
-  if activeQuote ~= "" then
-    ui.textColored("“" .. activeQuote .. "”", t.textPrimary)
-  else
-    ui.textColored("DRIVER LICENSE  •  NO QUOTE SET", t.textMuted)
+  if activeQuote ~= "" and afterRankX < rightMaxX - 24 then
+    pushFontStyle("small")
+    local qDisp = "“" .. activeQuote .. "”"
+    local availQ = rightMaxX - afterRankX
+    while #qDisp > 5 and ui.measureText(qDisp).x > availQ do
+      qDisp = string.sub(qDisp, 1, #qDisp - 4) .. "…”"
+    end
+    ui.setCursor(vec2(afterRankX, nameRowY + math.max(0, math.floor((hugeM.y - smallLineH) * 0.5))))
+    ui.textColored(qDisp, t.textPrimary)
+    popFontStyle()
   end
-  popFontStyle()
   curY = curY + plateH + gap
-
 
   if pfpState.editOpen then
     pushFontStyle("small")
@@ -4173,15 +4187,19 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
     local p1 = vec2(ix, curY)
     ui.setCursor(p1)
     local u1 = ui.inputText("##pfpUrl", pfpState.inputDraft or "", ui.InputTextFlags.None, vec2(inpW, 22))
-    if u1 ~= nil then pfpState.inputDraft = u1 end
+    if u1 ~= nil then
+      pfpState.inputDraft = string.sub(string.gsub(u1, "[%c;|]", ""), 1, 150)
+    end
     if (pfpState.inputDraft or "") == "" then
       ui.setCursor(p1 + vec2(6, 4))
-      ui.textColored("PFP URL (https://...)", t.textMuted)
+      ui.textColored("PFP URL (https://..., max 150 chars)", t.textMuted)
     end
     local bx = ix + inpW + 4
     if drawBtn(vec2(bx, curY), vec2(48, 22), "Paste", false, "small") then
       local clip = (ac.getClipboardText and ac.getClipboardText()) or ""
-      if clip ~= "" then pfpState.inputDraft = clip end
+      if clip ~= "" then
+        pfpState.inputDraft = string.sub(string.gsub(clip, "[%c;|]", ""), 1, 150)
+      end
     end
     if drawBtn(vec2(bx + 52, curY), vec2(46, 22), "Save", true, "small") then
       setSavedCustomProfile(pfpState.inputDraft, pfpState.quoteDraft)
@@ -4198,10 +4216,12 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
     local p2 = vec2(ix, curY + 26)
     ui.setCursor(p2)
     local u2 = ui.inputText("##pfpQuote", pfpState.quoteDraft or "", ui.InputTextFlags.None, vec2(iw, 22))
-    if u2 ~= nil then pfpState.quoteDraft = string.sub(u2, 1, 42) end
+    if u2 ~= nil then
+      pfpState.quoteDraft = string.sub(string.gsub(u2, "[%c;|]", ""), 1, 42)
+    end
     if (pfpState.quoteDraft or "") == "" then
       ui.setCursor(p2 + vec2(6, 4))
-      ui.textColored("Driver status quote (optional, max 42 chars)", t.textMuted)
+      ui.textColored("Driver quote (optional, max 42 chars)", t.textMuted)
     end
     popFontStyle()
     curY = curY + editDrawerH
