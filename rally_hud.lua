@@ -3209,6 +3209,7 @@ THEME_RENDERERS.sony = {
     local spinT = (timer or 0) * 0.85
     local breath = 0.5 + 0.5 * math.sin((timer or 0) * 1.05)
     local isLive = telRec.active and true or false
+    local lightsOn = (cC and cC.headlightsActive) and true or false
     local ax = 0.38 + math.sin(spinT * 0.45) * 0.18 + shakeY * 0.08
     local ay = spinT * 1.15 + shakeX * 0.08
     local az = 0.22 + shakeX * 0.05
@@ -3217,12 +3218,18 @@ THEME_RENDERERS.sony = {
     local cz3, sz3 = math.cos(az), math.sin(az)
 
     local pCx = podPos.x + (podEnd.x - podPos.x) * 0.5 + shakeX
-    local pCy = podPos.y + (podEnd.y - podPos.y) * 0.5 + shakeY
-    local scaleR = math.min(podEnd.x - podPos.x, podEnd.y - podPos.y) * 0.34
+    local pCy = podPos.y + (podEnd.y - podPos.y) * 0.5 + shakeY - ((redFlash > 0) and 4 or 0)
+    local scaleR = math.min(podEnd.x - podPos.x, podEnd.y - podPos.y) * ((redFlash > 0) and 0.29 or 0.34)
 
-
-    -- Calm PS2 BIOS meditative radial halo (6s breath cycle)
-    ui.drawCircleFilled(vec2(pCx, pCy), scaleR * 1.18, rgbm(0.12, 0.42, 0.96, 0.12 + breath * 0.08), 18)
+    -- Subtle optical beam illumination when car headlights are active + calm 6s breath halo
+    local haloAlpha = (0.10 + breath * 0.07) + (isLive and 0.08 or 0) + (lightsOn and 0.14 or 0)
+    local haloCol = (redFlash > 0)
+      and rgbm(0.95, 0.18, 0.24, 0.28 * redFlash)
+      or (lightsOn and rgbm(0.42, 0.84, 1.00, haloAlpha) or rgbm(0.12, 0.42, 0.96, haloAlpha))
+    ui.drawCircleFilled(vec2(pCx, pCy), scaleR * (lightsOn and 1.38 or 1.18), haloCol, 18)
+    if lightsOn and redFlash <= 0 then
+      ui.drawCircleFilled(vec2(pCx, pCy), scaleR * 0.72, rgbm(0.78, 0.95, 1.00, 0.16 + breath * 0.06), 14)
+    end
 
     -- 3 Serene PS2 BIOS Luminous Orbs orbiting on a tilted 3D ring behind & in front of the crystal
     for orb = 1, 3 do
@@ -3235,7 +3242,6 @@ THEME_RENDERERS.sony = {
       end
     end
 
-    -- 6 vertices of a 3D elongated crystal octahedron
     local rawVerts = {
       {  0.0, -1.25,  0.0 },
       {  0.0,  1.25,  0.0 },
@@ -3261,6 +3267,7 @@ THEME_RENDERERS.sony = {
       { 1, 4, 3 }, { 1, 3, 6 }, { 1, 6, 5 }, { 1, 5, 4 },
       { 2, 3, 4 }, { 2, 6, 3 }, { 2, 5, 6 }, { 2, 4, 5 }
     }
+    local lightBoost = lightsOn and 0.14 or 0.0
     for _, f in ipairs(faces) do
       local p1, p2, p3 = proj[f[1]], proj[f[2]], proj[f[3]]
       local ux, uy = p2.x - p1.x, p2.y - p1.y
@@ -3273,14 +3280,16 @@ THEME_RENDERERS.sony = {
         local fCol = (redFlash > 0)
           and rgbm(0.65 + shade * 0.35, 0.10 + shade * 0.18, 0.18 + shade * 0.22, 0.90)
           or (isLive
-            and rgbm(0.16 + shade * 0.54, 0.44 + shade * 0.52, 0.88 + shade * 0.12, 0.88)
-            or  rgbm(0.08 + shade * 0.36, 0.30 + shade * 0.52, 0.76 + shade * 0.24, 0.84))
+            and rgbm(0.22 + shade * 0.60 + lightBoost, 0.54 + shade * 0.44 + lightBoost, 0.94 + shade * 0.06, 0.92)
+            or  rgbm(0.06 + shade * 0.32 + lightBoost, 0.24 + shade * 0.46 + lightBoost, 0.68 + shade * 0.28, 0.84))
         ui.pathClear()
         ui.pathLineTo(vec2(p1.x, p1.y))
         ui.pathLineTo(vec2(p2.x, p2.y))
         ui.pathLineTo(vec2(p3.x, p3.y))
         ui.pathFillConvex(fCol)
-        local edgeCol = rgbm(0.55 + shade * 0.45, 0.85 + shade * 0.15, 1.00, 0.72)
+        local edgeCol = (redFlash > 0)
+          and rgbm(1.00, 0.48, 0.52, 0.85)
+          or rgbm(math.min(1, 0.55 + shade * 0.45 + lightBoost), math.min(1, 0.85 + shade * 0.15 + lightBoost), 1.00, lightsOn and 0.92 or 0.72)
         ui.drawLine(vec2(p1.x, p1.y), vec2(p2.x, p2.y), edgeCol, 1.0)
         ui.drawLine(vec2(p2.x, p2.y), vec2(p3.x, p3.y), edgeCol, 1.0)
         ui.drawLine(vec2(p3.x, p3.y), vec2(p1.x, p1.y), edgeCol, 1.0)
@@ -3297,6 +3306,17 @@ THEME_RENDERERS.sony = {
         ui.drawCircleFilled(vec2(pCx + ox, pCy + oy), 4.0, rgbm(0.24, 0.68, 1.00, 0.32), 10)
         ui.drawCircleFilled(vec2(pCx + ox, pCy + oy), 2.3, rgbm(0.88, 0.97, 1.00, 0.95), 10)
       end
+    end
+
+    -- PS2 Red-Screen "DISC READ ERR" micro-label inside crystal viewer during impact shock
+    if redFlash > 0.15 then
+      ui.pushFont(ui.Font.Small)
+      local errTxt = "DISC READ ERR"
+      local eW = ui.measureText(errTxt).x
+      local eH = ui.measureText(errTxt).y
+      ui.setCursor(vec2(podPos.x + math.max(3, math.floor(((podEnd.x - podPos.x) - eW) * 0.5)), podEnd.y - eH - 2))
+      ui.textColored(errTxt, rgbm(1.00, 0.34, 0.38, math.min(1.0, redFlash * 1.2)))
+      ui.popFont()
     end
 
     -- Right Side: Futuristic PS2 Chronometer + Emotion Engine Telemetry + 9 Crystal Splits
