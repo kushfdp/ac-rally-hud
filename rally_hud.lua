@@ -2961,6 +2961,88 @@ THEME_RENDERERS.trip = {
   end
 }
 
+local function drawSonyPaddockGrid(sx, curY, sw, inView, gap, t)
+  local myName = ac.getDriverName(0) or "Driver"
+  local myLow = string.lower(myName)
+  local rosterMap, onlineCount = {}, 0
+  for kLow, info in pairs(allServerDrivers) do
+    if kLow ~= myLow then
+      rosterMap[kLow] = { name = info.name, carId = info.carId, isOnline = false, status = "OFFLINE", statusCol = t.textMuted, isFriend = isFriendDriver(info.name) }
+    end
+  end
+  for _, bucket in pairs(lists) do
+    for _, row in ipairs(bucket) do
+      local rLow = string.lower(row.driver or "")
+      if row.driver and row.driver ~= "" and rLow ~= myLow and not rosterMap[rLow] then
+        rosterMap[rLow] = { name = row.driver, carId = "", isOnline = false, status = "OFFLINE", statusCol = t.textMuted, isFriend = isFriendDriver(row.driver) }
+      end
+    end
+  end
+  local sim = ac.getSim()
+  for i = 1, ((sim and sim.carsCount) or 1) - 1 do
+    local c = ac.getCar(i)
+    local dName = ac.getDriverName and ac.getDriverName(i) or ""
+    if c and dName ~= "" and string.lower(dName) ~= myLow then
+      onlineCount = onlineCount + 1
+      local inPit = (c.isInPit or c.isInPitlane) and true or false
+      rosterMap[string.lower(dName)] = {
+        name = dName, carId = (ac.getCarID and ac.getCarID(i)) or "", isOnline = true,
+        status = inPit and "IN PITS" or (((c.speedKmh or 0) > 12) and "ON STAGE" or "STAGED"),
+        statusCol = inPit and t.textMuted or (((c.speedKmh or 0) > 12) and t.gainText or t.accent),
+        isFriend = isFriendDriver(dName)
+      }
+    end
+  end
+  local otherDrivers = {}
+  for _, entry in pairs(rosterMap) do table.insert(otherDrivers, entry) end
+  table.sort(otherDrivers, function(a, b)
+    if a.isOnline ~= b.isOnline then return a.isOnline end
+    if a.isFriend ~= b.isFriend then return a.isFriend end
+    return string.lower(a.name) < string.lower(b.name)
+  end)
+
+  local cols = (sw >= 560) and 4 or ((sw >= 420) and 3 or 2)
+  local cardW = math.floor((sw - 16 - (cols - 1) * gap) / cols)
+  local numRows = math.max(1, math.ceil(#otherDrivers / cols))
+  local feedH = 26 + (numRows * (88 + gap)) + 4
+  ui.drawRectFilled(vec2(sx, curY), vec2(sx + sw, curY + feedH), t.cardBg, 3)
+  ui.drawRect(vec2(sx, curY), vec2(sx + sw, curY + feedH), t.winBorder, 3, 1.0)
+  pushFontStyle("small")
+  ui.setCursor(vec2(sx + 10, curY + 5))
+  ui.textColored(string.format("PADDOCK SAVE BLOCKS (%d ONLINE / %d TOTAL)", onlineCount, #otherDrivers), t.accent)
+
+  local gridY = curY + 24
+  if #otherDrivers == 0 then
+    ui.setCursor(vec2(sx + 10, gridY + 6))
+    ui.textColored("No other driver save blocks found yet.", t.textMuted)
+  else
+    for idx, drv in ipairs(otherDrivers) do
+      local cx = sx + 8 + ((idx - 1) % cols) * (cardW + gap)
+      local cy = gridY + math.floor((idx - 1) / cols) * (88 + gap)
+      local hov = inView and isHovered(cx, cy, cardW, 88)
+      ui.drawRectFilled(vec2(cx, cy), vec2(cx + cardW, cy + 88), drv.isFriend and t.accentSoft or t.btnBg, 2)
+      ui.drawRect(vec2(cx, cy), vec2(cx + cardW, cy + 88), hov and t.accent or (drv.isFriend and t.accent or t.btnBorder), 2, 1.0)
+      ui.drawCircleFilled(vec2(cx + 10, cy + 12), 3.8, drv.isOnline and drv.statusCol or t.btnBorder, 10)
+      local starHov = inView and isHovered(cx + cardW - 26, cy + 3, 22, 18)
+      ui.setCursor(vec2(cx + cardW - 23, cy + 4))
+      ui.textColored(drv.isFriend and "[*]" or "[+]", (drv.isFriend or starHov) and t.gold or t.textMuted)
+      if starHov and ui.mouseClicked(ui.MouseButton.Left) then toggleFriendDriver(drv.name)
+      elseif hov and not starHov and ui.mouseClicked(ui.MouseButton.Left) then openLicenseViewer(drv.name, drv.carId) end
+
+      local mx, my = cx + math.floor(cardW * 0.5) - 11, cy + 20
+      ui.drawRectFilled(vec2(mx, my), vec2(mx + 22, my + 28), drv.isOnline and t.accent or t.textMuted, 2)
+      ui.drawRectFilled(vec2(mx + 4, my + 2), vec2(mx + 18, my + 11), t.winBg, 1)
+      local dispName = (#drv.name > 14) and (string.sub(drv.name, 1, 12) .. "..") or drv.name
+      ui.setCursor(vec2(cx + math.max(4, math.floor((cardW - ui.measureText(dispName).x) * 0.5)), cy + 54))
+      ui.textColored(dispName, (hov or drv.isOnline) and t.titleText or t.textPrimary)
+      ui.setCursor(vec2(cx + math.max(4, math.floor((cardW - ui.measureText(drv.status).x) * 0.5)), cy + 70))
+      ui.textColored(drv.status, drv.isOnline and drv.statusCol or t.textMuted)
+    end
+  end
+  popFontStyle()
+  return feedH
+end
+
 -- Helper: Famous PS2 BIOS 7-Orb Dancing Luminous Light Ring with Fading Trails
 local function drawPs2BiosOrbs(cx, cy, rx, ry, nowT, alphaScale)
   local aScale = alphaScale or 1.0
@@ -3388,8 +3470,7 @@ THEME_RENDERERS.sony = {
     local sbPad = (maxScrollY > 0) and 8 or 0
     local sx, sy, sw = winPos.x + 12, viewTop + 2 - scrollY, winWidth - 24 - sbPad
     local myName = ac.getDriverName(0) or "Driver"
-    local myCarId = (ac.getCarID and ac.getCarID(0)) or selectedCarId or ""
-    local myProf = buildFallbackProfile(myName, myCarId)
+    local myProf = buildFallbackProfile(myName, (ac.getCarID and ac.getCarID(0)) or selectedCarId or "")
     if not myProf.isServerSynced and profCooldown <= 0 and not queuedProfReq then
       requestDriverProfile(myName)
     end
@@ -3485,6 +3566,7 @@ THEME_RENDERERS.sony = {
       popFontStyle()
       curY = curY + editH
     end
+
     local kpiW = math.floor((iw - 12) / 3)
     for idx, k in ipairs({
       { num = tostring(myProf.stages or 0),  lbl = "STAGES",     col = t.titleText },
@@ -3558,84 +3640,7 @@ THEME_RENDERERS.sony = {
     popFontStyle()
 
     curY = sy + licH + gap
-    local rosterMap, onlineCount = {}, 0
-    local myLow = string.lower(myName)
-    for kLow, info in pairs(allServerDrivers) do
-      if kLow ~= myLow then
-        rosterMap[kLow] = { name = info.name, carId = info.carId, isOnline = false, status = "OFFLINE", statusCol = t.textMuted, isFriend = isFriendDriver(info.name) }
-      end
-    end
-    for _, bucket in pairs(lists) do
-      for _, row in ipairs(bucket) do
-        local rLow = string.lower(row.driver or "")
-        if row.driver and row.driver ~= "" and rLow ~= myLow and not rosterMap[rLow] then
-          rosterMap[rLow] = { name = row.driver, carId = "", isOnline = false, status = "OFFLINE", statusCol = t.textMuted, isFriend = isFriendDriver(row.driver) }
-        end
-      end
-    end
-    local sim = ac.getSim()
-    for i = 1, ((sim and sim.carsCount) or 1) - 1 do
-      local c = ac.getCar(i)
-      local dName = ac.getDriverName and ac.getDriverName(i) or ""
-      if c and dName ~= "" and string.lower(dName) ~= myLow then
-        onlineCount = onlineCount + 1
-        local inPit = (c.isInPit or c.isInPitlane) and true or false
-        rosterMap[string.lower(dName)] = {
-          name = dName, carId = (ac.getCarID and ac.getCarID(i)) or "", isOnline = true,
-          status = inPit and "IN PITS" or (((c.speedKmh or 0) > 12) and "ON STAGE" or "STAGED"),
-          statusCol = inPit and t.textMuted or (((c.speedKmh or 0) > 12) and t.gainText or t.accent),
-          isFriend = isFriendDriver(dName)
-        }
-      end
-    end
-    local otherDrivers = {}
-    for _, entry in pairs(rosterMap) do table.insert(otherDrivers, entry) end
-    table.sort(otherDrivers, function(a, b)
-      if a.isOnline ~= b.isOnline then return a.isOnline end
-      if a.isFriend ~= b.isFriend then return a.isFriend end
-      return string.lower(a.name) < string.lower(b.name)
-    end)
-
-    local cols = (sw >= 560) and 4 or ((sw >= 420) and 3 or 2)
-    local cardW = math.floor((sw - 16 - (cols - 1) * gap) / cols)
-    local numRows = math.max(1, math.ceil(#otherDrivers / cols))
-    local feedH = 26 + (numRows * (88 + gap)) + 4
-    ui.drawRectFilled(vec2(sx, curY), vec2(sx + sw, curY + feedH), t.cardBg, 3)
-    ui.drawRect(vec2(sx, curY), vec2(sx + sw, curY + feedH), t.winBorder, 3, 1.0)
-    pushFontStyle("small")
-    ui.setCursor(vec2(sx + 10, curY + 5))
-    ui.textColored(string.format("PADDOCK SAVE BLOCKS (%d ONLINE / %d TOTAL)", onlineCount, #otherDrivers), t.accent)
-
-    local gridY = curY + 24
-    if #otherDrivers == 0 then
-      ui.setCursor(vec2(sx + 10, gridY + 6))
-      ui.textColored("No other driver save blocks found yet.", t.textMuted)
-    else
-      for idx, drv in ipairs(otherDrivers) do
-        local cx = sx + 8 + ((idx - 1) % cols) * (cardW + gap)
-        local cy = gridY + math.floor((idx - 1) / cols) * (88 + gap)
-        local hov = inView and isHovered(cx, cy, cardW, 88)
-        ui.drawRectFilled(vec2(cx, cy), vec2(cx + cardW, cy + 88), drv.isFriend and t.accentSoft or t.btnBg, 2)
-        ui.drawRect(vec2(cx, cy), vec2(cx + cardW, cy + 88), hov and t.accent or (drv.isFriend and t.accent or t.btnBorder), 2, 1.0)
-        ui.drawCircleFilled(vec2(cx + 10, cy + 12), 3.8, drv.isOnline and drv.statusCol or t.btnBorder, 10)
-        local starHov = inView and isHovered(cx + cardW - 26, cy + 3, 22, 18)
-        ui.setCursor(vec2(cx + cardW - 23, cy + 4))
-        ui.textColored(drv.isFriend and "[*]" or "[+]", (drv.isFriend or starHov) and t.gold or t.textMuted)
-        if starHov and ui.mouseClicked(ui.MouseButton.Left) then toggleFriendDriver(drv.name)
-        elseif hov and not starHov and ui.mouseClicked(ui.MouseButton.Left) then openLicenseViewer(drv.name, drv.carId) end
-
-        local mx, my = cx + math.floor(cardW * 0.5) - 11, cy + 20
-        ui.drawRectFilled(vec2(mx, my), vec2(mx + 22, my + 28), drv.isOnline and t.accent or t.textMuted, 2)
-        ui.drawRectFilled(vec2(mx + 4, my + 2), vec2(mx + 18, my + 11), t.winBg, 1)
-        local dispName = (#drv.name > 14) and (string.sub(drv.name, 1, 12) .. "..") or drv.name
-        ui.setCursor(vec2(cx + math.max(4, math.floor((cardW - ui.measureText(dispName).x) * 0.5)), cy + 54))
-        ui.textColored(dispName, (hov or drv.isOnline) and t.titleText or t.textPrimary)
-        ui.setCursor(vec2(cx + math.max(4, math.floor((cardW - ui.measureText(drv.status).x) * 0.5)), cy + 70))
-        ui.textColored(drv.status, drv.isOnline and drv.statusCol or t.textMuted)
-      end
-    end
-    popFontStyle()
-
+    local feedH = drawSonyPaddockGrid(sx, curY, sw, inView, gap, t)
     curY = curY + feedH + gap
     if drawBtn(vec2(sx, curY), vec2(sw, btnH), "[O] Back to BIOS Browser", true, "main") then navigateToPage("menu") end
     maxScrollY = math.max(0, (curY + btnH + 8 + scrollY) - viewTop - viewH)
@@ -3819,13 +3824,15 @@ THEME_RENDERERS.sony = {
     maxScrollY = 0
   end,
   optionsPage = function(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, smallLineH, gap, t)
-    local x0, y0, w, h = winPos.x + 12, viewTop + 2, winWidth - 24
-    drawPs2BiosOrbs(x0 + w * 0.18, y0 + h * 0.48, math.min(w * 0.14, 64), math.min(h * 0.28, 48), timer or 0, 0.85)
-    pushFontStyle("title")
-    ui.setCursor(vec2(x0 + 8, y0 + 8))
-    ui.textColored("System Configuration", t.titleText)
-    popFontStyle()
-
+    local inView = isHovered(winPos.x, viewTop, winSize.x, viewH)
+    if inView and maxScrollY > 0 and ui.mouseWheel then
+      local mw = ui.mouseWheel()
+      local wy = (type(mw) == "number") and mw or (mw and mw.y or 0)
+      if wy ~= 0 then scrollY = math.max(0, math.min(maxScrollY, scrollY - wy * 28)) end
+    end
+    scrollY = math.max(0, math.min(maxScrollY, scrollY))
+    local sbPad = (maxScrollY > 0) and 8 or 0
+    local sx, sy, sw = winPos.x + 12, viewTop + 2 - scrollY, winWidth - 24 - sbPad
     local curThemeId = uiStore.themeId or "sony"
     local curFontId = uiStore.fontId or "sans"
     local accIdx = uiStore.accentIdx or 0
@@ -3835,86 +3842,80 @@ THEME_RENDERERS.sony = {
     local fxOn, isBootLinked = isThemeFxEnabled(), isBootLinkedToTheme()
 
     local rows = {
-      { k = "Theme",          v = (THEMES[curThemeId] and THEMES[curThemeId].name) or "Sony PS2 BIOS", act = function()
-        for i, tid in ipairs(THEME_ORDER) do if tid == curThemeId then uiStore.themeId = THEME_ORDER[(i % #THEME_ORDER) + 1] break end end
-      end },
-      { k = "Typography",     v = (FONTS[curFontId] and FONTS[curFontId].name) or "Modern Sans", act = function()
-        for i, fid in ipairs(FONT_ORDER) do if fid == curFontId then uiStore.fontId = FONT_ORDER[(i % #FONT_ORDER) + 1] break end end
-      end },
-      { k = "Crystal Tint",   v = (ACCENT_SWATCHES[accIdx + 1] and ACCENT_SWATCHES[accIdx + 1].name) or "Theme Default", act = function()
-        uiStore.accentIdx = (accIdx + 1) % #ACCENT_SWATCHES
-      end },
-      { k = "Glass Alpha",    v = string.format("%d%%", math.floor((uiStore.bgAlpha or 0.92) * 100 + 0.5)), act = function()
-        local nxt = (uiStore.bgAlpha or 0.92) + 0.12
-        uiStore.bgAlpha = (nxt > 1.01) and 0.40 or math.min(1.0, nxt)
-      end },
-      { k = "Corner Bevel",   v = ((uiStore.cornerRadius or -1) < 0) and "Default" or (tostring(uiStore.cornerRadius) .. "px"), act = function()
-        local curR = uiStore.cornerRadius or -1
-        for i, v in ipairs(rSteps) do if curR == v then uiStore.cornerRadius = rSteps[(i % #rSteps) + 1] break end end
-      end },
-      { k = "Screen Scale",   v = string.format("%d%%", math.floor((uiStore.uiScale or 1.0) * 100 + 0.5)), act = function()
-        local curS = uiStore.uiScale or 1.0
-        for i, v in ipairs(scSteps) do if math.abs(curS - v) < 0.04 then uiStore.uiScale = scSteps[(i % #scSteps) + 1] break end end
-      end },
-      { k = "Chronometer",    v = tmNames[uiStore.timerSize or "medium"] or "Medium", act = function()
-        local curM = uiStore.timerSize or "medium"
-        for i, m in ipairs(tmModes) do if m == curM then uiStore.timerSize = tmModes[(i % #tmModes) + 1] break end end
-      end },
-      { k = "Dynamic Skins",  v = fxOn and "On" or "Off", act = function() setThemeFxEnabled(not fxOn) end },
-      { k = "Boot Sequence",  v = uiStore.animBoot and "On" or "Off", act = function() uiStore.animBoot = not uiStore.animBoot end },
-      { k = "Boot On Reopen", v = uiStore.bootOnReopen and "On" or "Off", act = function() uiStore.bootOnReopen = not uiStore.bootOnReopen end },
-      { k = "Boot Link",      v = isBootLinked and "Linked" or "Manual", act = function() setBootLinkedToTheme(not isBootLinked) end },
-      { k = "Sector Strip",   v = uiStore.showLiveStrip and "On" or "Off", act = function() uiStore.showLiveStrip = not uiStore.showLiveStrip end }
+      { k = "Theme Preset",    v = (THEMES[curThemeId] and THEMES[curThemeId].name) or "Sony PS2 BIOS", id = 1 },
+      { k = "Typography",      v = (FONTS[curFontId] and FONTS[curFontId].name) or "Modern Sans", id = 2 },
+      { k = "Accent Crystal",  v = (ACCENT_SWATCHES[accIdx + 1] and ACCENT_SWATCHES[accIdx + 1].name) or "Theme Default", id = 3 },
+      { k = "Glass Opacity",   v = string.format("%d%%", math.floor((uiStore.bgAlpha or 0.92) * 100 + 0.5)), id = 4 },
+      { k = "Corner Bevel",    v = ((uiStore.cornerRadius or -1) < 0) and "Theme Default" or (tostring(uiStore.cornerRadius) .. " px"), id = 5 },
+      { k = "UI Scale",        v = string.format("%d%%", math.floor((uiStore.uiScale or 1.0) * 100 + 0.5)), id = 6 },
+      { k = "Chronometer",     v = tmNames[uiStore.timerSize or "medium"] or "Medium", id = 7 },
+      { k = "Dynamic Skins",   v = fxOn and "ON" or "OFF", id = 8 },
+      { k = "Boot Sequence",   v = uiStore.animBoot and "ON" or "OFF", id = 9 },
+      { k = "Boot On Reopen",  v = uiStore.bootOnReopen and "ON" or "OFF", id = 10 },
+      { k = "Link Boot Theme", v = isBootLinked and "LINKED" or "MANUAL", id = 11 },
+      { k = "Live Sector Bar", v = uiStore.showLiveStrip and "ON" or "OFF", id = 12 }
     }
 
-    local listX = x0 + math.floor(w * 0.36)
-    local listW = w - math.floor(w * 0.36) - 8
-    local listH = h - 30
-    local inView = isHovered(listX, y0 + 6, listW, listH)
-    if inView and maxScrollY > 0 and ui.mouseWheel then
-      local mw = ui.mouseWheel()
-      local wy = (type(mw) == "number") and mw or (mw and mw.y or 0)
-      if wy ~= 0 then scrollY = math.max(0, math.min(maxScrollY, scrollY - wy * 26)) end
-    end
-    scrollY = math.max(0, math.min(maxScrollY, scrollY))
-
-    ui.pushClipRect(vec2(listX - 2, y0 + 4), vec2(listX + listW + 2, y0 + 4 + listH), true)
+    ui.pushClipRect(vec2(winPos.x + 2, viewTop), vec2(winPos.x + winSize.x - 2, viewBot), true)
     pushFontStyle("small")
-    local rowH = 22
-    local curY = y0 + 6 - scrollY
+    ui.setCursor(vec2(sx + 4, sy + 2))
+    ui.textColored("SYSTEM CONFIGURATION  //  CLICK ANY ITEM TO CYCLE", t.accent)
+
+    local rowH, curY = 24, sy + 22
     for _, r in ipairs(rows) do
-      local hov = inView and isHovered(listX, curY, listW, rowH - 2)
+      local hov = inView and isHovered(sx, curY, sw, rowH - 2)
+      ui.drawRectFilled(vec2(sx, curY), vec2(sx + sw, curY + rowH - 2), hov and t.rowHover or t.cardBg, 2)
       if hov then
-        ui.drawRectFilled(vec2(listX, curY), vec2(listX + listW, curY + rowH - 2), rgbm(0.16, 0.46, 0.96, 0.52), 2)
-        ui.drawRect(vec2(listX, curY), vec2(listX + listW, curY + rowH - 2), t.accent, 2, 1.0)
+        ui.drawRect(vec2(sx, curY), vec2(sx + sw, curY + rowH - 2), t.accent, 2, 1.0)
         ui.pathClear()
-        ui.pathLineTo(vec2(listX + 6, curY + (rowH - 2) * 0.5 - 4))
-        ui.pathLineTo(vec2(listX + 13, curY + (rowH - 2) * 0.5))
-        ui.pathLineTo(vec2(listX + 6, curY + (rowH - 2) * 0.5 + 4))
+        ui.pathLineTo(vec2(sx + 8, curY + (rowH - 2) * 0.5 - 4))
+        ui.pathLineTo(vec2(sx + 15, curY + (rowH - 2) * 0.5))
+        ui.pathLineTo(vec2(sx + 8, curY + (rowH - 2) * 0.5 + 4))
         ui.pathFillConvex(t.accent)
       end
-      ui.setCursor(vec2(listX + 18, curY + 3))
+      ui.setCursor(vec2(sx + 22, curY + 4))
       ui.textColored(r.k, hov and t.titleText or t.textPrimary)
-      local vTxt = r.v
-      ui.setCursor(vec2(listX + listW - ui.measureText(vTxt).x - 8, curY + 3))
+      local vTxt = "< " .. r.v .. " >"
+      ui.setCursor(vec2(sx + sw - ui.measureText(vTxt).x - 10, curY + 4))
       ui.textColored(vTxt, hov and t.accent or t.textMuted)
-      if hov and ui.mouseClicked(ui.MouseButton.Left) then r.act() end
+      if hov and ui.mouseClicked(ui.MouseButton.Left) then
+        if r.id == 1 then
+          for i, tid in ipairs(THEME_ORDER) do if tid == curThemeId then uiStore.themeId = THEME_ORDER[(i % #THEME_ORDER) + 1] break end end
+        elseif r.id == 2 then
+          for i, fid in ipairs(FONT_ORDER) do if fid == curFontId then uiStore.fontId = FONT_ORDER[(i % #FONT_ORDER) + 1] break end end
+        elseif r.id == 3 then
+          uiStore.accentIdx = (accIdx + 1) % #ACCENT_SWATCHES
+        elseif r.id == 4 then
+          local nxt = (uiStore.bgAlpha or 0.92) + 0.12
+          uiStore.bgAlpha = (nxt > 1.01) and 0.40 or math.min(1.0, nxt)
+        elseif r.id == 5 then
+          local curR = uiStore.cornerRadius or -1
+          for i, v in ipairs(rSteps) do if curR == v then uiStore.cornerRadius = rSteps[(i % #rSteps) + 1] break end end
+        elseif r.id == 6 then
+          local curS = uiStore.uiScale or 1.0
+          for i, v in ipairs(scSteps) do if math.abs(curS - v) < 0.04 then uiStore.uiScale = scSteps[(i % #scSteps) + 1] break end end
+        elseif r.id == 7 then
+          local curM = uiStore.timerSize or "medium"
+          for i, m in ipairs(tmModes) do if m == curM then uiStore.timerSize = tmModes[(i % #tmModes) + 1] break end end
+        elseif r.id == 8 then setThemeFxEnabled(not fxOn)
+        elseif r.id == 9 then uiStore.animBoot = not uiStore.animBoot
+        elseif r.id == 10 then uiStore.bootOnReopen = not uiStore.bootOnReopen
+        elseif r.id == 11 then setBootLinkedToTheme(not isBootLinked)
+        elseif r.id == 12 then uiStore.showLiveStrip = not uiStore.showLiveStrip
+        end
+      end
       curY = curY + rowH
     end
-    maxScrollY = math.max(0, (curY + scrollY) - (y0 + 6 + listH))
-    ui.popClipRect()
 
-    local botY = y0 + h - 22
-    ui.drawLine(vec2(x0 + 4, botY - 4), vec2(x0 + w - 4, botY - 4), t.btnBorder, 1.0)
-    ui.setCursor(vec2(x0 + 8, botY))
-    ui.textColored("[X] Change", t.textMuted)
-    if drawBtn(vec2(x0 + w - 230, botY - 2), vec2(74, 20), "Play Boot", false, "small") then
+    curY = curY + 4
+    local hW = math.floor((sw - gap) / 2)
+    if drawBtn(vec2(sx, curY), vec2(hW, 24), "Play Boot Sequence", false, "small") then
       animState.previewBootStyle = nil
       animState.bootReturnPage = "options"
       animState.bootTimer = 0
       animState.bootDur = nextBootDuration()
     end
-    if drawBtn(vec2(x0 + w - 152, botY - 2), vec2(62, 20), "Reset", false, "small") then
+    if drawBtn(vec2(sx + hW + gap, curY), vec2(sw - hW - gap, 24), "Reset Style & Layout", false, "small") then
       winPos, winWidth, customWinH, telWinPos = vec2(30, 180), 520, 0, vec2(564, 180)
       uiStore.winX, uiStore.winY, uiStore.winW, uiStore.winH, uiStore.extraH = 30, 180, 520, 0, 0
       uiStore.telX, uiStore.telY = 564, 180
@@ -3922,10 +3923,14 @@ THEME_RENDERERS.sony = {
       uiStore.bgAlpha, uiStore.cornerRadius = 0.88, -1
       uiStore.uiScale, uiStore.timerSize = 1.0, "medium"
     end
-    if drawBtn(vec2(x0 + w - 86, botY - 2), vec2(82, 20), "[O] Back", true, "small") then
+    curY = curY + 30
+    if drawBtn(vec2(sx, curY), vec2(sw, btnH), "[O] Back to BIOS Browser", true, "main") then
       navigateToPage("menu")
     end
     popFontStyle()
+
+    maxScrollY = math.max(0, (curY + btnH + 8 + scrollY) - viewTop - viewH)
+    ui.popClipRect()
     drawPageChrome(winSize, t)
   end
 }
