@@ -3185,59 +3185,89 @@ THEME_RENDERERS.sony = {
     ui.drawRect(stPos, stPos + vec2(contentW, stripH), t.winBorder, 3, 1.2)
     ui.drawRectFilled(vec2(x0 + 2, y0 + 1), vec2(x0 + contentW - 2, y0 + 3), t.accent, 1)
 
-    -- Left Pod: PS2 Memory Card Save Slot with 3D Spinning Metallic Silver "GT" Emblem
+    -- Left Pod: PS2 64k-Demoscene 3D Flat-Shaded Crystal Polyhedron (Emotion Engine GS Tribute)
     local podW = math.max(82, stripH + 10)
     local podPos = vec2(x0 + 5, y0 + 5)
     local podEnd = vec2(x0 + podW, y0 + stripH - 5)
-    ui.drawRectFilled(podPos, podEnd, rgbm(0.008, 0.016, 0.052, 0.96), 2)
+    ui.drawRectFilled(podPos, podEnd, rgbm(0.006, 0.012, 0.042, 0.96), 2)
     ui.drawRect(podPos, podEnd, rgbm(0.26, 0.68, 1.00, 0.62), 2, 1.0)
-    -- Subtle PS2 Memory Card notched corner line
     ui.drawLine(vec2(podEnd.x - 10, podPos.y), vec2(podEnd.x, podPos.y + 10), rgbm(0.26, 0.68, 1.00, 0.45), 1.0)
 
     local cC = ac.getCar(0)
     local spd = (cC and cC.speedKmh) or 0
-    local spinPhase = (timer or 0) * (1.8 + math.min(3.5, spd / 65.0))
-    local cosA = math.cos(spinPhase)
-    local absCos = math.abs(cosA)
-    local edgeThick = math.max(1.5, (1.0 - absCos) * 4.5)
-    local gCx = podPos.x + (podEnd.x - podPos.x) * 0.5
-    local gCy = podPos.y + (podEnd.y - podPos.y) * 0.5
-    local scX = math.max(0.08, absCos) * ((podEnd.x - podPos.x) * 0.34)
-    local scY = (podEnd.y - podPos.y) * 0.25
+    local rpm = (cC and cC.rpm) or 0
+    local lim = (cC and cC.rpmLimiter and cC.rpmLimiter > 0) and cC.rpmLimiter or 8000
+    local rpmFrac = math.max(0, math.min(1, rpm / lim))
+    local spinT = (timer or 0) * (1.35 + math.min(3.2, spd / 70.0))
+    local ax, ay, az = spinT * 0.85, spinT * 1.25, spinT * 0.45
+    local cx3, sx3 = math.cos(ax), math.sin(ax)
+    local cy3, sy3 = math.cos(ay), math.sin(ay)
+    local cz3, sz3 = math.cos(az), math.sin(az)
 
-    -- Brushed metallic silver shading (brighter when facing camera, darker edge-on)
-    local lum = 0.62 + 0.36 * absCos
-    local silverFace = rgbm(lum, lum * 1.02, lum * 1.06, 0.98)
-    local silverSpec = rgbm(0.96, 0.99, 1.00, 0.95)
-    local silverEdge = rgbm(0.24, 0.44, 0.72, 0.90)
+    local pCx = podPos.x + (podEnd.x - podPos.x) * 0.5
+    local pCy = podPos.y + (podEnd.y - podPos.y) * 0.5
+    local scaleR = math.min(podEnd.x - podPos.x, podEnd.y - podPos.y) * (0.36 + rpmFrac * 0.06)
 
-    -- 3D extrusion shadow offset
-    local offX = (cosA >= 0 and -1 or 1) * edgeThick
-    local function drawGtGlyphs(ox, oy, col, lw)
-      -- Stylized "G" on left half (-1.05 .. -0.10)
-      local gx0, gx1 = gCx + ox - scX * 1.02, gCx + ox - scX * 0.12
-      local gy0, gy1 = gCy + oy - scY, gCy + oy + scY
-      local gMidY = gCy + oy + scY * 0.08
-      local gMidX = (gx0 + gx1) * 0.52
-      ui.drawLine(vec2(gx1, gy0), vec2(gx0 + scX * 0.12, gy0), col, lw)
-      ui.drawLine(vec2(gx0 + scX * 0.12, gy0), vec2(gx0, gCy + oy), col, lw)
-      ui.drawLine(vec2(gx0, gCy + oy), vec2(gx0 + scX * 0.12, gy1), col, lw)
-      ui.drawLine(vec2(gx0 + scX * 0.12, gy1), vec2(gx1, gy1), col, lw)
-      ui.drawLine(vec2(gx1, gy1), vec2(gx1, gMidY), col, lw)
-      ui.drawLine(vec2(gx1, gMidY), vec2(gMidX, gMidY), col, lw)
+    -- Subtle radial Emotion Engine core halo behind polyhedron
+    ui.drawCircleFilled(vec2(pCx, pCy), scaleR * 1.05, rgbm(0.14, 0.46, 1.00, 0.16 + rpmFrac * 0.14), 18)
 
-      -- Stylized "T" on right half (+0.08 .. +1.05)
-      local tx0, tx1 = gCx + ox + scX * 0.08, gCx + ox + scX * 1.05
-      local tMidX = (tx0 + tx1) * 0.5
-      ui.drawLine(vec2(tx0, gy0), vec2(tx1, gy0), col, lw)
-      ui.drawLine(vec2(tMidX, gy0), vec2(tMidX - scX * 0.08, gy1), col, lw)
+    -- 6 vertices of a 3D elongated crystal octahedron
+    local rawVerts = {
+      {  0.0, -1.25,  0.0 }, -- 1: Top apex
+      {  0.0,  1.25,  0.0 }, -- 2: Bottom apex
+      {  0.95, 0.0,   0.0 }, -- 3: Right
+      {  0.0,  0.0,   0.95 }, -- 4: Front
+      { -0.95, 0.0,   0.0 }, -- 5: Left
+      {  0.0,  0.0,  -0.95 }  -- 6: Back
+    }
+    local proj = {}
+    for idx, v in ipairs(rawVerts) do
+      local x, y, z = v[1], v[2], v[3]
+      -- Rotate X
+      local y1 = y * cx3 - z * sx3
+      local z1 = y * sx3 + z * cx3
+      -- Rotate Y
+      local x2 = x * cy3 + z1 * sy3
+      local z2 = -x * sy3 + z1 * cy3
+      -- Rotate Z
+      local x3 = x2 * cz3 - y1 * sz3
+      local y3 = x2 * sz3 + y1 * cz3
+      local persp = 2.8 / (2.8 - z2)
+      proj[idx] = { x = pCx + x3 * scaleR * persp, y = pCy + y3 * scaleR * persp, z = z2, vx = x3, vy = y3, vz = z2 }
     end
 
-    local strokeW = math.max(1.8, (podEnd.y - podPos.y) * 0.055)
-    drawGtGlyphs(offX, 1.5, silverEdge, strokeW + 0.8)
-    drawGtGlyphs(0, 0, silverFace, strokeW)
-    if absCos > 0.45 then
-      drawGtGlyphs(0, -0.8, silverSpec, math.max(1.0, strokeW * 0.42))
+    -- 8 triangular faces (wound counter-clockwise outward)
+    local faces = {
+      { 1, 4, 3 }, { 1, 3, 6 }, { 1, 6, 5 }, { 1, 5, 4 },
+      { 2, 3, 4 }, { 2, 6, 3 }, { 2, 5, 6 }, { 2, 4, 5 }
+    }
+    for _, f in ipairs(faces) do
+      local p1, p2, p3 = proj[f[1]], proj[f[2]], proj[f[3]]
+      local ux, uy = p2.x - p1.x, p2.y - p1.y
+      local vx, vy = p3.x - p1.x, p3.y - p1.y
+      local crossZ = ux * vy - uy * vx
+      if crossZ > 0 then
+        -- Directional lighting from top-left-front
+        local nx = (p1.vx + p2.vx + p3.vx) / 3
+        local ny = (p1.vy + p2.vy + p3.vy) / 3
+        local nz = (p1.vz + p2.vz + p3.vz) / 3
+        local shade = math.max(0.18, math.min(1.0, (-nx * 0.45 - ny * 0.65 + nz * 0.60) * 0.55 + 0.52))
+        local fCol = rgbm(0.10 + shade * (0.48 + rpmFrac * 0.30), 0.34 + shade * 0.56, 0.78 + shade * 0.22, 0.86)
+        ui.pathClear()
+        ui.pathLineTo(vec2(p1.x, p1.y))
+        ui.pathLineTo(vec2(p2.x, p2.y))
+        ui.pathLineTo(vec2(p3.x, p3.y))
+        ui.pathFillConvex(fCol)
+        local edgeCol = rgbm(0.55 + shade * 0.45, 0.85 + shade * 0.15, 1.00, 0.75)
+        ui.drawLine(vec2(p1.x, p1.y), vec2(p2.x, p2.y), edgeCol, 1.0)
+        ui.drawLine(vec2(p2.x, p2.y), vec2(p3.x, p3.y), edgeCol, 1.0)
+        ui.drawLine(vec2(p3.x, p3.y), vec2(p1.x, p1.y), edgeCol, 1.0)
+      end
+    end
+    for _, pt in ipairs(proj) do
+      if pt.z > 0 then
+        ui.drawCircleFilled(vec2(pt.x, pt.y), 1.8, rgbm(0.92, 0.98, 1.00, 0.90), 8)
+      end
     end
 
     -- Right Side: Futuristic PS2 Chronometer + Emotion Engine Telemetry + 9 Crystal Splits
