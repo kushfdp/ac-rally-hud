@@ -3741,7 +3741,12 @@ local function drawLicenseViewerWindow()
 
   if not isSelf then
     local cmpClicked = drawBtn(vec2(pX, y1), vec2(math.floor(cW * 0.52), 22), licCompareMode and "[x] Comparing vs You" or "Compare vs You", licCompareMode, "small")
-    if cmpClicked then licCompareMode = not licCompareMode end
+    if cmpClicked then
+      licCompareMode = not licCompareMode
+      if licCompareMode and not myCachedProf then
+        if profCooldown <= 0 then profCooldown = 1.6; ac.sendChatMessage("!prof|" .. myName) else queuedProfReq = myName end
+      end
+    end
     local frNow = isFriendDriver(p.driver)
     if drawBtn(vec2(pX + math.floor(cW * 0.54), y1), vec2(cW - math.floor(cW * 0.54), 22), frNow and "★ Friend (Remove)" or "+ Add Friend", frNow, "small") then
       toggleFriendDriver(p.driver)
