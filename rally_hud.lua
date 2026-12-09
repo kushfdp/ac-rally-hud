@@ -9244,9 +9244,7 @@ if #currentList == 0 then
     end
   end
 
-  local br = winPos + winSize
-  ui.drawLine(br - vec2(12, 3), br - vec2(3, 12), t.textMuted, 1.5)
-  ui.drawLine(br - vec2(7, 3), br - vec2(3, 7), t.textMuted, 1.5)
+  drawPageChrome(winSize, t)
   drawTelemetryWindow()
   drawLicenseViewerWindow()
   drawAppPopoutWindow(frameDt)
