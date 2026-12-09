@@ -198,13 +198,13 @@ local function getSavedProfileStamp()
   return string.match(uiStore.finishSpMap or "", "_pstamp=(%d+)") or "00000000"
 end
 
-local function setSavedProfileStamp(st)
+function pfpState.setStamp(st)
   if not st or st == "" then return end
   local cleaned = string.gsub(uiStore.finishSpMap or "", "_pstamp=[^;]*;?", "")
   uiStore.finishSpMap = cleaned .. "_pstamp=" .. st .. ";"
 end
 
-local function enqueueSocialCmd(pkt)
+function pfpState.enqueue(pkt)
   if not pkt or pkt == "" or #pkt > 190 then return end
   pfpState.outQueue = pfpState.outQueue or {}
   for _, existing in ipairs(pfpState.outQueue) do
@@ -216,8 +216,8 @@ end
 local function pushMyProfileToServer(forceBoth)
   local av = sanitizeImgurUrl(getSavedCustomPfp()) or ""
   local qt = string.sub(string.gsub(getSavedCustomQuote(), "[;|%c]", ""), 1, 42)
-  if forceBoth or av ~= "" then enqueueSocialCmd("!setpfp|" .. av) end
-  if forceBoth or qt ~= "" then enqueueSocialCmd("!setquote|" .. qt) end
+  if forceBoth or av ~= "" then pfpState.enqueue("!setpfp|" .. av) end
+  if forceBoth or qt ~= "" then pfpState.enqueue("!setquote|" .. qt) end
   pfpState.pushedThisSession = true
 end
 
@@ -1814,14 +1814,14 @@ local function onChatHud(message, sender)
         if lowKey == myLow then
           local myLocalStamp = getSavedProfileStamp()
           if pfpState.awaitingSaveStamp and srvStamp ~= "00000000" then
-            setSavedProfileStamp(srvStamp)
+            pfpState.setStamp(srvStamp)
             if not pfpState.outQueue or #pfpState.outQueue == 0 then
               pfpState.awaitingSaveStamp = false
             end
           elseif not pfpState.pushedThisSession and (srvStamp == "00000000" or srvStamp ~= myLocalStamp) and (getSavedCustomPfp() or getSavedCustomQuote() ~= "") then
             pushMyProfileToServer(false)
           elseif srvStamp ~= "00000000" then
-            setSavedProfileStamp(srvStamp)
+            pfpState.setStamp(srvStamp)
           end
         else
           local cached = profByDriver[lowKey]
@@ -7038,7 +7038,7 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
   -- Check server DDMMHHMM stamp once upon entering SOCIAL via single-lane queue
   if not pfpState.socialStampChecked then
     pfpState.socialStampChecked = true
-    enqueueSocialCmd("!profchk|" .. myName)
+    pfpState.enqueue("!profchk|" .. myName)
   end
   if not myProf.isServerSynced or ((timer or 0) - (myProf.fetchedAt or 0)) >= 25.0 then
     requestDriverProfile(myName, false)
