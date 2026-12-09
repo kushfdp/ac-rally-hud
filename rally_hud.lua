@@ -1819,8 +1819,12 @@ THEME_RENDERERS.wrc_dark = {
   launchBar = function(barPos, barSize, smallLineH, t)
     local x0, y0, x1, y1 = barPos.x, barPos.y, barPos.x + barSize.x, barPos.y + barSize.y
     local textY = y0 + math.max(2, math.floor((barSize.y - smallLineH) * 0.5))
+    local cC = ac.getCar(0)
+    local sp = cC and cC.splinePosition or 0
+    local delta = signedSplineDelta(sp, targetStartSp or 0)
+    local inZone = math.abs(delta) <= (startTolerance or 0.0045)
+
     ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, 2)
-    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + 3, y1), t.accent, 0)
     pushFontStyle("small")
     if armDesynced then
       ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, 2)
@@ -1836,23 +1840,23 @@ THEME_RENDERERS.wrc_dark = {
       ui.setCursor(vec2(x0 + 10, textY))
       ui.textColored(string.format("[HOLD] ENGAGING LAUNCH... %d%%", math.floor(pct * 100)), rgbm(1, 0.96, 0.88, 1))
     else
-      local cC = ac.getCar(0)
-      local sp = cC and cC.splinePosition or 0
-      local delta = signedSplineDelta(sp, targetStartSp or 0)
-      local inZone = math.abs(delta) <= (startTolerance or 0.0045)
       ui.setCursor(vec2(x0 + 10, textY))
       ui.textColored(inZone and "START BOX: IN POSITION (Hold Handbrake 1.5s)" or string.format("START GATE: sp %.3f -> %.3f", sp, targetStartSp or 0), inZone and t.accent or t.textMuted)
-      local gW = 74
-      local gx0 = x1 - gW - 8
-      local gyMid = y0 + math.floor(barSize.y * 0.5)
-      ui.drawLine(vec2(gx0, gyMid), vec2(gx0 + gW, gyMid), t.btnBorder, 1.2)
-      ui.drawLine(vec2(gx0 + math.floor(gW * 0.5), gyMid - 4), vec2(gx0 + math.floor(gW * 0.5), gyMid + 4), t.accent, 1.5)
-      local normD = math.max(-1, math.min(1, delta / 0.025))
-      local dotX = gx0 + math.floor(gW * 0.5 + normD * (gW * 0.45))
-      ui.drawCircleFilled(vec2(dotX, gyMid), 3.2, inZone and t.gainText or t.accent, 10)
     end
     popFontStyle()
+
+    -- Always-on-top left accent bar & right-side start-gate radar
+    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + 3, y1), t.accent, 0)
+    local gW = 74
+    local gx0 = x1 - gW - 8
+    local gyMid = y0 + math.floor(barSize.y * 0.5)
+    ui.drawLine(vec2(gx0, gyMid), vec2(gx0 + gW, gyMid), t.btnBorder, 1.2)
+    ui.drawLine(vec2(gx0 + math.floor(gW * 0.5), gyMid - 4), vec2(gx0 + math.floor(gW * 0.5), gyMid + 4), t.accent, 1.5)
+    local normD = math.max(-1, math.min(1, delta / 0.025))
+    local dotX = gx0 + math.floor(gW * 0.5 + normD * (gW * 0.45))
+    ui.drawCircleFilled(vec2(dotX, gyMid), 3.2, inZone and t.gainText or t.accent, 10)
   end,
+  
   timerStrip = function(stPos, contentW, tSizeMode, t)
     local liveMs = telRec.active and (ac.getCar(0) and ac.getCar(0).lapTimeMs or (telRec.runElapsed * 1000)) or lastRunTimeMs
     local stateLbl = telRec.active and "RUN" or (telRec.finishedRun and "END" or "STBY")
@@ -2332,14 +2336,10 @@ THEME_RENDERERS.alpine = {
     local x0, y0, x1, y1 = barPos.x, barPos.y, barPos.x + barSize.x, barPos.y + barSize.y
     local textY = y0 + math.max(2, math.floor((barSize.y - smallLineH) * 0.5))
     local alpAmb = rgbm(1.00, 0.62, 0.14, 1.0)
+    local okM, media = pcall(function() return ac.currentlyPlaying and ac.currentlyPlaying() end)
+    local hasMedia = okM and media and media.isPlaying and (media.title or "") ~= ""
+
     ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, 3)
-    ui.drawRect(barPos, barPos + barSize, t.btnBorder, 3, 1.0)
-    ui.pathClear()
-    ui.pathLineTo(vec2(x0 + 3, y0 + 2))
-    ui.pathLineTo(vec2(x0 + 10, y0 + 2))
-    ui.pathLineTo(vec2(x0 + 7, y1 - 2))
-    ui.pathLineTo(vec2(x0, y1 - 2))
-    ui.pathFillConvex(alpAmb)
     pushFontStyle("small")
     if armDesynced then
       ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, 3)
@@ -2355,24 +2355,32 @@ THEME_RENDERERS.alpine = {
       ui.setCursor(vec2(x0 + 14, textY))
       ui.textColored(string.format("LOCKING TRK 01... %d%%", math.floor(pct * 100)), rgbm(1, 0.96, 0.88, 1))
     else
-      local okM, media = pcall(function() return ac.currentlyPlaying and ac.currentlyPlaying() end)
       local cC = ac.getCar(0)
       local sp = cC and cC.splinePosition or 0
       local inZone = math.abs(signedSplineDelta(sp, targetStartSp or 0)) <= (startTolerance or 0.0045)
-      if okM and media and media.isPlaying and (media.title or "") ~= "" then
+      if hasMedia then
         local song = ((media.artist and media.artist ~= "") and (media.artist .. " - ") or "") .. media.title
         if #song > 34 then song = string.sub(song, 1, 32) .. ".." end
         ui.setCursor(vec2(x0 + 14, textY))
         ui.textColored("CD/MEDIA: " .. song, t.accent)
-        local pFrac = math.max(0, math.min(1, media.trackProgress or 0))
-        ui.drawRectFilled(vec2(x1 - 68, y0 + 6), vec2(x1 - 8, y1 - 6), t.btnBg, 1)
-        ui.drawRectFilled(vec2(x1 - 68, y0 + 6), vec2(x1 - 68 + math.floor(60 * pFrac), y1 - 6), alpAmb, 1)
       else
         ui.setCursor(vec2(x0 + 14, textY))
         ui.textColored(inZone and "TRK 01: START BOX (Hold Handbrake 1.5s)" or string.format("NAV POS: %.3f // TGT: %.3f", sp, targetStartSp or 0), inZone and t.accent or t.textMuted)
       end
     end
     popFontStyle()
+
+    -- Always-on-top border, amber slant & media progress bar
+    ui.drawRect(barPos, barPos + barSize, t.btnBorder, 3, 1.0)
+    ui.pathClear()
+    ui.pathLineTo(vec2(x0 + 3, y0 + 2)); ui.pathLineTo(vec2(x0 + 10, y0 + 2))
+    ui.pathLineTo(vec2(x0 + 7, y1 - 2)); ui.pathLineTo(vec2(x0, y1 - 2))
+    ui.pathFillConvex(alpAmb)
+    if hasMedia then
+      local pFrac = math.max(0, math.min(1, media.trackProgress or 0))
+      ui.drawRectFilled(vec2(x1 - 68, y0 + 6), vec2(x1 - 8, y1 - 6), t.btnBg, 1)
+      ui.drawRectFilled(vec2(x1 - 68, y0 + 6), vec2(x1 - 68 + math.floor(60 * pFrac), y1 - 6), alpAmb, 1)
+    end
   end,
   timerStrip = function(stPos, contentW, tSizeMode, t)
     local liveMs = telRec.active and (ac.getCar(0) and ac.getCar(0).lapTimeMs or (telRec.runElapsed * 1000)) or lastRunTimeMs
@@ -3102,8 +3110,9 @@ THEME_RENDERERS.motec = {
     local x0, y0, x1, y1 = barPos.x, barPos.y, barPos.x + barSize.x, barPos.y + barSize.y
     local textY = y0 + math.max(2, math.floor((barSize.y - smallLineH) * 0.5))
     local lcdDim = rgbm(0.16, 0.26, 0.08, 0.85)
+    local cC = ac.getCar(0)
+
     ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, 1)
-    ui.drawRect(barPos, barPos + barSize, lcdDim, 1, 1.0)
     pushFontStyle("small")
     if armDesynced then
       ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, 1)
@@ -3119,10 +3128,8 @@ THEME_RENDERERS.motec = {
       ui.setCursor(vec2(x0 + 8, textY))
       ui.textColored(string.format("ZEROING LAUNCH... %d%%", math.floor(pct * 100)), rgbm(1, 0.96, 0.88, 1))
     else
-      local cC = ac.getCar(0)
       local sp = cC and cC.splinePosition or 0
       local inZone = math.abs(signedSplineDelta(sp, targetStartSp or 0)) <= (startTolerance or 0.0045)
-      -- Exclusive MoTeC Engineer Readout: Tire Core Temp + Fuel Remaining
       local tSum = 0
       if cC and cC.wheels then
         for w = 0, 3 do tSum = tSum + ((cC.wheels[w] and cC.wheels[w].tyreCoreTemperature) or 0) end
@@ -3134,16 +3141,21 @@ THEME_RENDERERS.motec = {
       local tCol = (avgT > 105) and rgbm(1.0, 0.30, 0.22, 1.0) or ((avgT < 50 and avgT > 0) and rgbm(0.38, 0.84, 1.0, 1.0) or (inZone and t.accent or t.textPrimary))
       ui.setCursor(vec2(x0 + 8, textY))
       ui.textColored(leftStr, tCol)
-      -- Live TPS / BRK dual mini-bars on the right
-      local gas, brk = (cC and cC.gas) or 0, (cC and cC.brake) or 0
-      local bx0 = x1 - 76
-      ui.drawRect(vec2(bx0, y0 + 4), vec2(bx0 + 34, y1 - 4), lcdDim, 0, 1)
-      ui.drawRectFilled(vec2(bx0 + 1, y0 + 5), vec2(bx0 + 1 + math.floor(32 * gas), y1 - 5), t.accent, 0)
-      ui.drawRect(vec2(bx0 + 38, y0 + 4), vec2(bx0 + 72, y1 - 4), lcdDim, 0, 1)
-      ui.drawRectFilled(vec2(bx0 + 39, y0 + 5), vec2(bx0 + 39 + math.floor(32 * brk), y1 - 5), rgbm(1.0, 0.26, 0.20, 1.0), 0)
     end
     popFontStyle()
+
+    -- Always-on-top border & live TPS/BRK dual mini-bars
+    ui.drawRect(barPos, barPos + barSize, lcdDim, 1, 1.0)
+    local gas, brk = (cC and cC.gas) or 0, (cC and cC.brake) or 0
+    local bx0 = x1 - 76
+    ui.drawRectFilled(vec2(bx0, y0 + 4), vec2(bx0 + 34, y1 - 4), t.btnBg, 0)
+    ui.drawRect(vec2(bx0, y0 + 4), vec2(bx0 + 34, y1 - 4), lcdDim, 0, 1)
+    ui.drawRectFilled(vec2(bx0 + 1, y0 + 5), vec2(bx0 + 1 + math.floor(32 * gas), y1 - 5), t.accent, 0)
+    ui.drawRectFilled(vec2(bx0 + 38, y0 + 4), vec2(bx0 + 72, y1 - 4), t.btnBg, 0)
+    ui.drawRect(vec2(bx0 + 38, y0 + 4), vec2(bx0 + 72, y1 - 4), lcdDim, 0, 1)
+    ui.drawRectFilled(vec2(bx0 + 39, y0 + 5), vec2(bx0 + 39 + math.floor(32 * brk), y1 - 5), rgbm(1.0, 0.26, 0.20, 1.0), 0)
   end,
+  
   timerStrip = function(stPos, contentW, tSizeMode, t)
     local liveMs = telRec.active and (ac.getCar(0) and ac.getCar(0).lapTimeMs or (telRec.runElapsed * 1000)) or lastRunTimeMs
     local timeStr = formatLiveTimer(liveMs)
@@ -3455,12 +3467,14 @@ THEME_RENDERERS.hks = {
       ui.textColored("CAMP OSD", rgbm(0.16, 0.90, 0.96, 1.0))
     end
   end,
-  launchBar = function(barPos, barSize, smallLineH, t)
+    launchBar = function(barPos, barSize, smallLineH, t)
     local x0, y0, x1, y1 = barPos.x, barPos.y, barPos.x + barSize.x, barPos.y + barSize.y
     local textY = y0 + math.max(2, math.floor((barSize.y - smallLineH) * 0.5))
     local hksMag, hksCyn, hksLime = rgbm(0.92, 0.18, 0.52, 1.0), rgbm(0.16, 0.90, 0.96, 1.0), rgbm(0.74, 0.96, 0.20, 1.0)
+    local cC = ac.getCar(0)
+    local boost = (cC and cC.turboBoost) or 0
+
     ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, 2)
-    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + 3, y1), hksMag, 0)
     pushFontStyle("small")
     if armDesynced then
       ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, 2)
@@ -3476,23 +3490,24 @@ THEME_RENDERERS.hks = {
       ui.setCursor(vec2(x0 + 10, textY))
       ui.textColored(string.format("EVC LAUNCH HOLD... %d%%", math.floor(pct * 100)), rgbm(1, 0.96, 0.88, 1))
     else
-      local cC = ac.getCar(0)
       local sp = cC and cC.splinePosition or 0
       local inZone = math.abs(signedSplineDelta(sp, targetStartSp or 0)) <= (startTolerance or 0.0045)
-      local boost = (cC and cC.turboBoost) or 0
       local leftTxt = telRec.active and string.format("EVC BOOST: %.2f bar  |  TPS: %d%%", boost, math.floor(((cC and cC.gas) or 0) * 100))
         or (inZone and "START BOX: LOCKED (HB 1.5s)" or string.format("EVC BOOST: %.2f bar // SP %.3f", boost, sp))
       ui.setCursor(vec2(x0 + 10, textY))
       ui.textColored(leftTxt, (telRec.active or inZone) and hksLime or hksCyn)
-      local bPct = math.max(0, math.min(1, (boost > 0.01) and (boost / 2.2) or ((cC and cC.gas) or 0)))
-      local latG = (cC and cC.acceleration) and math.min(1, math.abs(cC.acceleration.x or 0) / 1.8) or 0
-      local bx0 = x1 - 76
-      ui.drawRectFilled(vec2(bx0, y0 + 5), vec2(bx0 + 34, y1 - 5), t.btnBg, 1)
-      ui.drawRectFilled(vec2(bx0, y0 + 5), vec2(bx0 + math.floor(34 * bPct), y1 - 5), hksCyn, 1)
-      ui.drawRectFilled(vec2(bx0 + 38, y0 + 5), vec2(bx0 + 72, y1 - 5), t.btnBg, 1)
-      ui.drawRectFilled(vec2(bx0 + 38, y0 + 5), vec2(bx0 + 38 + math.floor(34 * latG), y1 - 5), hksLime, 1)
     end
     popFontStyle()
+
+    -- Always-on-top magenta edge bar & live boost/lat-G twin meters
+    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + 3, y1), hksMag, 0)
+    local bPct = math.max(0, math.min(1, (boost > 0.01) and (boost / 2.2) or ((cC and cC.gas) or 0)))
+    local latG = (cC and cC.acceleration) and math.min(1, math.abs(cC.acceleration.x or 0) / 1.8) or 0
+    local bx0 = x1 - 76
+    ui.drawRectFilled(vec2(bx0, y0 + 5), vec2(bx0 + 34, y1 - 5), t.btnBg, 1)
+    ui.drawRectFilled(vec2(bx0, y0 + 5), vec2(bx0 + math.floor(34 * bPct), y1 - 5), hksCyn, 1)
+    ui.drawRectFilled(vec2(bx0 + 38, y0 + 5), vec2(bx0 + 72, y1 - 5), t.btnBg, 1)
+    ui.drawRectFilled(vec2(bx0 + 38, y0 + 5), vec2(bx0 + 38 + math.floor(34 * latG), y1 - 5), hksLime, 1)
   end,
     timerStrip = function(stPos, contentW, tSizeMode, t)
     local liveMs = telRec.active and (ac.getCar(0) and ac.getCar(0).lapTimeMs or (telRec.runElapsed * 1000)) or lastRunTimeMs
@@ -3861,40 +3876,42 @@ THEME_RENDERERS.defi = {
   launchBar = function(barPos, barSize, smallLineH, t)
     local x0, y0, x1, y1 = barPos.x, barPos.y, barPos.x + barSize.x, barPos.y + barSize.y
     local textY = y0 + math.max(2, math.floor((barSize.y - smallLineH) * 0.5))
+    local cC = ac.getCar(0)
+
     ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, 1)
-    ui.drawRect(barPos, barPos + barSize, t.btnBorder, 1, 1.0)
-    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + 3, y1), t.accent, 0)
     pushFontStyle("small")
+    local leftTxt, leftCol
     if armDesynced then
       ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, 1)
-      ui.setCursor(vec2(x0 + 9, textY))
-      ui.textColored("BUS ERR // RE-ARM AT START", rgbm(1, 0.95, 0.95, 1))
+      leftTxt, leftCol = "BUS ERR // RE-ARM AT START", rgbm(1, 0.95, 0.95, 1)
     elseif stageArmed then
       ui.drawRectFilled(barPos, barPos + barSize, serverConfirmedArm and t.armedBg or t.syncingBg, 1)
-      ui.setCursor(vec2(x0 + 9, textY))
-      ui.textColored(serverConfirmedArm and "DEFI-BUS: LAUNCH ARMED [OK]" or "DEFI-BUS: SYNCING NODE...", rgbm(0.95, 1, 0.96, 1))
+      leftTxt, leftCol = serverConfirmedArm and "DEFI-BUS: LAUNCH ARMED [OK]" or "DEFI-BUS: SYNCING NODE...", rgbm(0.95, 1, 0.96, 1)
     elseif holdTimer > 0 then
       local pct = math.min(1, holdTimer / armDuration)
       ui.drawRectFilled(barPos, vec2(x0 + barSize.x * pct, y1), t.syncingBg, 1)
-      ui.setCursor(vec2(x0 + 9, textY))
-      ui.textColored(string.format("LOCKING NODE 01... %d%%", math.floor(pct * 100)), rgbm(1, 0.96, 0.88, 1))
+      leftTxt, leftCol = string.format("LOCKING NODE 01... %d%%", math.floor(pct * 100)), rgbm(1, 0.96, 0.88, 1)
     else
-      local cC = ac.getCar(0)
       local sp = cC and cC.splinePosition or 0
       local inZone = math.abs(signedSplineDelta(sp, targetStartSp or 0)) <= (startTolerance or 0.0045)
-      local g = (cC and cC.gear) or 1
-      local gStr = (g == 0) and "R" or ((g == 1) and "N" or tostring(g - 1))
-      local spd = math.floor((cC and cC.speedKmh or 0) + 0.5)
-      local rpm = math.floor((cC and cC.rpm or 0) + 0.5)
-      local rTxt = string.format("G:%s | %03d km/h | %d rpm", gStr, spd, rpm)
-      local rW = ui.measureText(rTxt).x
-      local leftTxt = inZone and "START BOX: READY (HB 1.5s)" or string.format("SP: %.3f -> %.3f", sp, targetStartSp or 0)
-      ui.setCursor(vec2(x0 + 9, textY))
-      ui.textColored(leftTxt, inZone and t.accent or t.textMuted)
-      if (x0 + 18 + ui.measureText(leftTxt).x + rW) < x1 then
-        ui.setCursor(vec2(x1 - rW - 8, textY))
-        ui.textColored(rTxt, t.titleText)
-      end
+      leftTxt = inZone and "START BOX: READY (HB 1.5s)" or string.format("SP: %.3f -> %.3f", sp, targetStartSp or 0)
+      leftCol = inZone and t.accent or t.textMuted
+    end
+    ui.setCursor(vec2(x0 + 9, textY))
+    ui.textColored(leftTxt, leftCol)
+
+    -- Always-on-top border, orange bus marker & live Gear/Speed/RPM readout
+    ui.drawRect(barPos, barPos + barSize, t.btnBorder, 1, 1.0)
+    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + 3, y1), t.accent, 0)
+    local g = (cC and cC.gear) or 1
+    local gStr = (g == 0) and "R" or ((g == 1) and "N" or tostring(g - 1))
+    local spd = math.floor((cC and cC.speedKmh or 0) + 0.5)
+    local rpm = math.floor((cC and cC.rpm or 0) + 0.5)
+    local rTxt = string.format("G:%s | %03d km/h | %d rpm", gStr, spd, rpm)
+    local rW = ui.measureText(rTxt).x
+    if (x0 + 18 + ui.measureText(leftTxt).x + rW) < x1 then
+      ui.setCursor(vec2(x1 - rW - 8, textY))
+      ui.textColored(rTxt, t.titleText)
     end
     popFontStyle()
   end,
@@ -4212,15 +4229,9 @@ THEME_RENDERERS.apexi = {
   launchBar = function(barPos, barSize, smallLineH, t)
     local x0, y0, x1, y1 = barPos.x, barPos.y, barPos.x + barSize.x, barPos.y + barSize.y
     local textY = y0 + math.max(2, math.floor((barSize.y - smallLineH) * 0.5))
+    local cC = ac.getCar(0)
+
     ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, 2)
-    ui.drawRect(barPos, barPos + barSize, t.btnBorder, 2, 1.0)
-    -- Crimson angled speed wedge on left
-    ui.pathClear()
-    ui.pathLineTo(vec2(x0, y0))
-    ui.pathLineTo(vec2(x0 + 10, y0))
-    ui.pathLineTo(vec2(x0 + 5, y1))
-    ui.pathLineTo(vec2(x0, y1))
-    ui.pathFillConvex(t.accent)
     pushFontStyle("small")
     if armDesynced then
       ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, 2)
@@ -4236,19 +4247,26 @@ THEME_RENDERERS.apexi = {
       ui.setCursor(vec2(x0 + 14, textY))
       ui.textColored(string.format("ARMING SPRINT GATE... %d%%", math.floor(pct * 100)), rgbm(1, 0.96, 0.88, 1))
     else
-      local cC = ac.getCar(0)
       local sp = cC and cC.splinePosition or 0
       local inZone = math.abs(signedSplineDelta(sp, targetStartSp or 0)) <= (startTolerance or 0.0045)
       local zTxt = telRec.zeroTo100 and string.format("0-100: %.2fs", telRec.zeroTo100) or (inZone and "START BOX: READY (HB 1.5s)" or string.format("RSM // SP %.3f -> %.3f", sp, targetStartSp or 0))
       ui.setCursor(vec2(x0 + 14, textY))
       ui.textColored(zTxt, (telRec.zeroTo100 or inZone) and t.accent or t.textMuted)
-      local gVal = (cC and cC.acceleration) and math.min(2.5, math.sqrt((cC.acceleration.x or 0)^2 + (cC.acceleration.z or 0)^2)) or 0
-      local gStr = string.format("%.2fG", gVal)
-      ui.setCursor(vec2(x1 - ui.measureText(gStr).x - 8, textY))
-      ui.textColored(gStr, (gVal > 0.9) and t.accent or t.titleText)
     end
+
+    -- Always-on-top border, crimson speed-wedge & live G-force readout
+    ui.drawRect(barPos, barPos + barSize, t.btnBorder, 2, 1.0)
+    ui.pathClear()
+    ui.pathLineTo(vec2(x0, y0)); ui.pathLineTo(vec2(x0 + 10, y0))
+    ui.pathLineTo(vec2(x0 + 5, y1)); ui.pathLineTo(vec2(x0, y1))
+    ui.pathFillConvex(t.accent)
+    local gVal = (cC and cC.acceleration) and math.min(2.5, math.sqrt((cC.acceleration.x or 0)^2 + (cC.acceleration.z or 0)^2)) or 0
+    local gStr = string.format("%.2fG", gVal)
+    ui.setCursor(vec2(x1 - ui.measureText(gStr).x - 8, textY))
+    ui.textColored(gStr, (gVal > 0.9) and t.accent or t.titleText)
     popFontStyle()
   end,
+
   timerStrip = function(stPos, contentW, tSizeMode, t)
     local liveMs = telRec.active and (ac.getCar(0) and ac.getCar(0).lapTimeMs or (telRec.runElapsed * 1000)) or lastRunTimeMs
     local stateLbl = telRec.active and "LIVE" or (telRec.finishedRun and "PEAK" or "STBY")
@@ -4648,17 +4666,15 @@ THEME_RENDERERS.trip = {
     local x0, y0, x1, y1 = barPos.x, barPos.y, barPos.x + barSize.x, barPos.y + barSize.y
     local textY = y0 + math.max(2, math.floor((barSize.y - smallLineH) * 0.5))
     local stGlow = rgbm(1.00, 0.78, 0.30, 1.0)
-    ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, 2)
-    ui.drawRect(barPos, barPos + barSize, t.btnBorder, 2, 1.0)
-    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + 3, y1), t.accent, 0)
-    pushFontStyle("small")
     local cC = ac.getCar(0)
     local g = (cC and cC.gear) or 1
     local gStr = (g == 0) and "R" or ((g == 1) and "N" or tostring(g - 1))
     local spd = math.floor((cC and cC.speedKmh or 0) + 0.5)
     local rTxt = string.format("G:%s | %03d km/h", gStr, spd)
-    local rW = ui.measureText(rTxt).x
 
+    ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, 2)
+    pushFontStyle("small")
+    local rW = ui.measureText(rTxt).x
     if armDesynced then
       ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, 2)
       ui.setCursor(vec2(x0 + 9, textY))
@@ -4677,18 +4693,21 @@ THEME_RENDERERS.trip = {
       local avgKmh = (telRec.runElapsed > 0.5) and (((telRec.distMeters or 0) / telRec.runElapsed) * 3.6) or spd
       ui.setCursor(vec2(x0 + 9, textY))
       ui.textColored(string.format("DIST: %.2f km  |  AVG: %d km/h", kmCov, math.floor(avgKmh + 0.5)), stGlow)
-      ui.setCursor(vec2(x1 - rW - 8, textY))
-      ui.textColored(rTxt, t.titleText)
     else
       local sp = cC and cC.splinePosition or 0
       local inZone = math.abs(signedSplineDelta(sp, targetStartSp or 0)) <= (startTolerance or 0.0045)
       ui.setCursor(vec2(x0 + 9, textY))
       ui.textColored(inZone and "START LINE: READY (HB 1.5s)" or string.format("TRIP SP: %.3f // START %.3f", sp, targetStartSp or 0), inZone and t.accent or t.textMuted)
-      ui.setCursor(vec2(x1 - rW - 8, textY))
-      ui.textColored(rTxt, t.titleText)
     end
+
+    -- Always-on-top border, orange marker & live Gear/Speed readout
+    ui.drawRect(barPos, barPos + barSize, t.btnBorder, 2, 1.0)
+    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + 3, y1), t.accent, 0)
+    ui.setCursor(vec2(x1 - rW - 8, textY))
+    ui.textColored(rTxt, t.titleText)
     popFontStyle()
   end,
+
   timerStrip = function(stPos, contentW, tSizeMode, t)
     local liveMs = telRec.active and (ac.getCar(0) and ac.getCar(0).lapTimeMs or (telRec.runElapsed * 1000)) or lastRunTimeMs
     local stGlow = rgbm(1.00, 0.78, 0.30, 1.0)
@@ -5321,6 +5340,9 @@ THEME_RENDERERS.sony = {
   launchBar = function(barPos, barSize, smallLineH, t)
     local x0, y0, x1, y1 = barPos.x, barPos.y, barPos.x + barSize.x, barPos.y + barSize.y
     local textY = y0 + math.max(2, math.floor((barSize.y - smallLineH) * 0.5))
+    local cC = ac.getCar(0)
+
+    ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, 2)
     pushFontStyle("small")
     if armDesynced then
       ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, 2)
@@ -5334,40 +5356,37 @@ THEME_RENDERERS.sony = {
       ui.textColored(serverConfirmedArm and "EE LAUNCH GATE: ARMED - GO!" or "MEMCARD SYNC // ARMING...", rgbm(0.95, 1, 0.96, 1))
     elseif holdTimer > 0 then
       local pct = math.min(1, holdTimer / armDuration)
-      ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, 2)
       ui.drawRectFilled(barPos, vec2(x0 + barSize.x * pct, y1), t.syncingBg, 2)
       ui.drawRect(barPos, barPos + barSize, t.accent, 2, 1.0)
       ui.setCursor(vec2(x0 + 10, textY))
       ui.textColored(string.format("LOCKING OPTICAL GATE... %d%%", math.floor(pct * 100)), rgbm(1, 0.96, 0.88, 1))
     else
-      ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, 2)
       ui.drawRect(barPos, barPos + barSize, t.btnBorder, 2, 1.0)
-      ui.drawRectFilled(vec2(x0, y0), vec2(x0 + 3, y1), t.accent, 0)
-
-      local cC = ac.getCar(0)
       local sp = cC and cC.splinePosition or 0
       local delta = signedSplineDelta(sp, targetStartSp or 0)
       local inZone = math.abs(delta) <= (startTolerance or 0.0045)
       ui.setCursor(vec2(x0 + 10, textY))
       ui.textColored(inZone and "START GATE: LOCKED (Hold HB 1.5s)" or string.format("SECTOR POS: %.3f  //  GATE %.3f", sp, targetStartSp or 0), inZone and t.accent or t.textMuted)
-
-      -- Integrated PS2 Optical Disc & Throttle/Brake Vector Scope (only shown in standby state)
-      local discC = vec2(x1 - 14, y0 + math.floor(barSize.y * 0.5))
-      local discR = math.max(6, math.floor(barSize.y * 0.36))
-      ui.drawCircle(discC, discR, t.accent, 16, 1.1)
-      ui.drawCircle(discC, 2.2, t.titleText, 10, 1.0)
-      local spinAng = (timer or 0) * (telRec.active and 12.0 or 3.5)
-      ui.drawLine(discC + vec2(math.cos(spinAng) * 2.5, math.sin(spinAng) * 2.5), discC + vec2(math.cos(spinAng) * (discR - 1), math.sin(spinAng) * (discR - 1)), t.titleText, 1.3)
-
-      local gas, brk = (cC and cC.gas) or 0, (cC and cC.brake) or 0
-      local midX = x1 - 66
-      ui.drawRectFilled(vec2(midX - 32, y0 + 5), vec2(midX + 32, y1 - 5), t.btnBg, 1)
-      ui.drawRectFilled(vec2(midX - math.floor(31 * brk), y0 + 5), vec2(midX, y1 - 5), rgbm(0.98, 0.30, 0.38, 1.0), 0)
-      ui.drawRectFilled(vec2(midX + 1, y0 + 5), vec2(midX + 1 + math.floor(31 * gas), y1 - 5), t.accent, 0)
-      ui.drawLine(vec2(midX, y0 + 4), vec2(midX, y1 - 4), t.titleText, 1.1)
     end
     popFontStyle()
+
+    -- Always-on-top left accent bar, Throttle/Brake vector scope & spinning PS2 Optical Disc
+    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + 3, y1), t.accent, 0)
+    local discC = vec2(x1 - 14, y0 + math.floor(barSize.y * 0.5))
+    local discR = math.max(6, math.floor(barSize.y * 0.36))
+    ui.drawCircle(discC, discR, t.accent, 16, 1.1)
+    ui.drawCircle(discC, 2.2, t.titleText, 10, 1.0)
+    local spinAng = (timer or 0) * (telRec.active and 12.0 or 3.5)
+    ui.drawLine(discC + vec2(math.cos(spinAng) * 2.5, math.sin(spinAng) * 2.5), discC + vec2(math.cos(spinAng) * (discR - 1), math.sin(spinAng) * (discR - 1)), t.titleText, 1.3)
+
+    local gas, brk = (cC and cC.gas) or 0, (cC and cC.brake) or 0
+    local midX = x1 - 66
+    ui.drawRectFilled(vec2(midX - 32, y0 + 5), vec2(midX + 32, y1 - 5), t.btnBg, 1)
+    ui.drawRectFilled(vec2(midX - math.floor(31 * brk), y0 + 5), vec2(midX, y1 - 5), rgbm(0.98, 0.30, 0.38, 1.0), 0)
+    ui.drawRectFilled(vec2(midX + 1, y0 + 5), vec2(midX + 1 + math.floor(31 * gas), y1 - 5), t.accent, 0)
+    ui.drawLine(vec2(midX, y0 + 4), vec2(midX, y1 - 4), t.titleText, 1.1)
   end,
+
   timerStrip = function(stPos, contentW, tSizeMode, t)
     local liveMs = telRec.active and (ac.getCar(0) and ac.getCar(0).lapTimeMs or (telRec.runElapsed * 1000)) or lastRunTimeMs
     local stateLbl = telRec.active and "EE-LIVE" or (telRec.finishedRun and "MEM-SAVED" or "STANDBY")
