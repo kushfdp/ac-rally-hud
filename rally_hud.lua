@@ -6297,7 +6297,9 @@ local function navigateToPage(pageId)
   closeAllMenus()
   if activePage == "social" then
     pfpState.socialLoadTimer = 0
-    pfpState.socialLoadDur = 1.65 + math.random() * 0.85
+    pfpState.socialLoadDur = 1.70 + math.random() * 2.30
+    pfpState.socialStall1 = 0.22 + math.random() * 0.22
+    pfpState.socialStall2 = 0.58 + math.random() * 0.22
     pfpState.socialStampChecked = false
   end
 end
@@ -6982,28 +6984,51 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
     requestDriverProfile(myName, false)
   end
 
-  -- Old-school 56k dial-up webpage progressive loading screen
+  -- Old-school IE 5.0 / 56k dial-up webpage progressive loading screen (1.7s - 4.0s master timer)
   local dtSoc = (ac.getDeltaT and ac.getDeltaT()) or 0.016
   pfpState.socialLoadTimer = (pfpState.socialLoadTimer or 99) + dtSoc
-  local socDur = pfpState.socialLoadDur or 1.9
+  local socDur = pfpState.socialLoadDur or 2.6
   if pfpState.socialLoadTimer < socDur then
-    local p = math.min(1, pfpState.socialLoadTimer / socDur)
+    local rawP = math.min(1, pfpState.socialLoadTimer / socDur)
+    local s1 = pfpState.socialStall1 or 0.30
+    local s2 = pfpState.socialStall2 or 0.68
+    local w1, w2 = 0.14, 0.16
+
+    -- Piecewise burst-and-hang curve driven strictly by master rawP
+    local prog
+    if rawP < s1 then
+      prog = (rawP / s1) * 0.34
+    elseif rawP < s1 + w1 then
+      prog = 0.34 + ((rawP - s1) / w1) * 0.02
+    elseif rawP < s2 then
+      prog = 0.36 + ((rawP - (s1 + w1)) / math.max(0.05, s2 - (s1 + w1))) * 0.42
+    elseif rawP < s2 + w2 then
+      prog = 0.78 + ((rawP - s2) / w2) * 0.03
+    else
+      prog = 0.81 + ((rawP - (s2 + w2)) / math.max(0.04, 1.0 - (s2 + w2))) * 0.19
+    end
+    prog = math.max(0, math.min(1, prog))
+
+    -- Quantize into 14 discrete scanline chunks so the wireframe loads in choppy dial-up bursts
+    local steppedProg = (rawP >= 0.96) and 1.0 or (math.floor(prog * 14) / 14)
+    local pctInt = math.floor(prog * 100 + 0.5)
+
     local bx, by, bw, bh = winPos.x + 12, viewTop + 4, winWidth - 24, viewH - 12
     local barRad = math.max(0, t.radius - 2)
     ui.drawRectFilled(vec2(bx, by), vec2(bx + bw, by + bh), t.cardBg, barRad)
     ui.drawRect(vec2(bx, by), vec2(bx + bw, by + bh), t.winBorder, barRad, 1.1)
 
-    -- Retro Browser Address Bar
+    -- Retro IE Address Bar
     ui.drawRectFilled(vec2(bx + 8, by + 8), vec2(bx + bw - 8, by + 30), t.btnBg, 2)
     ui.drawRect(vec2(bx + 8, by + 8), vec2(bx + bw - 8, by + 30), t.btnBorder, 2, 1.0)
     pushFontStyle("small")
     ui.setCursor(vec2(bx + 14, by + 13))
-    ui.textColored("http://paddock.race-net", t.accent)
+    ui.textColored("Address:  http://paddock.race-net", t.accent)
 
-    -- Progressive Top-to-Bottom Skeleton Page Wireframe Reveal
+    -- Stuttery Top-to-Bottom Skeleton Page Wireframe Reveal
     local bodyTop = by + 38
     local bodyH = bh - 68
-    local revealH = math.floor(bodyH * p)
+    local revealH = math.floor(bodyH * steppedProg)
     ui.pushClipRect(vec2(bx + 8, bodyTop), vec2(bx + bw - 8, bodyTop + revealH), true)
     ui.drawRectFilled(vec2(bx + 12, bodyTop + 4), vec2(bx + 68, bodyTop + 60), t.btnBg, 2)
     ui.drawRect(vec2(bx + 12, bodyTop + 4), vec2(bx + 68, bodyTop + 60), t.accent, 2, 1.0)
@@ -7021,20 +7046,35 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
     end
     ui.popClipRect()
 
-    -- Retro Browser Bottom Status Bar + Segmented Progress Meter
+    -- Authentic Internet Explorer Status Bar + Segmented Progress Meter
     local stY = by + bh - 24
     ui.drawLine(vec2(bx + 4, stY - 3), vec2(bx + bw - 4, stY - 3), t.btnBorder, 1.0)
-    local phaseTxt = (p < 0.30) and "Connecting to paddock.race-net (56.6k)..."
-      or ((p < 0.65) and ("Syncing stamp [" .. getSavedProfileStamp() .. "] & headers...")
-      or ((p < 0.90) and "Downloading driver license blocks..."
-      or "Document: Done."))
+    local itemsLeft = math.max(0, 6 - math.floor(prog * 6))
+    local phaseTxt
+    if rawP < s1 * 0.55 then
+      phaseTxt = "Opening page http://paddock.race-net..."
+    elseif rawP < s1 + w1 then
+      phaseTxt = string.format("Web site found. Waiting for reply... (%d%%)", pctInt)
+    elseif rawP < s2 then
+      phaseTxt = string.format("(%d items remaining) Downloading picture avatar_drv.jpg...", itemsLeft)
+    elseif rawP < s2 + w2 then
+      phaseTxt = string.format("(%d items remaining) Reading table paddock_roster.htm... (%d%%)", itemsLeft, pctInt)
+    elseif rawP < 0.94 then
+      phaseTxt = string.format("(1 item remaining) Downloading license_card.gif... (%d%%)", pctInt)
+    else
+      phaseTxt = "Done"
+    end
     ui.setCursor(vec2(bx + 10, stY))
     ui.textColored(phaseTxt, t.textMuted)
 
-    local mW = 110
+    local mW = 114
     local mx0 = bx + bw - mW - 10
     ui.drawRect(vec2(mx0, stY + 2), vec2(mx0 + mW, stY + 13), t.btnBorder, 1, 1.0)
-    ui.drawRectFilled(vec2(mx0 + 2, stY + 4), vec2(mx0 + 2 + math.floor((mW - 4) * p), stY + 11), t.accent, 0)
+    local fillW = math.floor((mW - 4) * prog)
+    for seg = 0, fillW - 1, 6 do
+      local segEnd = math.min(fillW, seg + 4)
+      ui.drawRectFilled(vec2(mx0 + 2 + seg, stY + 4), vec2(mx0 + 2 + segEnd, stY + 11), t.accent, 0)
+    end
     popFontStyle()
     drawPageChrome(winSize, t)
     return
