@@ -1326,7 +1326,7 @@ local function updateHud(dt)
     lastStatKey = q.key
     statCooldown = 1.6
     pendingInspectMeta = q.meta
-    queueClientCmd("!stat|" .. q.key, true)
+    pfpState.queueCmd("!stat|" .. q.key, true)
   end
   if profCooldown > 0 then
     profCooldown = profCooldown - dt
@@ -1850,6 +1850,8 @@ local function onChatHud(message, sender)
         hasLaunched = false
         holdTimer = 0
       end
+    elseif cmd == "ADMIN" then
+      pfpState.isServerAdmin = (string.match(payload, "^ADMIN|(%d)$") == "1")
     end
     return true
   end
@@ -6575,7 +6577,7 @@ local function requestDriverProfile(driverName, forceRefresh)
     return
   end
   pfpState.lastReqAt[lowKey] = nowT
-  queueClientCmd("!prof|" .. driverName, false)
+  pfpState.queueCmd("!prof|" .. driverName, false)
 end
 
 local function drawAvatarBox(pos, sz, avUrl, isZoomed, hoverAlphaKey, inBounds, t)
@@ -8799,7 +8801,16 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
   ui.textColored(activeTitleTxt, t.accent)
   popFontStyle()
 
-  ui.setCursor(vec2(winPos.x + 20 + activeTitleM.x, winPos.y + math.max(7, math.floor((hdrH - smallLineH) * 0.5))))
+    local verY = winPos.y + math.max(7, math.floor((hdrH - smallLineH) * 0.5))
+  ui.setCursor(vec2(winPos.x + 20 + activeTitleM.x, verY))
+  pushFontStyle("small")
+  ui.textColored(HUD_VERSION, t.textMuted)
+  if pfpState.isServerAdmin then
+    ui.setCursor(vec2(winPos.x + 26 + activeTitleM.x + ui.measureText(HUD_VERSION).x, verY))
+    ui.textColored("[ADM]", rgbm(t.accent.r, t.accent.g, t.accent.b, 0.85))
+  end
+  popFontStyle()
+ math.max(7, math.floor((hdrH - smallLineH) * 0.5))))
   pushFontStyle("small")
   ui.textColored(HUD_VERSION, t.textMuted)
   popFontStyle()
@@ -8834,7 +8845,7 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     end
   end
   pushFontStyle("small")
-  local verEndX = winPos.x + 24 + activeTitleM.x + ui.measureText(HUD_VERSION).x
+  local verEndX = winPos.x + 24 + activeTitleM.x + ui.measureText(HUD_VERSION).x + (pfpState.isServerAdmin and (ui.measureText("[ADM]").x + 6) or 0)
   local hintTxt = "(Open/Close HUD shortcut: Alt+L)"
   local hintW = ui.measureText(hintTxt).x
   local hintX = rightControlX - hintW - 8
@@ -9132,7 +9143,7 @@ if #currentList == 0 then
           lastStatKey = reqKey
           pendingInspectMeta = meta
           queuedStatReq = nil
-          queueClientCmd("!stat|" .. reqKey, true)
+          pfpState.queueCmd("!stat|" .. reqKey, true)
         end
       end
       local rowP = uiStore.animLb and math.max(0, math.min(1, (animState.lbReveal * 1.4) - (i - 1) * 0.06)) or 1.0
@@ -9260,6 +9271,7 @@ return {
   getDebug = function()
     return {
       armed = stageArmed,
+      isAdmin = pfpState.isServerAdmin or false,
       confirmed = serverConfirmedArm,
       desync = armDesynced,
       hold = holdTimer,
