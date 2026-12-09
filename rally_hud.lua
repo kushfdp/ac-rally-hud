@@ -64,7 +64,12 @@ local uiStore = ac.storage({
 })
 
 local function isBootLinkedToTheme()
-  return true
+  local m = string.match(uiStore.finishSpMap or "", "_bootLink=([01])")
+  return m ~= "0"
+end
+local function setBootLinkedToTheme(v)
+  local cleaned = string.gsub(uiStore.finishSpMap or "", "_bootLink=[01];?", "")
+  uiStore.finishSpMap = cleaned .. "_bootLink=" .. (v and "1" or "0") .. ";"
 end
 
 local function isThemeFxEnabled()
@@ -483,19 +488,27 @@ local FONTS = {
 local FONT_PRESETS = FONTS
 
 local activeThemeCache = {}
+local lastThemeCacheKey = ""
 local function getTheme()
-  local base = THEMES[uiStore.themeId] or THEMES.wrc_dark
+  local tid = uiStore.themeId or "wrc_dark"
+  local aIdx = uiStore.accentIdx or 0
+  local op = math.max(0.10, math.min(1.0, uiStore.bgAlpha ~= nil and uiStore.bgAlpha or ((uiStore.bgOpacity or 88) / 100.0)))
+  local cRad = uiStore.cornerRadius ~= nil and uiStore.cornerRadius or -1
+  local cacheKey = tid .. "|" .. aIdx .. "|" .. string.format("%.2f", op) .. "|" .. cRad
+  if cacheKey == lastThemeCacheKey then return activeThemeCache end
+  lastThemeCacheKey = cacheKey
+
+  local base = THEMES[tid] or THEMES.wrc_dark
   for k, v in pairs(base) do activeThemeCache[k] = v end
-  local sw = ACCENT_SWATCHES[(uiStore.accentIdx or 0) + 1]
+  local sw = ACCENT_SWATCHES[aIdx + 1]
   if sw and sw.col then
     activeThemeCache.accent = sw.col
     activeThemeCache.accentSoft = rgbm(sw.col.r, sw.col.g, sw.col.b, 0.18)
   end
-  local op = math.max(0.10, math.min(1.0, uiStore.bgAlpha ~= nil and uiStore.bgAlpha or ((uiStore.bgOpacity or 88) / 100.0)))
   activeThemeCache.winBg = rgbm(base.winBg.r, base.winBg.g, base.winBg.b, op)
-  if uiStore.cornerRadius ~= nil and uiStore.cornerRadius >= 0 then
-    activeThemeCache.radius = uiStore.cornerRadius
-    activeThemeCache.cardRadius = math.max(0, uiStore.cornerRadius - 2)
+  if cRad >= 0 then
+    activeThemeCache.radius = cRad
+    activeThemeCache.cardRadius = math.max(0, cRad - 2)
   end
   activeThemeCache.textMain = activeThemeCache.textPrimary
   activeThemeCache.cardTitle = activeThemeCache.accent
@@ -935,9 +948,13 @@ local function prettifyCarId(id)
   return string.gsub(" " .. s, "%s%l", string.upper):sub(2)
 end
 
+local lastCarNamesRefresh, lastCarNamesCount = -10, -1
 local function refreshCarNames()
   local sim = ac.getSim()
   if not sim then return end
+  if sim.carsCount == lastCarNamesCount and (timer - lastCarNamesRefresh) < 2.0 then return end
+  lastCarNamesCount = sim.carsCount
+  lastCarNamesRefresh = timer
   for i = 0, sim.carsCount - 1 do
     local cid = ac.getCarID(i)
     if cid and cid ~= "" then
@@ -978,7 +995,11 @@ local function getCarGroupLabel(id)
   return carGroups[string.lower(id)] or "Other"
 end
 
+local cachedGrpOrder, cachedByGrp, cachedGrpCount = nil, nil, -1
 local function getGroupedCars()
+  if cachedGrpOrder and cachedGrpCount == #carOrder then
+    return cachedGrpOrder, cachedByGrp
+  end
   local grpOrder, byGrp = {}, {}
   for _, cid in ipairs(carOrder) do
     local g = getCarGroupLabel(cid)
@@ -989,6 +1010,7 @@ local function getGroupedCars()
     table.insert(byGrp[g], cid)
   end
   table.sort(grpOrder)
+  cachedGrpOrder, cachedByGrp, cachedGrpCount = grpOrder, byGrp, #carOrder
   return grpOrder, byGrp
 end
 local function isHovered(x, y, w, h)
@@ -1060,7 +1082,7 @@ local function drawBtn(pos, sz, lbl, act, role)
   local fW = math.max(sz.x, math.ceil(m.x) + 16)
   local fH = math.max(sz.y, math.ceil(m.y) + 8)
   local hov = isHovered(pos.x, pos.y, fW, fH)
-  local bKey = lbl .. "_" .. tostring(math.floor(pos.x)) .. "_" .. tostring(math.floor(pos.y))
+  local bKey = lbl
   local hProg = hov and 1.0 or 0.0
   if uiStore.animButtons then
     local prev = animState.btnHover[bKey] or 0
@@ -2841,36 +2863,6 @@ THEME_RENDERERS.alpine = {
     if drawBtn(vec2(x0, y0 + h - 24), vec2(w, 22), "< EJECT TO SOURCE MENU", false, "small") then
       navigateToPage("menu")
     end
-    maxScrollY = 0
-  end,
-  trackInfoPage = function(pos, sz, info, t)
-    popFontStyle()
-
-    local curY = y0 + 24
-    for idx, app in ipairs(registry) do
-      local itemH = 44
-      local hov = isHovered(x0, curY, w, itemH)
-      ui.drawRectFilled(vec2(x0, curY), vec2(x0 + w, curY + itemH), hov and t.btnHover or t.cardBg, 3)
-      ui.drawRect(vec2(x0, curY), vec2(x0 + w, curY + itemH), hov and t.accent or t.btnBorder, 3, 1.0)
-      ui.drawRectFilled(vec2(x0, curY + 2), vec2(x0 + 3.5, curY + itemH - 2), (app.kind == "builtin") and alpAmb or t.accent, 0)
-
-      pushFontStyle("small")
-      ui.setCursor(vec2(x0 + 12, curY + 5))
-      ui.textColored("DISC 0" .. idx .. "  |  " .. app.title, t.titleText)
-      ui.setCursor(vec2(x0 + 12, curY + 23))
-      ui.textColored(app.desc, t.textMuted)
-      if drawBtn(vec2(x0 + w - 74, curY + 10), vec2(66, 24), "LOAD", false, "small") then
-        if app.kind == "builtin" then
-          appLoaderState.activeBuiltin = app.id; appLoaderState.treePhase = "idle"
-        else
-          loadExternalApplet(app.module); activeAppletId = app.module; activeAppletTitle = app.title; navigateToPage("applet")
-        end
-      end
-      popFontStyle()
-      curY = curY + itemH + 6
-    end
-
-    if drawBtn(vec2(x0, curY + 2), vec2(w, 26), "< EJECT TO SOURCE MENU", true, "small") then navigateToPage("menu") end
     maxScrollY = 0
   end,
   trackInfoPage = function(pos, sz, info, t)
@@ -4822,88 +4814,6 @@ THEME_RENDERERS.trip = {
     pushFontStyle("small")
     ui.textColored(title, rgbm(1.00, 0.78, 0.30, 1.0))
     popFontStyle()
-local function drawSonyPaddockGrid(sx, curY, sw, inView, gap, t)
-  local myName = ac.getDriverName(0) or "Driver"
-  local myLow = string.lower(myName)
-  local rosterMap, onlineCount = {}, 0
-  for kLow, info in pairs(allServerDrivers) do
-    if kLow ~= myLow then
-      rosterMap[kLow] = { name = info.name, carId = info.carId, isOnline = false, status = "OFFLINE", statusCol = t.textMuted, isFriend = isFriendDriver(info.name) }
-    end
-  end
-  for _, bucket in pairs(lists) do
-    for _, row in ipairs(bucket) do
-      local rLow = string.lower(row.driver or "")
-      if row.driver and row.driver ~= "" and rLow ~= myLow and not rosterMap[rLow] then
-        rosterMap[rLow] = { name = row.driver, carId = "", isOnline = false, status = "OFFLINE", statusCol = t.textMuted, isFriend = isFriendDriver(row.driver) }
-      end
-    end
-  end
-  local sim = ac.getSim()
-  for i = 1, ((sim and sim.carsCount) or 1) - 1 do
-    local c = ac.getCar(i)
-    local dName = ac.getDriverName and ac.getDriverName(i) or ""
-    if c and dName ~= "" and string.lower(dName) ~= myLow then
-      onlineCount = onlineCount + 1
-      local inPit = (c.isInPit or c.isInPitlane) and true or false
-      rosterMap[string.lower(dName)] = {
-        name = dName, carId = (ac.getCarID and ac.getCarID(i)) or "", isOnline = true,
-        status = inPit and "IN PITS" or (((c.speedKmh or 0) > 12) and "ON STAGE" or "STAGED"),
-        statusCol = inPit and t.textMuted or (((c.speedKmh or 0) > 12) and t.gainText or t.accent),
-        isFriend = isFriendDriver(dName)
-      }
-    end
-  end
-  local otherDrivers = {}
-  for _, entry in pairs(rosterMap) do table.insert(otherDrivers, entry) end
-  table.sort(otherDrivers, function(a, b)
-    if a.isOnline ~= b.isOnline then return a.isOnline end
-    if a.isFriend ~= b.isFriend then return a.isFriend end
-    return string.lower(a.name) < string.lower(b.name)
-  end)
-
-  local cols = (sw >= 560) and 4 or ((sw >= 420) and 3 or 2)
-  local cardW = math.floor((sw - 16 - (cols - 1) * gap) / cols)
-  local numRows = math.max(1, math.ceil(#otherDrivers / cols))
-  local feedH = 26 + (numRows * (88 + gap)) + 4
-  ui.drawRectFilled(vec2(sx, curY), vec2(sx + sw, curY + feedH), t.cardBg, 3)
-  ui.drawRect(vec2(sx, curY), vec2(sx + sw, curY + feedH), t.winBorder, 3, 1.0)
-  pushFontStyle("small")
-  ui.setCursor(vec2(sx + 10, curY + 5))
-  ui.textColored(string.format("PADDOCK SAVE BLOCKS (%d ONLINE / %d TOTAL)", onlineCount, #otherDrivers), t.accent)
-
-  local gridY = curY + 24
-  if #otherDrivers == 0 then
-    ui.setCursor(vec2(sx + 10, gridY + 6))
-    ui.textColored("No other driver save blocks found yet.", t.textMuted)
-  else
-    for idx, drv in ipairs(otherDrivers) do
-      local cx = sx + 8 + ((idx - 1) % cols) * (cardW + gap)
-      local cy = gridY + math.floor((idx - 1) / cols) * (88 + gap)
-      local hov = inView and isHovered(cx, cy, cardW, 88)
-      ui.drawRectFilled(vec2(cx, cy), vec2(cx + cardW, cy + 88), drv.isFriend and t.accentSoft or t.btnBg, 2)
-      ui.drawRect(vec2(cx, cy), vec2(cx + cardW, cy + 88), hov and t.accent or (drv.isFriend and t.accent or t.btnBorder), 2, 1.0)
-      ui.drawCircleFilled(vec2(cx + 10, cy + 12), 3.8, drv.isOnline and drv.statusCol or t.btnBorder, 10)
-      local starHov = inView and isHovered(cx + cardW - 26, cy + 3, 22, 18)
-      ui.setCursor(vec2(cx + cardW - 23, cy + 4))
-      ui.textColored(drv.isFriend and "[*]" or "[+]", (drv.isFriend or starHov) and t.gold or t.textMuted)
-      if starHov and ui.mouseClicked(ui.MouseButton.Left) then toggleFriendDriver(drv.name)
-      elseif hov and not starHov and ui.mouseClicked(ui.MouseButton.Left) then openLicenseViewer(drv.name, drv.carId) end
-
-      local mx, my = cx + math.floor(cardW * 0.5) - 11, cy + 20
-      ui.drawRectFilled(vec2(mx, my), vec2(mx + 22, my + 28), drv.isOnline and t.accent or t.textMuted, 2)
-      ui.drawRectFilled(vec2(mx + 4, my + 2), vec2(mx + 18, my + 11), t.winBg, 1)
-      local dispName = (#drv.name > 14) and (string.sub(drv.name, 1, 12) .. "..") or drv.name
-      ui.setCursor(vec2(cx + math.max(4, math.floor((cardW - ui.measureText(dispName).x) * 0.5)), cy + 54))
-      ui.textColored(dispName, (hov or drv.isOnline) and t.titleText or t.textPrimary)
-      ui.setCursor(vec2(cx + math.max(4, math.floor((cardW - ui.measureText(drv.status).x) * 0.5)), cy + 70))
-      ui.textColored(drv.status, drv.isOnline and drv.statusCol or t.textMuted)
-    end
-  end
-  popFontStyle()
-  return feedH
-end
-    ui.setCursor(vec2(lX, y + 5))
   end,
   socialBg = function(pos, sz, t)
     local dim = rgbm(0.42, 0.18, 0.02, 0.45)
@@ -5191,7 +5101,7 @@ end
 local function drawPs2BiosOrbs(cx, cy, rx, ry, nowT, alphaScale)
   local aScale = alphaScale or 1.0
   local orbCount = 7
-  local trailSteps = 10
+  local trailSteps = 5
   for o = 1, orbCount do
     local phase0 = (o - 1) * ((math.pi * 2) / orbCount)
     for tr = trailSteps, 0, -1 do
@@ -5262,7 +5172,13 @@ THEME_RENDERERS.sony = {
     local sH = ui.measureText("Ag").y
     ui.setCursor(vec2(x0 + 10, y0 + 8))
     ui.textColored("BROWSER // SYSTEM MENU", t.accent)
-    local clk = os.date and os.date("%H:%M:%S") or "00:00:00"
+    local secTick = math.floor(timer or 0)
+    if animState.lastClockSec ~= secTick then
+      animState.lastClockSec = secTick
+      animState.cachedClockStr = os.date and os.date("%H:%M:%S") or "00:00:00"
+    end
+    local clk = animState.cachedClockStr or "00:00:00"
+
     ui.setCursor(vec2(x0 + 10, y0 + h - sH - 28))
     ui.textColored("SYSTEM CLOCK  " .. clk, t.textMuted)
     popFontStyle()
@@ -7130,58 +7046,65 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
   popFontStyle()
   -- 2. HORIZONTAL GRID OF OTHER DRIVERS' LICENSES
   curY = sy + licCardH + gap
-  local sim = ac.getSim()
-  local totalCars = (sim and sim.carsCount) or 1
-  local myLow = string.lower(myName)
-  local rosterMap, onlineCount = {}, 0
+  if not animState.cachedSocialDrivers or ((timer or 0) - (animState.lastSocialSync or -10)) >= 0.5 then
+    animState.lastSocialSync = timer or 0
+    local sim = ac.getSim()
+    local totalCars = (sim and sim.carsCount) or 1
+    local myLow = string.lower(myName)
+    local rosterMap, onlineCount = {}, 0
 
-  for kLow, info in pairs(allServerDrivers) do
-    if kLow ~= myLow then
-      rosterMap[kLow] = {
-        name = info.name, carId = info.carId, carName = getCarLabel(info.carId),
-        isOnline = false, status = "OFFLINE", statusCol = t.textMuted,
-        isFriend = isFriendDriver(info.name)
-      }
-    end
-  end
-  for _, bucket in pairs(lists) do
-    for _, row in ipairs(bucket) do
-      local rDrv = row.driver or ""
-      local rLow = string.lower(rDrv)
-      if rDrv ~= "" and rLow ~= myLow and not rosterMap[rLow] then
-        rosterMap[rLow] = {
-          name = rDrv, carId = "", carName = row.car or "Rally Car",
+    for kLow, info in pairs(allServerDrivers) do
+      if kLow ~= myLow then
+        rosterMap[kLow] = {
+          name = info.name, carId = info.carId, carName = getCarLabel(info.carId),
           isOnline = false, status = "OFFLINE", statusCol = t.textMuted,
-          isFriend = isFriendDriver(rDrv)
+          isFriend = isFriendDriver(info.name)
         }
       end
     end
-  end
-  for i = 1, totalCars - 1 do
-    local c = ac.getCar(i)
-    local dName = ac.getDriverName and ac.getDriverName(i) or ""
-    if c and dName ~= "" and string.lower(dName) ~= myLow then
-      onlineCount = onlineCount + 1
-      local cid = (ac.getCarID and ac.getCarID(i)) or ""
-      local inPit = (c.isInPit or c.isInPitlane) and true or false
-      local spd = c.speedKmh or 0
-      local stTxt = inPit and "IN PITS" or ((spd > 12) and "ON STAGE" or "STAGED")
-      local stCol = inPit and t.textMuted or ((spd > 12) and t.gainText or t.accent)
-      rosterMap[string.lower(dName)] = {
-        name = dName, carId = cid, carName = getCarLabel(cid),
-        isOnline = true, status = stTxt, statusCol = stCol,
-        isFriend = isFriendDriver(dName)
-      }
+    for _, bucket in pairs(lists) do
+      for _, row in ipairs(bucket) do
+        local rDrv = row.driver or ""
+        local rLow = string.lower(rDrv)
+        if rDrv ~= "" and rLow ~= myLow and not rosterMap[rLow] then
+          rosterMap[rLow] = {
+            name = rDrv, carId = "", carName = row.car or "Rally Car",
+            isOnline = false, status = "OFFLINE", statusCol = t.textMuted,
+            isFriend = isFriendDriver(rDrv)
+          }
+        end
+      end
     end
-  end
+    for i = 1, totalCars - 1 do
+      local c = ac.getCar(i)
+      local dName = ac.getDriverName and ac.getDriverName(i) or ""
+      if c and dName ~= "" and string.lower(dName) ~= myLow then
+        onlineCount = onlineCount + 1
+        local cid = (ac.getCarID and ac.getCarID(i)) or ""
+        local inPit = (c.isInPit or c.isInPitlane) and true or false
+        local spd = c.speedKmh or 0
+        local stTxt = inPit and "IN PITS" or ((spd > 12) and "ON STAGE" or "STAGED")
+        local stCol = inPit and t.textMuted or ((spd > 12) and t.gainText or t.accent)
+        rosterMap[string.lower(dName)] = {
+          name = dName, carId = cid, carName = getCarLabel(cid),
+          isOnline = true, status = stTxt, statusCol = stCol,
+          isFriend = isFriendDriver(dName)
+        }
+      end
+    end
 
-  local otherDrivers = {}
-  for _, entry in pairs(rosterMap) do table.insert(otherDrivers, entry) end
-  table.sort(otherDrivers, function(a, b)
-    if a.isOnline ~= b.isOnline then return a.isOnline end
-    if a.isFriend ~= b.isFriend then return a.isFriend end
-    return string.lower(a.name) < string.lower(b.name)
-  end)
+    local listOut = {}
+    for _, entry in pairs(rosterMap) do table.insert(listOut, entry) end
+    table.sort(listOut, function(a, b)
+      if a.isOnline ~= b.isOnline then return a.isOnline end
+      if a.isFriend ~= b.isFriend then return a.isFriend end
+      return string.lower(a.name) < string.lower(b.name)
+    end)
+    animState.cachedSocialDrivers = listOut
+    animState.cachedOnlineCount = onlineCount
+  end
+  local otherDrivers = animState.cachedSocialDrivers
+  local onlineCount = animState.cachedOnlineCount or 0
 
   local cols = (sw >= 560) and 4 or ((sw >= 420) and 3 or 2)
   local cardW = math.floor((sw - 16 - (cols - 1) * gap) / cols)
