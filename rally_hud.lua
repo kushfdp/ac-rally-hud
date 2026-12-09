@@ -196,12 +196,10 @@ end
 
 local function pushMyProfileToServer()
   local av = sanitizeImgurUrl(getSavedCustomPfp()) or ""
-  local qt = string.gsub(getSavedCustomQuote(), "[;|%c]", "")
-  local pkt = "!setprof|" .. av .. "|" .. string.sub(qt, 1, 42)
-  if #pkt <= 198 then
-    ac.sendChatMessage(pkt)
-    pfpState.syncedToServer = true
-  end
+  local qt = string.sub(string.gsub(getSavedCustomQuote(), "[;|%c]", ""), 1, 42)
+  pfpState.outQueue = { "!setpfp|" .. av, "!setquote|" .. qt }
+  pfpState.outTimer = 0.05
+  pfpState.syncedToServer = true
 end
 
 local function setSavedCustomProfile(url, quote)
@@ -1305,12 +1303,28 @@ local function updateHud(dt)
     pendingInspectMeta = q.meta
     ac.sendChatMessage("!stat|" .. q.key)
   end
+  if pfpState.outQueue and #pfpState.outQueue > 0 then
+    pfpState.outTimer = (pfpState.outTimer or 0) - dt
+    if pfpState.outTimer <= 0 then
+      local nextPkt = table.remove(pfpState.outQueue, 1)
+      if nextPkt and #nextPkt <= 190 then ac.sendChatMessage(nextPkt) end
+      pfpState.outTimer = 0.40
+    end
+  end
   if profCooldown > 0 then
     profCooldown = profCooldown - dt
-  elseif queuedProfReq then
+  elseif type(queuedProfReq) == "table" and #queuedProfReq > 0 then
+    local qName = table.remove(queuedProfReq, 1)
+    if qName and qName ~= "" then
+      profCooldown = 0.85
+      pfpState.lastReqAt = pfpState.lastReqAt or {}
+      pfpState.lastReqAt[string.lower(qName)] = timer
+      ac.sendChatMessage("!prof|" .. qName)
+    end
+  elseif type(queuedProfReq) == "string" and queuedProfReq ~= "" then
     local qName = queuedProfReq
     queuedProfReq = nil
-    profCooldown = 1.6
+    profCooldown = 0.85
     ac.sendChatMessage("!prof|" .. qName)
   end
   if ac.isKeyDown(ac.KeyIndex.Menu) and ac.isKeyDown(ac.KeyIndex.L) and keyCooldown <= 0 then
@@ -1579,7 +1593,8 @@ local function onChatHud(message, sender)
   -- Swallow outgoing client-to-server silent protocol commands
   if clean == "!arm" or clean == "!disarm" or clean == "!syncarm" or clean == "!lb"
      or string.sub(clean, 1, 5) == "!tel|" or string.sub(clean, 1, 6) == "!stat|"
-     or string.sub(clean, 1, 6) == "!prof|" or string.sub(clean, 1, 9) == "!setprof|" then
+     or string.sub(clean, 1, 6) == "!prof|" or string.sub(clean, 1, 9) == "!setprof|"
+     or string.sub(clean, 1, 8) == "!setpfp|" or string.sub(clean, 1, 10) == "!setquote|" then
     return true
   end
 
@@ -1718,10 +1733,13 @@ local function onChatHud(message, sender)
       end
     elseif cmd == "PROF" then
       local f = {}
-      for tok in string.gmatch(payload, "([^|]+)") do table.insert(f, tok) end
+      for tok in string.gmatch(payload .. "|", "([^|]*)|") do table.insert(f, tok) end
       if #f >= 12 then
+        local lowKey = string.lower(f[2] or "")
+        local prev = profByDriver[lowKey]
         local prof = {
           isServerSynced = true,
+          fetchedAt = timer or 0,
           driver = f[2],
           stages = tonumber(f[3]) or 0,
           runs = tonumber(f[4]) or 0,
@@ -1738,15 +1756,38 @@ local function onChatHud(message, sender)
           dirt = tonumber(f[15]) or 0,
           brkG = tonumber(f[16]) or 0,
           spins = tonumber(f[17]) or 0,
-          pfpUrl = sanitizePfpUrl(f[18]),
-          quote = (f[19] and f[19] ~= "") and string.sub(f[19], 1, 42) or ""
+          pfpUrl = (f[18] and f[18] ~= "" and sanitizePfpUrl(f[18])) or (prev and prev.pfpUrl) or nil,
+          quote = (f[19] and f[19] ~= "") and string.sub(f[19], 1, 42) or ((prev and prev.quote) or "")
         }
-        local lowKey = string.lower(prof.driver)
         profByDriver[lowKey] = prof
         local myN = ac.getDriverName(0) or ""
         if lowKey == string.lower(myN) then myCachedProf = prof end
         if selectedLicenseProf and string.lower(selectedLicenseProf.driver) == lowKey then
           selectedLicenseProf = prof
+        end
+      end
+    elseif cmd == "PROFPFP" then
+      local drv, rawU = string.match(payload, "^PROFPFP|([^|]+)|(.*)$")
+      if drv and drv ~= "" then
+        local lowKey = string.lower(drv)
+        local prof = profByDriver[lowKey] or buildFallbackProfile(drv, "")
+        prof.pfpUrl = sanitizePfpUrl(rawU)
+        prof.fetchedAt = timer or 0
+        profByDriver[lowKey] = prof
+        if selectedLicenseProf and string.lower(selectedLicenseProf.driver) == lowKey then
+          selectedLicenseProf.pfpUrl = prof.pfpUrl
+        end
+      end
+    elseif cmd == "PROFQT" then
+      local drv, rawQ = string.match(payload, "^PROFQT|([^|]+)|(.*)$")
+      if drv and drv ~= "" then
+        local lowKey = string.lower(drv)
+        local prof = profByDriver[lowKey] or buildFallbackProfile(drv, "")
+        prof.quote = (rawQ and rawQ ~= "") and string.sub(rawQ, 1, 42) or ""
+        prof.fetchedAt = timer or 0
+        profByDriver[lowKey] = prof
+        if selectedLicenseProf and string.lower(selectedLicenseProf.driver) == lowKey then
+          selectedLicenseProf.quote = prof.quote
         end
       end
     elseif cmd == "ARMED" then
@@ -6470,13 +6511,32 @@ local function buildComparisonSummary(me, rival)
   return string.format("%s vs %s: %s.", meStyle, rvStyle, table.concat(parts, ", while "))
 end
 
-local function requestDriverProfile(driverName)
+local function requestDriverProfile(driverName, forceRefresh)
   if not driverName or driverName == "" then return end
+  local lowKey = string.lower(driverName)
+  local cached = profByDriver[lowKey]
+  local nowT = timer or 0
+  if not forceRefresh and cached and cached.isServerSynced and (nowT - (cached.fetchedAt or 0)) < 20.0 then
+    return
+  end
+  pfpState.lastReqAt = pfpState.lastReqAt or {}
+  if not forceRefresh and (nowT - (pfpState.lastReqAt[lowKey] or -10)) < 4.0 then
+    return
+  end
   if profCooldown <= 0 then
-    profCooldown = 1.6
+    profCooldown = 0.85
+    pfpState.lastReqAt[lowKey] = nowT
     ac.sendChatMessage("!prof|" .. driverName)
   else
-    queuedProfReq = driverName
+    if type(queuedProfReq) ~= "table" then
+      queuedProfReq = (type(queuedProfReq) == "string" and queuedProfReq ~= "") and { queuedProfReq } or {}
+    end
+    for _, existing in ipairs(queuedProfReq) do
+      if string.lower(existing) == lowKey then return end
+    end
+    if #queuedProfReq < 6 then
+      table.insert(queuedProfReq, driverName)
+    end
   end
 end
 
@@ -6583,7 +6643,7 @@ local function openLicenseViewer(driverName, carId)
     licWinPos = vec2(winPos.x + winWidth + 12, winPos.y)
     licWinOpen = true
   end
-  requestDriverProfile(driverName)
+  requestDriverProfile(driverName, false)
 end
 
 local function drawLicenseViewerWindow()
@@ -6841,8 +6901,14 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
   local myName = ac.getDriverName(0) or "Driver"
   local myCarId = (ac.getCarID and ac.getCarID(0)) or selectedCarId or ""
   local myProf = buildFallbackProfile(myName, myCarId)
-  if not myProf.isServerSynced and profCooldown <= 0 and not queuedProfReq then
-    requestDriverProfile(myName)
+  if not pfpState.socialVerifiedSelf then
+    pfpState.socialVerifiedSelf = true
+    if getSavedCustomPfp() or getSavedCustomQuote() ~= "" then
+      pushMyProfileToServer()
+    end
+  end
+  if not myProf.isServerSynced or ((timer or 0) - (myProf.fetchedAt or 0)) >= 20.0 then
+    requestDriverProfile(myName, false)
   end
   local styleTag, styleDesc = classifyDrivingStyle(myProf)
   local licGrade = (myProf.bestRank == "#1") and "A+ ACE" or ((myProf.runs > 0) and "A- RALLY" or "ROOKIE")
