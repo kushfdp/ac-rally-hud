@@ -226,6 +226,7 @@ local function setSavedCustomProfile(url, quote)
   if cleanQt ~= "" then cleaned = cleaned .. "_quote=" .. cleanQt .. ";" end
   cleaned = cleaned .. "_pstamp=" .. newStamp .. ";"
   uiStore.finishSpMap = cleaned
+  pfpState.pushedThisSession = true
   pushMyProfileToServer(true)
 end
 
@@ -1816,8 +1817,12 @@ local function onChatHud(message, sender)
         local myLow = string.lower(ac.getDriverName(0) or "")
         if lowKey == myLow then
           local myLocalStamp = getSavedProfileStamp()
-          if srvStamp ~= myLocalStamp and (getSavedCustomPfp() or getSavedCustomQuote() ~= "") then
+          if srvStamp == "00000000" and not pfpState.pushedThisSession and (getSavedCustomPfp() or getSavedCustomQuote() ~= "") then
+            pfpState.pushedThisSession = true
             pushMyProfileToServer(false)
+          elseif srvStamp ~= "00000000" and srvStamp ~= myLocalStamp then
+            local cleaned = string.gsub(uiStore.finishSpMap or "", "_pstamp=[^;]*;?", "")
+            uiStore.finishSpMap = cleaned .. "_pstamp=" .. srvStamp .. ";"
           end
         else
           local cached = profByDriver[lowKey]
