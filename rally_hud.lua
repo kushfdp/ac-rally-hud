@@ -7702,12 +7702,18 @@ local function drawAppPopoutWindow(frameDt)
       }
       pcall(entry.mod.drawUI, vec2(bx, by), vec2(bw, wSz.y - 46), frameDt or 0.016, ctx)
     else
-      drawAccentCard(bx, by, bw, 68, t)
+      local rawErr = tostring((entry and entry.err) or "")
+      local isMissing = (rawErr == "" or string.find(string.lower(rawErr), "not found", 1, true) ~= nil)
+      drawAccentCard(bx, by, bw, 74, t)
       pushFontStyle("small")
       ui.setCursor(vec2(bx + 10, by + 10))
-      ui.textColored("EXTERNAL LUA MODULE SLOT", t.cardTitle)
+      ui.textColored(isMissing and "APP NOT FOUND (COMING SOON)" or "APPLET LOAD ERROR", t.cardTitle)
       ui.setCursor(vec2(bx + 10, by + 30))
-      ui.textColored((entry and entry.err) or "Place .lua module in server script folder to enable.", t.textPrimary)
+      ui.textColored(isMissing and "This module is currently under development." or rawErr, t.textPrimary)
+      if drawBtn(vec2(bx + 10, by + 48), vec2(bw - 20, 20), "Close", false, "small") then
+        appLoaderState.winOpen = false
+        activeAppletId = nil
+      end
       popFontStyle()
     end
   end
