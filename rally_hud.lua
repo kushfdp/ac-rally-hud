@@ -1,7 +1,7 @@
 -- ============================================================================
 -- [RACE] HUD & TELEMETRY SUITE (rally_hud.lua)
 -- ============================================================================
-local HUD_VERSION = "v1.5.1-beta"
+local HUD_VERSION = "v1.5.1-beta1"
 
 -- === 01. STATE & CONFIGURATION ==============================================
 local lists = { overall = {}, overall_ss = {} }
@@ -7362,7 +7362,7 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
     for i = 1, totalCars - 1 do
       local c = ac.getCar(i)
       local dName = ac.getDriverName and ac.getDriverName(i) or ""
-      if c and dName ~= "" and string.lower(dName) ~= myLow then
+      if c and c.isConnected and dName ~= "" and string.lower(dName) ~= myLow then
         onlineCount = onlineCount + 1
         local cid = (ac.getCarID and ac.getCarID(i)) or ""
         local inPit = (c.isInPit or c.isInPitlane) and true or false
