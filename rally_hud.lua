@@ -1299,6 +1299,7 @@ local function updateHud(dt)
   
   if not initialSynced and timer > 3.5 then
     sendCmd("LB")
+    getActiveMyAvatarUrl()
     initialSynced = true
   end
 
@@ -2432,6 +2433,21 @@ THEME_RENDERERS.alpine = {
     pushFontStyle("small")
     ui.setCursor(vec2(x0 + 8, y0 + 7))
     ui.textColored(musicOn and "CD-TEXT // NOW PLAYING" or "BASS ENGINE // DSP AUDIO", alpAmb)
+
+    -- Tactile Alpine 2-DIN Windows Media Key Easter Egg Buttons (|<  >/||  >|)
+    local mbW, mbH = 22, 15
+    local mbY = y0 + 5
+    local mbX0 = x0 + leftW - (mbW * 3) - 10
+    if drawBtn(vec2(mbX0, mbY), vec2(mbW, mbH), "|<", false, "small") then
+      pcall(function() if ac.mediaPreviousTrack then ac.mediaPreviousTrack() end end)
+    end
+    if drawBtn(vec2(mbX0 + mbW + 2, mbY), vec2(mbW + 4, mbH), musicOn and "||" or ">", musicOn, "small") then
+      pcall(function() if ac.mediaPlayPause then ac.mediaPlayPause() end end)
+    end
+    if drawBtn(vec2(mbX0 + (mbW * 2) + 8, mbY), vec2(mbW, mbH), ">|", false, "small") then
+      pcall(function() if ac.mediaNextTrack then ac.mediaNextTrack() end end)
+    end
+
     local song = (musicOn and (media.title or "") ~= "")
       and (((media.artist and media.artist ~= "") and (media.artist .. " - ") or "") .. media.title)
       or "FM1 98.5 MHz  •  BASS +4  TREB +2  LOUD"
