@@ -8197,7 +8197,12 @@ local function drawHudUI()
   local key = baseKey .. (standingFilter and "_ss" or "")
   local currentList = lists[key] or {}
   local tSizeMode = uiStore.timerSize or "medium"
-  local minSafeH = hdrH + 64
+  local minSafeW = (activePage == "social") and 620 or 460
+  local minSafeH = (activePage == "social") and math.max(360, hdrH + 64) or (hdrH + 64)
+  if winWidth < minSafeW then
+    winWidth = minSafeW
+    uiStore.winW = winWidth
+  end
   local activeWinH = (customWinH and customWinH >= minSafeH) and customWinH or math.max(190, math.max(minSafeH, lastAutoBodyH))
   local winSize = vec2(winWidth, activeWinH)
   local mp = ui.mousePos()
@@ -8213,7 +8218,7 @@ local function drawHudUI()
   if resizing then
     if ui.mouseDown(ui.MouseButton.Left) then
       local d = mp - resizeStartMouse
-      winWidth = math.max(460, resizeStartSize.x + d.x)
+      winWidth = math.max(minSafeW, resizeStartSize.x + d.x)
       customWinH = math.max(minSafeH, resizeStartSize.y + d.y)
       winSize = vec2(winWidth, customWinH)
       uiStore.winW, uiStore.winH = winWidth, customWinH
