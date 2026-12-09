@@ -2182,36 +2182,83 @@ THEME_RENDERERS.wrc_dark = {
   end
 }
 
-local alpineMediaState = { discAngle = 0 }
-local function drawAlpineSpinningDisc(cx, cy, r, isPlaying, albumCover, t, alpAmb)
+local alpineOelState = { scroll = 0, peaks = {} }
+local function drawAlpineOelVisualizer(x0, y0, w, h, isPlaying, t, alpAmb, compactMode)
   local dt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
-  if isPlaying then
-    alpineMediaState.discAngle = (alpineMediaState.discAngle + dt * 2.8) % (math.pi * 2)
-  end
-  local ang = alpineMediaState.discAngle
-  ui.drawCircleFilled(vec2(cx, cy), r, rgbm(0.03, 0.08, 0.16, 0.96), 24)
-  if albumCover and ui.drawImageRounded then
-    pcall(function()
-      ui.drawImageRounded(albumCover, vec2(cx - r + 1, cy - r + 1), vec2(cx + r - 1, cy + r - 1), r - 1)
-    end)
-  end
-  -- Rotating optical laser reflection sheen + concentric CD data tracks
-  ui.drawCircle(vec2(cx, cy), r, isPlaying and t.accent or t.btnBorder, 24, 1.3)
-  ui.drawCircle(vec2(cx, cy), r * 0.66, rgbm(t.accent.r, t.accent.g, t.accent.b, 0.35), 20, 1.0)
-  local s1 = vec2(cx + math.cos(ang) * (r * 0.32), cy + math.sin(ang) * (r * 0.32))
-  local e1 = vec2(cx + math.cos(ang) * (r - 1.5), cy + math.sin(ang) * (r - 1.5))
-  local s2 = vec2(cx - math.cos(ang) * (r * 0.32), cy - math.sin(ang) * (r * 0.32))
-  local e2 = vec2(cx - math.cos(ang) * (r - 1.5), cy - math.sin(ang) * (r - 1.5))
-  ui.drawLine(s1, e1, isPlaying and alpAmb or t.textMuted, 1.6)
-  ui.drawLine(s2, e2, isPlaying and t.titleText or t.textMuted, 1.2)
-  -- Center spindle hub
-  ui.drawCircleFilled(vec2(cx, cy), math.max(3, r * 0.24), rgbm(0.01, 0.03, 0.07, 1.0), 12)
-  ui.drawCircle(vec2(cx, cy), math.max(3, r * 0.24), alpAmb, 12, 1.1)
-end
+  local speed = isPlaying and 2.6 or 0.55
+  alpineOelState.scroll = (alpineOelState.scroll + dt * speed) % 1.0
+  local sc = alpineOelState.scroll
+  local nowT = (timer or 0) * (isPlaying and 5.2 or 1.4)
 
-local function formatTrackClock(sec)
-  local s = math.max(0, math.floor(sec or 0))
-  return string.format("%02d:%02d", math.floor(s / 60), s % 60)
+  ui.pushClipRect(vec2(x0, y0), vec2(x0 + w, y0 + h), true)
+  local cx = x0 + math.floor(w * 0.5)
+  local horizonY = y0 + math.floor(h * 0.34)
+
+  -- 1. 2001 Alpine OEL 3D Perspective Horizon Grid (scrolling toward the driver!)
+  local gridCol = rgbm(t.accent.r, t.accent.g, t.accent.b, isPlaying and 0.30 or 0.16)
+  local ambGrid = rgbm(alpAmb.r, alpAmb.g, alpAmb.b, isPlaying and 0.36 or 0.18)
+  ui.drawLine(vec2(x0, horizonY), vec2(x0 + w, horizonY), ambGrid, 1.0)
+  local rays = 7
+  for r = -rays, rays do
+    local frac = r / rays
+    local topX = cx + frac * (w * 0.14)
+    local botX = cx + frac * (w * 0.68)
+    ui.drawLine(vec2(topX, horizonY), vec2(botX, y0 + h), (r == 0) and ambGrid or gridCol, 1.0)
+  end
+  for row = 0, 3 do
+    local z = ((row + sc) / 4.0)
+    local persp = z * z
+    local ry = horizonY + math.floor((y0 + h - horizonY) * persp)
+    ui.drawLine(vec2(x0, ry), vec2(x0 + w, ry), gridCol, 1.0)
+  end
+
+  -- 2. Center Glowing Harmonic Oscilloscope Ribbon (dual mirrored neon waves)
+  local segs = 22
+  local segW = w / segs
+  local midY = y0 + math.floor(h * 0.52)
+  local ampScale = (h * (isPlaying and 0.30 or 0.11))
+  local prevTop, prevBot = nil, nil
+  for s = 0, segs do
+    local nx = s / segs
+    local env = math.sin(nx * math.pi)
+    local wv = (math.sin(nowT * 1.6 + nx * 9.0) * 0.55 + math.cos(nowT * 2.7 - nx * 14.0) * 0.45) * env
+    local px = x0 + s * segW
+    local pyTop = midY - math.abs(wv) * ampScale
+    local pyBot = midY + math.abs(wv) * (ampScale * 0.65)
+    local pTop, pBot = vec2(px, pyTop), vec2(px, pyBot)
+    if prevTop then
+      ui.drawLine(prevTop, pTop, isPlaying and alpAmb or t.accent, 1.5)
+      ui.drawLine(prevBot, pBot, rgbm(t.accent.r, t.accent.g, t.accent.b, 0.65), 1.1)
+    end
+    prevTop, prevBot = pTop, pBot
+  end
+
+  -- 3. Foreground 16-Band Peak-Hold DSP Equalizer Bars
+  local cols = compactMode and 14 or 18
+  local step = math.max(4, math.floor((w - 10) / cols))
+  local eqBase = y0 + h - 2
+  local maxBarH = math.max(8, math.floor(h * (compactMode and 0.42 or 0.56)))
+  for c = 1, cols do
+    local norm = (c - 1) / math.max(1, cols - 1)
+    local bass = math.pow(math.abs(math.sin(nowT * 1.15 + c * 0.25)), 2.0) * (1.0 - norm * 0.65)
+    local mid  = math.abs(math.sin(nowT * 1.85 + c * 0.68)) * (0.35 + 0.55 * math.sin(norm * math.pi))
+    local high = math.abs(math.cos(nowT * 2.95 - c * 1.12)) * (0.25 + norm * 0.65)
+    local lvl = isPlaying
+      and math.max(0.10, math.min(1.0, bass * 0.62 + mid * 0.48 + high * 0.36))
+      or  (0.10 + 0.08 * math.abs(math.sin(nowT + c * 0.5)))
+
+    local pk = alpineOelState.peaks[c] or lvl
+    pk = (lvl >= pk) and lvl or math.max(lvl, pk - dt * 0.65)
+    alpineOelState.peaks[c] = pk
+
+    local bh = 2 + math.floor(lvl * (maxBarH - 2))
+    local pkH = 2 + math.floor(pk * (maxBarH - 2))
+    local bx = x0 + 5 + (c - 1) * step
+    local bw = math.max(2, step - 2)
+    ui.drawRectFilled(vec2(bx, eqBase - bh), vec2(bx + bw, eqBase), (lvl > 0.72) and alpAmb or t.accent, 0)
+    ui.drawRectFilled(vec2(bx, eqBase - pkH - 1.5), vec2(bx + bw, eqBase - pkH), alpAmb, 0)
+  end
+  ui.popClipRect()
 end
 
 -- ALPINE CVA (alpine) Motorized Wide-Screen Head-Unit + Live Media Player Suite
@@ -2387,26 +2434,20 @@ THEME_RENDERERS.alpine = {
     ui.textColored(timeStr, stateCol)
     popFontStyle()
 
-    -- Music-reactive DSP (reacts to ac.currentlyPlaying() track progress & beat!)
-    local beatPhase = musicOn and ((media.trackProgress or 0) * 420.0 + (timer or 0) * 6.5) or ((timer or 0) * 2.0)
-        -- Real-time Alpine CD-Text Progress Bar & Track Clock along bottom of timer pod
-    local pFrac = (okM and media) and math.max(0, math.min(1, media.trackProgress or 0)) or 0
-    local barX0, barX1 = x0 + 10, x0 + leftW - 10
-    local barY = y0 + stripH - 9
-    ui.drawRectFilled(vec2(barX0, barY), vec2(barX1, barY + 3.5), t.btnBg, 1)
-    if pFrac > 0.005 then
-      ui.drawRectFilled(vec2(barX0, barY), vec2(barX0 + math.floor((barX1 - barX0) * pFrac), barY + 3.5), musicOn and alpAmb or t.accent, 1)
-    end
-    if okM and media and (media.title or "") ~= "" then
-      ui.pushFont(ui.Font.Small)
-      local mLine = ((media.artist and media.artist ~= "") and (media.artist .. " - ") or "") .. media.title
-      while #mLine > 6 and ui.measureText(mLine).x > (barX1 - barX0) do
-        mLine = string.sub(mLine, 1, #mLine - 4) .. ".."
-      end
-      ui.setCursor(vec2(barX0, barY - 14))
-      ui.textColored(mLine, musicOn and t.accent or t.textMuted)
-      ui.popFont()
-    end
+    -- 2001 Alpine OEL 3D Speed-Tunnel + Dual-Wave + Peak-Hold EQ Visualizer inside Timer Pod!
+    local vizX0, vizY0 = x0 + 6, y0 + 20
+    local vizW = leftW - 16
+    local vizH = math.max(20, stripH - 26)
+    drawAlpineOelVisualizer(vizX0, vizY0, vizW, vizH, musicOn, t, alpAmb, true)
+
+    -- Re-draw crisp stage timer on top of the glowing OEL visualizer with dark backing halo
+    pushFontStyle(timerRole)
+    local tX = x0 + math.max(10, math.floor((leftW - timerM.x) * 0.5))
+    ui.drawRectFilled(vec2(tX - 4, tY - 1), vec2(tX + timerM.x + 4, tY + timerM.y + 1), rgbm(0.01, 0.03, 0.08, 0.72), 2)
+    ui.setCursor(vec2(tX, tY))
+    ui.textColored(timeStr, stateCol)
+    popFontStyle()
+
 
 
     ui.drawLine(vec2(x0 + leftW + 2, y0 + stripH - 5), vec2(x0 + leftW + 8, y0 + 5), alpAmb, 1.8)
@@ -2572,28 +2613,11 @@ THEME_RENDERERS.alpine = {
     ui.textColored(song, t.titleText)
     popFontStyle()
 
-    -- Spinning Alpine Optical CD / Live Album Cover + Real-Time Track Scrubber Bar
-    local discR = math.max(14, math.min(20, math.floor((topH - 34) * 0.5)))
-    local discCx = x0 + 10 + discR
-    local discCy = y0 + 26 + math.floor((topH - 28) * 0.5)
-    drawAlpineSpinningDisc(discCx, discCy, discR, musicOn, okM and media and media.albumCover or nil, t, alpAmb)
-
-    local infoX = discCx + discR + 10
-    local infoW = (x0 + leftW - 8) - infoX
-    local durSec = (okM and media and media.trackDuration) or 0
-    local pFrac = (okM and media) and math.max(0, math.min(1, media.trackProgress or 0)) or 0
-    pushFontStyle("small")
-    local clkStr = (durSec > 0) and (formatTrackClock(pFrac * durSec) .. " / " .. formatTrackClock(durSec)) or (musicOn and "PLAYING" or "STANDBY")
-    ui.setCursor(vec2(infoX, discCy - 12))
-    ui.textColored(clkStr, musicOn and alpAmb or t.textMuted)
-    popFontStyle()
-
-    local pBarY = discCy + 4
-    ui.drawRectFilled(vec2(infoX, pBarY), vec2(infoX + infoW, pBarY + 5), t.btnBg, 2)
-    if pFrac > 0.005 then
-      ui.drawRectFilled(vec2(infoX, pBarY), vec2(infoX + math.floor(infoW * pFrac), pBarY + 5), musicOn and alpAmb or t.accent, 2)
-      ui.drawCircleFilled(vec2(infoX + math.floor(infoW * pFrac), pBarY + 2.5), 3.5, t.titleText, 10)
-    end
+    -- Full-Width 2001 Alpine OEL 3D Speed-Tunnel + Dual-Waveform + Peak-Hold EQ Screen
+    local vizX0, vizY0 = x0 + 6, y0 + 38
+    local vizW = leftW - 12
+    local vizH = math.max(24, topH - 42)
+    drawAlpineOelVisualizer(vizX0, vizY0, vizW, vizH, musicOn, t, alpAmb, false)
 
     -- Widget B: Live GPS Navigator Mini-Compass & Speed Readout
     local rx = x0 + leftW + 6
