@@ -6886,7 +6886,32 @@ local function drawLicenseViewerWindow()
     popFontStyle()
     curY = curY + 78
   else
-    -- Rival Hero Nameplate (PFP — Huge Name — Rank + Quote)
+    -- Xbox Live-style Driver Motto / Quote Strip (above PFP + Name + Rank)
+    if p.quote and p.quote ~= "" then
+      local qStripH = 24
+      local tr = getActiveThemeRenderer()
+      if isThemeFxEnabled() and tr and tr.quoteStrip then
+        tr.quoteStrip(vec2(pX, curY), vec2(cW, qStripH), p.quote, t)
+      else
+        ui.drawRectFilled(vec2(pX, curY), vec2(pX + cW, curY + qStripH), t.cardBg, barRad)
+        ui.drawRectFilled(vec2(pX, curY + 4), vec2(pX + 2.5, curY + qStripH - 4), t.accent, 1)
+        pushFontStyle("small")
+        local rawRq = p.quote
+        local rqDisp = "\"" .. rawRq .. "\""
+        local rAvail = cW - 18
+        while #rawRq > 1 and ui.measureText(rqDisp).x > rAvail do
+          rawRq = string.sub(rawRq, 1, #rawRq - 1)
+          rqDisp = "\"" .. rawRq .. "...\""
+        end
+        local qLineH = ui.measureText("Ag").y
+        ui.setCursor(vec2(pX + 9, curY + math.max(2, math.floor((qStripH - qLineH) * 0.5))))
+        ui.textColored(rqDisp, t.textPrimary)
+        popFontStyle()
+      end
+      curY = curY + qStripH + 6
+    end
+
+    -- Rival Hero Nameplate (PFP — Huge Name — Rank)
     local rAvSz = 52
     local hasRImg, nextRZoom = drawAvatarBox(vec2(pX, curY), rAvSz, p.pfpUrl, pfpState.rivalZoomed, "rivalHoverAlpha", inView, t)
     pfpState.rivalZoomed = hasRImg and nextRZoom or false
@@ -6904,30 +6929,11 @@ local function drawLicenseViewerWindow()
     local rRkTxt = "[" .. rGrade .. "]"
     local rRkM = ui.measureText(rRkTxt)
     local rRkX = rnX + rNameM.x + 8
-    local rAfterX = rRkX
     if rRkX + rRkM.x <= pX + cW then
       ui.setCursor(vec2(rRkX, rNameY + math.max(0, math.floor((rNameM.y - rRkM.y) * 0.5))))
       ui.textColored(rRkTxt, t.accent)
-      rAfterX = rRkX + rRkM.x + 10
     end
     popFontStyle()
-
-    if p.quote and p.quote ~= "" and rAfterX < (pX + cW - 20) then
-      pushFontStyle("small")
-      local rawRq = p.quote
-      local rqDisp = "\"" .. rawRq .. "\""
-      local rAvail = (pX + cW) - rAfterX
-      while #rawRq > 1 and ui.measureText(rqDisp).x > rAvail do
-        rawRq = string.sub(rawRq, 1, #rawRq - 1)
-        rqDisp = "\"" .. rawRq .. "...\""
-      end
-      if ui.measureText(rqDisp).x <= rAvail then
-        local qLineH = ui.measureText("Ag").y
-        ui.setCursor(vec2(rAfterX, rNameY + math.max(0, math.floor((rNameM.y - qLineH) * 0.5))))
-        ui.textColored(rqDisp, t.textPrimary)
-      end
-      popFontStyle()
-    end
     curY = curY + rAvSz + 6
 
     -- 1. HERO KPI TILES
