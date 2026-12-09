@@ -7758,7 +7758,6 @@ local function drawHelpPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, 
     }
   }
 
-  local curY = sy
   for _, c in ipairs(cards) do
     local cH = hdrH + (#c.lines * lineStep) + 8
     drawHelpCard(sx, curY, sw, cH)
