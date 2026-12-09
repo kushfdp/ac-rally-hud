@@ -185,7 +185,7 @@ local function setSavedCustomProfile(url, quote)
 end
 
 local function getActiveMyAvatarUrl()
- -- local active = getSavedCustomPfp() URL image loading disabled to prevent CSP OnlineImages C++ access violations --
+  local active = getSavedCustomPfp()
   if not pfpState.syncedToServer and (active or getSavedCustomQuote() ~= "") then
     pushMyProfileToServer()
   end
@@ -2806,7 +2806,36 @@ THEME_RENDERERS.alpine = {
     maxScrollY = 0
   end,
   trackInfoPage = function(pos, sz, info, t)
+    popFontStyle()
 
+    local curY = y0 + 24
+    for idx, app in ipairs(registry) do
+      local itemH = 44
+      local hov = isHovered(x0, curY, w, itemH)
+      ui.drawRectFilled(vec2(x0, curY), vec2(x0 + w, curY + itemH), hov and t.btnHover or t.cardBg, 3)
+      ui.drawRect(vec2(x0, curY), vec2(x0 + w, curY + itemH), hov and t.accent or t.btnBorder, 3, 1.0)
+      ui.drawRectFilled(vec2(x0, curY + 2), vec2(x0 + 3.5, curY + itemH - 2), (app.kind == "builtin") and alpAmb or t.accent, 0)
+
+      pushFontStyle("small")
+      ui.setCursor(vec2(x0 + 12, curY + 5))
+      ui.textColored("DISC 0" .. idx .. "  |  " .. app.title, t.titleText)
+      ui.setCursor(vec2(x0 + 12, curY + 23))
+      ui.textColored(app.desc, t.textMuted)
+      if drawBtn(vec2(x0 + w - 74, curY + 10), vec2(66, 24), "LOAD", false, "small") then
+        if app.kind == "builtin" then
+          appLoaderState.activeBuiltin = app.id; appLoaderState.treePhase = "idle"
+        else
+          loadExternalApplet(app.module); activeAppletId = app.module; activeAppletTitle = app.title; navigateToPage("applet")
+        end
+      end
+      popFontStyle()
+      curY = curY + itemH + 6
+    end
+
+    if drawBtn(vec2(x0, curY + 2), vec2(w, 26), "< EJECT TO SOURCE MENU", true, "small") then navigateToPage("menu") end
+    maxScrollY = 0
+  end,
+  trackInfoPage = function(pos, sz, info, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
     local alpAmb = rgbm(1.00, 0.62, 0.14, 1.0)
 
@@ -4729,7 +4758,7 @@ THEME_RENDERERS.trip = {
     pushFontStyle("small")
     ui.textColored(title, rgbm(1.00, 0.78, 0.30, 1.0))
     popFontStyle()
-  end,
+local function drawSonyPaddockGrid(sx, curY, sw, inView, gap, t)
   local myName = ac.getDriverName(0) or "Driver"
   local myLow = string.lower(myName)
   local rosterMap, onlineCount = {}, 0
@@ -6462,7 +6491,7 @@ local function drawAvatarBox(pos, sz, avUrl, isZoomed, hoverAlphaKey, inBounds, 
   local pEnd = pos + vec2(sz, sz)
   ui.drawRectFilled(pos, pEnd, t.btnBg, barRad)
   ui.drawRect(pos, pEnd, t.accent, barRad, 1.2)
---[[ URL PFP Disabled to prevent CSP Access violation
+
   local imgShown = false
   local safeUrl = sanitizeImgurUrl(avUrl)
   if safeUrl and timer > 1.2 and ui.drawImage and ui.isImageReady then
@@ -6479,16 +6508,45 @@ local function drawAvatarBox(pos, sz, avUrl, isZoomed, hoverAlphaKey, inBounds, 
       end
     end
   end
- if not imgShown then ]]--
+
+  if not imgShown then
     local hc = vec2(pos.x + math.floor(sz * 0.5), pos.y + math.floor(sz * 0.40))
     local r = math.max(9, math.floor(sz * 0.20))
     ui.drawCircle(hc, r, t.titleText, 18, 1.5)
     ui.drawRectFilled(vec2(hc.x - r + 2, hc.y - 3), vec2(hc.x + r - 1, hc.y + 2), t.accent, 1)
     ui.drawRectFilled(vec2(hc.x - r - 2, hc.y + r + 1), vec2(hc.x + r + 2, pEnd.y - 5), t.textMuted, 2)
     return false, false
+  end
+
+
+  local hov = inBounds and isHovered(pos.x, pos.y, sz, sz)
+  local targetA = hov and 1.0 or 0.0
+  local dt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
+  local curA = pfpState[hoverAlphaKey] or 0
+  curA = curA + (targetA - curA) * math.min(1, dt * 12)
+  pfpState[hoverAlphaKey] = curA
+
+  if curA > 0.03 then
+    ui.drawRectFilled(pos + vec2(2, 2), pEnd - vec2(2, 2), rgbm(0, 0, 0, 0.42 * curA), barRad)
+    local mc = pos + vec2(math.floor(sz * 0.46), math.floor(sz * 0.46))
+    local mr = 6.5
+    local mCol = rgbm(t.titleText.r, t.titleText.g, t.titleText.b, curA)
+    ui.drawCircle(mc, mr, mCol, 16, 1.6)
+    ui.drawLine(mc + vec2(4.5, 4.5), mc + vec2(10, 10), mCol, 2.0)
+    ui.drawLine(vec2(mc.x - 3, mc.y), vec2(mc.x + 3, mc.y), mCol, 1.3)
+    ui.drawLine(vec2(mc.x, mc.y - 3), vec2(mc.x, mc.y + 3), mCol, 1.3)
+  end
+  if hov and ui.mouseClicked(ui.MouseButton.Left) then
+    if pfpState.zoomModalUrl == safeUrl then
+      pfpState.zoomModalUrl = nil
+    else
+      pfpState.zoomModalUrl = safeUrl
+      pfpState.zoomOpenedAt = timer or 0
+    end
+  end
+  return true, false
 end
 
---[[ Commented out until or if a definitive fix is given for URL access violation
 local function drawPfpZoomModal()
   local safeUrl = sanitizeImgurUrl(pfpState.zoomModalUrl)
   if not safeUrl then
@@ -6519,7 +6577,7 @@ local function drawPfpZoomModal()
   if ((timer or 0) - (pfpState.zoomOpenedAt or 0)) > 0.15 and ui.mouseClicked(ui.MouseButton.Left) and not isHovered(mPos.x, mPos.y, mSz.x, mSz.y) then
     pfpState.zoomModalUrl = nil
   end
-end ]]--
+end
 
 local function openLicenseViewer(driverName, carId)
   local prof = buildFallbackProfile(driverName, carId)
@@ -6801,7 +6859,7 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
   local avUrl = getActiveMyAvatarUrl()
   local photoSz = 56
   local plateH = math.max(photoSz, 56)
-  local editDrawerH = pfpState.editOpen and 28 or 0
+  local editDrawerH = pfpState.editOpen and 54 or 0
   local kpiH, barH, sigH, detH = 48, 24, 84, 42
   local licCardH = plateH + editDrawerH + kpiH + barH + sigH + detH + (gap * 5) + 14
   drawAccentCard(sx, sy, sw, licCardH, t)
@@ -6864,20 +6922,44 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
 
   if pfpState.editOpen then
     pushFontStyle("small")
-    local qInpW = math.max(120, iw - 54)
-    local p2 = vec2(ix, curY)
+    local inpW = math.max(120, iw - 188)
+    local p1 = vec2(ix, curY)
+    ui.setCursor(p1)
+    local u1 = ui.inputText("##pfpUrl", pfpState.inputDraft or "", ui.InputTextFlags.None, vec2(inpW, 22))
+    if u1 ~= nil then
+      pfpState.inputDraft = string.sub(string.gsub(u1, "[%c;|%s]", ""), 1, 80)
+    end
+    if (pfpState.inputDraft or "") == "" then
+      ui.setCursor(p1 + vec2(6, 4))
+      ui.textColored("Paste any imgur.com link...", t.textMuted)
+    end
+    local bx = ix + inpW + 4
+    if drawBtn(vec2(bx, curY), vec2(48, 22), "Paste", false, "small") then
+      local clip = (ac.getClipboardText and ac.getClipboardText()) or ""
+      if clip ~= "" then
+        pfpState.inputDraft = string.sub(string.gsub(clip, "[%c;|%s]", ""), 1, 80)
+      end
+    end
+    if drawBtn(vec2(bx + 52, curY), vec2(46, 22), "Save", true, "small") then
+      setSavedCustomProfile(pfpState.inputDraft, pfpState.quoteDraft)
+      pfpState.editOpen = false
+    end
+    if drawBtn(vec2(bx + 102, curY), vec2(78, 22), "Clear PFP", false, "small") then
+      pfpState.inputDraft = ""
+      pfpState.myZoomed = false
+      setSavedCustomProfile("", pfpState.quoteDraft)
+      pfpState.editOpen = false
+    end
+
+    local p2 = vec2(ix, curY + 26)
     ui.setCursor(p2)
-    local u2 = ui.inputText("##pfpQuote", pfpState.quoteDraft or "", ui.InputTextFlags.None, vec2(qInpW, 22))
+    local u2 = ui.inputText("##pfpQuote", pfpState.quoteDraft or "", ui.InputTextFlags.None, vec2(iw, 22))
     if u2 ~= nil then
       pfpState.quoteDraft = string.sub(string.gsub(u2, "[%c;|]", ""), 1, 42)
     end
     if (pfpState.quoteDraft or "") == "" then
       ui.setCursor(p2 + vec2(6, 4))
       ui.textColored("Driver quote (optional, max 42 chars)", t.textMuted)
-    end
-    if drawBtn(vec2(ix + qInpW + 4, curY), vec2(50, 22), "Save", true, "small") then
-      setSavedCustomProfile("", pfpState.quoteDraft)
-      pfpState.editOpen = false
     end
     popFontStyle()
     curY = curY + editDrawerH
@@ -8286,9 +8368,9 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     drawTelemetryWindow()
     drawLicenseViewerWindow()
     drawAppPopoutWindow(frameDt)
+    drawPfpZoomModal()
     return
   end
-
 
   -- Pinned Top Controls (self-flowing horizontal & vertical layout)
   local contentW = winWidth - 24
