@@ -8956,8 +8956,11 @@ local function drawHudUI()
   local key = baseKey .. (standingFilter and "_ss" or "")
   local currentList = lists[key] or {}
   local tSizeMode = uiStore.timerSize or "medium"
-  local minSafeW = (activePage == "social") and 620 or ((activePage == "apps") and 520 or 460)
-  local minSafeH = (activePage == "social") and math.max(360, hdrH + 64) or ((activePage == "apps") and math.max(340, hdrH + 64) or (hdrH + 64))
+  local minSafeW = (activePage == "social") and 620
+    or ((activePage == "options" or activePage == "firmware") and 600
+    or ((activePage ~= "hud") and 520 or 460))
+  local minSafeH = (activePage == "social" or activePage == "options" or activePage == "firmware") and math.max(360, hdrH + 64)
+    or ((activePage ~= "hud") and math.max(340, hdrH + 64) or (hdrH + 64))
   if winWidth < minSafeW then
     winWidth = minSafeW
     uiStore.winW = winWidth
