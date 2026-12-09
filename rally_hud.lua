@@ -2185,50 +2185,35 @@ THEME_RENDERERS.wrc_dark = {
 local alpineEqState = { levels = {}, peaks = {} }
 local function getAlpineEqBands(numCols, musicOn, fallbackPhase)
   local dt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
-  local rawSpec, specLen = nil, 0
+  local songSec = fallbackPhase
   pcall(function()
     local m = ac.currentlyPlaying and ac.currentlyPlaying()
-    if m and m.spectrum then
-      rawSpec = m.spectrum
-    elseif ac.getAudioBands then
-      rawSpec = ac.getAudioBands()
-    end
-    if rawSpec then
-      specLen = #rawSpec
-      if specLen == 0 and rawSpec[0] ~= nil then
-        specLen = 32
-      end
+    if m and m.isPlaying and (m.trackDuration or 0) > 0 then
+      songSec = ((m.trackProgress or 0) * m.trackDuration) * 8.5 + (timer or 0) * 2.2
     end
   end)
 
-  local hasLiveFft = false
-  if rawSpec and specLen >= 4 then
-    for i = 0, math.min(specLen, 24) do
-      local val = rawSpec[i]
-      if val and (val + 0) > 0.001 then hasLiveFft = true break end
-    end
-  end
-
   for c = 1, numCols do
     local target = 0.04
-    if hasLiveFft then
+    if musicOn then
       local norm = (c - 1) / math.max(1, numCols - 1)
-      local maxIdx = math.max(1, specLen - 1)
-      local binIdx = math.max(1, math.min(maxIdx, math.floor(math.pow(norm, 1.35) * maxIdx) + 1))
-      local v = ((rawSpec[binIdx] or rawSpec[binIdx - 1] or 0) + 0) * (1.25 + norm * 0.85)
-      target = math.max(0.04, math.min(1.0, v))
+      -- Bass kick envelope on left (bands 1-5), vocal/synth mids center, hi-hat shimmer right
+      local bassPulse = math.pow(math.abs(math.sin(songSec * 1.15)), 2.4) * (1.0 - norm * 0.75)
+      local midWave   = math.abs(math.sin(songSec * 1.75 + c * 0.68)) * (0.35 + 0.55 * math.sin(norm * math.pi))
+      local highFlick = math.abs(math.cos(songSec * 3.10 - c * 1.15)) * (0.20 + norm * 0.65)
+      target = math.max(0.08, math.min(1.0, bassPulse * 0.65 + midWave * 0.50 + highFlick * 0.35))
     end
 
     local prev = alpineEqState.levels[c] or target
-    local cur = (target >= prev) and (prev + (target - prev) * math.min(1.0, dt * 32.0))
-      or math.max(target, prev - dt * 2.8)
+    local cur = (target >= prev) and (prev + (target - prev) * math.min(1.0, dt * 26.0))
+      or math.max(target, prev - dt * 2.2)
     alpineEqState.levels[c] = cur
 
     local pk = alpineEqState.peaks[c] or cur
     if cur >= pk then
       pk = cur
     else
-      pk = math.max(cur, pk - dt * 0.70)
+      pk = math.max(cur, pk - dt * 0.65)
     end
     alpineEqState.peaks[c] = pk
   end
