@@ -2182,6 +2182,54 @@ THEME_RENDERERS.wrc_dark = {
   end
 }
 
+local alpineEqState = { levels = {}, peaks = {} }
+local function getAlpineEqBands(numCols, musicOn, fallbackPhase)
+  local dt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
+  local rawSpec = nil
+  pcall(function()
+    if ac.getAudioSpectrum then
+      rawSpec = ac.getAudioSpectrum()
+    end
+  end)
+
+  local hasLiveFft = false
+  if rawSpec and #rawSpec >= 4 then
+    for i = 1, math.min(#rawSpec, 16) do
+      if (rawSpec[i] or 0) > 0.002 then hasLiveFft = true break end
+    end
+  end
+
+  for c = 1, numCols do
+    local target = 0.08
+    if hasLiveFft then
+      -- Logarithmic-ish bin mapping: bass on left, mids center, highs right
+      local binIdx = math.max(1, math.min(#rawSpec, math.floor(math.pow((c - 1) / math.max(1, numCols - 1), 1.35) * (#rawSpec - 1)) + 1))
+      local v = (rawSpec[binIdx] or 0) * (1.15 + (c / numCols) * 0.65)
+      target = math.max(0.06, math.min(1.0, v))
+    elseif musicOn then
+      local b1 = math.abs(math.sin(fallbackPhase + c * 0.62))
+      local b2 = math.abs(math.cos(fallbackPhase * 1.45 - c * 0.95))
+      target = math.min(1.0, b1 * 0.65 + b2 * 0.45)
+    else
+      target = 0.12 + 0.06 * math.abs(math.sin(fallbackPhase + c * 0.48))
+    end
+
+    local prev = alpineEqState.levels[c] or target
+    local cur = (target >= prev) and (prev + (target - prev) * math.min(1.0, dt * 28.0))
+      or math.max(target, prev - dt * 2.4)
+    alpineEqState.levels[c] = cur
+
+    local pk = alpineEqState.peaks[c] or cur
+    if cur >= pk then
+      pk = cur
+    else
+      pk = math.max(cur, pk - dt * 0.65)
+    end
+    alpineEqState.peaks[c] = pk
+  end
+  return alpineEqState.levels, alpineEqState.peaks
+end
+
 -- ALPINE CVA (alpine) Motorized Wide-Screen Head-Unit + Live Media Player Suite
 THEME_RENDERERS.alpine = {
   hoverRate = 10,
@@ -2359,18 +2407,20 @@ THEME_RENDERERS.alpine = {
     local beatPhase = musicOn and ((media.trackProgress or 0) * 420.0 + (timer or 0) * 6.5) or ((timer or 0) * 2.0)
     local eqCols = 16
     local eqStep = math.floor((leftW - 20) / eqCols)
+    local eqLvls, eqPks = getAlpineEqBands(eqCols, musicOn, beatPhase)
     for c = 1, eqCols do
       local ex = x0 + 10 + (c - 1) * eqStep
-      local b1 = math.abs(math.sin(beatPhase + c * 0.62))
-      local b2 = math.abs(math.cos(beatPhase * 1.45 - c * 0.95))
-      local wave = musicOn and math.min(1, b1 * 0.65 + b2 * 0.45) or 0.12
-      local bh = 2 + math.floor(wave * 10)
-      local eCol = (wave > 0.76) and alpAmb or t.accent
+      local wave = eqLvls[c] or 0.12
+      local pk = eqPks[c] or wave
+      local bh = 2 + math.floor(wave * 11)
+      local pkH = 2 + math.floor(pk * 11)
+      local eCol = (wave > 0.74) and alpAmb or t.accent
       ui.drawRectFilled(vec2(ex, y0 + stripH - 6 - bh), vec2(ex + math.max(2, eqStep - 2), y0 + stripH - 6), eCol, 0.5)
-      if musicOn and bh > 5 then
-        ui.drawRectFilled(vec2(ex, y0 + stripH - 8 - bh), vec2(ex + math.max(2, eqStep - 2), y0 + stripH - 7 - bh), alpAmb, 0)
+      if pkH > 3 then
+        ui.drawRectFilled(vec2(ex, y0 + stripH - 7 - pkH), vec2(ex + math.max(2, eqStep - 2), y0 + stripH - 6 - pkH), alpAmb, 0)
       end
     end
+
 
     ui.drawLine(vec2(x0 + leftW + 2, y0 + stripH - 5), vec2(x0 + leftW + 8, y0 + 5), alpAmb, 1.8)
 
@@ -2535,21 +2585,21 @@ THEME_RENDERERS.alpine = {
     ui.textColored(song, t.titleText)
     popFontStyle()
 
-    -- 16-Band Peak-Hold Spectrum Analyzer
+    -- 16-Band Real Audio FFT Peak-Hold Spectrum Analyzer
     local eqTop = y0 + 40
     local eqBot = y0 + topH - 6
     local eqMaxH = math.max(12, eqBot - eqTop)
     local cols = 16
     local step = math.max(4, math.floor((leftW - 16) / cols))
     local phase = musicOn and ((media.trackProgress or 0) * 420.0 + (timer or 0) * 6.5) or ((timer or 0) * 2.6)
+    local eqLvls, eqPks = getAlpineEqBands(cols, musicOn, phase)
     for c = 1, cols do
       local ex = x0 + 8 + (c - 1) * step
-      local b1 = math.abs(math.sin(phase + c * 0.62))
-      local b2 = math.abs(math.cos(phase * 1.45 - c * 0.95))
-      local wv = musicOn and math.min(1, b1 * 0.65 + b2 * 0.45) or (0.18 + 0.14 * math.abs(math.sin(phase + c * 0.48)))
+      local wv = eqLvls[c] or 0.12
+      local pk = eqPks[c] or wv
       local bh = 2 + math.floor(wv * (eqMaxH - 3))
-      local pkH = math.min(eqMaxH, bh + 3)
-      ui.drawRectFilled(vec2(ex, eqBot - bh), vec2(ex + math.max(2, step - 3), eqBot), (wv > 0.75) and alpAmb or t.accent, 0)
+      local pkH = math.min(eqMaxH, 2 + math.floor(pk * (eqMaxH - 3)) + 2)
+      ui.drawRectFilled(vec2(ex, eqBot - bh), vec2(ex + math.max(2, step - 3), eqBot), (wv > 0.74) and alpAmb or t.accent, 0)
       ui.drawRectFilled(vec2(ex, eqBot - pkH), vec2(ex + math.max(2, step - 3), eqBot - pkH + 1.5), alpAmb, 0)
     end
 
