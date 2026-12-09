@@ -198,21 +198,27 @@ local function getSavedProfileStamp()
   return string.match(uiStore.finishSpMap or "", "_pstamp=(%d+)") or "00000000"
 end
 
-local function makeCurrentStampDDMMHHMM()
-  local ok, s = pcall(function() return os and os.date and os.date("!%d%m%H%M") end)
-  if ok and s and #s == 8 then return s end
-  local m = math.floor((timer or 0) / 60)
-  return string.format("0101%02d%02d", math.floor(m / 60) % 24, m % 60)
+local function setSavedProfileStamp(st)
+  if not st or st == "" then return end
+  local cleaned = string.gsub(uiStore.finishSpMap or "", "_pstamp=[^;]*;?", "")
+  uiStore.finishSpMap = cleaned .. "_pstamp=" .. st .. ";"
+end
+
+local function enqueueSocialCmd(pkt)
+  if not pkt or pkt == "" or #pkt > 190 then return end
+  pfpState.outQueue = pfpState.outQueue or {}
+  for _, existing in ipairs(pfpState.outQueue) do
+    if existing == pkt then return end
+  end
+  table.insert(pfpState.outQueue, pkt)
 end
 
 local function pushMyProfileToServer(forceBoth)
   local av = sanitizeImgurUrl(getSavedCustomPfp()) or ""
   local qt = string.sub(string.gsub(getSavedCustomQuote(), "[;|%c]", ""), 1, 42)
-  pfpState.outQueue = pfpState.outQueue or {}
-  if forceBoth or av ~= "" then table.insert(pfpState.outQueue, "!setpfp|" .. av) end
-  if forceBoth or qt ~= "" then table.insert(pfpState.outQueue, "!setquote|" .. qt) end
-  pfpState.outTimer = 0.15
-  pfpState.syncedToServer = true
+  if forceBoth or av ~= "" then enqueueSocialCmd("!setpfp|" .. av) end
+  if forceBoth or qt ~= "" then enqueueSocialCmd("!setquote|" .. qt) end
+  pfpState.pushedThisSession = true
 end
 
 local function setSavedCustomProfile(url, quote)
@@ -221,24 +227,16 @@ local function setSavedCustomProfile(url, quote)
   cleaned = string.gsub(cleaned, "_pstamp=[^;]*;?", "")
   local validUrl = sanitizeImgurUrl(url)
   local cleanQt = string.sub(string.gsub(string.gsub(quote or "", "^%s*(.-)%s*$", "%1"), "[;|%c]", ""), 1, 42)
-  local newStamp = makeCurrentStampDDMMHHMM()
   if validUrl then cleaned = cleaned .. "_pfp=" .. validUrl .. ";" end
   if cleanQt ~= "" then cleaned = cleaned .. "_quote=" .. cleanQt .. ";" end
-  cleaned = cleaned .. "_pstamp=" .. newStamp .. ";"
   uiStore.finishSpMap = cleaned
-  pfpState.pushedThisSession = true
+  pfpState.awaitingSaveStamp = true
   pushMyProfileToServer(true)
 end
 
 local function getActiveMyAvatarUrl()
-  local active = getSavedCustomPfp()
-  if not pfpState.syncedToServer and (active or getSavedCustomQuote() ~= "") then
-    pushMyProfileToServer()
-  end
-  return active
+  return getSavedCustomPfp()
 end
-
-
 
 
 local function nextBootDuration()
@@ -1320,20 +1318,18 @@ local function updateHud(dt)
     pendingInspectMeta = q.meta
     ac.sendChatMessage("!stat|" .. q.key)
   end
-  if pfpState.outQueue and #pfpState.outQueue > 0 then
-    pfpState.outTimer = (pfpState.outTimer or 0) - dt
-    if pfpState.outTimer <= 0 then
-      local nextPkt = table.remove(pfpState.outQueue, 1)
-      if nextPkt and #nextPkt <= 190 then ac.sendChatMessage(nextPkt) end
-      pfpState.outTimer = 1.85
-    end
-  end
   if profCooldown > 0 then
     profCooldown = profCooldown - dt
+  elseif pfpState.outQueue and #pfpState.outQueue > 0 then
+    local nextPkt = table.remove(pfpState.outQueue, 1)
+    if nextPkt and #nextPkt <= 190 then
+      profCooldown = 1.85
+      ac.sendChatMessage(nextPkt)
+    end
   elseif type(queuedProfReq) == "table" and #queuedProfReq > 0 then
     local qName = table.remove(queuedProfReq, 1)
     if qName and qName ~= "" then
-      profCooldown = 1.75
+      profCooldown = 1.85
       pfpState.lastReqAt = pfpState.lastReqAt or {}
       pfpState.lastReqAt[string.lower(qName)] = timer
       ac.sendChatMessage("!prof|" .. qName)
@@ -1341,7 +1337,7 @@ local function updateHud(dt)
   elseif type(queuedProfReq) == "string" and queuedProfReq ~= "" then
     local qName = queuedProfReq
     queuedProfReq = nil
-    profCooldown = 1.75
+    profCooldown = 1.85
     ac.sendChatMessage("!prof|" .. qName)
   end
   if ac.isKeyDown(ac.KeyIndex.Menu) and ac.isKeyDown(ac.KeyIndex.L) and keyCooldown <= 0 then
@@ -1817,12 +1813,15 @@ local function onChatHud(message, sender)
         local myLow = string.lower(ac.getDriverName(0) or "")
         if lowKey == myLow then
           local myLocalStamp = getSavedProfileStamp()
-          if srvStamp == "00000000" and not pfpState.pushedThisSession and (getSavedCustomPfp() or getSavedCustomQuote() ~= "") then
-            pfpState.pushedThisSession = true
+          if pfpState.awaitingSaveStamp and srvStamp ~= "00000000" then
+            setSavedProfileStamp(srvStamp)
+            if not pfpState.outQueue or #pfpState.outQueue == 0 then
+              pfpState.awaitingSaveStamp = false
+            end
+          elseif not pfpState.pushedThisSession and (srvStamp == "00000000" or srvStamp ~= myLocalStamp) and (getSavedCustomPfp() or getSavedCustomQuote() ~= "") then
             pushMyProfileToServer(false)
-          elseif srvStamp ~= "00000000" and srvStamp ~= myLocalStamp then
-            local cleaned = string.gsub(uiStore.finishSpMap or "", "_pstamp=[^;]*;?", "")
-            uiStore.finishSpMap = cleaned .. "_pstamp=" .. srvStamp .. ";"
+          elseif srvStamp ~= "00000000" then
+            setSavedProfileStamp(srvStamp)
           end
         else
           local cached = profByDriver[lowKey]
@@ -7036,11 +7035,10 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
   local myCarId = (ac.getCarID and ac.getCarID(0)) or selectedCarId or ""
   local myProf = buildFallbackProfile(myName, myCarId)
 
-  -- Check server DDMMHHMM stamp once upon entering SOCIAL (avoids redundant uploads)
-  if not pfpState.socialStampChecked and profCooldown <= 0 then
+  -- Check server DDMMHHMM stamp once upon entering SOCIAL via single-lane queue
+  if not pfpState.socialStampChecked then
     pfpState.socialStampChecked = true
-    profCooldown = 1.75
-    ac.sendChatMessage("!profchk|" .. myName)
+    enqueueSocialCmd("!profchk|" .. myName)
   end
   if not myProf.isServerSynced or ((timer or 0) - (myProf.fetchedAt or 0)) >= 25.0 then
     requestDriverProfile(myName, false)
