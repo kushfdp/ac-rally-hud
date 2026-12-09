@@ -8252,7 +8252,7 @@ local function drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH
   ui.textColored("THEME & APPEARANCE", t.cardTitle)
   popFontStyle()
 
-    local bW = smallBtnH
+  local bW = smallBtnH
   local r1Y = sy + cardHdrH
   local thName = (THEMES[curThemeId] and THEMES[curThemeId].name) or "[RACE] 2.0"
   local hasCachedRoms = (string.match(uiStore.finishSpMap or "", "_fwDl=([^;]*)") or "") ~= ""
@@ -8267,21 +8267,7 @@ local function drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH
   if drawBtn(vec2(tx + tw - purgeW, r1Y), vec2(purgeW, smallBtnH), purgeLbl, false, "small") and not anyOptDrop then
     clearDownloadedFirmwares()
   end
-  local opVal = math.max(0.10, math.min(1.0, uiStore.bgAlpha ~= nil and uiStore.bgAlpha or 0.88))
-  local opNorm = (opVal - 0.10) / 0.90
-  local slHov = (not anyOptDrop) and isHovered(slPos.x, slPos.y, slSz.x, slSz.y)
-  ui.drawRectFilled(slPos, slPos + slSz, t.btnBg, barRad)
-  ui.drawRectFilled(slPos + vec2(1, 1), vec2(slPos.x + 1 + (slSz.x - 2) * opNorm, slPos.y + slSz.y - 1), t.accentSoft, barRad)
-  ui.drawRectFilled(vec2(slPos.x + (slSz.x - 4) * opNorm, slPos.y + 2), vec2(slPos.x + (slSz.x - 4) * opNorm + 3, slPos.y + slSz.y - 2), t.accent, 1)
-  ui.drawRect(slPos, slPos + slSz, slHov and t.btnHoverBorder or t.btnBorder, barRad, 1)
-  ui.setCursor(slPos + vec2(8, math.max(2, math.floor((slSz.y - smallLineH) * 0.5))))
-  pushFontStyle("small")
-  ui.textColored(string.format("Opacity: %d%%", math.floor(opVal * 100 + 0.5)), t.textPrimary)
-  popFontStyle()
-  if slHov and ui.mouseDown(ui.MouseButton.Left) then
-    local pct = math.max(0, math.min(1, (mp.x - slPos.x) / slSz.x))
-    uiStore.bgAlpha = 0.10 + pct * 0.90
-  end
+
   local r2Y = r1Y + smallBtnH + gap
   local fnPos, fnSz = vec2(tx, r2Y), vec2(tHalf, smallBtnH)
   local fnCenterPos = vec2(fnPos.x + bW + 2, fnPos.y)
@@ -8320,6 +8306,22 @@ local function drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH
   end)
 
   local slPos, slSz = vec2(tx + tHalf + 6, r3Y), vec2(tHalf, smallBtnH)
+  local opVal = math.max(0.10, math.min(1.0, uiStore.bgAlpha ~= nil and uiStore.bgAlpha or 0.88))
+  local opNorm = (opVal - 0.10) / 0.90
+  local slHov = (not anyOptDrop) and isHovered(slPos.x, slPos.y, slSz.x, slSz.y)
+  ui.drawRectFilled(slPos, slPos + slSz, t.btnBg, barRad)
+  ui.drawRectFilled(slPos + vec2(1, 1), vec2(slPos.x + 1 + (slSz.x - 2) * opNorm, slPos.y + slSz.y - 1), t.accentSoft, barRad)
+  ui.drawRectFilled(vec2(slPos.x + (slSz.x - 4) * opNorm, slPos.y + 2), vec2(slPos.x + (slSz.x - 4) * opNorm + 3, slPos.y + slSz.y - 2), t.accent, 1)
+  ui.drawRect(slPos, slPos + slSz, slHov and t.btnHoverBorder or t.btnBorder, barRad, 1)
+  ui.setCursor(slPos + vec2(8, math.max(2, math.floor((slSz.y - smallLineH) * 0.5))))
+  pushFontStyle("small")
+  ui.textColored(string.format("Opacity: %d%%", math.floor(opVal * 100 + 0.5)), t.textPrimary)
+  popFontStyle()
+  if slHov and ui.mouseDown(ui.MouseButton.Left) then
+    local pct = math.max(0, math.min(1, (mp.x - slPos.x) / slSz.x))
+    uiStore.bgAlpha = 0.10 + pct * 0.90
+  end
+
   local optY = sy + themeCardH + gap
   local scSteps = { 0.85, 1.0, 1.15, 1.30 }
   local curSc = uiStore.uiScale or 1.0
