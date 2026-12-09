@@ -7934,11 +7934,13 @@ end
 local function startFirmwareFlash(tid)
   if not tid or not THEMES[tid] then return end
   local needDl = not isFirmwareDownloaded(tid)
+  local doRetry = needDl and (math.random() < 0.38)
   local targetTh = THEMES[tid]
   local fMeta = FIRMWARE_META[tid] or { ver = "v1.0.0", desc = "" }
   local cBlue  = rgbm(0.55, 0.82, 1.0, 1.0)
   local cWhite = rgbm(0.90, 0.95, 1.0, 1.0)
   local cAmb   = rgbm(1.00, 0.82, 0.28, 1.0)
+  local cRed   = rgbm(1.00, 0.34, 0.36, 1.0)
   local cGreen = rgbm(0.45, 0.96, 0.65, 1.0)
   local crcHex = string.format("0x%04X%04X", math.random(0x1000, 0xFFFF), math.random(0x1000, 0xFFFF))
   local seedHex = string.format("0x%04X", math.random(0x1000, 0xFFFF))
@@ -7947,11 +7949,11 @@ local function startFirmwareFlash(tid)
   fwFlashState.targetId = tid
   fwFlashState.isDownload = needDl
   fwFlashState.timer = 0
-  fwFlashState.dur = needDl and (3.80 + math.random() * 1.60) or (2.00 + math.random() * 1.00)
+  fwFlashState.dur = doRetry and (5.60 + math.random() * 1.40) or (needDl and (3.80 + math.random() * 1.60) or (2.00 + math.random() * 1.00))
   fwFlashState.dlStall = 0.30 + math.random() * 0.32
   fwFlashState.flStall = 0.32 + math.random() * 0.30
 
-  -- Build irregular, randomized-timing terminal steps (10 lines on Flash, 15 lines on Download)
+  -- Build irregular, randomized-timing terminal steps (with 38% 1-time retry on first download)
   local steps = {}
   local curT = 0.0
   local function addStep(dtFrac, col, txt, kind)
@@ -7963,6 +7965,11 @@ local function startFirmwareFlash(tid)
     addStep(0.05 + math.random() * 0.05, cBlue,  "[NET ] Resolving cdn.dbworks-rally.net (TLS 1.3)...")
     addStep(0.04 + math.random() * 0.05, cWhite, "[HTTP] 200 OK — Content-Length: 524288 bytes")
     addStep(0.05 + math.random() * 0.06, cWhite, string.format("[GET ] /rom/%s_%s.bin (8 sectors)", tid, fMeta.ver))
+    if doRetry then
+      addStep(0.20 + math.random() * 0.10, cAmb,   "DL_BAR", "dl_fail")
+      addStep(0.08 + math.random() * 0.06, cRed,   "[ERR ] TCP stream stalled @ sector 5 (CRC_ERR) — Retrying [1/1]...")
+      addStep(0.06 + math.random() * 0.05, cBlue,  "[NET ] Switching to backup mirror2.dbworks-rally.net...")
+    end
     addStep(0.28 + math.random() * 0.14, cGreen, "DL_BAR", "dl")
     addStep(0.04 + math.random() * 0.05, cBlue,  "[SHA ] Verifying SHA-256 package digest... MATCH")
     addStep(0.05 + math.random() * 0.06, cWhite, "[NVRAM] Caching ROM image to Bank-B...")
@@ -8012,8 +8019,9 @@ local function drawFirmwarePage(winSize, viewTop, viewBot, viewH, btnH, smallBtn
         local nextAt = (steps[idx + 1] and steps[idx + 1].at) or 0.98
         local segNorm = (nextAt > st.at) and ((p - st.at) / (nextAt - st.at)) or 1.0
         local txt = st.txt
-        if st.kind == "dl" then
-          local pct = evalJerkyProgress(segNorm, fwFlashState.dlStall)
+        if st.kind == "dl" or st.kind == "dl_fail" then
+          local maxCap = (st.kind == "dl_fail") and 64 or 100
+          local pct = math.min(maxCap, evalJerkyProgress(segNorm, fwFlashState.dlStall))
           local blocks = math.floor(pct / 12.5)
           txt = string.format("[DL  ] Receiving blocks [%s%s] %3d%%", string.rep("#", blocks), string.rep(".", 8 - blocks), pct)
         elseif st.kind == "fl" then
