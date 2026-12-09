@@ -2321,6 +2321,25 @@ THEME_RENDERERS.wrc_dark = {
     ui.setCursor(vec2(sx + 14, sy + 83)); ui.textColored("STAGE LOG:  " .. hInfo.trackName .. " (" .. hInfo.serverName .. ")", t.textMuted)
     popFontStyle()
     return h
+  end,
+  quoteStrip = function(pos, sz, quote, t)
+    local x0, y0, w, h, c = pos.x, pos.y, sz.x, sz.y, 4
+    ui.pathClear()
+    ui.pathLineTo(vec2(x0 + c, y0)); ui.pathLineTo(vec2(x0 + w, y0))
+    ui.pathLineTo(vec2(x0 + w, y0 + h - c)); ui.pathLineTo(vec2(x0 + w - c, y0 + h))
+    ui.pathLineTo(vec2(x0, y0 + h)); ui.pathLineTo(vec2(x0, y0 + c))
+    ui.pathFillConvex(t.cardBg)
+    ui.drawRectFilled(vec2(x0, y0 + c), vec2(x0 + 3, y0 + h - 2), t.accent, 0)
+    pushFontStyle("small")
+    local rawQ = quote
+    local disp = "RADIO // \"" .. rawQ .. "\""
+    while #rawQ > 1 and ui.measureText(disp).x > (w - 18) do
+      rawQ = string.sub(rawQ, 1, #rawQ - 1)
+      disp = "RADIO // \"" .. rawQ .. "...\""
+    end
+    ui.setCursor(vec2(x0 + 10, y0 + math.max(2, math.floor((h - ui.measureText("Ag").y) * 0.5))))
+    ui.textColored(disp, t.textPrimary)
+    popFontStyle()
   end
 }
 
@@ -3145,6 +3164,39 @@ THEME_RENDERERS.alpine = {
     ui.setCursor(vec2(sx + 12, sy + 100)); ui.textColored("NOW TUNED:  " .. hInfo.trackName, t.textMuted)
     popFontStyle()
     return h
+  end,
+  quoteStrip = function(pos, sz, quote, t)
+    local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
+    local alpAmb = rgbm(1.00, 0.62, 0.14, 1.0)
+    ui.drawRectFilled(pos, pos + sz, t.cardBg, 3)
+    ui.drawRect(pos, pos + sz, t.btnBorder, 3, 1.0)
+    ui.pathClear()
+    ui.pathLineTo(vec2(x0 + 3, y0 + 2)); ui.pathLineTo(vec2(x0 + 10, y0 + 2))
+    ui.pathLineTo(vec2(x0 + 7, y0 + h - 2)); ui.pathLineTo(vec2(x0, y0 + h - 2))
+    ui.pathFillConvex(alpAmb)
+    pushFontStyle("small")
+    local tag = "RDS-TXT:"
+    local tagW = ui.measureText(tag).x
+    local ty = y0 + math.max(2, math.floor((h - ui.measureText("Ag").y) * 0.5))
+    ui.setCursor(vec2(x0 + 14, ty))
+    ui.textColored(tag, alpAmb)
+    local vx0 = x0 + 18 + tagW
+    local vw = w - (vx0 - x0) - 8
+    local msg = "\"" .. quote .. "\""
+    local mw = ui.measureText(msg).x
+    ui.pushClipRect(vec2(vx0, y0 + 1), vec2(vx0 + vw, y0 + h - 1), true)
+    if mw <= vw then
+      ui.setCursor(vec2(vx0, ty))
+      ui.textColored(msg, t.titleText)
+    else
+      local loopTxt = msg .. "    *    " .. msg
+      local span = ui.measureText(msg .. "    *    ").x
+      local off = ((timer or 0) * 28) % math.max(1, span)
+      ui.setCursor(vec2(vx0 - off, ty))
+      ui.textColored(loopTxt, t.titleText)
+    end
+    ui.popClipRect()
+    popFontStyle()
   end
 }
 
@@ -3512,6 +3564,28 @@ THEME_RENDERERS.motec = {
     ui.setCursor(vec2(sx + 10, sy + 96)); ui.textColored("LOG FILE: " .. hInfo.trackName, t.textMuted)
     popFontStyle()
     return h
+  end,
+  quoteStrip = function(pos, sz, quote, t)
+    local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
+    local darkInk = rgbm(0.04, 0.07, 0.02, 1.0)
+    ui.drawRectFilled(pos, pos + sz, t.cardBg, 1)
+    ui.drawRect(pos, pos + sz, t.winBorder, 1, 1.0)
+    ui.drawRectFilled(pos, vec2(x0 + 54, y0 + h), t.accent, 0)
+    pushFontStyle("small")
+    local ty = y0 + math.max(2, math.floor((h - ui.measureText("Ag").y) * 0.5))
+    ui.setCursor(vec2(x0 + 6, ty))
+    ui.textColored("PAGER", darkInk)
+    local padded = quote .. "     "
+    local totalChars = #padded
+    local tickIdx = math.floor((timer or 0) * 5.5) % math.max(1, totalChars)
+    local viewStr = string.sub(padded, tickIdx + 1) .. string.sub(padded, 1, tickIdx)
+    while #viewStr > 1 and ui.measureText(viewStr .. "_").x > (w - 68) do
+      viewStr = string.sub(viewStr, 1, #viewStr - 1)
+    end
+    local blink = ((math.floor((timer or 0) * 3) % 2) == 0) and "_" or " "
+    ui.setCursor(vec2(x0 + 62, ty))
+    ui.textColored(viewStr .. blink, t.accent)
+    popFontStyle()
   end
 }
 
@@ -3921,6 +3995,28 @@ THEME_RENDERERS.hks = {
     ui.setCursor(vec2(sx + 12, sy + 100)); ui.textColored("VIDEO FEED: " .. hInfo.trackName, hksMag)
     popFontStyle()
     return h
+  end,
+  quoteStrip = function(pos, sz, quote, t)
+    local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
+    local hksMag, hksCyn, hksLime = rgbm(0.92, 0.18, 0.52, 1.0), rgbm(0.16, 0.90, 0.96, 1.0), rgbm(0.74, 0.96, 0.20, 1.0)
+    ui.drawRectFilled(pos, pos + sz, t.cardBg, 2)
+    ui.drawRect(pos, pos + sz, t.btnBorder, 2, 1.0)
+    local w3 = math.floor(w / 3)
+    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + w3, y0 + 2), t.accent, 0)
+    ui.drawRectFilled(vec2(x0 + w3, y0), vec2(x0 + w3 * 2, y0 + 2), hksMag, 0)
+    ui.drawRectFilled(vec2(x0 + w3 * 2, y0), vec2(x0 + w, y0 + 2), hksCyn, 0)
+    local pulse = 0.45 + 0.55 * math.abs(math.sin((timer or 0) * 4.5))
+    ui.drawCircleFilled(vec2(x0 + 10, y0 + math.floor(h * 0.5)), 3.0, rgbm(0.92, 0.18, 0.52, pulse), 10)
+    pushFontStyle("small")
+    local rawQ = quote
+    local disp = "OSD // \"" .. rawQ .. "\""
+    while #rawQ > 1 and ui.measureText(disp).x > (w - 26) do
+      rawQ = string.sub(rawQ, 1, #rawQ - 1)
+      disp = "OSD // \"" .. rawQ .. "...\""
+    end
+    ui.setCursor(vec2(x0 + 18, y0 + math.max(2, math.floor((h - ui.measureText("Ag").y) * 0.5))))
+    ui.textColored(disp, hksLime)
+    popFontStyle()
   end
 }
 
@@ -4276,6 +4372,22 @@ THEME_RENDERERS.defi = {
     end
     popFontStyle()
     return h
+  end,
+  quoteStrip = function(pos, sz, quote, t)
+    local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
+    ui.drawRectFilled(pos, pos + sz, t.cardBg, 1)
+    ui.drawRect(pos, pos + sz, t.btnBorder, 1, 1.0)
+    ui.drawCircleFilled(vec2(x0 + 10, y0 + math.floor(h * 0.5)), 3.0, t.accent, 10)
+    pushFontStyle("small")
+    local rawQ = quote
+    local disp = "00:MSG  \"" .. rawQ .. "\""
+    while #rawQ > 1 and ui.measureText(disp).x > (w - 24) do
+      rawQ = string.sub(rawQ, 1, #rawQ - 1)
+      disp = "00:MSG  \"" .. rawQ .. "...\""
+    end
+    ui.setCursor(vec2(x0 + 18, y0 + math.max(2, math.floor((h - ui.measureText("Ag").y) * 0.5))))
+    ui.textColored(disp, t.titleText)
+    popFontStyle()
   end
 }
 
@@ -4705,6 +4817,25 @@ THEME_RENDERERS.apexi = {
     ui.setCursor(vec2(sx + 20, sy + 100)); ui.textColored("ACTIVE RUN: " .. hInfo.trackName, t.textMuted)
     popFontStyle()
     return h
+  end,
+  quoteStrip = function(pos, sz, quote, t)
+    local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
+    ui.drawRectFilled(pos, pos + sz, t.cardBg, 2)
+    ui.drawRect(pos, pos + sz, t.btnBorder, 2, 1.0)
+    ui.pathClear()
+    ui.pathLineTo(vec2(x0, y0)); ui.pathLineTo(vec2(x0 + 11, y0))
+    ui.pathLineTo(vec2(x0 + 5, y0 + h)); ui.pathLineTo(vec2(x0, y0 + h))
+    ui.pathFillConvex(t.accent)
+    pushFontStyle("small")
+    local rawQ = quote
+    local disp = "RSM // \"" .. rawQ .. "\""
+    while #rawQ > 1 and ui.measureText(disp).x > (w - 22) do
+      rawQ = string.sub(rawQ, 1, #rawQ - 1)
+      disp = "RSM // \"" .. rawQ .. "...\""
+    end
+    ui.setCursor(vec2(x0 + 15, y0 + math.max(2, math.floor((h - ui.measureText("Ag").y) * 0.5))))
+    ui.textColored(disp, t.titleText)
+    popFontStyle()
   end
 }
 
@@ -5178,6 +5309,23 @@ THEME_RENDERERS.trip = {
     ui.setCursor(vec2(sx + sw - 12 - ui.measureText(finLbl).x, barY + 8)); ui.textColored(finLbl, t.accent)
     popFontStyle()
     return h
+  end,
+  quoteStrip = function(pos, sz, quote, t)
+    local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
+    local stGlow = rgbm(1.00, 0.78, 0.30, 1.0)
+    ui.drawRectFilled(pos, pos + sz, t.cardBg, 2)
+    ui.drawRect(pos, pos + sz, t.btnBorder, 2, 1.0)
+    ui.drawRectFilled(vec2(x0 + 2, y0 + 1), vec2(x0 + w - 2, y0 + 3), t.accent, 0)
+    pushFontStyle("small")
+    local rawQ = quote
+    local disp = "NOTE // \"" .. rawQ .. "\""
+    while #rawQ > 1 and ui.measureText(disp).x > (w - 18) do
+      rawQ = string.sub(rawQ, 1, #rawQ - 1)
+      disp = "NOTE // \"" .. rawQ .. "...\""
+    end
+    ui.setCursor(vec2(x0 + 9, y0 + math.max(3, math.floor((h - ui.measureText("Ag").y) * 0.5))))
+    ui.textColored(disp, stGlow)
+    popFontStyle()
   end
 }
 
@@ -5786,6 +5934,30 @@ THEME_RENDERERS.sony = {
     ui.drawRectFilled(vec2(cx, cy), vec2(cx + cw, cy + ch), t.cardBg, 3)
     ui.drawRect(vec2(cx, cy), vec2(cx + cw, cy + ch), t.winBorder, 3, 1.0)
     ui.drawRectFilled(vec2(cx + 2, cy + 1), vec2(cx + cw - 2, cy + 3), t.accent, 1)
+  end,
+  quoteStrip = function(pos, sz, quote, t)
+    local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
+    local bubH = h - 4
+    local tailX = x0 + 26
+    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + w, y0 + bubH), rgbm(0.05, 0.16, 0.42, 0.92), 4)
+    ui.drawRect(vec2(x0, y0), vec2(x0 + w, y0 + bubH), t.accent, 4, 1.1)
+    ui.pathClear()
+    ui.pathLineTo(vec2(tailX - 5, y0 + bubH - 0.5))
+    ui.pathLineTo(vec2(tailX + 5, y0 + bubH - 0.5))
+    ui.pathLineTo(vec2(tailX, y0 + h + 1))
+    ui.pathFillConvex(rgbm(0.05, 0.16, 0.42, 0.95))
+    ui.drawLine(vec2(tailX - 5, y0 + bubH), vec2(tailX, y0 + h + 1), t.accent, 1.1)
+    ui.drawLine(vec2(tailX + 5, y0 + bubH), vec2(tailX, y0 + h + 1), t.accent, 1.1)
+    pushFontStyle("small")
+    local rawQ = quote
+    local disp = "\"" .. rawQ .. "\""
+    while #rawQ > 1 and ui.measureText(disp).x > (w - 18) do
+      rawQ = string.sub(rawQ, 1, #rawQ - 1)
+      disp = "\"" .. rawQ .. "...\""
+    end
+    ui.setCursor(vec2(x0 + 10, y0 + math.max(1, math.floor((bubH - ui.measureText("Ag").y) * 0.5))))
+    ui.textColored(disp, t.titleText)
+    popFontStyle()
   end
 }
 
@@ -6911,6 +7083,29 @@ local function drawLicenseViewerWindow()
       curY = curY + qStripH + 6
     end
 
+    -- Xbox Live-style Driver Motto / Quote Strip (above PFP + Name + Rank)
+    if p.quote and p.quote ~= "" then
+      local qStripH = 26
+      local tr = getActiveThemeRenderer()
+      if isThemeFxEnabled() and tr and tr.quoteStrip then
+        tr.quoteStrip(vec2(pX, curY), vec2(cW, qStripH), p.quote, t)
+      else
+        ui.drawRectFilled(vec2(pX, curY), vec2(pX + cW, curY + qStripH), t.cardBg, barRad)
+        ui.drawRectFilled(vec2(pX, curY + 4), vec2(pX + 2.5, curY + qStripH - 4), t.accent, 1)
+        pushFontStyle("small")
+        local rawRq = p.quote
+        local rqDisp = "\"" .. rawRq .. "\""
+        while #rawRq > 1 and ui.measureText(rqDisp).x > (cW - 18) do
+          rawRq = string.sub(rawRq, 1, #rawRq - 1)
+          rqDisp = "\"" .. rawRq .. "...\""
+        end
+        ui.setCursor(vec2(pX + 9, curY + math.max(2, math.floor((qStripH - ui.measureText("Ag").y) * 0.5))))
+        ui.textColored(rqDisp, t.textPrimary)
+        popFontStyle()
+      end
+      curY = curY + qStripH + 6
+    end
+
     -- Rival Hero Nameplate (PFP — Huge Name — Rank)
     local rAvSz = 52
     local hasRImg, nextRZoom = drawAvatarBox(vec2(pX, curY), rAvSz, p.pfpUrl, pfpState.rivalZoomed, "rivalHoverAlpha", inView, t)
@@ -7177,23 +7372,47 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
     trSoc.socialBg(vec2(winPos.x + 12, viewTop), vec2(winWidth - 24, viewH), t)
   end
 
-  -- 1. EMBEDDED FULL DRIVER LICENSE (HERO PFP — NAME — RANK + QUOTE BELOW)
+  -- 1. EMBEDDED FULL DRIVER LICENSE (MOTTO STRIP ABOVE HERO PFP — NAME — RANK)
   local avUrl = getActiveMyAvatarUrl()
+  local activeQuote = getSavedCustomQuote()
+  local hasMyQuote = (activeQuote ~= "")
+  local qStripH = hasMyQuote and 26 or 0
+  local qExtraH = hasMyQuote and (qStripH + gap) or 0
   local photoSz = 56
   local plateH = math.max(photoSz, 56)
   local editDrawerH = pfpState.editOpen and 54 or 0
   local kpiH, barH, sigH, detH = 48, 24, 84, 42
-  local licCardH = plateH + editDrawerH + kpiH + barH + sigH + detH + (gap * 5) + 14
+  local licCardH = qExtraH + plateH + editDrawerH + kpiH + barH + sigH + detH + (gap * 5) + 14
   drawAccentCard(sx, sy, sw, licCardH, t)
 
   local ix, iw = sx + 10, sw - 20
   local curY = sy + 7
 
+  if hasMyQuote then
+    if isThemeFxEnabled() and trSoc and trSoc.quoteStrip then
+      trSoc.quoteStrip(vec2(ix, curY), vec2(iw, qStripH), activeQuote, t)
+    else
+      ui.drawRectFilled(vec2(ix, curY), vec2(ix + iw, curY + qStripH), t.btnBg, barRad)
+      ui.drawRectFilled(vec2(ix, curY + 4), vec2(ix + 2.5, curY + qStripH - 4), t.accent, 1)
+      pushFontStyle("small")
+      local rawMq = activeQuote
+      local qDisp = "\"" .. rawMq .. "\""
+      while #rawMq > 1 and ui.measureText(qDisp).x > (iw - 18) do
+        rawMq = string.sub(rawMq, 1, #rawMq - 1)
+        qDisp = "\"" .. rawMq .. "...\""
+      end
+      ui.setCursor(vec2(ix + 9, curY + math.max(2, math.floor((qStripH - smallLineH) * 0.5))))
+      ui.textColored(qDisp, t.textPrimary)
+      popFontStyle()
+    end
+    curY = curY + qStripH + gap
+  end
+
   -- Left: Zoomable Avatar Box
   local hasImg, nextZoom = drawAvatarBox(vec2(ix, curY), photoSz, avUrl, pfpState.myZoomed, "myHoverAlpha", inView, t)
   pfpState.myZoomed = hasImg and nextZoom or false
 
-  -- Right of PFP: Top Row [Huge Name + Title Rank + Edit Btn], Bottom Row [Quote beside PFP]
+  -- Right of PFP: [Huge Name + Title Rank + Edit Btn]
   local npX = ix + photoSz + 12
   pushFontStyle("small")
   local editLbl = pfpState.editOpen and "Close" or "Edit Card"
@@ -7219,27 +7438,11 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
   local rankBadge = "[" .. licGrade .. "]"
   local rkM = ui.measureText(rankBadge)
   local rkX = npX + hugeM.x + 10
-  local afterRankX = rkX
   if rkX + rkM.x <= rightMaxX then
     ui.setCursor(vec2(rkX, nameRowY + math.max(0, math.floor((hugeM.y - rkM.y) * 0.5))))
     ui.textColored(rankBadge, t.accent)
-    afterRankX = rkX + rkM.x + 12
   end
   popFontStyle()
-
-  -- Quote placed horizontally to the right of Rank (clamped cleanly to available width)
-  local activeQuote = getSavedCustomQuote()
-  if activeQuote ~= "" and afterRankX < rightMaxX - 24 then
-    pushFontStyle("small")
-    local qDisp = "\"" .. activeQuote .. "\""
-    local availQ = rightMaxX - afterRankX
-    while #qDisp > 5 and ui.measureText(qDisp).x > availQ do
-      qDisp = string.sub(qDisp, 1, #qDisp - 4) .. "...\""
-    end
-    ui.setCursor(vec2(afterRankX, nameRowY + math.max(0, math.floor((hugeM.y - smallLineH) * 0.5))))
-    ui.textColored(qDisp, t.textPrimary)
-    popFontStyle()
-  end
   curY = curY + plateH + gap
 
   if pfpState.editOpen then
