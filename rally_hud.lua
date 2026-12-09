@@ -194,23 +194,39 @@ local function getSavedCustomQuote()
   return (raw and raw ~= "") and string.sub(raw, 1, 42) or ""
 end
 
-local function pushMyProfileToServer()
+local function getSavedProfileStamp()
+  return string.match(uiStore.finishSpMap or "", "_pstamp=(%d+)") or "00000000"
+end
+
+local function makeCurrentStampDDMMHHMM()
+  local ok, s = pcall(function() return os and os.date and os.date("!%d%m%H%M") end)
+  if ok and s and #s == 8 then return s end
+  local m = math.floor((timer or 0) / 60)
+  return string.format("0101%02d%02d", math.floor(m / 60) % 24, m % 60)
+end
+
+local function pushMyProfileToServer(forceBoth)
   local av = sanitizeImgurUrl(getSavedCustomPfp()) or ""
   local qt = string.sub(string.gsub(getSavedCustomQuote(), "[;|%c]", ""), 1, 42)
-  pfpState.outQueue = { "!setpfp|" .. av, "!setquote|" .. qt }
-  pfpState.outTimer = 0.05
+  pfpState.outQueue = pfpState.outQueue or {}
+  if forceBoth or av ~= "" then table.insert(pfpState.outQueue, "!setpfp|" .. av) end
+  if forceBoth or qt ~= "" then table.insert(pfpState.outQueue, "!setquote|" .. qt) end
+  pfpState.outTimer = 0.15
   pfpState.syncedToServer = true
 end
 
 local function setSavedCustomProfile(url, quote)
   local cleaned = string.gsub(uiStore.finishSpMap or "", "_pfp=[^;]*;?", "")
   cleaned = string.gsub(cleaned, "_quote=[^;]*;?", "")
+  cleaned = string.gsub(cleaned, "_pstamp=[^;]*;?", "")
   local validUrl = sanitizeImgurUrl(url)
   local cleanQt = string.sub(string.gsub(string.gsub(quote or "", "^%s*(.-)%s*$", "%1"), "[;|%c]", ""), 1, 42)
+  local newStamp = makeCurrentStampDDMMHHMM()
   if validUrl then cleaned = cleaned .. "_pfp=" .. validUrl .. ";" end
   if cleanQt ~= "" then cleaned = cleaned .. "_quote=" .. cleanQt .. ";" end
+  cleaned = cleaned .. "_pstamp=" .. newStamp .. ";"
   uiStore.finishSpMap = cleaned
-  pushMyProfileToServer()
+  pushMyProfileToServer(true)
 end
 
 local function getActiveMyAvatarUrl()
@@ -1593,8 +1609,9 @@ local function onChatHud(message, sender)
   -- Swallow outgoing client-to-server silent protocol commands
   if clean == "!arm" or clean == "!disarm" or clean == "!syncarm" or clean == "!lb"
      or string.sub(clean, 1, 5) == "!tel|" or string.sub(clean, 1, 6) == "!stat|"
-     or string.sub(clean, 1, 6) == "!prof|" or string.sub(clean, 1, 9) == "!setprof|"
-     or string.sub(clean, 1, 8) == "!setpfp|" or string.sub(clean, 1, 10) == "!setquote|" then
+     or string.sub(clean, 1, 6) == "!prof|" or string.sub(clean, 1, 9) == "!profchk|"
+     or string.sub(clean, 1, 9) == "!setprof|" or string.sub(clean, 1, 8) == "!setpfp|"
+     or string.sub(clean, 1, 10) == "!setquote|" then
     return true
   end
 
@@ -1788,6 +1805,26 @@ local function onChatHud(message, sender)
         profByDriver[lowKey] = prof
         if selectedLicenseProf and string.lower(selectedLicenseProf.driver) == lowKey then
           selectedLicenseProf.quote = prof.quote
+        end
+      end
+    elseif cmd == "PROFSTAMP" then
+      local drv, srvStamp = string.match(payload, "^PROFSTAMP|([^|]+)|(%d+)$")
+      if drv and srvStamp then
+        local lowKey = string.lower(drv)
+        pfpState.serverStamps = pfpState.serverStamps or {}
+        pfpState.serverStamps[lowKey] = srvStamp
+        local myLow = string.lower(ac.getDriverName(0) or "")
+        if lowKey == myLow then
+          local myLocalStamp = getSavedProfileStamp()
+          if srvStamp ~= myLocalStamp and (getSavedCustomPfp() or getSavedCustomQuote() ~= "") then
+            pushMyProfileToServer(false)
+          end
+        else
+          local cached = profByDriver[lowKey]
+          if cached and cached.cachedStamp ~= srvStamp then
+            cached.isServerSynced = false
+          end
+          if cached then cached.cachedStamp = srvStamp end
         end
       end
     elseif cmd == "ARMED" then
@@ -6258,6 +6295,11 @@ local function navigateToPage(pageId)
   activePage = pageId or "hud"
   scrollY = 0
   closeAllMenus()
+  if activePage == "social" then
+    pfpState.socialLoadTimer = 0
+    pfpState.socialLoadDur = 1.65 + math.random() * 0.85
+    pfpState.socialStampChecked = false
+  end
 end
 
 local function loadExternalApplet(moduleName)
@@ -6639,6 +6681,8 @@ local function openLicenseViewer(driverName, carId)
   licCompareMode = false
   licScrollY = 0
   pfpState.rivalZoomed = false
+  pfpState.licLoadTimer = 0
+  pfpState.licLoadDur = 1.60 + math.random() * 0.90
   if not licWinOpen then
     licWinPos = vec2(winPos.x + winWidth + 12, winPos.y)
     licWinOpen = true
@@ -6650,9 +6694,12 @@ local function drawLicenseViewerWindow()
   if not licWinOpen or not selectedLicenseProf then return end
   local t = getTheme()
   local p = selectedLicenseProf
+  local dt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
+  pfpState.licLoadTimer = (pfpState.licLoadTimer or 99) + dt
+  local isLicLoading = pfpState.licLoadTimer < (pfpState.licLoadDur or 1.8)
   local myName = ac.getDriverName(0) or "Driver"
   local isSelf = (string.lower(p.driver or "") == string.lower(myName))
-  local wSz = vec2(456, 376)
+  local wSz = vec2(456, isLicLoading and 136 or 376)
   local mp = ui.mousePos()
   local barRad = math.max(0, t.radius - 2)
 
@@ -6672,13 +6719,36 @@ local function drawLicenseViewerWindow()
   ui.textColored("[DRIVER LICENSE] " .. p.driver, t.accent)
   popFontStyle()
 
+  local subTxt = isLicLoading
+    and ("Dialing paddock database" .. string.rep(".", (math.floor(timer * 3) % 3) + 1))
+    or (p.isServerSynced and "ALL-STAGE CAREER PROFILE" or "SYNCING CAREER PROFILE...")
   ui.setCursor(licWinPos + vec2(12, 26))
   pushFontStyle("small")
-  ui.textColored(p.isServerSynced and "ALL-STAGE CAREER PROFILE" or "SYNCING CAREER PROFILE...", t.textMuted)
+  ui.textColored(subTxt, isLicLoading and t.accent or t.textMuted)
   popFontStyle()
 
   if drawBtn(licWinPos + vec2(wSz.x - 32, 6), vec2(24, 20), "X", false, "small") then
     licWinOpen = false
+    return
+  end
+
+  if isLicLoading then
+    local pX, cW, y1 = licWinPos.x + 12, wSz.x - 24, licWinPos.y + 46
+    local pct = math.min(1, pfpState.licLoadTimer / (pfpState.licLoadDur or 1.8))
+    local dots = string.rep(".", (math.floor(timer * 3) % 3) + 1)
+    drawAccentCard(pX, y1, cW, 74, t)
+    pushFontStyle("main")
+    ui.setCursor(vec2(pX + 12, y1 + 10))
+    ui.textColored("Fetching driver license & photo" .. dots, t.accent)
+    popFontStyle()
+    ui.drawRectFilled(vec2(pX + 12, y1 + 36), vec2(pX + cW - 12, y1 + 44), t.btnBg, 2)
+    ui.drawRectFilled(vec2(pX + 12, y1 + 36), vec2(pX + 12 + math.floor((cW - 24) * pct), y1 + 44), t.accent, 2)
+    pushFontStyle("small")
+    ui.setCursor(vec2(pX + 12, y1 + 50))
+    local lowK = string.lower(p.driver or "")
+    local stLabel = (pfpState.serverStamps and pfpState.serverStamps[lowK]) or "CHECKING..."
+    ui.textColored(string.format("Sync Rev: %s   |   Transfer: %d%%", stLabel, math.floor(pct * 100)), t.textMuted)
+    popFontStyle()
     return
   end
 
@@ -6901,14 +6971,73 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
   local myName = ac.getDriverName(0) or "Driver"
   local myCarId = (ac.getCarID and ac.getCarID(0)) or selectedCarId or ""
   local myProf = buildFallbackProfile(myName, myCarId)
-  if not pfpState.socialVerifiedSelf then
-    pfpState.socialVerifiedSelf = true
-    if getSavedCustomPfp() or getSavedCustomQuote() ~= "" then
-      pushMyProfileToServer()
-    end
+
+  -- Check server DDMMHHMM stamp once upon entering SOCIAL (avoids redundant uploads)
+  if not pfpState.socialStampChecked and profCooldown <= 0 then
+    pfpState.socialStampChecked = true
+    profCooldown = 1.75
+    ac.sendChatMessage("!profchk|" .. myName)
   end
-  if not myProf.isServerSynced or ((timer or 0) - (myProf.fetchedAt or 0)) >= 20.0 then
+  if not myProf.isServerSynced or ((timer or 0) - (myProf.fetchedAt or 0)) >= 25.0 then
     requestDriverProfile(myName, false)
+  end
+
+  -- Old-school 56k dial-up webpage progressive loading screen
+  local dtSoc = (ac.getDeltaT and ac.getDeltaT()) or 0.016
+  pfpState.socialLoadTimer = (pfpState.socialLoadTimer or 99) + dtSoc
+  local socDur = pfpState.socialLoadDur or 1.9
+  if pfpState.socialLoadTimer < socDur then
+    local p = math.min(1, pfpState.socialLoadTimer / socDur)
+    local bx, by, bw, bh = winPos.x + 12, viewTop + 4, winWidth - 24, viewH - 12
+    local barRad = math.max(0, t.radius - 2)
+    ui.drawRectFilled(vec2(bx, by), vec2(bx + bw, by + bh), t.cardBg, barRad)
+    ui.drawRect(vec2(bx, by), vec2(bx + bw, by + bh), t.winBorder, barRad, 1.1)
+
+    -- Retro Browser Address Bar
+    ui.drawRectFilled(vec2(bx + 8, by + 8), vec2(bx + bw - 8, by + 30), t.btnBg, 2)
+    ui.drawRect(vec2(bx + 8, by + 8), vec2(bx + bw - 8, by + 30), t.btnBorder, 2, 1.0)
+    pushFontStyle("small")
+    ui.setCursor(vec2(bx + 14, by + 13))
+    ui.textColored("http://paddock.race-net", t.accent)
+
+    -- Progressive Top-to-Bottom Skeleton Page Wireframe Reveal
+    local bodyTop = by + 38
+    local bodyH = bh - 68
+    local revealH = math.floor(bodyH * p)
+    ui.pushClipRect(vec2(bx + 8, bodyTop), vec2(bx + bw - 8, bodyTop + revealH), true)
+    ui.drawRectFilled(vec2(bx + 12, bodyTop + 4), vec2(bx + 68, bodyTop + 60), t.btnBg, 2)
+    ui.drawRect(vec2(bx + 12, bodyTop + 4), vec2(bx + 68, bodyTop + 60), t.accent, 2, 1.0)
+    ui.setCursor(vec2(bx + 22, bodyTop + 26))
+    ui.textColored("[IMG]", t.textMuted)
+    ui.drawRectFilled(vec2(bx + 78, bodyTop + 10), vec2(bx + 240, bodyTop + 26), t.btnBg, 2)
+    ui.drawRectFilled(vec2(bx + 78, bodyTop + 34), vec2(bx + 320, bodyTop + 48), t.btnBg, 2)
+    for k = 0, 2 do
+      local kx = bx + 12 + k * math.floor((bw - 36) / 3 + 6)
+      ui.drawRectFilled(vec2(kx, bodyTop + 70), vec2(kx + math.floor((bw - 36) / 3), bodyTop + 112), t.btnBg, 2)
+    end
+    for c = 0, 3 do
+      local cx = bx + 12 + c * math.floor((bw - 42) / 4 + 6)
+      ui.drawRectFilled(vec2(cx, bodyTop + 122), vec2(cx + math.floor((bw - 42) / 4), bodyTop + 186), t.btnBg, 2)
+    end
+    ui.popClipRect()
+
+    -- Retro Browser Bottom Status Bar + Segmented Progress Meter
+    local stY = by + bh - 24
+    ui.drawLine(vec2(bx + 4, stY - 3), vec2(bx + bw - 4, stY - 3), t.btnBorder, 1.0)
+    local phaseTxt = (p < 0.30) and "Connecting to paddock.race-net (56.6k)..."
+      or ((p < 0.65) and ("Syncing stamp [" .. getSavedProfileStamp() .. "] & headers...")
+      or ((p < 0.90) and "Downloading driver license blocks..."
+      or "Document: Done."))
+    ui.setCursor(vec2(bx + 10, stY))
+    ui.textColored(phaseTxt, t.textMuted)
+
+    local mW = 110
+    local mx0 = bx + bw - mW - 10
+    ui.drawRect(vec2(mx0, stY + 2), vec2(mx0 + mW, stY + 13), t.btnBorder, 1, 1.0)
+    ui.drawRectFilled(vec2(mx0 + 2, stY + 4), vec2(mx0 + 2 + math.floor((mW - 4) * p), stY + 11), t.accent, 0)
+    popFontStyle()
+    drawPageChrome(winSize, t)
+    return
   end
   local styleTag, styleDesc = classifyDrivingStyle(myProf)
   local licGrade = (myProf.bestRank == "#1") and "A+ ACE" or ((myProf.runs > 0) and "A- RALLY" or "ROOKIE")
