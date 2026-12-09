@@ -185,7 +185,7 @@ local function setSavedCustomProfile(url, quote)
 end
 
 local function getActiveMyAvatarUrl()
-  local active = getSavedCustomPfp()
+ -- local active = getSavedCustomPfp() URL image loading disabled to prevent CSP OnlineImages C++ access violations --
   if not pfpState.syncedToServer and (active or getSavedCustomQuote() ~= "") then
     pushMyProfileToServer()
   end
@@ -6491,7 +6491,7 @@ local function drawAvatarBox(pos, sz, avUrl, isZoomed, hoverAlphaKey, inBounds, 
   local pEnd = pos + vec2(sz, sz)
   ui.drawRectFilled(pos, pEnd, t.btnBg, barRad)
   ui.drawRect(pos, pEnd, t.accent, barRad, 1.2)
-
+--[[ URL PFP Disabled to prevent CSP Access violation
   local imgShown = false
   local safeUrl = sanitizeImgurUrl(avUrl)
   if safeUrl and timer > 1.2 and ui.drawImage and ui.isImageReady then
@@ -6508,8 +6508,7 @@ local function drawAvatarBox(pos, sz, avUrl, isZoomed, hoverAlphaKey, inBounds, 
       end
     end
   end
-
-  if not imgShown then
+ if not imgShown then ]]--
     local hc = vec2(pos.x + math.floor(sz * 0.5), pos.y + math.floor(sz * 0.40))
     local r = math.max(9, math.floor(sz * 0.20))
     ui.drawCircle(hc, r, t.titleText, 18, 1.5)
@@ -6546,7 +6545,7 @@ local function drawAvatarBox(pos, sz, avUrl, isZoomed, hoverAlphaKey, inBounds, 
   end
   return true, false
 end
-
+--[[ Commented out until or if a definitive fix is given for URL access violation
 local function drawPfpZoomModal()
   local safeUrl = sanitizeImgurUrl(pfpState.zoomModalUrl)
   if not safeUrl then
@@ -6577,7 +6576,7 @@ local function drawPfpZoomModal()
   if ((timer or 0) - (pfpState.zoomOpenedAt or 0)) > 0.15 and ui.mouseClicked(ui.MouseButton.Left) and not isHovered(mPos.x, mPos.y, mSz.x, mSz.y) then
     pfpState.zoomModalUrl = nil
   end
-end
+end ]]--
 
 local function openLicenseViewer(driverName, carId)
   local prof = buildFallbackProfile(driverName, carId)
@@ -6859,7 +6858,7 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
   local avUrl = getActiveMyAvatarUrl()
   local photoSz = 56
   local plateH = math.max(photoSz, 56)
-  local editDrawerH = pfpState.editOpen and 54 or 0
+  local editDrawerH = pfpState.editOpen and 28 or 0
   local kpiH, barH, sigH, detH = 48, 24, 84, 42
   local licCardH = plateH + editDrawerH + kpiH + barH + sigH + detH + (gap * 5) + 14
   drawAccentCard(sx, sy, sw, licCardH, t)
@@ -6922,34 +6921,24 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
 
   if pfpState.editOpen then
     pushFontStyle("small")
-    local inpW = math.max(120, iw - 188)
-    local p1 = vec2(ix, curY)
-    ui.setCursor(p1)
-    local u1 = ui.inputText("##pfpUrl", pfpState.inputDraft or "", ui.InputTextFlags.None, vec2(inpW, 22))
-    if u1 ~= nil then
-      pfpState.inputDraft = string.sub(string.gsub(u1, "[%c;|%s]", ""), 1, 80)
+    local qInpW = math.max(120, iw - 54)
+    local p2 = vec2(ix, curY)
+    ui.setCursor(p2)
+    local u2 = ui.inputText("##pfpQuote", pfpState.quoteDraft or "", ui.InputTextFlags.None, vec2(qInpW, 22))
+    if u2 ~= nil then
+      pfpState.quoteDraft = string.sub(string.gsub(u2, "[%c;|]", ""), 1, 42)
     end
-    if (pfpState.inputDraft or "") == "" then
-      ui.setCursor(p1 + vec2(6, 4))
-      ui.textColored("Paste any imgur.com link...", t.textMuted)
+    if (pfpState.quoteDraft or "") == "" then
+      ui.setCursor(p2 + vec2(6, 4))
+      ui.textColored("Driver quote (optional, max 42 chars)", t.textMuted)
     end
-    local bx = ix + inpW + 4
-    if drawBtn(vec2(bx, curY), vec2(48, 22), "Paste", false, "small") then
-      local clip = (ac.getClipboardText and ac.getClipboardText()) or ""
-      if clip ~= "" then
-        pfpState.inputDraft = string.sub(string.gsub(clip, "[%c;|%s]", ""), 1, 80)
-      end
-    end
-    if drawBtn(vec2(bx + 52, curY), vec2(46, 22), "Save", true, "small") then
-      setSavedCustomProfile(pfpState.inputDraft, pfpState.quoteDraft)
-      pfpState.editOpen = false
-    end
-    if drawBtn(vec2(bx + 102, curY), vec2(78, 22), "Clear PFP", false, "small") then
-      pfpState.inputDraft = ""
-      pfpState.myZoomed = false
+    if drawBtn(vec2(ix + qInpW + 4, curY), vec2(50, 22), "Save", true, "small") then
       setSavedCustomProfile("", pfpState.quoteDraft)
       pfpState.editOpen = false
     end
+    popFontStyle()
+    curY = curY + editDrawerH
+  end
 
     local p2 = vec2(ix, curY + 26)
     ui.setCursor(p2)
@@ -8368,9 +8357,9 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     drawTelemetryWindow()
     drawLicenseViewerWindow()
     drawAppPopoutWindow(frameDt)
-    drawPfpZoomModal()
     return
   end
+
 
   -- Pinned Top Controls (self-flowing horizontal & vertical layout)
   local contentW = winWidth - 24
