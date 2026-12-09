@@ -488,15 +488,14 @@ local FONTS = {
 local FONT_PRESETS = FONTS
 
 local activeThemeCache = {}
-local lastThemeCacheKey = ""
 local function getTheme()
   local tid = uiStore.themeId or "wrc_dark"
   local aIdx = uiStore.accentIdx or 0
   local op = math.max(0.10, math.min(1.0, uiStore.bgAlpha ~= nil and uiStore.bgAlpha or ((uiStore.bgOpacity or 88) / 100.0)))
   local cRad = uiStore.cornerRadius ~= nil and uiStore.cornerRadius or -1
   local cacheKey = tid .. "|" .. aIdx .. "|" .. string.format("%.2f", op) .. "|" .. cRad
-  if cacheKey == lastThemeCacheKey then return activeThemeCache end
-  lastThemeCacheKey = cacheKey
+  if cacheKey == animState.lastThemeCacheKey then return activeThemeCache end
+  animState.lastThemeCacheKey = cacheKey
 
   local base = THEMES[tid] or THEMES.wrc_dark
   for k, v in pairs(base) do activeThemeCache[k] = v end
@@ -948,13 +947,12 @@ local function prettifyCarId(id)
   return string.gsub(" " .. s, "%s%l", string.upper):sub(2)
 end
 
-local lastCarNamesRefresh, lastCarNamesCount = -10, -1
 local function refreshCarNames()
   local sim = ac.getSim()
   if not sim then return end
-  if sim.carsCount == lastCarNamesCount and (timer - lastCarNamesRefresh) < 2.0 then return end
-  lastCarNamesCount = sim.carsCount
-  lastCarNamesRefresh = timer
+  if sim.carsCount == animState.lastCarNamesCount and (timer - (animState.lastCarNamesRefresh or -10)) < 2.0 then return end
+  animState.lastCarNamesCount = sim.carsCount
+  animState.lastCarNamesRefresh = timer
   for i = 0, sim.carsCount - 1 do
     local cid = ac.getCarID(i)
     if cid and cid ~= "" then
@@ -995,10 +993,9 @@ local function getCarGroupLabel(id)
   return carGroups[string.lower(id)] or "Other"
 end
 
-local cachedGrpOrder, cachedByGrp, cachedGrpCount = nil, nil, -1
 local function getGroupedCars()
-  if cachedGrpOrder and cachedGrpCount == #carOrder then
-    return cachedGrpOrder, cachedByGrp
+  if animState.cachedGrpOrder and animState.cachedGrpCount == #carOrder then
+    return animState.cachedGrpOrder, animState.cachedByGrp
   end
   local grpOrder, byGrp = {}, {}
   for _, cid in ipairs(carOrder) do
@@ -1010,7 +1007,7 @@ local function getGroupedCars()
     table.insert(byGrp[g], cid)
   end
   table.sort(grpOrder)
-  cachedGrpOrder, cachedByGrp, cachedGrpCount = grpOrder, byGrp, #carOrder
+  animState.cachedGrpOrder, animState.cachedByGrp, animState.cachedGrpCount = grpOrder, byGrp, #carOrder
   return grpOrder, byGrp
 end
 local function isHovered(x, y, w, h)
