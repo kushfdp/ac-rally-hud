@@ -1337,12 +1337,6 @@ local function updateHud(dt)
       ac.sendChatMessage(nextPkt)
     end
   end
-  elseif type(queuedProfReq) == "string" and queuedProfReq ~= "" then
-    local qName = queuedProfReq
-    queuedProfReq = nil
-    profCooldown = 1.85
-    ac.sendChatMessage("!prof|" .. qName)
-  end
   if ac.isKeyDown(ac.KeyIndex.Menu) and ac.isKeyDown(ac.KeyIndex.L) and keyCooldown <= 0 then
     hudVisible = not hudVisible
     if hudVisible and uiStore.bootOnReopen then
