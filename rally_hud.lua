@@ -2195,7 +2195,7 @@ THEME_RENDERERS.wrc_dark = {
     end
 
     if drawBtn(vec2(x0, curY + 2), vec2(w, 26), "< BACK TO COMMAND DECK", true, "small") then navigateToPage("menu") end
-    maxScrollY = 0
+    maxScrollY = math.max(0, (curY + 34 - y0) - h)
   end,
   trackInfoPage = function(pos, sz, info, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
@@ -3493,7 +3493,7 @@ THEME_RENDERERS.motec = {
     end
 
     if drawBtn(vec2(x0, curY + 2), vec2(w, 26), "[F1] RETURN TO ECU DIRECTORY", true, "small") then navigateToPage("menu") end
-    maxScrollY = 0
+    maxScrollY = math.max(0, (curY + 34 - y0) - h)
   end,
   trackInfoPage = function(pos, sz, info, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
@@ -3867,7 +3867,7 @@ THEME_RENDERERS.hks = {
     end
 
     if drawBtn(vec2(x0, curY + 2), vec2(w, 26), "< EXIT TO OSD CHANNELS", true, "small") then navigateToPage("menu") end
-    maxScrollY = 0
+    maxScrollY = math.max(0, (curY + 34 - y0) - h)
   end,
   trackInfoPage = function(pos, sz, info, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
@@ -4268,7 +4268,7 @@ THEME_RENDERERS.defi = {
     end
 
     if drawBtn(vec2(x0, curY + 2), vec2(w, 26), "< RETURN TO BUS NODES", true, "small") then navigateToPage("menu") end
-    maxScrollY = 0
+    maxScrollY = math.max(0, (curY + 34 - y0) - h)
   end,
   trackInfoPage = function(pos, sz, info, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
@@ -4690,8 +4690,9 @@ THEME_RENDERERS.apexi = {
       popFontStyle()
     end
 
-    if drawBtn(vec2(x0, y0 + h - 26), vec2(w, 24), "< EXIT RSM-GP MENU", true, "small") then navigateToPage("menu") end
-    maxScrollY = 0
+    local endY = startY + math.ceil(#registry / 2) * (cardH + 6)
+    if drawBtn(vec2(x0, endY + 2), vec2(w, 24), "< EXIT RSM-GP MENU", true, "small") then navigateToPage("menu") end
+    maxScrollY = math.max(0, (endY + 32 - y0) - h)
   end,
   trackInfoPage = function(pos, sz, info, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
@@ -5190,7 +5191,7 @@ THEME_RENDERERS.trip = {
     end
 
     if drawBtn(vec2(x0, curY + 2), vec2(w, 26), "< BACK TO CO-DRIVER DECK", true, "small") then navigateToPage("menu") end
-    maxScrollY = 0
+    maxScrollY = math.max(0, (curY + 34 - y0) - h)
   end,
   trackInfoPage = function(pos, sz, info, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
@@ -6533,6 +6534,43 @@ local function drawPageChrome(winSize, t)
   ui.drawLine(br - vec2(12, 3), br - vec2(3, 12), t.textMuted, 1.5)
   ui.drawLine(br - vec2(7, 3), br - vec2(3, 7), t.textMuted, 1.5)
 end
+
+function animState.drawScrollbar(id, sbX, trackTop, trackBot, curScroll, maxScroll, totalH, t)
+  if (maxScroll or 0) <= 0 then return curScroll end
+  local trackH = math.max(1, trackBot - trackTop)
+  local thumbH = math.max(18, trackH * (trackH / math.max(trackH + 1, totalH)))
+  local travel = math.max(1, trackH - thumbH)
+  local thumbY = trackTop + (curScroll / maxScroll) * travel
+  local mp = ui.mousePos()
+  local hitX, hitW = sbX - 3, 10
+  local onThumb = mp.x >= hitX and mp.x <= (hitX + hitW) and mp.y >= thumbY and mp.y <= (thumbY + thumbH)
+  local onTrack = mp.x >= hitX and mp.x <= (hitX + hitW) and mp.y >= trackTop and mp.y <= trackBot
+
+  if ui.mouseClicked(ui.MouseButton.Left) then
+    if onThumb then
+      animState.sbDragId = id
+      animState.sbGrabOffset = mp.y - thumbY
+    elseif onTrack then
+      animState.sbDragId = id
+      animState.sbGrabOffset = thumbH * 0.5
+    end
+  end
+
+  if animState.sbDragId == id then
+    if ui.mouseDown(ui.MouseButton.Left) then
+      local nextThumbY = math.max(trackTop, math.min(trackBot - thumbH, mp.y - (animState.sbGrabOffset or 0)))
+      curScroll = ((nextThumbY - trackTop) / travel) * maxScroll
+      thumbY = nextThumbY
+    else
+      animState.sbDragId = nil
+    end
+  end
+
+  local active = (animState.sbDragId == id) or onThumb or onTrack
+  ui.drawRectFilled(vec2(sbX, trackTop), vec2(sbX + 4, trackBot), t.cardBg, 2)
+  ui.drawRectFilled(vec2(sbX, thumbY), vec2(sbX + 4, thumbY + thumbH), active and t.titleText or t.accent, 2)
+  return math.max(0, math.min(maxScroll, curScroll))
+end
 local function drawMenuPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, smallLineH, gap, t, tr)
   if isThemeFxEnabled() and tr and tr.menuPage then
     tr.menuPage(vec2(winPos.x + 12, viewTop), vec2(winWidth - 24, viewH), MENU_SECTIONS, navigateToPage, t)
@@ -6600,14 +6638,7 @@ local function drawMenuPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, s
   local totalH = (curY + smallBtnH + 8 + scrollY) - viewTop
   maxScrollY = math.max(0, totalH - viewH)
   ui.popClipRect()
-
-  if maxScrollY > 0 then
-    local sbX = winPos.x + winSize.x - 7
-    local thumbH = math.max(18, viewH * (viewH / totalH))
-    local thumbY = viewTop + (scrollY / maxScrollY) * (viewH - thumbH)
-    ui.drawRectFilled(vec2(sbX, viewTop), vec2(sbX + 4, viewBot), t.cardBg, 2)
-    ui.drawRectFilled(vec2(sbX, thumbY), vec2(sbX + 4, thumbY + thumbH), t.accent, 2)
-  end
+  scrollY = animState.drawScrollbar("main", winPos.x + winSize.x - 7, viewTop, viewBot, scrollY, maxScrollY, totalH, t)
   drawPageChrome(winSize, t)
 end
 local function drawSkeletonStubPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, titleTxt, bodyLines, t)
@@ -7699,14 +7730,7 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
   local totalH = (curY + btnH + 8 + scrollY) - viewTop
   maxScrollY = math.max(0, totalH - viewH)
   ui.popClipRect()
-
-  if maxScrollY > 0 then
-    local sbX = winPos.x + winSize.x - 7
-    local thumbH = math.max(18, viewH * (viewH / totalH))
-    local thumbY = viewTop + (scrollY / maxScrollY) * (viewH - thumbH)
-    ui.drawRectFilled(vec2(sbX, viewTop), vec2(sbX + 4, viewBot), t.cardBg, 2)
-    ui.drawRectFilled(vec2(sbX, thumbY), vec2(sbX + 4, thumbY + thumbH), t.accent, 2)
-  end
+  scrollY = animState.drawScrollbar("main", winPos.x + winSize.x - 7, viewTop, viewBot, scrollY, maxScrollY, totalH, t)
   drawPageChrome(winSize, t)
 end
 
@@ -7933,13 +7957,6 @@ local function drawAppPopoutWindow(frameDt)
 end
 
 local function drawAppLoaderPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
-  local tr = getActiveThemeRenderer()
-  if isThemeFxEnabled() and tr and tr.appLoaderPage then
-    tr.appLoaderPage(vec2(winPos.x + 12, viewTop), vec2(winWidth - 24, viewH), APPS_REGISTRY, t)
-    drawPageChrome(winSize, t)
-    return
-  end
-
   local inView = isHovered(winPos.x, viewTop, winSize.x, viewH)
   if inView and maxScrollY > 0 and ui.mouseWheel then
     local mw = ui.mouseWheel()
@@ -7949,6 +7966,17 @@ local function drawAppLoaderPage(winSize, viewTop, viewBot, viewH, btnH, smallLi
     end
   end
   scrollY = math.max(0, math.min(maxScrollY, scrollY))
+
+  local tr = getActiveThemeRenderer()
+  if isThemeFxEnabled() and tr and tr.appLoaderPage then
+    local sbPad = (maxScrollY > 0) and 8 or 0
+    ui.pushClipRect(vec2(winPos.x + 2, viewTop), vec2(winPos.x + winSize.x - 2, viewBot), true)
+    tr.appLoaderPage(vec2(winPos.x + 12, viewTop - scrollY), vec2(winWidth - 24 - sbPad, viewH), APPS_REGISTRY, t)
+    ui.popClipRect()
+    scrollY = animState.drawScrollbar("main", winPos.x + winSize.x - 7, viewTop, viewBot, scrollY, maxScrollY, viewH + maxScrollY, t)
+    drawPageChrome(winSize, t)
+    return
+  end
 
   local sbPad = (maxScrollY > 0) and 8 or 0
   local sx, sy, sw = winPos.x + 12, viewTop + 2 - scrollY, winWidth - 24 - sbPad
@@ -7999,14 +8027,7 @@ local function drawAppLoaderPage(winSize, viewTop, viewBot, viewH, btnH, smallLi
   local totalH = (curY + btnH + 8 + scrollY) - viewTop
   maxScrollY = math.max(0, totalH - viewH)
   ui.popClipRect()
-
-  if maxScrollY > 0 then
-    local sbX = winPos.x + winSize.x - 7
-    local thumbH = math.max(18, viewH * (viewH / totalH))
-    local thumbY = viewTop + (scrollY / maxScrollY) * (viewH - thumbH)
-    ui.drawRectFilled(vec2(sbX, viewTop), vec2(sbX + 4, viewBot), t.cardBg, 2)
-    ui.drawRectFilled(vec2(sbX, thumbY), vec2(sbX + 4, thumbY + thumbH), t.accent, 2)
-  end
+  scrollY = animState.drawScrollbar("main", winPos.x + winSize.x - 7, viewTop, viewBot, scrollY, maxScrollY, totalH, t)
   drawPageChrome(winSize, t)
 end
 
@@ -8250,14 +8271,7 @@ local function drawTrackInfoPage(winSize, viewTop, viewBot, viewH, btnH, smallLi
   local totalH = (curY + btnH + 8 + scrollY) - viewTop
   maxScrollY = math.max(0, totalH - viewH)
   ui.popClipRect()
-
-  if maxScrollY > 0 then
-    local sbX = winPos.x + winSize.x - 7
-    local thumbH = math.max(18, viewH * (viewH / totalH))
-    local thumbY = viewTop + (scrollY / maxScrollY) * (viewH - thumbH)
-    ui.drawRectFilled(vec2(sbX, viewTop), vec2(sbX + 4, viewBot), t.cardBg, 2)
-    ui.drawRectFilled(vec2(sbX, thumbY), vec2(sbX + 4, thumbY + thumbH), t.accent, 2)
-  end
+  scrollY = animState.drawScrollbar("main", winPos.x + winSize.x - 7, viewTop, viewBot, scrollY, maxScrollY, totalH, t)
   drawPageChrome(winSize, t)
 end
 
@@ -8376,14 +8390,7 @@ local function drawHelpPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, 
   local totalH = (curY + btnH + 8 + scrollY) - viewTop
   maxScrollY = math.max(0, totalH - viewH)
   ui.popClipRect()
-
-  if maxScrollY > 0 then
-    local sbX = winPos.x + winSize.x - 7
-    local thumbH = math.max(18, viewH * (viewH / totalH))
-    local thumbY = viewTop + (scrollY / maxScrollY) * (viewH - thumbH)
-    ui.drawRectFilled(vec2(sbX, viewTop), vec2(sbX + 4, viewBot), t.cardBg, 2)
-    ui.drawRectFilled(vec2(sbX, thumbY), vec2(sbX + 4, thumbY + thumbH), t.accent, 2)
-  end
+  scrollY = animState.drawScrollbar("main", winPos.x + winSize.x - 7, viewTop, viewBot, scrollY, maxScrollY, totalH, t)
   drawPageChrome(winSize, t)
 end
 
@@ -8652,14 +8659,7 @@ local function drawFirmwarePage(winSize, viewTop, viewBot, viewH, btnH, smallBtn
   local totalH = (curY + btnH + 10 + scrollY) - viewTop
   maxScrollY = math.max(0, totalH - viewH)
   ui.popClipRect()
-
-  if maxScrollY > 0 then
-    local sbX = winPos.x + winSize.x - 7
-    local thumbH = math.max(18, viewH * (viewH / totalH))
-    local thumbY = viewTop + (scrollY / maxScrollY) * (viewH - thumbH)
-    ui.drawRectFilled(vec2(sbX, viewTop), vec2(sbX + 4, viewBot), t.cardBg, 2)
-    ui.drawRectFilled(vec2(sbX, thumbY), vec2(sbX + 4, thumbY + thumbH), t.accent, 2)
-  end
+  scrollY = animState.drawScrollbar("main", winPos.x + winSize.x - 7, viewTop, viewBot, scrollY, maxScrollY, totalH, t)
   drawPageChrome(winSize, t)
 end
 
@@ -8927,14 +8927,7 @@ local function drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH
       bootDropdownOpen = false
     end
   end
-
-  if maxScrollY > 0 then
-    local sbX = winPos.x + winSize.x - 7
-    local thumbH = math.max(18, viewH * (viewH / totalOptH))
-    local thumbY = viewTop + (scrollY / maxScrollY) * (viewH - thumbH)
-    ui.drawRectFilled(vec2(sbX, viewTop), vec2(sbX + 4, viewBot), t.cardBg, 2)
-    ui.drawRectFilled(vec2(sbX, thumbY), vec2(sbX + 4, thumbY + thumbH), t.accent, 2)
-  end
+  scrollY = animState.drawScrollbar("main", winPos.x + winSize.x - 7, viewTop, viewBot, scrollY, maxScrollY, totalH, t)
 end
 
 local function drawHudUI()
@@ -8963,11 +8956,15 @@ local function drawHudUI()
   local key = baseKey .. (standingFilter and "_ss" or "")
   local currentList = lists[key] or {}
   local tSizeMode = uiStore.timerSize or "medium"
-  local minSafeW = (activePage == "social") and 620 or 460
-  local minSafeH = (activePage == "social") and math.max(360, hdrH + 64) or (hdrH + 64)
+  local minSafeW = (activePage == "social") and 620 or ((activePage == "apps") and 520 or 460)
+  local minSafeH = (activePage == "social") and math.max(360, hdrH + 64) or ((activePage == "apps") and math.max(340, hdrH + 64) or (hdrH + 64))
   if winWidth < minSafeW then
     winWidth = minSafeW
     uiStore.winW = winWidth
+  end
+  if customWinH and customWinH > 0 and customWinH < minSafeH then
+    customWinH = minSafeH
+    uiStore.winH = customWinH
   end
   local activeWinH = (customWinH and customWinH >= minSafeH) and customWinH or math.max(190, math.max(minSafeH, lastAutoBodyH))
   local winSize = vec2(winWidth, activeWinH)
@@ -9418,14 +9415,7 @@ if #currentList == 0 then
   ui.popClipRect()
 
   lastAutoBodyH = (listTop - winPos.y) + totalRowsH + 10
-
-  if maxScrollY > 0 then
-    local sbX = winPos.x + winSize.x - 7
-    local thumbH = math.max(18, listViewH * (listViewH / totalRowsH))
-    local thumbY = listTop + (scrollY / maxScrollY) * (listViewH - thumbH)
-    ui.drawRectFilled(vec2(sbX, listTop), vec2(sbX + 4, viewBot), t.cardBg, 2)
-    ui.drawRectFilled(vec2(sbX, thumbY), vec2(sbX + 4, thumbY + thumbH), t.accent, 2)
-  end
+  scrollY = animState.drawScrollbar("main", winPos.x + winSize.x - 7, viewTop, viewBot, scrollY, maxScrollY, totalH, t)
 
   if not isByCar and groupDropdownOpen and #carOrder > 0 then
     local grpOrder = getGroupedCars()
