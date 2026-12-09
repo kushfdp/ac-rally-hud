@@ -6493,7 +6493,7 @@ local function drawAvatarBox(pos, sz, avUrl, isZoomed, hoverAlphaKey, inBounds, 
   ui.drawRect(pos, pEnd, t.accent, barRad, 1.2)
 
   local imgShown = false
-  local safeUrl = sanitizeImgurUrl(avUrl)
+  local safeUrl = nil -- disabled to prevent CSP OnlineImages access violations
   if safeUrl and timer > 1.2 and ui.drawImage and ui.isImageReady then
     local isRdy = false
     pcall(function() isRdy = ui.isImageReady(safeUrl) end)
