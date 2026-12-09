@@ -204,8 +204,21 @@ function pfpState.setStamp(st)
   uiStore.finishSpMap = cleaned .. "_pstamp=" .. st .. ";"
 end
 
+function pfpState.queueCmd(pkt, priority)
+  if not pkt or pkt == "" or #pkt > 198 then return end
+  pfpState.masterQueue = pfpState.masterQueue or {}
+  for _, existing in ipairs(pfpState.masterQueue) do
+    if existing == pkt then return end
+  end
+  if priority then
+    table.insert(pfpState.masterQueue, 1, pkt)
+  else
+    table.insert(pfpState.masterQueue, pkt)
+  end
+end
+
 function pfpState.enqueue(pkt)
-  queueClientCmd(pkt, false)
+  pfpState.queueCmd(pkt, false)
 end
 
 local function pushMyProfileToServer(forceBoth)
@@ -632,23 +645,10 @@ local function weatherLabel(w)
   return wLabels[w] or "Dynamic"
 end
 
-local function queueClientCmd(pkt, priority)
-  if not pkt or pkt == "" or #pkt > 198 then return end
-  pfpState.masterQueue = pfpState.masterQueue or {}
-  for _, existing in ipairs(pfpState.masterQueue) do
-    if existing == pkt then return end
-  end
-  if priority then
-    table.insert(pfpState.masterQueue, 1, pkt)
-  else
-    table.insert(pfpState.masterQueue, pkt)
-  end
-end
-
 local function sendCmd(tag)
   local cmd = "!" .. string.lower(tag)
   local highPrio = (cmd == "!arm" or cmd == "!disarm")
-  queueClientCmd(cmd, highPrio)
+  pfpState.queueCmd(cmd, highPrio)
 end
 
 local function detectInputMode(car)
@@ -884,7 +884,7 @@ local function sendRunTelemetry(car, src)
 
   telRec.lastTelStatus = string.format("%dB (%s)", #payload, (#payload <= 198) and "SENT" or "TOO LONG")
   if #payload <= 198 then
-    queueClientCmd(payload, true)
+    pfpState.queueCmd(payload, true)
   end
   end)
   if not outerOk then
