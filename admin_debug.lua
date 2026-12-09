@@ -2,7 +2,7 @@
 -- [ADMIN] LIVE SYSTEM MONITOR — 3-TAB DASHBOARD (admin_debug.lua)
 -- ============================================================================
 local admStore = ac.storage({ dbgX = 30, dbgY = 500, tab = "overview" })
-local dbgVisible, dbgTab = true, admStore.tab
+local dbgVisible, dbgTab = false, admStore.tab
 local dbgPos, dbgDragging, dbgOffset = vec2(admStore.dbgX, admStore.dbgY), false, vec2(0, 0)
 local keyCd = 0
 local lastTelSent, lastHudPkt, lastReloadStatus = "None yet", "Waiting...", "Synced"
@@ -185,5 +185,6 @@ return {
   update = updateDbg,
   drawUI = drawDbg,
   onChat = onChatDbg,
-  setReloadStatus = setReloadStatus
+  setReloadStatus = setReloadStatus,
+  toggleDbg = function() dbgVisible = not dbgVisible end
 }
