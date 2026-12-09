@@ -8810,10 +8810,6 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     ui.textColored("[ADM]", rgbm(t.accent.r, t.accent.g, t.accent.b, 0.85))
   end
   popFontStyle()
- math.max(7, math.floor((hdrH - smallLineH) * 0.5))))
-  pushFontStyle("small")
-  ui.textColored(HUD_VERSION, t.textMuted)
-  popFontStyle()
 
   local topBtnY = winPos.y + math.max(4, math.floor((hdrH - 20) * 0.5))
   local xClicked, xW = drawBtn(vec2(winPos.x + winSize.x - 32, topBtnY), vec2(24, 20), "X", false, "small")
