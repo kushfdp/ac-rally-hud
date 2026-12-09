@@ -6493,7 +6493,7 @@ local function drawAvatarBox(pos, sz, avUrl, isZoomed, hoverAlphaKey, inBounds, 
   ui.drawRect(pos, pEnd, t.accent, barRad, 1.2)
 
   local imgShown = false
-  local safeUrl = nil -- disabled to prevent CSP OnlineImages access violations
+  local safeUrl = sanitizeImgurUrl(avUrl)
   if safeUrl and timer > 1.2 and ui.drawImage and ui.isImageReady then
     local isRdy = false
     pcall(function() isRdy = ui.isImageReady(safeUrl) end)
@@ -6705,13 +6705,17 @@ local function drawLicenseViewerWindow()
 
     if p.quote and p.quote ~= "" and rAfterX < (pX + cW - 20) then
       pushFontStyle("small")
-      local rqDisp = "\"" .. p.quote .. "\""
+      local rawRq = p.quote
+      local rqDisp = "\"" .. rawRq .. "\""
       local rAvail = (pX + cW) - rAfterX
-      while #rqDisp > 5 and ui.measureText(rqDisp).x > rAvail do
-        rqDisp = string.sub(rqDisp, 1, #rqDisp - 4) .. "...\""
+      while #rawRq > 1 and ui.measureText(rqDisp).x > rAvail do
+        rawRq = string.sub(rawRq, 1, #rawRq - 1)
+        rqDisp = "\"" .. rawRq .. "...\""
       end
-      ui.setCursor(vec2(rAfterX, rNameY + math.max(0, math.floor((rNameM.y - smallLineH) * 0.5))))
-      ui.textColored(rqDisp, t.textPrimary)
+      if ui.measureText(rqDisp).x <= rAvail then
+        ui.setCursor(vec2(rAfterX, rNameY + math.max(0, math.floor((rNameM.y - smallLineH) * 0.5))))
+        ui.textColored(rqDisp, t.textPrimary)
+      end
       popFontStyle()
     end
     curY = curY + rAvSz + 6
