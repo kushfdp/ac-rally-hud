@@ -7910,16 +7910,18 @@ end
 local function evalJerkyProgress(rawNorm, stallPoint)
   local x = math.max(0, math.min(1, rawNorm))
   if x >= 0.98 then return 100 end
-  -- Authentic old-school bursty progress with a brief stall near stallPoint and a 99% hold
-  local s = stallPoint or 0.45
+  if x >= 0.87 then return 99 end
+  -- Authentic 2001 serial-flasher bursty advance with a noticeable mid-bar stall + 99% hold
+  local s = stallPoint or 0.42
+  local stallSpan = 0.22
   local warped = x
   if x < s then
-    warped = (x / s) * (s * 1.15)
-  elseif x < s + 0.14 then
-    warped = s * 1.15 + ((x - s) / 0.14) * 0.03
+    warped = (x / s) * (s * 1.12)
+  elseif x < s + stallSpan then
+    warped = s * 1.12 + ((x - s) / stallSpan) * 0.02
   else
-    local rem = (x - (s + 0.14)) / math.max(0.05, 0.84 - s)
-    warped = (s * 1.15 + 0.03) + rem * (0.99 - (s * 1.15 + 0.03))
+    local rem = (x - (s + stallSpan)) / math.max(0.05, 0.87 - (s + stallSpan))
+    warped = (s * 1.12 + 0.02) + rem * (0.99 - (s * 1.12 + 0.02))
   end
   return math.max(0, math.min(99, math.floor(warped * 100 + 0.5)))
 end
@@ -7940,11 +7942,11 @@ local function startFirmwareFlash(tid)
   fwFlashState.targetId = tid
   fwFlashState.isDownload = needDl
   fwFlashState.timer = 0
-  fwFlashState.dur = needDl and (2.90 + math.random() * 1.85) or (1.85 + math.random() * 1.25)
-  fwFlashState.dlStall = 0.28 + math.random() * 0.34
-  fwFlashState.flStall = 0.32 + math.random() * 0.36
+  fwFlashState.dur = needDl and (3.80 + math.random() * 1.60) or (2.00 + math.random() * 1.00)
+  fwFlashState.dlStall = 0.30 + math.random() * 0.32
+  fwFlashState.flStall = 0.32 + math.random() * 0.30
 
-  -- Build irregular, randomized-timing terminal steps
+  -- Build irregular, randomized-timing terminal steps (10 lines on Flash, 15 lines on Download)
   local steps = {}
   local curT = 0.0
   local function addStep(dtFrac, col, txt, kind)
@@ -7953,21 +7955,24 @@ local function startFirmwareFlash(tid)
   end
 
   if needDl then
-    addStep(0.06 + math.random() * 0.06, cBlue,  "[NET ] Resolving cdn.dbworks-rally.net (TLS 1.3)...")
-    addStep(0.05 + math.random() * 0.07, cWhite, string.format("[GET ] /rom/%s_%s.bin (512 KB, 8 blocks)", tid, fMeta.ver))
-    addStep(0.24 + math.random() * 0.14, cGreen, "DL_BAR", "dl")
-    addStep(0.04 + math.random() * 0.05, cBlue,  "[SHA ] Verifying package digest... MATCH")
+    addStep(0.05 + math.random() * 0.05, cBlue,  "[NET ] Resolving cdn.dbworks-rally.net (TLS 1.3)...")
+    addStep(0.04 + math.random() * 0.05, cWhite, "[HTTP] 200 OK — Content-Length: 524288 bytes")
+    addStep(0.05 + math.random() * 0.06, cWhite, string.format("[GET ] /rom/%s_%s.bin (8 sectors)", tid, fMeta.ver))
+    addStep(0.28 + math.random() * 0.14, cGreen, "DL_BAR", "dl")
+    addStep(0.04 + math.random() * 0.05, cBlue,  "[SHA ] Verifying SHA-256 package digest... MATCH")
     addStep(0.05 + math.random() * 0.06, cWhite, "[NVRAM] Caching ROM image to Bank-B...")
   end
-  addStep(0.04 + math.random() * 0.05, cBlue,  "[BUS ] Probing CAN-H / CAN-L @ 1000 kbps... OK")
-  addStep(0.05 + math.random() * 0.07, cAmb,   "[SEC ] Bootloader seed-key (" .. seedHex .. ") -> UNLOCKED")
-  addStep(0.06 + math.random() * 0.08, cAmb,   "[ERASE] Wiping EEPROM sectors 0x0000..0x7FFF...")
-  addStep(0.26 + math.random() * 0.16, cWhite, "FL_BAR", "fl")
-  addStep(0.05 + math.random() * 0.07, cBlue,  "[CRC ] IEEE-802.3 CRC32: " .. crcHex .. " [VERIFIED]")
-  addStep(0.04 + math.random() * 0.05, cGreen, "[INIT] Latching " .. targetTh.name .. " display registers...")
-  addStep(0.04,                        cGreen, "[OK  ] Flash complete! Cold-booting display unit...")
+  addStep(0.03 + math.random() * 0.04, cBlue,  "[BUS ] Probing CAN-H / CAN-L @ 1000 kbps... OK")
+  addStep(0.03 + math.random() * 0.04, cBlue,  "[SYNC] Negotiating 115200 bps serial link... LOCKED")
+  addStep(0.05 + math.random() * 0.06, cAmb,   "[SEC ] Bootloader seed-key (" .. seedHex .. ") -> UNLOCKED")
+  addStep(0.06 + math.random() * 0.07, cAmb,   "[ERASE] Wiping EEPROM sectors 0x0000..0x7FFF...")
+  addStep(0.03 + math.random() * 0.04, cWhite, "[PAGE] Switching NVRAM bank 0x01 -> 0x02...")
+  addStep(0.28 + math.random() * 0.14, cWhite, "FL_BAR", "fl")
+  addStep(0.04 + math.random() * 0.05, cWhite, "[VRFY] Read-back sector compare... 0 errors")
+  addStep(0.05 + math.random() * 0.06, cBlue,  "[CRC ] IEEE-802.3 CRC32: " .. crcHex .. " [VERIFIED]")
+  addStep(0.03 + math.random() * 0.04, cGreen, "[GPIO] Toggling display DTR reset pin...")
+  addStep(0.04,                        cGreen, "[OK  ] Flash complete! Cold-booting " .. targetTh.name .. "...")
 
-  -- Normalize step timestamps to [0.0 .. 0.95] so final line always displays cleanly
   local scale = (curT > 0) and (0.95 / curT) or 1.0
   for _, st in ipairs(steps) do st.at = st.at * scale end
   fwFlashState.steps = steps
