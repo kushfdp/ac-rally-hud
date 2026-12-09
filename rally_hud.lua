@@ -64,12 +64,7 @@ local uiStore = ac.storage({
 })
 
 local function isBootLinkedToTheme()
-  local m = string.match(uiStore.finishSpMap or "", "_linkBoot=([01])")
-  return m ~= "0"
-end
-local function setBootLinkedToTheme(v)
-  local cleaned = string.gsub(uiStore.finishSpMap or "", "_linkBoot=[01];?", "")
-  uiStore.finishSpMap = cleaned .. "_linkBoot=" .. (v and "1" or "0") .. ";"
+  return true
 end
 
 local function isThemeFxEnabled()
@@ -8309,8 +8304,7 @@ local function drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH
   end)
 
   optY = optY + smallBtnH + gap
-  local isBootLinked = isBootLinkedToTheme()
-  local animRows = isBootLinked and 3 or 4
+  local animRows = 3
   local animCardH = cardHdrH + (smallBtnH * animRows) + (gap * animRows) + 4
   drawOptCard(sx, optY, sw, animCardH)
   ui.setCursor(vec2(tx, optY + 4))
@@ -8340,31 +8334,8 @@ local function drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH
     animState.bootDur = nextBootDuration()
   end
   local aR3 = aR2 + smallBtnH + gap
-  if drawBtn(vec2(tx, aR3), vec2(tHalf, smallBtnH), isBootLinked and "[x] Link Boot to Theme" or "[ ] Link Boot to Theme", isBootLinked, "small") and not anyOptDrop then
-    setBootLinkedToTheme(not isBootLinked)
-    if not isBootLinked then bootDropdownOpen = false end
-  end
-  if drawBtn(vec2(tx + tHalf + 6, aR3), vec2(tHalf, smallBtnH), uiStore.bootOnReopen and "[x] On Re-open" or "[ ] On Re-open", uiStore.bootOnReopen, "small") and not anyOptDrop then
+  if drawBtn(vec2(tx, aR3), vec2(tw, smallBtnH), uiStore.bootOnReopen and "[x] Replay Firmware Boot on Re-open" or "[ ] Replay Firmware Boot on Re-open", uiStore.bootOnReopen, "small") and not anyOptDrop then
     uiStore.bootOnReopen = not uiStore.bootOnReopen
-  end
-
-  local bStyles = { "modern", "alpine", "motec", "hks", "defi", "apexi", "trip", "sony" }
-  local bNames = { modern = "[RACE] 2.0", alpine = "ALPINE CVA", motec = "MoTeC ADL", hks = "HKS CAMP", defi = "Defi-Link", apexi = "APEXi RSM", trip = "STACK ST8100", sony = "Sony GT / ES" }
-  local curBStyle = uiStore.bootStyle or "modern"
-  local btPos, btSz = vec2(tx, aR3 + smallBtnH + gap), vec2(tw, smallBtnH)
-  if not isBootLinked then
-    local btCenterPos = vec2(btPos.x + bW + 2, btPos.y)
-    local btCenterSz = vec2(btSz.x - (bW * 2) - 4, btSz.y)
-    local btLabel = "Boot: " .. (bNames[curBStyle] or "[RACE] 2.0") .. (bootDropdownOpen and " [v]" or " [>]")
-    if drawBtn(btPos, vec2(bW, btSz.y), "<", false, "small") and not anyOptDrop then
-      for i, bs in ipairs(bStyles) do if bs == curBStyle then uiStore.bootStyle = bStyles[((i - 2) % #bStyles) + 1] break end end
-    end
-    if drawBtn(btCenterPos, btCenterSz, btLabel, bootDropdownOpen, "small") and (not themeDropdownOpen and not fontDropdownOpen) then
-      bootDropdownOpen = not bootDropdownOpen
-    end
-    if drawBtn(vec2(btPos.x + btSz.x - bW, btPos.y), vec2(bW, btSz.y), ">", false, "small") and not anyOptDrop then
-      for i, bs in ipairs(bStyles) do if bs == curBStyle then uiStore.bootStyle = bStyles[(i % #bStyles) + 1] break end end
-    end
   end
   optY = optY + animCardH + gap
 
