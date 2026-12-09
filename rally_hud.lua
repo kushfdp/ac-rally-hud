@@ -7392,7 +7392,7 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
 
   local cols = (sw >= 560) and 4 or ((sw >= 420) and 3 or 2)
   local cardW = math.floor((sw - 16 - (cols - 1) * gap) / cols)
-  local cardH = 92
+  local cardH = 104
   local numRows = math.max(1, math.ceil(#otherDrivers / cols))
   local feedHdrH = math.ceil(smallLineH) + 10
   local feedCardH = feedHdrH + (numRows * (cardH + gap)) + 4
@@ -7430,21 +7430,22 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
         openLicenseViewer(drv.name, drv.carId)
       end
 
-      -- Centered Vector Helmet Portrait
-      local hc = vec2(cx + math.floor(cardW * 0.5), cy + 34)
-      ui.drawCircle(hc, 13, (hov or drv.isOnline) and t.titleText or t.textMuted, 18, 1.5)
-      ui.drawRectFilled(vec2(hc.x - 10, hc.y - 3), vec2(hc.x + 11, hc.y + 2), drv.isOnline and t.accent or t.btnBorder, 1)
-      ui.drawRectFilled(vec2(hc.x - 14, hc.y + 14), vec2(hc.x + 14, cy + 56), drv.isFriend and t.accent or t.textMuted, 2)
+      -- Centered 52x52 Contained Avatar Box (matches Rival License safe dimensions & 0.4s ready buffer)
+      local cProf = profByDriver[string.lower(drv.name)]
+      if not cProf and (drv.isOnline or idx <= 8) then
+        requestDriverProfile(drv.name, false)
+      end
+      drawAvatarBox(vec2(cx + math.floor((cardW - 52) * 0.5), cy + 16), 52, cProf and cProf.pfpUrl or nil, false, "gridHover_" .. idx, false, t)
 
       -- Centered Driver Name & Status Sub-label
       local dispName = (#drv.name > 14) and (string.sub(drv.name, 1, 12) .. "..") or drv.name
       local nW = ui.measureText(dispName).x
-      ui.setCursor(vec2(cx + math.max(4, math.floor((cardW - nW) * 0.5)), cy + 60))
+      ui.setCursor(vec2(cx + math.max(4, math.floor((cardW - nW) * 0.5)), cy + 72))
       ui.textColored(dispName, (hov or drv.isOnline) and t.titleText or t.textPrimary)
 
       local stTxt = drv.isOnline and drv.status or "OFFLINE"
       local sW = ui.measureText(stTxt).x
-      ui.setCursor(vec2(cx + math.max(4, math.floor((cardW - sW) * 0.5)), cy + 75))
+      ui.setCursor(vec2(cx + math.max(4, math.floor((cardW - sW) * 0.5)), cy + 87))
       ui.textColored(stTxt, drv.isOnline and drv.statusCol or t.textMuted)
     end
   end
