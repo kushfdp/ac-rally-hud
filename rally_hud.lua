@@ -205,12 +205,7 @@ function pfpState.setStamp(st)
 end
 
 function pfpState.enqueue(pkt)
-  if not pkt or pkt == "" or #pkt > 190 then return end
-  pfpState.outQueue = pfpState.outQueue or {}
-  for _, existing in ipairs(pfpState.outQueue) do
-    if existing == pkt then return end
-  end
-  table.insert(pfpState.outQueue, pkt)
+  queueClientCmd(pkt, false)
 end
 
 local function pushMyProfileToServer(forceBoth)
@@ -637,8 +632,23 @@ local function weatherLabel(w)
   return wLabels[w] or "Dynamic"
 end
 
+local function queueClientCmd(pkt, priority)
+  if not pkt or pkt == "" or #pkt > 198 then return end
+  pfpState.masterQueue = pfpState.masterQueue or {}
+  for _, existing in ipairs(pfpState.masterQueue) do
+    if existing == pkt then return end
+  end
+  if priority then
+    table.insert(pfpState.masterQueue, 1, pkt)
+  else
+    table.insert(pfpState.masterQueue, pkt)
+  end
+end
+
 local function sendCmd(tag)
-  ac.sendChatMessage("!" .. string.lower(tag))
+  local cmd = "!" .. string.lower(tag)
+  local highPrio = (cmd == "!arm" or cmd == "!disarm")
+  queueClientCmd(cmd, highPrio)
 end
 
 local function detectInputMode(car)
@@ -874,7 +884,7 @@ local function sendRunTelemetry(car, src)
 
   telRec.lastTelStatus = string.format("%dB (%s)", #payload, (#payload <= 198) and "SENT" or "TOO LONG")
   if #payload <= 198 then
-    ac.sendChatMessage(payload)
+    queueClientCmd(payload, true)
   end
   end)
   if not outerOk then
@@ -1316,24 +1326,17 @@ local function updateHud(dt)
     lastStatKey = q.key
     statCooldown = 1.6
     pendingInspectMeta = q.meta
-    ac.sendChatMessage("!stat|" .. q.key)
+    queueClientCmd("!stat|" .. q.key, true)
   end
   if profCooldown > 0 then
     profCooldown = profCooldown - dt
-  elseif pfpState.outQueue and #pfpState.outQueue > 0 then
-    local nextPkt = table.remove(pfpState.outQueue, 1)
-    if nextPkt and #nextPkt <= 190 then
-      profCooldown = 1.85
+  elseif pfpState.masterQueue and #pfpState.masterQueue > 0 then
+    local nextPkt = table.remove(pfpState.masterQueue, 1)
+    if nextPkt and #nextPkt <= 198 then
+      profCooldown = 1.65
       ac.sendChatMessage(nextPkt)
     end
-  elseif type(queuedProfReq) == "table" and #queuedProfReq > 0 then
-    local qName = table.remove(queuedProfReq, 1)
-    if qName and qName ~= "" then
-      profCooldown = 1.85
-      pfpState.lastReqAt = pfpState.lastReqAt or {}
-      pfpState.lastReqAt[string.lower(qName)] = timer
-      ac.sendChatMessage("!prof|" .. qName)
-    end
+  end
   elseif type(queuedProfReq) == "string" and queuedProfReq ~= "" then
     local qName = queuedProfReq
     queuedProfReq = nil
@@ -1592,6 +1595,12 @@ end
 -- === 07. CHAT PROTOCOL HANDLER ==============================================
 local function onChatHud(message, sender)
   local clean = string.lower(string.gsub(message, "^%s*(.-)%s*$", "%1"))
+  if string.sub(clean, 1, 5) ~= "[hud]" then
+    local myN = ac.getDriverName(0) or ""
+    if sender == nil or sender == 0 or (myN ~= "" and sender == myN) then
+      profCooldown = math.max(profCooldown or 0, 1.65)
+    end
+  end
 
   -- Toggle HUD via !hud
   if clean == "!hud" then
@@ -6571,21 +6580,8 @@ local function requestDriverProfile(driverName, forceRefresh)
   if not forceRefresh and (nowT - (pfpState.lastReqAt[lowKey] or -10)) < 4.0 then
     return
   end
-  if profCooldown <= 0 then
-    profCooldown = 1.75
-    pfpState.lastReqAt[lowKey] = nowT
-    ac.sendChatMessage("!prof|" .. driverName)
-  else
-    if type(queuedProfReq) ~= "table" then
-      queuedProfReq = (type(queuedProfReq) == "string" and queuedProfReq ~= "") and { queuedProfReq } or {}
-    end
-    for _, existing in ipairs(queuedProfReq) do
-      if string.lower(existing) == lowKey then return end
-    end
-    if #queuedProfReq < 6 then
-      table.insert(queuedProfReq, driverName)
-    end
-  end
+  pfpState.lastReqAt[lowKey] = nowT
+  queueClientCmd("!prof|" .. driverName, false)
 end
 
 local function drawAvatarBox(pos, sz, avUrl, isZoomed, hoverAlphaKey, inBounds, t)
@@ -9139,15 +9135,10 @@ if #currentList == 0 then
         if reqKey ~= lastStatKey then
           local meta = { row = row, rank = i, firstMs = firstMs, standing = standingFilter }
           selectedRunStat = makePlaceholderStat(row, i, firstMs, "Loading telemetry...")
-          if statCooldown <= 0 then
-            lastStatKey = reqKey
-            statCooldown = 1.6
-            pendingInspectMeta = meta
-            queuedStatReq = nil
-            ac.sendChatMessage("!stat|" .. reqKey)
-          else
-            queuedStatReq = { key = reqKey, meta = meta }
-          end
+          lastStatKey = reqKey
+          pendingInspectMeta = meta
+          queuedStatReq = nil
+          queueClientCmd("!stat|" .. reqKey, true)
         end
       end
       local rowP = uiStore.animLb and math.max(0, math.min(1, (animState.lbReveal * 1.4) - (i - 1) * 0.06)) or 1.0
