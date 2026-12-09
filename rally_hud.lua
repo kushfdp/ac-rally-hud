@@ -6684,12 +6684,13 @@ local function openLicenseViewer(driverName, carId)
   licScrollY = 0
   pfpState.rivalZoomed = false
   pfpState.licLoadTimer = 0
-  pfpState.licLoadDur = 1.60 + math.random() * 0.90
+  pfpState.licLoadDur = 1.60 + math.random() * 0.40
+  pfpState.licStall = 0.35 + math.random() * 0.25
+  pfpState.licPendingReq = driverName
   if not licWinOpen then
     licWinPos = vec2(winPos.x + winWidth + 12, winPos.y)
     licWinOpen = true
   end
-  requestDriverProfile(driverName, false)
 end
 
 local function drawLicenseViewerWindow()
@@ -6698,12 +6699,16 @@ local function drawLicenseViewerWindow()
   local p = selectedLicenseProf
   local dt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
   pfpState.licLoadTimer = (pfpState.licLoadTimer or 99) + dt
-  local isLicLoading = pfpState.licLoadTimer < (pfpState.licLoadDur or 1.8)
+  local licDur = pfpState.licLoadDur or 1.8
+  local isLicLoading = pfpState.licLoadTimer < licDur
+  if not isLicLoading and pfpState.licPendingReq then
+    local reqDrv = pfpState.licPendingReq
+    pfpState.licPendingReq = nil
+    requestDriverProfile(reqDrv, false)
+  end
   local myName = ac.getDriverName(0) or "Driver"
   local isSelf = (string.lower(p.driver or "") == string.lower(myName))
-  local wSz = vec2(456, isLicLoading and 136 or 376)
-  local mp = ui.mousePos()
-  local barRad = math.max(0, t.radius - 2)
+  local wSz = vec2(456, 376)
 
   local inH = mp.x >= licWinPos.x and mp.x <= (licWinPos.x + wSz.x - 32) and mp.y >= licWinPos.y and mp.y <= (licWinPos.y + 28)
   if inH and ui.mouseClicked(ui.MouseButton.Left) then
@@ -6722,7 +6727,7 @@ local function drawLicenseViewerWindow()
   popFontStyle()
 
   local subTxt = isLicLoading
-    and ("Dialing paddock database" .. string.rep(".", (math.floor(timer * 3) % 3) + 1))
+    and ("Opening http://paddock.race-net" .. string.rep(".", (math.floor(timer * 3) % 3) + 1))
     or (p.isServerSynced and "ALL-STAGE CAREER PROFILE" or "SYNCING CAREER PROFILE...")
   ui.setCursor(licWinPos + vec2(12, 26))
   pushFontStyle("small")
@@ -6731,25 +6736,76 @@ local function drawLicenseViewerWindow()
 
   if drawBtn(licWinPos + vec2(wSz.x - 32, 6), vec2(24, 20), "X", false, "small") then
     licWinOpen = false
+    pfpState.licPendingReq = nil
     return
   end
 
   if isLicLoading then
-    local pX, cW, y1 = licWinPos.x + 12, wSz.x - 24, licWinPos.y + 46
-    local pct = math.min(1, pfpState.licLoadTimer / (pfpState.licLoadDur or 1.8))
-    local dots = string.rep(".", (math.floor(timer * 3) % 3) + 1)
-    drawAccentCard(pX, y1, cW, 74, t)
-    pushFontStyle("main")
-    ui.setCursor(vec2(pX + 12, y1 + 10))
-    ui.textColored("Fetching driver license & photo" .. dots, t.accent)
-    popFontStyle()
-    ui.drawRectFilled(vec2(pX + 12, y1 + 36), vec2(pX + cW - 12, y1 + 44), t.btnBg, 2)
-    ui.drawRectFilled(vec2(pX + 12, y1 + 36), vec2(pX + 12 + math.floor((cW - 24) * pct), y1 + 44), t.accent, 2)
+    local rawP = math.min(1, pfpState.licLoadTimer / licDur)
+    local s1 = pfpState.licStall or 0.45
+    local w1 = 0.22
+    local prog = (rawP < s1) and ((rawP / s1) * 0.48)
+      or ((rawP < s1 + w1) and (0.48 + ((rawP - s1) / w1) * 0.03)
+      or (0.51 + ((rawP - (s1 + w1)) / math.max(0.05, 1.0 - (s1 + w1))) * 0.49))
+    prog = math.max(0, math.min(1, prog))
+    local steppedProg = (rawP >= 0.95) and 1.0 or (math.floor(prog * 12) / 12)
+    local pctInt = math.floor(prog * 100 + 0.5)
+
+    local bx, by, bw, bh = licWinPos.x + 12, licWinPos.y + 44, wSz.x - 24, wSz.y - 54
+    local barRad = math.max(0, t.radius - 2)
+    ui.drawRectFilled(vec2(bx, by), vec2(bx + bw, by + bh), t.cardBg, barRad)
+    ui.drawRect(vec2(bx, by), vec2(bx + bw, by + bh), t.winBorder, barRad, 1.1)
+
+    -- IE 5.0 Address Bar
+    ui.drawRectFilled(vec2(bx + 8, by + 8), vec2(bx + bw - 8, by + 30), t.btnBg, 2)
+    ui.drawRect(vec2(bx + 8, by + 8), vec2(bx + bw - 8, by + 30), t.btnBorder, 2, 1.0)
     pushFontStyle("small")
-    ui.setCursor(vec2(pX + 12, y1 + 50))
-    local lowK = string.lower(p.driver or "")
-    local stLabel = (pfpState.serverStamps and pfpState.serverStamps[lowK]) or "CHECKING..."
-    ui.textColored(string.format("Sync Rev: %s   |   Transfer: %d%%", stLabel, math.floor(pct * 100)), t.textMuted)
+    ui.setCursor(vec2(bx + 14, by + 13))
+    local urlSlug = string.gsub(string.lower(p.driver or "driver"), "[^%w_%-]", "_")
+    ui.textColored("Address:  http://paddock.race-net" .. urlSlug .. ".htm", t.accent)
+
+    -- Choppy Top-to-Bottom License Wireframe Reveal
+    local bodyTop = by + 38
+    local bodyH = bh - 68
+    local revealH = math.floor(bodyH * steppedProg)
+    ui.pushClipRect(vec2(bx + 8, bodyTop), vec2(bx + bw - 8, bodyTop + revealH), true)
+    ui.drawRectFilled(vec2(bx + 10, bodyTop + 4), vec2(bx + 62, bodyTop + 56), t.btnBg, 2)
+    ui.drawRect(vec2(bx + 10, bodyTop + 4), vec2(bx + 62, bodyTop + 56), t.accent, 2, 1.0)
+    ui.setCursor(vec2(bx + 19, bodyTop + 24))
+    ui.textColored("[IMG]", t.textMuted)
+    ui.drawRectFilled(vec2(bx + 72, bodyTop + 10), vec2(bx + 230, bodyTop + 26), t.btnBg, 2)
+    ui.drawRectFilled(vec2(bx + 72, bodyTop + 34), vec2(bx + 300, bodyTop + 48), t.btnBg, 2)
+    local kpiW = math.floor((bw - 32) / 3)
+    for k = 0, 2 do
+      local kx = bx + 10 + k * (kpiW + 6)
+      ui.drawRectFilled(vec2(kx, bodyTop + 66), vec2(kx + kpiW, bodyTop + 114), t.btnBg, 2)
+    end
+    ui.drawRectFilled(vec2(bx + 10, bodyTop + 124), vec2(bx + bw - 10, bodyTop + 206), t.btnBg, 2)
+    local pillW = math.floor((bw - 38) / 4)
+    for d = 0, 3 do
+      local dx = bx + 10 + d * (pillW + 6)
+      ui.drawRectFilled(vec2(dx, bodyTop + 214), vec2(dx + pillW, bodyTop + 254), t.btnBg, 2)
+    end
+    ui.popClipRect()
+
+    -- IE 5.0 Status Bar + Segmented Progress Meter
+    local stY = by + bh - 24
+    ui.drawLine(vec2(bx + 4, stY - 3), vec2(bx + bw - 4, stY - 3), t.btnBorder, 1.0)
+    local phaseTxt = (rawP < s1 * 0.6) and "Web site found. Waiting for reply..."
+      or ((rawP < s1 + w1) and string.format("(2 items remaining) Downloading picture avatar.jpg... (%d%%)", pctInt)
+      or ((rawP < 0.92) and string.format("(1 item remaining) Reading license_%s.htm... (%d%%)", urlSlug, pctInt)
+      or "Done"))
+    ui.setCursor(vec2(bx + 10, stY))
+    ui.textColored(phaseTxt, t.textMuted)
+
+    local mW = 96
+    local mx0 = bx + bw - mW - 10
+    ui.drawRect(vec2(mx0, stY + 2), vec2(mx0 + mW, stY + 13), t.btnBorder, 1, 1.0)
+    local fillW = math.floor((mW - 4) * prog)
+    for seg = 0, fillW - 1, 6 do
+      local segEnd = math.min(fillW, seg + 4)
+      ui.drawRectFilled(vec2(mx0 + 2 + seg, stY + 4), vec2(mx0 + 2 + segEnd, stY + 11), t.accent, 0)
+    end
     popFontStyle()
     return
   end
