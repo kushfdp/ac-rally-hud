@@ -5791,8 +5791,35 @@ local function drawCornerSignature(winPos, winSize, t)
   ui.pushFont(ui.Font.Small)
   local sigTxt = "DBWorks"
   local sigM = ui.measureText(sigTxt)
-  ui.setCursor(vec2(winPos.x + winSize.x - sigM.x - 18, winPos.y + winSize.y - sigM.y - 2))
+  local sx = winPos.x + winSize.x - sigM.x - 18
+  local sy = winPos.y + winSize.y - sigM.y - 2
+  ui.setCursor(vec2(sx, sy))
   ui.textColored(sigTxt, rgbm(t.textMuted.r, t.textMuted.g, t.textMuted.b, 0.28))
+
+  local hov = isHovered(sx - 2, sy - 1, sigM.x + 4, sigM.y + 2)
+  local dt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
+  local sp = animState.sigShine or 0
+  if hov then
+    sp = math.min(1.0, sp + dt * 2.2)
+  else
+    sp = math.max(0.0, sp - dt * 3.0)
+  end
+  animState.sigShine = sp
+
+  if sp > 0.01 and sp < 0.99 then
+    local shineW = 14
+    local beamX = (sx - shineW) + (sigM.x + shineW * 2) * sp
+    local fade = math.sin(sp * math.pi)
+    ui.pushClipRect(vec2(math.max(sx, beamX), sy), vec2(math.min(sx + sigM.x, beamX + shineW), sy + sigM.y), true)
+    ui.setCursor(vec2(sx, sy))
+    ui.textColored(sigTxt, rgbm(
+      math.min(1.0, t.titleText.r * 0.75 + t.accent.r * 0.25),
+      math.min(1.0, t.titleText.g * 0.75 + t.accent.g * 0.25),
+      math.min(1.0, t.titleText.b * 0.75 + t.accent.b * 0.25),
+      0.92 * fade
+    ))
+    ui.popClipRect()
+  end
   ui.popFont()
 end
 
