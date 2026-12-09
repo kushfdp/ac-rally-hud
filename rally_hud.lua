@@ -2434,18 +2434,46 @@ THEME_RENDERERS.alpine = {
     ui.setCursor(vec2(x0 + 8, y0 + 7))
     ui.textColored(musicOn and "CD-TEXT // NOW PLAYING" or "BASS ENGINE // DSP AUDIO", alpAmb)
 
-    -- Tactile Alpine 2-DIN Windows Media Key Easter Egg Buttons (|<  >/||  >|)
-    local mbW, mbH = 22, 15
-    local mbY = y0 + 5
-    local mbX0 = x0 + leftW - (mbW * 3) - 10
-    if drawBtn(vec2(mbX0, mbY), vec2(mbW, mbH), "|<", false, "small") then
-      pcall(function() if ac.mediaPreviousTrack then ac.mediaPreviousTrack() end end)
-    end
-    if drawBtn(vec2(mbX0 + mbW + 2, mbY), vec2(mbW + 4, mbH), musicOn and "||" or ">", musicOn, "small") then
-      pcall(function() if ac.mediaPlayPause then ac.mediaPlayPause() end end)
-    end
-    if drawBtn(vec2(mbX0 + (mbW * 2) + 8, mbY), vec2(mbW, mbH), ">|", false, "small") then
-      pcall(function() if ac.mediaNextTrack then ac.mediaNextTrack() end end)
+    -- Tactile Alpine 2-DIN Vector Media Transport Keys (tucked neatly inside right edge above EQ)
+    local mbW, mbH, mbGap = 20, 14, 3
+    local mbY = y0 + 6
+    local mbX0 = x0 + leftW - (mbW * 3) - (mbGap * 2) - 8
+    for mIdx = 1, 3 do
+      local bx = mbX0 + (mIdx - 1) * (mbW + mbGap)
+      local hov = isHovered(bx, mbY, mbW, mbH)
+      local isPlayBtn = (mIdx == 2)
+      local lit = hov or (isPlayBtn and musicOn)
+      ui.drawRectFilled(vec2(bx, mbY), vec2(bx + mbW, mbY + mbH), lit and t.btnHover or t.btnBg, 2)
+      ui.drawRect(vec2(bx, mbY), vec2(bx + mbW, mbY + mbH), hov and alpAmb or ((isPlayBtn and musicOn) and t.accent or t.btnBorder), 2, 1.0)
+      local cx, cy = bx + math.floor(mbW * 0.5), mbY + math.floor(mbH * 0.5)
+      local icCol = hov and alpAmb or ((isPlayBtn and musicOn) and t.accent or t.titleText)
+      if mIdx == 1 then
+        ui.drawRectFilled(vec2(cx - 4, cy - 3), vec2(cx - 2.5, cy + 3), icCol, 0)
+        ui.pathClear()
+        ui.pathLineTo(vec2(cx + 4, cy - 3.5)); ui.pathLineTo(vec2(cx + 4, cy + 3.5)); ui.pathLineTo(vec2(cx - 1.5, cy))
+        ui.pathFillConvex(icCol)
+      elseif mIdx == 2 then
+        if musicOn then
+          ui.drawRectFilled(vec2(cx - 3.5, cy - 3), vec2(cx - 1, cy + 3), icCol, 0)
+          ui.drawRectFilled(vec2(cx + 1, cy - 3), vec2(cx + 3.5, cy + 3), icCol, 0)
+        else
+          ui.pathClear()
+          ui.pathLineTo(vec2(cx - 2.5, cy - 3.5)); ui.pathLineTo(vec2(cx - 2.5, cy + 3.5)); ui.pathLineTo(vec2(cx + 4, cy))
+          ui.pathFillConvex(icCol)
+        end
+      else
+        ui.pathClear()
+        ui.pathLineTo(vec2(cx - 4, cy - 3.5)); ui.pathLineTo(vec2(cx - 4, cy + 3.5)); ui.pathLineTo(vec2(cx + 1.5, cy))
+        ui.pathFillConvex(icCol)
+        ui.drawRectFilled(vec2(cx + 2.5, cy - 3), vec2(cx + 4, cy + 3), icCol, 0)
+      end
+      if hov and ui.mouseClicked(ui.MouseButton.Left) then
+        pcall(function()
+          if mIdx == 1 and ac.mediaPreviousTrack then ac.mediaPreviousTrack()
+          elseif mIdx == 2 and ac.mediaPlayPause then ac.mediaPlayPause()
+          elseif mIdx == 3 and ac.mediaNextTrack then ac.mediaNextTrack() end
+        end)
+      end
     end
 
     local song = (musicOn and (media.title or "") ~= "")
