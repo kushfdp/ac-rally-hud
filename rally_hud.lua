@@ -95,6 +95,11 @@ local function markFirmwareDownloaded(tid)
   uiStore.finishSpMap = cleaned .. "_fwDl=" .. nextRaw .. ";"
 end
 
+local function clearDownloadedFirmwares()
+  uiStore.finishSpMap = string.gsub(uiStore.finishSpMap or "", "_fwDl=[^;]*;?", "")
+end
+
+
 local fwFlashState = {
   active = false,
   targetId = nil,
@@ -8211,11 +8216,17 @@ local function drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH
   ui.textColored("THEME & APPEARANCE", t.cardTitle)
   popFontStyle()
 
-    local bW = smallBtnH
+  local bW = smallBtnH
   local r1Y = sy + cardHdrH
   local thName = (THEMES[curThemeId] and THEMES[curThemeId].name) or "[RACE] 2.0"
-  if drawBtn(vec2(tx, r1Y), vec2(tHalf, smallBtnH), "Change Firmware... [" .. thName .. "]", true, "small") and not anyOptDrop then
+  local purgeW = 84
+  local fwBtnW = math.max(110, tHalf - purgeW - 4)
+  if drawBtn(vec2(tx, r1Y), vec2(fwBtnW, smallBtnH), "Change Firmware... [" .. thName .. "]", true, "small") and not anyOptDrop then
     navigateToPage("firmware")
+  end
+  local hasCachedRoms = (string.match(uiStore.finishSpMap or "", "_fwDl=([^;]*)") or "") ~= ""
+  if drawBtn(vec2(tx + fwBtnW + 4, r1Y), vec2(purgeW, smallBtnH), hasCachedRoms and "Purge ROMs" or "ROMs Clean", false, "small") and not anyOptDrop then
+    clearDownloadedFirmwares()
   end
 
   local slPos, slSz = vec2(tx + tHalf + 6, r1Y), vec2(tHalf, smallBtnH)
