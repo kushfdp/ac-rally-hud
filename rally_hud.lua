@@ -4289,7 +4289,7 @@ THEME_RENDERERS.apexi = {
     local ax = (cC and cC.acceleration and cC.acceleration.x) or 0
     local az = (cC and cC.acceleration and cC.acceleration.z) or 0
     local gx = math.max(-1, math.min(1, ax / 1.6)) * (gR - 3)
-    local gy = math.max(-1, math.min(1, -az / 1.6)) * (gR - 3)
+    local gy = math.max(-1, math.min(1, az / 1.6)) * (gR - 3)
     ui.drawLine(gC, gC + vec2(gx, gy), t.accent, 1.5)
     ui.drawCircleFilled(gC + vec2(gx, gy), 3.5, t.titleText, 10)
 
