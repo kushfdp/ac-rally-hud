@@ -8801,13 +8801,19 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
   ui.textColored(activeTitleTxt, t.accent)
   popFontStyle()
 
-    local verY = winPos.y + math.max(7, math.floor((hdrH - smallLineH) * 0.5))
+  local verY = winPos.y + math.max(7, math.floor((hdrH - smallLineH) * 0.5))
   ui.setCursor(vec2(winPos.x + 20 + activeTitleM.x, verY))
   pushFontStyle("small")
   ui.textColored(HUD_VERSION, t.textMuted)
   if pfpState.isServerAdmin then
-    ui.setCursor(vec2(winPos.x + 26 + activeTitleM.x + ui.measureText(HUD_VERSION).x, verY))
-    ui.textColored("[ADM]", rgbm(t.accent.r, t.accent.g, t.accent.b, 0.85))
+    local admX = winPos.x + 26 + activeTitleM.x + ui.measureText(HUD_VERSION).x
+    local admW = ui.measureText("[ADM]").x
+    local admHov = isHovered(admX - 2, verY - 1, admW + 4, smallLineH + 2)
+    ui.setCursor(vec2(admX, verY))
+    ui.textColored("[ADM]", admHov and t.titleText or rgbm(t.accent.r, t.accent.g, t.accent.b, 0.85))
+    if admHov and ui.mouseClicked(ui.MouseButton.Left) then
+      if pfpState.toggleAdmin then pfpState.toggleAdmin() else ac.sendChatMessage("!debug") end
+    end
   end
   popFontStyle()
 
@@ -9255,6 +9261,9 @@ return {
   update = updateHud,
   drawUI = drawHudUI,
   onChat = onChatHud,
+  setAdminToggle = function(fn)
+    pfpState.toggleAdmin = fn
+  end,
   toggleHud = function()
     hudVisible = not hudVisible
     if hudVisible and uiStore.bootOnReopen then
