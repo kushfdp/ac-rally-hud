@@ -81,6 +81,28 @@ local function setThemeFxEnabled(v)
   uiStore.finishSpMap = cleaned .. "_themeFx=" .. (v and "1" or "0") .. ";"
 end
 
+local function isFirmwareDownloaded(tid)
+  if not tid or tid == "" or tid == "wrc_dark" then return true end
+  local raw = string.match(uiStore.finishSpMap or "", "_fwDl=([^;]*)") or ""
+  return string.find("," .. raw .. ",", "," .. tid .. ",", 1, true) ~= nil
+end
+
+local function markFirmwareDownloaded(tid)
+  if not tid or tid == "" or isFirmwareDownloaded(tid) then return end
+  local raw = string.match(uiStore.finishSpMap or "", "_fwDl=([^;]*)") or ""
+  local cleaned = string.gsub(uiStore.finishSpMap or "", "_fwDl=[^;]*;?", "")
+  local nextRaw = (raw ~= "") and (raw .. "," .. tid) or tid
+  uiStore.finishSpMap = cleaned .. "_fwDl=" .. nextRaw .. ";"
+end
+
+local fwFlashState = {
+  active = false,
+  targetId = nil,
+  isDownload = false,
+  timer = 0,
+  dur = 2.6
+}
+
 local function isFriendDriver(name)
   if not name or name == "" then return false end
   local safe = string.gsub(string.lower(name), "[^%w_%-]", "_")
@@ -6202,13 +6224,25 @@ local MENU_SECTIONS = {
 }
 
 local PAGE_TITLES = {
-  hud     = "[RACE] HUD",
-  menu    = "[RACE] MENU",
-  social  = "[RACE] SOCIAL",
-  apps    = "[RACE] APP LOADER",
-  track   = "[RACE] TRACK INFO",
-  options = "[RACE] OPTIONS",
-  help    = "[RACE] HELP"
+  hud      = "[RACE] HUD",
+  menu     = "[RACE] MENU",
+  social   = "[RACE] SOCIAL",
+  apps     = "[RACE] APP LOADER",
+  track    = "[RACE] TRACK INFO",
+  options  = "[RACE] OPTIONS",
+  firmware = "[RACE] FIRMWARE",
+  help     = "[RACE] HELP"
+}
+
+local FIRMWARE_META = {
+  wrc_dark = { ver = "v2.0.4-WRC", desc = "Chamfered carbon deck, 9-sector ticks, 12-block RPM meter & WRC roadbook." },
+  alpine   = { ver = "v1.01-CVA", desc = "Motorized 1-DIN deck, Windows media keys, 3D OEL speed-tunnel & Coverflow." },
+  motec    = { ver = "v3.42-ADL", desc = "Chartreuse LCD logger, 10-LED shift bar, tire/fuel bus & F1-F4 soft-keys." },
+  hks      = { ver = "v1.98-OSD", desc = "1998 NTSC composite video OSD, 4-color livery bars, boost pod & TV channels." },
+  defi     = { ver = "v2.10-BUS", desc = "Stealth obsidian Control Unit II, ember peak LEDs & daisy-chained bus rack." },
+  apexi    = { ver = "v1.75-RSM", desc = "Crimson speed-wedges, 2D ballistic G-sensor scope, 0-100 sprint & stepped tach." },
+  trip     = { ver = "v4.12-ST8", desc = "Blazing orange co-driver computer, live tripmeter, 9-gate map & pace-note deck." },
+  sony     = { ver = "v2.00-EE",  desc = "PS2 BIOS sapphire OS, 3D crystal core (crash shock!), dancing orbs & tower boot." }
 }
 
 local function closeAllMenus()
@@ -7869,6 +7903,182 @@ local function drawExternalAppletPage(winSize, viewTop, viewBot, viewH, btnH, sm
       "APPLET NOT LOADED", { (entry and entry.err) or "No external applet selected." }, t)
   end
 end
+local function startFirmwareFlash(tid)
+  if not tid or not THEMES[tid] then return end
+  local needDl = not isFirmwareDownloaded(tid)
+  fwFlashState.active = true
+  fwFlashState.targetId = tid
+  fwFlashState.isDownload = needDl
+  fwFlashState.timer = 0
+  fwFlashState.dur = needDl and 3.4 or 1.9
+  scrollY = 0
+end
+
+local function drawFirmwarePage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, smallLineH, gap, t)
+  local sx, sy, sw = winPos.x + 12, viewTop + 2, winWidth - 24
+  local dt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
+
+  -- Active CMD / PowerShell Terminal Screen during Download / Flash
+  if fwFlashState.active and fwFlashState.targetId then
+    fwFlashState.timer = fwFlashState.timer + dt
+    local p = math.min(1.0, fwFlashState.timer / fwFlashState.dur)
+    local targetTh = THEMES[fwFlashState.targetId] or t
+    local fMeta = FIRMWARE_META[fwFlashState.targetId] or { ver = "v1.0.0", desc = "" }
+
+    -- PowerShell Dark Console Window
+    local termBot = viewBot - btnH - 8
+    ui.drawRectFilled(vec2(sx, sy), vec2(sx + sw, termBot), rgbm(0.01, 0.04, 0.09, 0.97), 3)
+    ui.drawRect(vec2(sx, sy), vec2(sx + sw, termBot), rgbm(0.24, 0.56, 0.92, 0.90), 3, 1.2)
+    ui.drawRectFilled(vec2(sx, sy), vec2(sx + sw, sy + 20), rgbm(0.06, 0.14, 0.28, 0.98), 2)
+
+    ui.pushFont(ui.Font.Monospace)
+    ui.setCursor(vec2(sx + 8, sy + 3))
+    ui.textColored("PS C:\\RACE-ECU\\FLASH> flash-util.exe --target " .. fwFlashState.targetId .. ".bin", rgbm(0.88, 0.95, 1.0, 1.0))
+
+    local lines = {}
+    if fwFlashState.isDownload then
+      table.insert(lines, { t = 0.00, col = rgbm(0.55, 0.82, 1.0, 1.0), txt = "[NET] Connecting to cdn.dbworks-rally.net:443 (TLS 1.3)..." })
+      table.insert(lines, { t = 0.14, col = rgbm(0.85, 0.92, 1.0, 1.0), txt = string.format("[GET] /firmware/%s_%s.rom  (512 KB)", fwFlashState.targetId, fMeta.ver) })
+      local dlPct = math.min(100, math.floor(math.min(1.0, p / 0.52) * 100))
+      table.insert(lines, { t = 0.20, col = rgbm(0.45, 0.96, 0.65, 1.0), txt = string.format("[DL ] Downloading image blocks... %3d%%  [SHA256: OK]", dlPct) })
+      table.insert(lines, { t = 0.52, col = rgbm(0.55, 0.82, 1.0, 1.0), txt = "[CACHE] Saved ROM package to local NVRAM bank." })
+    end
+    local fBase = fwFlashState.isDownload and 0.56 or 0.02
+    local fSpan = 1.0 - fBase
+    local flPct = math.min(100, math.floor(math.max(0, (p - fBase) / fSpan) * 100))
+    table.insert(lines, { t = fBase,        col = rgbm(1.00, 0.82, 0.28, 1.0), txt = "[ECU] Unlocking bootloader & erasing display sector 0x00..0x7F..." })
+    table.insert(lines, { t = fBase + fSpan * 0.25, col = rgbm(0.92, 0.96, 1.0, 1.0), txt = string.format("[WRT] Flashing %s (%s)... %3d%%", targetTh.name, fMeta.ver, flPct) })
+    table.insert(lines, { t = fBase + fSpan * 0.72, col = rgbm(0.45, 0.96, 0.65, 1.0), txt = "[CHK] Checksum verified. Latching theme registers..." })
+    table.insert(lines, { t = 0.94,         col = rgbm(0.45, 0.96, 0.65, 1.0), txt = "[OK ] Flash complete! Rebooting display unit..." })
+
+    local ly = sy + 28
+    for _, ln in ipairs(lines) do
+      if p >= ln.t and (ly + 16) < (termBot - 24) then
+        ui.setCursor(vec2(sx + 10, ly))
+        ui.textColored(ln.txt, ln.col)
+        ly = ly + 17
+      end
+    end
+
+    -- Progress Bar at bottom of terminal
+    local barY = termBot - 18
+    ui.drawRectFilled(vec2(sx + 10, barY), vec2(sx + sw - 10, barY + 10), rgbm(0.05, 0.10, 0.20, 1.0), 2)
+    ui.drawRectFilled(vec2(sx + 10, barY), vec2(sx + 10 + math.floor((sw - 20) * p), barY + 10), targetTh.accent, 2)
+    ui.popFont()
+
+    if drawBtn(vec2(sx, viewBot - btnH), vec2(sw, btnH), "Abort Flash", false, "main") then
+      fwFlashState.active = false
+      fwFlashState.targetId = nil
+    end
+
+    if p >= 1.0 then
+      local finishedTid = fwFlashState.targetId
+      markFirmwareDownloaded(finishedTid)
+      uiStore.themeId = finishedTid
+      fwFlashState.active = false
+      fwFlashState.targetId = nil
+      animState.previewBootStyle = nil
+      animState.bootReturnPage = "hud"
+      animState.bootTimer = 0
+      animState.bootDur = nextBootDuration()
+      navigateToPage("hud")
+    end
+    drawPageChrome(winSize, t)
+    return
+  end
+
+  -- Firmware Selector Browser (Theme-Preview Cards)
+  local inView = isHovered(winPos.x, viewTop, winSize.x, viewH)
+  if inView and maxScrollY > 0 and ui.mouseWheel then
+    local mw = ui.mouseWheel()
+    local wy = (type(mw) == "number") and mw or (mw and mw.y or 0)
+    if wy ~= 0 then
+      scrollY = math.max(0, math.min(maxScrollY, scrollY - wy * 28))
+    end
+  end
+  scrollY = math.max(0, math.min(maxScrollY, scrollY))
+
+  local sbPad = (maxScrollY > 0) and 8 or 0
+  local cw = sw - sbPad
+  local curThemeId = uiStore.themeId or "wrc_dark"
+
+  ui.pushClipRect(vec2(winPos.x + 2, viewTop), vec2(winPos.x + winSize.x - 2, viewBot), true)
+  local curY = sy - scrollY
+  pushFontStyle("small")
+  ui.setCursor(vec2(sx + 2, curY))
+  ui.textColored("ECU & HEAD-UNIT FIRMWARE REPOSITORY — SELECT ROM TO DOWNLOAD OR FLASH", t.accent)
+  popFontStyle()
+  curY = curY + math.ceil(smallLineH) + 6
+
+  local cardH = 54
+  for _, tid in ipairs(THEME_ORDER) do
+    local fTh = THEMES[tid]
+    local fMeta = FIRMWARE_META[tid] or { ver = "v1.0", desc = "" }
+    local isCur = (tid == curThemeId)
+    local isDl = isFirmwareDownloaded(tid)
+    local cRad = math.max(1, fTh.cardRadius or 3)
+
+    -- Paint each card using that firmware's OWN authentic color scheme!
+    ui.drawRectFilled(vec2(sx, curY), vec2(sx + cw, curY + cardH), rgbm(fTh.cardBg.r, fTh.cardBg.g, fTh.cardBg.b, 0.96), cRad)
+    ui.drawRect(vec2(sx, curY), vec2(sx + cw, curY + cardH), isCur and fTh.accent or fTh.winBorder, cRad, isCur and 1.5 or 1.0)
+    ui.drawRectFilled(vec2(sx, curY + 2), vec2(sx + 4, curY + cardH - 2), fTh.accent, 0)
+
+    local actBtnW = 128
+    local txtMaxW = cw - actBtnW - 22
+
+    pushFontStyle("main")
+    ui.setCursor(vec2(sx + 12, curY + 5))
+    ui.textColored(fTh.name, fTh.titleText)
+    local nameW = ui.measureText(fTh.name).x
+    popFontStyle()
+
+    pushFontStyle("small")
+    ui.setCursor(vec2(sx + 18 + nameW, curY + 8))
+    ui.textColored(fMeta.ver, fTh.accent)
+
+    local descTxt = fMeta.desc
+    while #descTxt > 8 and ui.measureText(descTxt).x > txtMaxW do
+      descTxt = string.sub(descTxt, 1, #descTxt - 4) .. ".."
+    end
+    ui.setCursor(vec2(sx + 12, curY + 28))
+    ui.textColored(descTxt, fTh.textPrimary)
+
+    local bPos = vec2(sx + cw - actBtnW - 8, curY + math.floor((cardH - 24) * 0.5))
+    if isCur then
+      ui.drawRectFilled(bPos, bPos + vec2(actBtnW, 24), fTh.accentSoft, cRad)
+      ui.drawRect(bPos, bPos + vec2(actBtnW, 24), fTh.accent, cRad, 1.0)
+      local instLbl = "[INSTALLED]"
+      ui.setCursor(vec2(bPos.x + math.floor((actBtnW - ui.measureText(instLbl).x) * 0.5), bPos.y + 5))
+      ui.textColored(instLbl, fTh.accent)
+    else
+      local btnLbl = isDl and "Flash Firmware" or "Download Firmware"
+      if drawBtn(bPos, vec2(actBtnW, 24), btnLbl, not isDl, "small") then
+        startFirmwareFlash(tid)
+      end
+    end
+    popFontStyle()
+
+    curY = curY + cardH + gap
+  end
+
+  if drawBtn(vec2(sx, curY + 2), vec2(cw, btnH), "< Back to [RACE] OPTIONS", true, "main") then
+    navigateToPage("options")
+  end
+
+  local totalH = (curY + btnH + 10 + scrollY) - viewTop
+  maxScrollY = math.max(0, totalH - viewH)
+  ui.popClipRect()
+
+  if maxScrollY > 0 then
+    local sbX = winPos.x + winSize.x - 7
+    local thumbH = math.max(18, viewH * (viewH / totalH))
+    local thumbY = viewTop + (scrollY / maxScrollY) * (viewH - thumbH)
+    ui.drawRectFilled(vec2(sbX, viewTop), vec2(sbX + 4, viewBot), t.cardBg, 2)
+    ui.drawRectFilled(vec2(sbX, thumbY), vec2(sbX + 4, thumbY + thumbH), t.accent, 2)
+  end
+  drawPageChrome(winSize, t)
+end
+
 local function drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, smallLineH, gap, t)
   local tr = getActiveThemeRenderer()
   local fxActive = isThemeFxEnabled() and (tr ~= nil)
@@ -7931,25 +8141,11 @@ local function drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH
   ui.textColored("THEME & APPEARANCE", t.cardTitle)
   popFontStyle()
 
-  local bW = smallBtnH
+    local bW = smallBtnH
   local r1Y = sy + cardHdrH
-  local thBtnPos, thBtnSz = vec2(tx, r1Y), vec2(tHalf, smallBtnH)
-  local thCenterPos = vec2(thBtnPos.x + bW + 2, thBtnPos.y)
-  local thCenterSz = vec2(thBtnSz.x - (bW * 2) - 4, thBtnSz.y)
   local thName = (THEMES[curThemeId] and THEMES[curThemeId].name) or "[RACE] 2.0"
-  local thLabel = "Preset: " .. thName .. (themeDropdownOpen and " [v]" or " [>]")
-  if drawBtn(thBtnPos, vec2(bW, thBtnSz.y), "<", false, "small") and not anyOptDrop then
-    for i, tid in ipairs(THEME_ORDER) do
-      if tid == curThemeId then uiStore.themeId = THEME_ORDER[((i - 2) % #THEME_ORDER) + 1] break end
-    end
-  end
-  if drawBtn(thCenterPos, thCenterSz, thLabel, themeDropdownOpen, "small") and (not fontDropdownOpen and not bootDropdownOpen) then
-    themeDropdownOpen = not themeDropdownOpen
-  end
-  if drawBtn(vec2(thBtnPos.x + thBtnSz.x - bW, thBtnPos.y), vec2(bW, thBtnSz.y), ">", false, "small") and not anyOptDrop then
-    for i, tid in ipairs(THEME_ORDER) do
-      if tid == curThemeId then uiStore.themeId = THEME_ORDER[(i % #THEME_ORDER) + 1] break end
-    end
+  if drawBtn(vec2(tx, r1Y), vec2(tHalf, smallBtnH), "Change Firmware... [" .. thName .. "]", true, "small") and not anyOptDrop then
+    navigateToPage("firmware")
   end
 
   local slPos, slSz = vec2(tx + tHalf + 6, r1Y), vec2(tHalf, smallBtnH)
@@ -8297,7 +8493,9 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
 
   local rightControlX = menuBtnPos.x
   if activePage ~= "hud" then
-    local backLbl = (activePage == "menu") and "< HUD" or ((activePage == "applet") and "< APPS" or "< MENU")
+    local backLbl = (activePage == "menu") and "< HUD"
+      or ((activePage == "applet") and "< APPS"
+      or ((activePage == "firmware") and "< OPTIONS" or "< MENU"))
     pushFontStyle("small")
     local estBackW = math.max(48, math.ceil(ui.measureText(backLbl).x) + 16)
     popFontStyle()
@@ -8362,8 +8560,10 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
   if activePage ~= "hud" then
     if activePage == "menu" then
       drawMenuPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, smallLineH, gap, t, tr)
-    elseif activePage == "options" then
+        elseif activePage == "options" then
       drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, smallLineH, gap, t)
+    elseif activePage == "firmware" then
+      drawFirmwarePage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, smallLineH, gap, t)
     elseif activePage == "social" then
       drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
     elseif activePage == "apps" then
