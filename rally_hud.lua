@@ -9163,9 +9163,16 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     return
   end
 
-  -- Pinned Top Controls (self-flowing horizontal & vertical layout)
-  local contentW = winWidth - 24
-  local curY = viewTop + 2
+  -- Outer HUD Scroll & Clip (allows shrinking HUD vertically past timer/splits without overflow)
+  local hudMaxScroll = animState.hudMaxScroll or 0
+  local anyDropdownOpen = groupDropdownOpen or carDropdownOpen
+  local inHudBody = isHovered(winPos.x, viewTop, winSize.x, viewH)
+  animState.hudScrollY = math.max(0, math.min(hudMaxScroll, animState.hudScrollY or 0))
+  local outerSbPad = (hudMaxScroll > 0) and 7 or 0
+  local contentW = winWidth - 24 - outerSbPad
+  local curY = viewTop + 2 - animState.hudScrollY
+
+  ui.pushClipRect(vec2(winPos.x + 2, viewTop), vec2(winPos.x + winSize.x - 2, viewBot), true)
 
   -- Section 1: Filter tabs (each button flows automatically after the previous one's measured width)
   local tabX = padX
@@ -9334,17 +9341,25 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
   end
 
   -- Section 5: Independent Scrollable Leaderboard Rows
-  local anyDropdownOpen = groupDropdownOpen or carDropdownOpen
   local listTop = curY
-  local listViewH = math.max(24, viewBot - listTop)
+  local minListH = math.max(rowH * 2, 54)
+  local listViewH = math.max(minListH, viewBot - listTop)
   local totalRowsH = math.max(1, #currentList) * rowH
   maxScrollY = math.max(0, totalRowsH - listViewH)
-  local inListView = isHovered(winPos.x, listTop, winSize.x, listViewH)
-  if not anyDropdownOpen and inListView and maxScrollY > 0 and ui.mouseWheel then
+  local inListView = isHovered(winPos.x, math.max(viewTop, listTop), winSize.x, math.max(1, math.min(viewBot, listTop + listViewH) - math.max(viewTop, listTop)))
+
+  if not anyDropdownOpen and inHudBody and ui.mouseWheel then
     local mw = ui.mouseWheel()
     local wy = (type(mw) == "number") and mw or (mw and mw.y or 0)
     if wy ~= 0 then
-      scrollY = math.max(0, math.min(maxScrollY, scrollY - wy * 28))
+      local canInnerScroll = inListView and maxScrollY > 0 and ((wy < 0 and scrollY < maxScrollY) or (wy > 0 and scrollY > 0))
+      if canInnerScroll and (hudMaxScroll <= 0 or animState.hudScrollY >= hudMaxScroll - 1) then
+        scrollY = math.max(0, math.min(maxScrollY, scrollY - wy * 28))
+      elseif hudMaxScroll > 0 then
+        animState.hudScrollY = math.max(0, math.min(hudMaxScroll, animState.hudScrollY - wy * 28))
+      elseif inListView and maxScrollY > 0 then
+        scrollY = math.max(0, math.min(maxScrollY, scrollY - wy * 28))
+      end
     end
   end
   scrollY = math.max(0, math.min(maxScrollY, scrollY))
@@ -9358,7 +9373,13 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
   local tColX = gColX - timeColW - 10
   local cColX = winPos.x + math.floor(listW * 0.31)
 
-  ui.pushClipRect(vec2(winPos.x + 2, listTop), vec2(winPos.x + winSize.x - 2, viewBot), true)
+  local gColX = winPos.x + 12 + listW - gapColW - 4
+  local tColX = gColX - timeColW - 10
+  local cColX = winPos.x + math.floor(listW * 0.31)
+
+  local innerClipTop = math.max(viewTop, listTop)
+  local innerClipBot = math.max(innerClipTop + 1, viewBot)
+  ui.pushClipRect(vec2(winPos.x + 2, innerClipTop), vec2(winPos.x + winSize.x - 2 - outerSbPad, innerClipBot), true)
 if #currentList == 0 then
     ui.setCursor(vec2(padX, listTop))
     pushFontStyle("main")
@@ -9417,8 +9438,21 @@ if #currentList == 0 then
   end
   ui.popClipRect()
 
-  lastAutoBodyH = (listTop - winPos.y) + totalRowsH + 10
-  scrollY = animState.drawScrollbar("main", winPos.x + winSize.x - 7, viewTop, viewBot, scrollY, maxScrollY, totalH, t)
+  local unshiftedListTop = listTop + (animState.hudScrollY or 0)
+  lastAutoBodyH = (unshiftedListTop - winPos.y) + totalRowsH + 10
+  local totalHudContentH = (unshiftedListTop + minListH + 6) - viewTop
+  animState.hudMaxScroll = math.max(0, totalHudContentH - viewH)
+
+  if maxScrollY > 0 and innerClipBot > innerClipTop + 12 then
+    local innerSbX = winPos.x + winSize.x - 7 - outerSbPad
+    scrollY = animState.drawScrollbar("main", innerSbX, innerClipTop, innerClipBot, scrollY, maxScrollY, totalRowsH, t)
+  end
+
+  ui.popClipRect()
+
+  if animState.hudMaxScroll > 0 then
+    animState.hudScrollY = animState.drawScrollbar("hud_outer", winPos.x + winSize.x - 6, viewTop, viewBot, animState.hudScrollY or 0, animState.hudMaxScroll, totalHudContentH, t)
+  end
 
   if not isByCar and groupDropdownOpen and #carOrder > 0 then
     local grpOrder = getGroupedCars()
