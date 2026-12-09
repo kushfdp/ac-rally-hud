@@ -2288,15 +2288,66 @@ THEME_RENDERERS.alpine = {
     ui.drawRectFilled(stPos, stPos + vec2(contentW, stripH), t.cardBg, 3)
     ui.drawRect(stPos, stPos + vec2(contentW, stripH), t.btnBorder, 3, 1.0)
 
+    local okM, media = pcall(function() return ac.currentlyPlaying and ac.currentlyPlaying() end)
+    local musicOn = (okM and media and media.isPlaying) and true or false
+
     local leftW = math.max(math.ceil(timerM.x) + 20, math.floor(contentW * 0.42))
     ui.drawRectFilled(vec2(x0 + 4, y0 + 4), vec2(x0 + leftW - 4, y0 + stripH - 4), rgbm(0.02, 0.05, 0.10, 0.78), 2)
     ui.pushFont(ui.Font.Small)
+    local brandW = ui.measureText("CVA-1014R").x
     ui.setCursor(vec2(x0 + 10, y0 + 6))
     ui.textColored("CVA-1014R", t.textMuted)
     local bW = ui.measureText("[" .. stateLbl .. "]").x
     ui.setCursor(vec2(x0 + leftW - bW - 10, y0 + 6))
     ui.textColored("[" .. stateLbl .. "]", stateCol)
     ui.popFont()
+
+    -- Vector Media Transport Keys in top-center space (auto-hidden if window is resized super narrow)
+    local mbW, mbH, mbGap = 16, 12, 2
+    local clusterW = (mbW * 3) + (mbGap * 2)
+    local spaceStart = x0 + 12 + brandW
+    local spaceEnd = x0 + leftW - bW - 12
+    if (spaceEnd - spaceStart) >= clusterW then
+      local mbX0 = spaceStart + math.floor(((spaceEnd - spaceStart) - clusterW) * 0.5)
+      local mbY = y0 + 6
+      for mIdx = 1, 3 do
+        local bx = mbX0 + (mIdx - 1) * (mbW + mbGap)
+        local hov = isHovered(bx, mbY, mbW, mbH)
+        local isPlayBtn = (mIdx == 2)
+        local lit = hov or (isPlayBtn and musicOn)
+        ui.drawRectFilled(vec2(bx, mbY), vec2(bx + mbW, mbY + mbH), lit and t.btnHover or t.btnBg, 2)
+        ui.drawRect(vec2(bx, mbY), vec2(bx + mbW, mbY + mbH), hov and alpAmb or ((isPlayBtn and musicOn) and t.accent or t.btnBorder), 2, 1.0)
+        local cx, cy = bx + math.floor(mbW * 0.5), mbY + math.floor(mbH * 0.5)
+        local icCol = hov and alpAmb or ((isPlayBtn and musicOn) and t.accent or t.titleText)
+        if mIdx == 1 then
+          ui.drawRectFilled(vec2(cx - 3.5, cy - 2.5), vec2(cx - 2, cy + 2.5), icCol, 0)
+          ui.pathClear()
+          ui.pathLineTo(vec2(cx + 3.5, cy - 3)); ui.pathLineTo(vec2(cx + 3.5, cy + 3)); ui.pathLineTo(vec2(cx - 1, cy))
+          ui.pathFillConvex(icCol)
+        elseif mIdx == 2 then
+          if musicOn then
+            ui.drawRectFilled(vec2(cx - 3, cy - 2.5), vec2(cx - 1, cy + 2.5), icCol, 0)
+            ui.drawRectFilled(vec2(cx + 1, cy - 2.5), vec2(cx + 3, cy + 2.5), icCol, 0)
+          else
+            ui.pathClear()
+            ui.pathLineTo(vec2(cx - 2, cy - 3)); ui.pathLineTo(vec2(cx - 2, cy + 3)); ui.pathLineTo(vec2(cx + 3.5, cy))
+            ui.pathFillConvex(icCol)
+          end
+        else
+          ui.pathClear()
+          ui.pathLineTo(vec2(cx - 3.5, cy - 3)); ui.pathLineTo(vec2(cx - 3.5, cy + 3)); ui.pathLineTo(vec2(cx + 1, cy))
+          ui.pathFillConvex(icCol)
+          ui.drawRectFilled(vec2(cx + 2, cy - 2.5), vec2(cx + 3.5, cy + 2.5), icCol, 0)
+        end
+        if hov and ui.mouseClicked(ui.MouseButton.Left) then
+          pcall(function()
+            if mIdx == 1 and ac.mediaPreviousTrack then ac.mediaPreviousTrack()
+            elseif mIdx == 2 and ac.mediaPlayPause then ac.mediaPlayPause()
+            elseif mIdx == 3 and ac.mediaNextTrack then ac.mediaNextTrack() end
+          end)
+        end
+      end
+    end
 
     pushFontStyle(timerRole)
     local tY = y0 + math.max(smallH + 6, math.floor((stripH - timerM.y) * 0.5) - 2)
@@ -2305,8 +2356,6 @@ THEME_RENDERERS.alpine = {
     popFontStyle()
 
     -- Music-reactive DSP Spectrum EQ (reacts to ac.currentlyPlaying() track progress & beat!)
-    local okM, media = pcall(function() return ac.currentlyPlaying and ac.currentlyPlaying() end)
-    local musicOn = (okM and media and media.isPlaying) and true or false
     local beatPhase = musicOn and ((media.trackProgress or 0) * 420.0 + (timer or 0) * 6.5) or ((timer or 0) * 2.0)
     local eqCols = 16
     local eqStep = math.floor((leftW - 20) / eqCols)
