@@ -7025,13 +7025,13 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
   local myCarId = (ac.getCarID and ac.getCarID(0)) or selectedCarId or ""
   local myProf = buildFallbackProfile(myName, myCarId)
 
-  -- Check server DDMMHHMM stamp once upon entering SOCIAL via single-lane queue
+  -- Check server DDMMHHMM stamp & fetch own profile once per SOCIAL visit (never poll every 4s)
   if not pfpState.socialStampChecked then
     pfpState.socialStampChecked = true
     pfpState.enqueue("!profchk|" .. myName)
-  end
-  if not myProf.isServerSynced or ((timer or 0) - (myProf.fetchedAt or 0)) >= 25.0 then
-    requestDriverProfile(myName, false)
+    if not myProf.isServerSynced then
+      requestDriverProfile(myName, false)
+    end
   end
 
   -- Old-school IE 5.0 / 56k dial-up webpage progressive loading screen (1.7s - 4.0s master timer)
