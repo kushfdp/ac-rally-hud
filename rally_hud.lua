@@ -2434,19 +2434,23 @@ THEME_RENDERERS.alpine = {
     ui.textColored(timeStr, stateCol)
     popFontStyle()
 
-    -- 2001 Alpine OEL 3D Speed-Tunnel + Dual-Wave + Peak-Hold EQ Visualizer inside Timer Pod!
-    local vizX0, vizY0 = x0 + 6, y0 + 20
-    local vizW = leftW - 16
-    local vizH = math.max(20, stripH - 26)
-    drawAlpineOelVisualizer(vizX0, vizY0, vizW, vizH, musicOn, t, alpAmb, true)
-
-    -- Re-draw crisp stage timer on top of the glowing OEL visualizer with dark backing halo
-    pushFontStyle(timerRole)
-    local tX = x0 + math.max(10, math.floor((leftW - timerM.x) * 0.5))
-    ui.drawRectFilled(vec2(tX - 4, tY - 1), vec2(tX + timerM.x + 4, tY + timerM.y + 1), rgbm(0.01, 0.03, 0.08, 0.72), 2)
-    ui.setCursor(vec2(tX, tY))
-    ui.textColored(timeStr, stateCol)
-    popFontStyle()
+    -- Sleek Low-Profile Alpine DSP EQ Bars along bottom of HUD Timer Pod (never overlaps timer digits)
+    local eqCols = 16
+    local eqStep = math.floor((leftW - 20) / eqCols)
+    local nowEq = (timer or 0) * (musicOn and 5.2 or 1.8)
+    for c = 1, eqCols do
+      local ex = x0 + 10 + (c - 1) * eqStep
+      local norm = (c - 1) / math.max(1, eqCols - 1)
+      local wave = musicOn
+        and math.max(0.12, math.min(1.0, math.pow(math.abs(math.sin(nowEq * 1.15 + c * 0.25)), 2.0) * (1.0 - norm * 0.6) * 0.65 + math.abs(math.sin(nowEq * 1.85 + c * 0.68)) * 0.45))
+        or  (0.12 + 0.06 * math.abs(math.sin(nowEq + c * 0.5)))
+      local bh = 2 + math.floor(wave * 6)
+      local eCol = (wave > 0.74) and alpAmb or t.accent
+      ui.drawRectFilled(vec2(ex, y0 + stripH - 6 - bh), vec2(ex + math.max(2, eqStep - 2), y0 + stripH - 6), eCol, 0.5)
+      if musicOn and bh > 3 then
+        ui.drawRectFilled(vec2(ex, y0 + stripH - 8 - bh), vec2(ex + math.max(2, eqStep - 2), y0 + stripH - 7 - bh), alpAmb, 0)
+      end
+    end
 
 
 
