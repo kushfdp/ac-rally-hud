@@ -2174,20 +2174,39 @@ THEME_RENDERERS.wrc_dark = {
   end,
   optionsPage = function(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, smallLineH, gap, t) end,
   helpBanner = function(sx, sy, sw, hInfo, t)
-    local h, c = 82, 6
+    local h, c = 116, 8
     ui.pathClear()
     ui.pathLineTo(vec2(sx + c, sy)); ui.pathLineTo(vec2(sx + sw, sy))
     ui.pathLineTo(vec2(sx + sw, sy + h - c)); ui.pathLineTo(vec2(sx + sw - c, sy + h))
     ui.pathLineTo(vec2(sx, sy + h)); ui.pathLineTo(vec2(sx, sy + c))
     ui.pathFillConvex(t.cardBg)
-    ui.drawRectFilled(vec2(sx, sy + c), vec2(sx + 3.5, sy + h - 2), t.accent, 0)
+    ui.drawRectFilled(vec2(sx, sy + c), vec2(sx + 4, sy + h - 2), t.accent, 0)
+    ui.drawLine(vec2(sx + c, sy), vec2(sx + sw, sy), t.winBorder, 1.1)
+    ui.drawLine(vec2(sx, sy + h), vec2(sx + sw - c, sy + h), t.winBorder, 1.1)
+
     pushFontStyle("title")
-    ui.setCursor(vec2(sx + 14, sy + 8)); ui.textColored("[RACE] HUD 2.0  //  WRC BROADCAST SUITE", t.accent)
+    ui.setCursor(vec2(sx + 14, sy + 8)); ui.textColored("[RACE] HUD 2.0  //  WRC TELEMETRY SYSTEM", t.accent)
     popFontStyle()
+
+    -- Right Decorative 9-Sector Signal Calibration Matrix
+    local mW = 104
+    local mx0 = sx + sw - mW - 12
+    ui.drawRectFilled(vec2(mx0, sy + 32), vec2(mx0 + mW, sy + h - 10), t.btnBg, 2)
+    ui.drawRect(vec2(mx0, sy + 32), vec2(mx0 + mW, sy + h - 10), t.btnBorder, 2, 1.0)
     pushFontStyle("small")
-    ui.setCursor(vec2(sx + 14, sy + 32)); ui.textColored("ROM: v2.0.4-WRC   |   BUILD: " .. hInfo.version .. "   |   AUTHOR: " .. hInfo.author, t.titleText)
-    ui.setCursor(vec2(sx + 14, sy + 48)); ui.textColored("TELEMETRY BUS: 26-Metric Packet Stream + 9-Sector Splits + Launch Gate", t.textPrimary)
-    ui.setCursor(vec2(sx + 14, sy + 64)); ui.textColored("STAGE: " .. hInfo.trackName .. "   |   EVENT: " .. hInfo.serverName, t.textMuted)
+    ui.setCursor(vec2(mx0 + 6, sy + 35)); ui.textColored("9-GATE TELEM", t.accent)
+    local pulseIdx = (math.floor((timer or 0) * 6) % 9) + 1
+    for s = 1, 9 do
+      local bx = mx0 + 6 + (s - 1) * 10
+      local bh = 8 + ((s * 5) % 16)
+      local col = (s == pulseIdx) and t.titleText or ((s <= 6) and t.accent or t.gainText)
+      ui.drawRectFilled(vec2(bx, sy + h - 15 - bh), vec2(bx + 7, sy + h - 15), col, 1)
+    end
+
+    ui.setCursor(vec2(sx + 14, sy + 32)); ui.textColored("FIRMWARE:  v2.0.4-WRC (" .. hInfo.version .. ")", t.titleText)
+    ui.setCursor(vec2(sx + 14, sy + 49)); ui.textColored("DEVELOPER: " .. hInfo.author .. "  |  26-Metric Live Stream", t.textPrimary)
+    ui.setCursor(vec2(sx + 14, sy + 66)); ui.textColored("STAGE:     " .. hInfo.trackName, t.textPrimary)
+    ui.setCursor(vec2(sx + 14, sy + 83)); ui.textColored("SERVER:    " .. hInfo.serverName, t.textMuted)
     popFontStyle()
     return h
   end
@@ -3008,17 +3027,36 @@ THEME_RENDERERS.alpine = {
     drawPageChrome(winSize, t)
   end,
   helpBanner = function(sx, sy, sw, hInfo, t)
-    local h, alpAmb = 84, rgbm(1.00, 0.62, 0.14, 1.0)
-    ui.drawRectFilled(vec2(sx, sy), vec2(sx + sw, sy + h), rgbm(0.02, 0.05, 0.11, 0.94), 3)
-    ui.drawRect(vec2(sx, sy), vec2(sx + sw, sy + h), t.winBorder, 3, 1.1)
+    local h, alpAmb = 122, rgbm(1.00, 0.62, 0.14, 1.0)
+    ui.drawRectFilled(vec2(sx, sy), vec2(sx + sw, sy + h), rgbm(0.02, 0.05, 0.11, 0.95), 3)
+    ui.drawRect(vec2(sx, sy), vec2(sx + sw, sy + h), t.winBorder, 3, 1.2)
     ui.drawRectFilled(vec2(sx, sy), vec2(sx + sw, sy + 3), alpAmb, 0)
+
+    -- Slanted Alpine Chevrons + Title
+    for ch = 0, 3 do
+      local cx = sx + 12 + ch * 6
+      ui.pathClear()
+      ui.pathLineTo(vec2(cx + 3, sy + 10)); ui.pathLineTo(vec2(cx + 7, sy + 10))
+      ui.pathLineTo(vec2(cx + 4, sy + 24)); ui.pathLineTo(vec2(cx, sy + 24))
+      ui.pathFillConvex((ch == 0) and alpAmb or t.accent)
+    end
     pushFontStyle("title")
-    ui.setCursor(vec2(sx + 12, sy + 8)); ui.textColored("ALPINE CVA-1014R // MOBILE MEDIA STATION", t.titleText)
+    ui.setCursor(vec2(sx + 42, sy + 8)); ui.textColored("ALPINE CVA-1014R // MOBILE MEDIA", t.titleText)
     popFontStyle()
+
+    -- Right Live Mini OEL Visualizer Screen
+    local vW = 124
+    local vx0 = sx + sw - vW - 10
+    ui.drawRectFilled(vec2(vx0, sy + 32), vec2(vx0 + vW, sy + h - 10), rgbm(0.01, 0.03, 0.07, 0.96), 2)
+    ui.drawRect(vec2(vx0, sy + 32), vec2(vx0 + vW, sy + h - 10), t.accent, 2, 1.0)
+    drawAlpineOelVisualizer(vx0 + 2, sy + 34, vW - 4, h - 46, true, t, alpAmb, true)
+
     pushFontStyle("small")
-    ui.setCursor(vec2(sx + 12, sy + 32)); ui.textColored("FIRMWARE: v1.01-CVA (" .. hInfo.version .. ")   |   Ai-NET BUS: ONLINE", alpAmb)
-    ui.setCursor(vec2(sx + 12, sy + 48)); ui.textColored("FEATURES: Windows Media Keys (|< >/|| >|), 3D OEL Visualizer & Coverflow Deck", t.textPrimary)
-    ui.setCursor(vec2(sx + 12, sy + 64)); ui.textColored("ACTIVE STAGE: " .. hInfo.trackName .. "   |   RDS WEATHER: ACTIVE", t.accent)
+    ui.setCursor(vec2(sx + 12, sy + 32)); ui.textColored("ROM VER:  v1.01-CVA (" .. hInfo.version .. ")", alpAmb)
+    ui.setCursor(vec2(sx + 12, sy + 49)); ui.textColored("AUDIO:    24-Band DSP + Media Keys", t.textPrimary)
+    ui.setCursor(vec2(sx + 12, sy + 66)); ui.textColored("TUNER:    RDS-TMC Markov Weather", t.accent)
+    ui.setCursor(vec2(sx + 12, sy + 83)); ui.textColored("DISC:     " .. hInfo.trackName, t.textMuted)
+    ui.setCursor(vec2(sx + 12, sy + 100)); ui.textColored("AUTHOR:   " .. hInfo.author .. " Ai-NET", t.textMuted)
     popFontStyle()
     return h
   end
@@ -3353,15 +3391,35 @@ THEME_RENDERERS.motec = {
     maxScrollY = 0
   end,
   helpBanner = function(sx, sy, sw, hInfo, t)
-    local h, darkInk = 84, rgbm(0.04, 0.07, 0.02, 1.0)
+    local h, darkInk, lcdDim = 122, rgbm(0.04, 0.07, 0.02, 1.0), rgbm(0.16, 0.26, 0.08, 0.85)
     ui.drawRectFilled(vec2(sx, sy), vec2(sx + sw, sy + h), t.cardBg, 1)
-    ui.drawRect(vec2(sx, sy), vec2(sx + sw, sy + h), t.winBorder, 1, 1.1)
-    ui.drawRectFilled(vec2(sx, sy), vec2(sx + sw, sy + 18), t.accent, 0)
+    ui.drawRect(vec2(sx, sy), vec2(sx + sw, sy + h), t.winBorder, 1, 1.2)
+    ui.drawRectFilled(vec2(sx, sy), vec2(sx + sw, sy + 20), t.accent, 0)
+
     pushFontStyle("small")
-    ui.setCursor(vec2(sx + 8, sy + 2)); ui.textColored("MoTeC ADL // SYSTEM DIAGNOSTICS & FIRMWARE SPECIFICATION", darkInk)
-    ui.setCursor(vec2(sx + 10, sy + 24)); ui.textColored("HARDWARE: MoTeC Advanced Dash Logger   |   ROM: v3.42-ADL (" .. hInfo.version .. ")", t.titleText)
-    ui.setCursor(vec2(sx + 10, sy + 40)); ui.textColored("BUS SPEC: 1MBPS CAN Sync   |   SRAM: 0x7FFF [OK]   |   10-LED Shift Array", t.accent)
-    ui.setCursor(vec2(sx + 10, sy + 56)); ui.textColored("CHANNELS: Tyre Core Temp, Fuel Liters, TPS/BRK & 6-Page ECU Registers", t.textPrimary)
+    ui.setCursor(vec2(sx + 8, sy + 3)); ui.textColored("MoTeC ADL // ECU SYSTEM DIAGNOSTICS & ABOUT", darkInk)
+    local okTag = "SRAM: 0x7FFF [OK]"
+    ui.setCursor(vec2(sx + sw - ui.measureText(okTag).x - 8, sy + 3)); ui.textColored(okTag, darkInk)
+
+    -- Right Live 4-Channel LCD Hardware Bus Meter Box
+    local mW = 128
+    local mx0 = sx + sw - mW - 10
+    ui.drawRect(vec2(mx0, sy + 26), vec2(mx0 + mW, sy + h - 8), lcdDim, 0, 1.0)
+    local mRows = { { k = "CAN", p = 0.95 }, { k = "LOG", p = 0.82 }, { k = "GPS", p = 0.74 }, { k = "SYS", p = 0.88 } }
+    for i, mr in ipairs(mRows) do
+      local ry = sy + 32 + (i - 1) * 20
+      ui.setCursor(vec2(mx0 + 6, ry)); ui.textColored(mr.k, t.textMuted)
+      local bx0, bx1 = mx0 + 36, mx0 + mW - 8
+      ui.drawRect(vec2(bx0, ry + 2), vec2(bx1, ry + 11), lcdDim, 0, 1)
+      local animP = mr.p * (0.85 + 0.15 * math.sin((timer or 0) * 2.5 + i))
+      ui.drawRectFilled(vec2(bx0 + 1, ry + 3), vec2(bx0 + 1 + math.floor((bx1 - bx0 - 2) * animP), ry + 10), t.accent, 0)
+    end
+
+    ui.setCursor(vec2(sx + 10, sy + 28)); ui.textColored("LOGGER:   MoTeC Advanced Dash Logger", t.titleText)
+    ui.setCursor(vec2(sx + 10, sy + 45)); ui.textColored("FIRMWARE: v3.42-ADL (" .. hInfo.version .. ")", t.accent)
+    ui.setCursor(vec2(sx + 10, sy + 62)); ui.textColored("BUS SPEC: 1MBPS CAN + 10-LED Shift Array", t.textPrimary)
+    ui.setCursor(vec2(sx + 10, sy + 79)); ui.textColored("STAGE:    " .. hInfo.trackName, t.textPrimary)
+    ui.setCursor(vec2(sx + 10, sy + 96)); ui.textColored("AUTHOR:   " .. hInfo.author .. " Motorsport", t.textMuted)
     popFontStyle()
     return h
   end
@@ -3736,20 +3794,38 @@ THEME_RENDERERS.hks = {
     maxScrollY = 0
   end,
   helpBanner = function(sx, sy, sw, hInfo, t)
-    local h, hksMag, hksCyn, hksLime = 84, rgbm(0.92, 0.18, 0.52, 1.0), rgbm(0.16, 0.90, 0.96, 1.0), rgbm(0.74, 0.96, 0.20, 1.0)
+    local h, hksMag, hksCyn, hksLime = 122, rgbm(0.92, 0.18, 0.52, 1.0), rgbm(0.16, 0.90, 0.96, 1.0), rgbm(0.74, 0.96, 0.20, 1.0)
     ui.drawRectFilled(vec2(sx, sy), vec2(sx + sw, sy + h), t.cardBg, 2)
-    ui.drawRect(vec2(sx, sy), vec2(sx + sw, sy + h), t.winBorder, 2, 1.1)
+    ui.drawRect(vec2(sx, sy), vec2(sx + sw, sy + h), t.winBorder, 2, 1.2)
     local w3 = math.floor(sw / 3)
-    ui.drawRectFilled(vec2(sx, sy), vec2(sx + w3, sy + 3), t.accent, 0)
-    ui.drawRectFilled(vec2(sx + w3, sy), vec2(sx + w3 * 2, sy + 3), hksMag, 0)
-    ui.drawRectFilled(vec2(sx + w3 * 2, sy), vec2(sx + sw, sy + 3), hksCyn, 0)
+    ui.drawRectFilled(vec2(sx, sy), vec2(sx + w3, sy + 3.5), t.accent, 0)
+    ui.drawRectFilled(vec2(sx + w3, sy), vec2(sx + w3 * 2, sy + 3.5), hksMag, 0)
+    ui.drawRectFilled(vec2(sx + w3 * 2, sy), vec2(sx + sw, sy + 3.5), hksCyn, 0)
+
+    local pulse = 0.45 + 0.55 * math.abs(math.sin((timer or 0) * 4.5))
+    ui.drawCircleFilled(vec2(sx + 14, sy + 17), 4.0, rgbm(0.92, 0.18, 0.52, pulse), 10)
     pushFontStyle("title")
-    ui.setCursor(vec2(sx + 12, sy + 8)); ui.textColored("HKS CAMP // 1998 VIDEO OSD SYSTEM SPEC", hksCyn)
+    ui.setCursor(vec2(sx + 24, sy + 8)); ui.textColored("HKS CAMP // 1998 VIDEO OSD SYSTEM", hksCyn)
     popFontStyle()
+
+    -- Right Analog Boost/Telemetry Dial Gauge
+    local podC = vec2(sx + sw - 54, sy + 68)
+    local podR = 36
+    local sweep = 0.52 + 0.28 * math.sin((timer or 0) * 1.9)
+    for tk = 0, 10 do
+      local ang = math.rad(135) + math.rad(270) * (tk / 10)
+      ui.drawLine(podC + vec2(math.cos(ang) * (podR - 5), math.sin(ang) * (podR - 5)), podC + vec2(math.cos(ang) * podR, math.sin(ang) * podR), ((tk / 10) <= sweep) and ((tk >= 8) and hksMag or hksCyn) or t.btnBorder, 1.8)
+    end
+    local nAng = math.rad(135) + math.rad(270) * sweep
+    ui.drawLine(podC, podC + vec2(math.cos(nAng) * (podR - 7), math.sin(nAng) * (podR - 7)), hksMag, 2.0)
+
     pushFontStyle("small")
-    ui.setCursor(vec2(sx + 12, sy + 32)); ui.textColored("FIRMWARE: v1.98-OSD (" .. hInfo.version .. ")   |   VIDEO: NTSC COMPOSITE OVERLAY", hksLime)
-    ui.setCursor(vec2(sx + 12, sy + 48)); ui.textColored("ECU LINK: F-CON V Pro + EVC-IV Boost Pod + CH-01..06 TV Switcher", t.textPrimary)
-    ui.setCursor(vec2(sx + 12, sy + 64)); ui.textColored("ACTIVE STAGE: " .. hInfo.trackName, hksMag)
+    ui.setCursor(vec2(podC.x - math.floor(ui.measureText("OSD").x * 0.5), podC.y + 6)); ui.textColored("OSD", hksLime)
+    ui.setCursor(vec2(sx + 12, sy + 32)); ui.textColored("ROM VER:  v1.98-OSD (" .. hInfo.version .. ")", hksLime)
+    ui.setCursor(vec2(sx + 12, sy + 49)); ui.textColored("ECU LINK: F-CON V Pro + EVC-IV Boost", t.textPrimary)
+    ui.setCursor(vec2(sx + 12, sy + 66)); ui.textColored("DISPLAY:  NTSC Composite TV Channels", hksCyn)
+    ui.setCursor(vec2(sx + 12, sy + 83)); ui.textColored("STAGE:    " .. hInfo.trackName, t.textPrimary)
+    ui.setCursor(vec2(sx + 12, sy + 100)); ui.textColored("AUTHOR:   " .. hInfo.author .. " Tuning", hksMag)
     popFontStyle()
     return h
   end
@@ -4079,18 +4155,30 @@ THEME_RENDERERS.defi = {
     maxScrollY = 0
   end,
   helpBanner = function(sx, sy, sw, hInfo, t)
-    local h = 82
+    local h = 122
     ui.drawRectFilled(vec2(sx, sy), vec2(sx + sw, sy + h), t.cardBg, 1)
-    ui.drawRect(vec2(sx, sy), vec2(sx + sw, sy + h), t.btnBorder, 1, 1.1)
+    ui.drawRect(vec2(sx, sy), vec2(sx + sw, sy + h), t.btnBorder, 1, 1.2)
     ui.drawRectFilled(vec2(sx, sy), vec2(sx + sw, sy + 3), t.accent, 0)
     ui.drawCircleFilled(vec2(sx + 14, sy + 16), 4.0, t.accent, 10)
     pushFontStyle("title")
     ui.setCursor(vec2(sx + 24, sy + 7)); ui.textColored("DEFI-LINK DISPLAY // CONTROL UNIT II", t.titleText)
     popFontStyle()
+
     pushFontStyle("small")
-    ui.setCursor(vec2(sx + 12, sy + 31)); ui.textColored("ROM: v2.10-BUS (" .. hInfo.version .. ")   |   6 DAISY-CHAIN NODES: ONLINE", t.accent)
-    ui.setCursor(vec2(sx + 12, sy + 47)); ui.textColored("FEATURES: Peak-Warning LEDs, Gear/Speed/RPM Bus & Stacked Node Rack", t.textPrimary)
-    ui.setCursor(vec2(sx + 12, sy + 63)); ui.textColored("STAGE: " .. hInfo.trackName, t.textMuted)
+    ui.setCursor(vec2(sx + 12, sy + 31)); ui.textColored("ROM VER:  v2.10-BUS (" .. hInfo.version .. ")   |   AUTHOR: " .. hInfo.author, t.accent)
+    ui.setCursor(vec2(sx + 12, sy + 48)); ui.textColored("FEATURES: Peak-Warning LEDs, Gear/Speed/RPM Bus & Stacked Node Rack", t.textPrimary)
+    ui.setCursor(vec2(sx + 12, sy + 65)); ui.textColored("STAGE:    " .. hInfo.trackName .. "   |   " .. hInfo.serverName, t.textMuted)
+
+    -- Bottom Horizontal 6-Node Daisy-Chain LED Bus Schematic
+    local busY = sy + h - 22
+    local step = math.floor((sw - 40) / 5)
+    ui.drawLine(vec2(sx + 20, busY), vec2(sx + 20 + step * 5, busY), t.accent, 1.4)
+    local labels = { "01:BST", "02:OIL", "03:WTR", "04:FUL", "05:EGT", "06:SPD" }
+    for n = 1, 6 do
+      local nx = sx + 20 + (n - 1) * step
+      ui.drawCircleFilled(vec2(nx, busY), 3.8, (n <= 4) and t.accent or t.titleText, 10)
+      ui.setCursor(vec2(nx - 14, busY + 6)); ui.textColored(labels[n], t.textMuted)
+    end
     popFontStyle()
     return h
   end
@@ -4487,20 +4575,38 @@ THEME_RENDERERS.apexi = {
     maxScrollY = 0
   end,
   helpBanner = function(sx, sy, sw, hInfo, t)
-    local h = 82
+    local h = 122
     ui.drawRectFilled(vec2(sx, sy), vec2(sx + sw, sy + h), t.cardBg, 2)
-    ui.drawRect(vec2(sx, sy), vec2(sx + sw, sy + h), t.winBorder, 2, 1.1)
+    ui.drawRect(vec2(sx, sy), vec2(sx + sw, sy + h), t.winBorder, 2, 1.2)
     ui.pathClear()
-    ui.pathLineTo(vec2(sx, sy)); ui.pathLineTo(vec2(sx + 14, sy))
+    ui.pathLineTo(vec2(sx, sy)); ui.pathLineTo(vec2(sx + 15, sy))
     ui.pathLineTo(vec2(sx + 6, sy + h)); ui.pathLineTo(vec2(sx, sy + h))
     ui.pathFillConvex(t.accent)
+
+    -- A'PEXi Delta-A Wing Emblem + Title
+    local lx, ly = sx + 20, sy + 9
+    ui.drawLine(vec2(lx, ly + 14), vec2(lx + 8, ly + 1), t.titleText, 2.0)
+    ui.drawLine(vec2(lx + 8, ly + 1), vec2(lx + 13, ly + 14), t.titleText, 2.0)
+    ui.drawLine(vec2(lx - 2, ly + 10), vec2(lx + 16, ly + 7), t.accent, 1.8)
     pushFontStyle("title")
-    ui.setCursor(vec2(sx + 20, sy + 7)); ui.textColored("APEXi RSM-GP // REV & SPEED METER", t.titleText)
+    ui.setCursor(vec2(sx + 40, sy + 7)); ui.textColored("APEXi RSM-GP // REV & SPEED METER", t.titleText)
     popFontStyle()
+
+    -- Right Live 2D Ballistic G-Sensor Target Reticle
+    local gC = vec2(sx + sw - 52, sy + 64)
+    local gR = 34
+    ui.drawCircle(gC, gR, t.btnBorder, 20, 1.1)
+    ui.drawCircle(gC, math.floor(gR * 0.5), t.accent, 16, 1.0)
+    ui.drawLine(vec2(gC.x - gR - 3, gC.y), vec2(gC.x + gR + 3, gC.y), t.btnBorder, 1.0)
+    ui.drawLine(vec2(gC.x, gC.y - gR - 3), vec2(gC.x, gC.y + gR + 3), t.btnBorder, 1.0)
+    ui.drawCircleFilled(gC + vec2(math.sin((timer or 0) * 2.1) * 9, math.cos((timer or 0) * 1.6) * 8), 3.5, t.accent, 10)
+
     pushFontStyle("small")
-    ui.setCursor(vec2(sx + 20, sy + 31)); ui.textColored("FIRMWARE: v1.75-RSM (" .. hInfo.version .. ")   |   2D G-SENSOR: CALIBRATED", t.accent)
-    ui.setCursor(vec2(sx + 20, sy + 47)); ui.textColored("FEATURES: 2D Ballistic G-Target, 0-100 km/h Sprint Timer & Stepped Tach", t.textPrimary)
-    ui.setCursor(vec2(sx + 20, sy + 63)); ui.textColored("STAGE: " .. hInfo.trackName, t.textMuted)
+    ui.setCursor(vec2(sx + 20, sy + 32)); ui.textColored("ROM VER:  v1.75-RSM (" .. hInfo.version .. ")", t.accent)
+    ui.setCursor(vec2(sx + 20, sy + 49)); ui.textColored("SENSORS:  2D Ballistic G-Target + 0-100 Sprint", t.textPrimary)
+    ui.setCursor(vec2(sx + 20, sy + 66)); ui.textColored("TACH:     Stepped Exponential Peak-Hold Curve", t.textPrimary)
+    ui.setCursor(vec2(sx + 20, sy + 83)); ui.textColored("STAGE:    " .. hInfo.trackName, t.textMuted)
+    ui.setCursor(vec2(sx + 20, sy + 100)); ui.textColored("AUTHOR:   " .. hInfo.author .. " JDM Spec", t.textMuted)
     popFontStyle()
     return h
   end
@@ -5025,17 +5131,36 @@ end
     maxScrollY = 0
   end,
   helpBanner = function(sx, sy, sw, hInfo, t)
-    local h, stGlow = 82, rgbm(1.00, 0.78, 0.30, 1.0)
+    local h, stGlow = 122, rgbm(1.00, 0.78, 0.30, 1.0)
     ui.drawRectFilled(vec2(sx, sy), vec2(sx + sw, sy + h), t.cardBg, 2)
-    ui.drawRect(vec2(sx, sy), vec2(sx + sw, sy + h), t.winBorder, 2, 1.1)
+    ui.drawRect(vec2(sx, sy), vec2(sx + sw, sy + h), t.winBorder, 2, 1.2)
     ui.drawRectFilled(vec2(sx, sy), vec2(sx + sw, sy + 3), t.accent, 0)
+
+    -- 4 Sequential Shift-Lamp Bulbs in Header
+    local lamps = { rgbm(0.32, 0.96, 0.44, 1.0), t.accent, t.accent, rgbm(1.0, 0.22, 0.16, 1.0) }
+    for l = 1, 4 do
+      ui.drawCircleFilled(vec2(sx + sw - 64 + (l - 1) * 14, sy + 16), 4.0, lamps[l], 10)
+    end
     pushFontStyle("title")
-    ui.setCursor(vec2(sx + 12, sy + 7)); ui.textColored("STACK ST8100 // WRC CO-DRIVER COMPUTER", stGlow)
+    ui.setCursor(vec2(sx + 12, sy + 7)); ui.textColored("STACK ST8100 // WRC RALLY COMPUTER", stGlow)
     popFontStyle()
+
     pushFontStyle("small")
-    ui.setCursor(vec2(sx + 12, sy + 31)); ui.textColored("FIRMWARE: v4.12-ST8 (" .. hInfo.version .. ")   |   4-LAMP SHIFT ARRAY: OK", t.accent)
-    ui.setCursor(vec2(sx + 12, sy + 47)); ui.textColored("FEATURES: Live Tripmeter Distance/Avg Speed, 9-Gate Map & Pace-Note Deck", t.textPrimary)
-    ui.setCursor(vec2(sx + 12, sy + 63)); ui.textColored("STAGE: " .. hInfo.trackName, t.textMuted)
+    ui.setCursor(vec2(sx + 12, sy + 32)); ui.textColored("ROM VER:  v4.12-ST8 (" .. hInfo.version .. ")   |   14.2V BUS [OK]", t.accent)
+    ui.setCursor(vec2(sx + 12, sy + 49)); ui.textColored("FEATURES: Live Tripmeter Distance/Avg Speed & Co-Driver Deck", t.textPrimary)
+    ui.setCursor(vec2(sx + 12, sy + 66)); ui.textColored("STAGE:    " .. hInfo.trackName .. "   |   " .. hInfo.author, t.textMuted)
+
+    -- Bottom 9-Gate Rally Stage Spline Calibration Strip
+    local barY, barW = sy + h - 22, sw - 24
+    ui.drawRectFilled(vec2(sx + 12, barY), vec2(sx + 12 + barW, barY + 6), rgbm(0.28, 0.12, 0.02, 0.85), 1)
+    ui.drawRectFilled(vec2(sx + 12, barY), vec2(sx + 12 + math.floor(barW * 0.65), barY + 6), t.accent, 1)
+    for g = 1, 9 do
+      local gx = sx + 12 + math.floor(barW * (g / 10))
+      ui.drawLine(vec2(gx, barY - 2), vec2(gx, barY + 8), stGlow, 1.2)
+    end
+    ui.setCursor(vec2(sx + 12, barY + 8)); ui.textColored("START GATE", stGlow)
+    local finLbl = "FLYING FINISH"
+    ui.setCursor(vec2(sx + sw - 12 - ui.measureText(finLbl).x, barY + 8)); ui.textColored(finLbl, t.accent)
     popFontStyle()
     return h
   end
@@ -5164,34 +5289,33 @@ THEME_RENDERERS.sony = {
     end
     popFontStyle()
   end,
-  helpPage = function(pos, sz, hInfo, t)
-    local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
-    drawPs2BiosOrbs(x0 + w * 0.78, y0 + h * 0.44, math.min(w * 0.16, 72), math.min(h * 0.28, 52), timer or 0, 0.90)
+  helpBanner = function(sx, sy, sw, hInfo, t)
+    local h = 128
+    ui.drawRectFilled(vec2(sx, sy), vec2(sx + sw, sy + h), t.cardBg, 3)
+    ui.drawRect(vec2(sx, sy), vec2(sx + sw, sy + h), t.winBorder, 3, 1.2)
+    ui.drawRectFilled(vec2(sx + 2, sy + 1), vec2(sx + sw - 2, sy + 3.5), t.accent, 1)
+
+    drawPs2BiosOrbs(sx + sw - 68, sy + 66, 48, 32, timer or 0, 0.95)
+
     pushFontStyle("title")
-    ui.setCursor(vec2(x0 + 14, y0 + 10))
-    ui.textColored("Version", t.titleText)
+    ui.setCursor(vec2(sx + 14, sy + 8)); ui.textColored("PlayStation 2  //  System Version", t.titleText)
     popFontStyle()
 
+    pushFontStyle("small")
     local rows = {
-      { k = "Console",        v = "Emotion Engine 128-Bit  (" .. hInfo.version .. ")" },
-      { k = "Browser",        v = "Sony PS2 BIOS Interface" },
+      { k = "Console",        v = "Emotion Engine 128-Bit  (v2.00-EE)" },
+      { k = "Browser",        v = "PS2 BIOS OS  (" .. hInfo.version .. " • " .. hInfo.author .. ")" },
       { k = "CD/DVD Player",  v = hInfo.trackName },
       { k = "Network Event",  v = hInfo.serverName },
-      { k = "System Author",  v = hInfo.author .. "  |  Shortcut: Alt+L / !hud" }
+      { k = "Core Features",  v = "3D Crystal HUD, Impact Shock & 3-Stage Boot" }
     }
-    pushFontStyle("small")
-    local sH = ui.measureText("Ag").y
     for i, r in ipairs(rows) do
-      local ry = y0 + 42 + (i - 1) * (sH + 10)
-      ui.setCursor(vec2(x0 + 18, ry))
-      ui.textColored(r.k, t.textMuted)
-      ui.setCursor(vec2(x0 + 150, ry))
-      ui.textColored(r.v, t.titleText)
-    end
-    if drawBtn(vec2(x0 + 14, y0 + h - 32), vec2(w - 28, 24), "[O] Back to BIOS Browser", true, "small") then
-      navigateToPage("menu")
+      local ry = sy + 32 + (i - 1) * 18
+      ui.setCursor(vec2(sx + 16, ry)); ui.textColored(r.k, t.textMuted)
+      ui.setCursor(vec2(sx + 132, ry)); ui.textColored(r.v, (i == 1) and t.accent or t.titleText)
     end
     popFontStyle()
+    return h
   end,
 
   launchBar = function(barPos, barSize, smallLineH, t)
