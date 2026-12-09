@@ -6709,6 +6709,7 @@ local function drawLicenseViewerWindow()
   local myName = ac.getDriverName(0) or "Driver"
   local isSelf = (string.lower(p.driver or "") == string.lower(myName))
   local wSz = vec2(456, 376)
+  local mp = ui.mousePos()
 
   local inH = mp.x >= licWinPos.x and mp.x <= (licWinPos.x + wSz.x - 32) and mp.y >= licWinPos.y and mp.y <= (licWinPos.y + 28)
   if inH and ui.mouseClicked(ui.MouseButton.Left) then
