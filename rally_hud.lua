@@ -2174,7 +2174,7 @@ THEME_RENDERERS.wrc_dark = {
   end,
   optionsPage = function(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, smallLineH, gap, t) end,
   helpBanner = function(sx, sy, sw, hInfo, t)
-    local h, c = 116, 8
+    local h, c = 122, 8
     ui.pathClear()
     ui.pathLineTo(vec2(sx + c, sy)); ui.pathLineTo(vec2(sx + sw, sy))
     ui.pathLineTo(vec2(sx + sw, sy + h - c)); ui.pathLineTo(vec2(sx + sw - c, sy + h))
@@ -2185,7 +2185,7 @@ THEME_RENDERERS.wrc_dark = {
     ui.drawLine(vec2(sx, sy + h), vec2(sx + sw - c, sy + h), t.winBorder, 1.1)
 
     pushFontStyle("title")
-    ui.setCursor(vec2(sx + 14, sy + 8)); ui.textColored("[RACE] HUD 2.0  //  WRC TELEMETRY SYSTEM", t.accent)
+    ui.setCursor(vec2(sx + 14, sy + 8)); ui.textColored("[RACE] HUD 2.0  //  WRC TELEMETRY DECK", t.accent)
     popFontStyle()
 
     -- Right Decorative 9-Sector Signal Calibration Matrix
@@ -2203,10 +2203,10 @@ THEME_RENDERERS.wrc_dark = {
       ui.drawRectFilled(vec2(bx, sy + h - 15 - bh), vec2(bx + 7, sy + h - 15), col, 1)
     end
 
-    ui.setCursor(vec2(sx + 14, sy + 32)); ui.textColored("FIRMWARE:  v2.0.4-WRC (" .. hInfo.version .. ")", t.titleText)
-    ui.setCursor(vec2(sx + 14, sy + 49)); ui.textColored("DEVELOPER: " .. hInfo.author .. "  |  26-Metric Live Stream", t.textPrimary)
-    ui.setCursor(vec2(sx + 14, sy + 66)); ui.textColored("STAGE:     " .. hInfo.trackName, t.textPrimary)
-    ui.setCursor(vec2(sx + 14, sy + 83)); ui.textColored("SERVER:    " .. hInfo.serverName, t.textMuted)
+    ui.setCursor(vec2(sx + 14, sy + 32)); ui.textColored("FIRMWARE:  v2.0.4-WRC (" .. hInfo.version .. " • " .. hInfo.author .. ")", t.titleText)
+    ui.setCursor(vec2(sx + 14, sy + 49)); ui.textColored("ABOUT UNIT: Official stage timing suite built for clean WRC control.", t.textPrimary)
+    ui.setCursor(vec2(sx + 14, sy + 66)); ui.textColored("HUD SUITE:  Start-gate alignment radar, 12-bar RPM & 9-sector LEDs.", t.textPrimary)
+    ui.setCursor(vec2(sx + 14, sy + 83)); ui.textColored("STAGE LOG:  " .. hInfo.trackName .. " (" .. hInfo.serverName .. ")", t.textMuted)
     popFontStyle()
     return h
   end
@@ -3041,7 +3041,7 @@ THEME_RENDERERS.alpine = {
       ui.pathFillConvex((ch == 0) and alpAmb or t.accent)
     end
     pushFontStyle("title")
-    ui.setCursor(vec2(sx + 42, sy + 8)); ui.textColored("ALPINE CVA-1014R // MOBILE MEDIA", t.titleText)
+    ui.setCursor(vec2(sx + 42, sy + 8)); ui.textColored("ALPINE CVA-1014R // MOBILE MEDIA STATION", t.titleText)
     popFontStyle()
 
     -- Right Live Mini OEL Visualizer Screen
@@ -3052,11 +3052,11 @@ THEME_RENDERERS.alpine = {
     drawAlpineOelVisualizer(vx0 + 2, sy + 34, vW - 4, h - 46, true, t, alpAmb, true)
 
     pushFontStyle("small")
-    ui.setCursor(vec2(sx + 12, sy + 32)); ui.textColored("ROM VER:  v1.01-CVA (" .. hInfo.version .. ")", alpAmb)
-    ui.setCursor(vec2(sx + 12, sy + 49)); ui.textColored("AUDIO:    24-Band DSP + Media Keys", t.textPrimary)
-    ui.setCursor(vec2(sx + 12, sy + 66)); ui.textColored("TUNER:    RDS-TMC Markov Weather", t.accent)
-    ui.setCursor(vec2(sx + 12, sy + 83)); ui.textColored("DISC:     " .. hInfo.trackName, t.textMuted)
-    ui.setCursor(vec2(sx + 12, sy + 100)); ui.textColored("AUTHOR:   " .. hInfo.author .. " Ai-NET", t.textMuted)
+    ui.setCursor(vec2(sx + 12, sy + 32)); ui.textColored("SYSTEM ROM: v1.01-CVA (" .. hInfo.version .. " • " .. hInfo.author .. ")", alpAmb)
+    ui.setCursor(vec2(sx + 12, sy + 49)); ui.textColored("ABOUT UNIT: Motorized 1-DIN cockpit stereo & stage navigator.", t.textPrimary)
+    ui.setCursor(vec2(sx + 12, sy + 66)); ui.textColored("AUDIO/NAV:  Live music controls, OEL visualizer & GPS compass.", t.accent)
+    ui.setCursor(vec2(sx + 12, sy + 83)); ui.textColored("DISC MENU:  Revolving disc selector for auxiliary stage tools.", t.textPrimary)
+    ui.setCursor(vec2(sx + 12, sy + 100)); ui.textColored("NOW TUNED:  " .. hInfo.trackName, t.textMuted)
     popFontStyle()
     return h
   end
@@ -3397,7 +3397,7 @@ THEME_RENDERERS.motec = {
     ui.drawRectFilled(vec2(sx, sy), vec2(sx + sw, sy + 20), t.accent, 0)
 
     pushFontStyle("small")
-    ui.setCursor(vec2(sx + 8, sy + 3)); ui.textColored("MoTeC ADL // ECU SYSTEM DIAGNOSTICS & ABOUT", darkInk)
+    ui.setCursor(vec2(sx + 8, sy + 3)); ui.textColored("MoTeC ADL // ADVANCED DASH LOGGER INFO", darkInk)
     local okTag = "SRAM: 0x7FFF [OK]"
     ui.setCursor(vec2(sx + sw - ui.measureText(okTag).x - 8, sy + 3)); ui.textColored(okTag, darkInk)
 
@@ -3415,11 +3415,11 @@ THEME_RENDERERS.motec = {
       ui.drawRectFilled(vec2(bx0 + 1, ry + 3), vec2(bx0 + 1 + math.floor((bx1 - bx0 - 2) * animP), ry + 10), t.accent, 0)
     end
 
-    ui.setCursor(vec2(sx + 10, sy + 28)); ui.textColored("LOGGER:   MoTeC Advanced Dash Logger", t.titleText)
-    ui.setCursor(vec2(sx + 10, sy + 45)); ui.textColored("FIRMWARE: v3.42-ADL (" .. hInfo.version .. ")", t.accent)
-    ui.setCursor(vec2(sx + 10, sy + 62)); ui.textColored("BUS SPEC: 1MBPS CAN + 10-LED Shift Array", t.textPrimary)
-    ui.setCursor(vec2(sx + 10, sy + 79)); ui.textColored("STAGE:    " .. hInfo.trackName, t.textPrimary)
-    ui.setCursor(vec2(sx + 10, sy + 96)); ui.textColored("AUTHOR:   " .. hInfo.author .. " Motorsport", t.textMuted)
+    ui.setCursor(vec2(sx + 10, sy + 28)); ui.textColored("FIRMWARE: v3.42-ADL (" .. hInfo.version .. " • " .. hInfo.author .. ")", t.accent)
+    ui.setCursor(vec2(sx + 10, sy + 45)); ui.textColored("ABOUT UNIT: Motorsport data logger for live race engineering.", t.titleText)
+    ui.setCursor(vec2(sx + 10, sy + 62)); ui.textColored("CHANNELS: 10-LED shift bar, tire temp, fuel & pedal meters.", t.textPrimary)
+    ui.setCursor(vec2(sx + 10, sy + 79)); ui.textColored("PREDICT:  Live estimated finish time & peak speed cells.", t.textPrimary)
+    ui.setCursor(vec2(sx + 10, sy + 96)); ui.textColored("LOG FILE: " .. hInfo.trackName, t.textMuted)
     popFontStyle()
     return h
   end
@@ -3805,7 +3805,7 @@ THEME_RENDERERS.hks = {
     local pulse = 0.45 + 0.55 * math.abs(math.sin((timer or 0) * 4.5))
     ui.drawCircleFilled(vec2(sx + 14, sy + 17), 4.0, rgbm(0.92, 0.18, 0.52, pulse), 10)
     pushFontStyle("title")
-    ui.setCursor(vec2(sx + 24, sy + 8)); ui.textColored("HKS CAMP // 1998 VIDEO OSD SYSTEM", hksCyn)
+    ui.setCursor(vec2(sx + 24, sy + 8)); ui.textColored("HKS CAMP // COMPUTERIZED AUTOMOBILE MULTI-PLAYER", hksCyn)
     popFontStyle()
 
     -- Right Analog Boost/Telemetry Dial Gauge
@@ -3821,11 +3821,11 @@ THEME_RENDERERS.hks = {
 
     pushFontStyle("small")
     ui.setCursor(vec2(podC.x - math.floor(ui.measureText("OSD").x * 0.5), podC.y + 6)); ui.textColored("OSD", hksLime)
-    ui.setCursor(vec2(sx + 12, sy + 32)); ui.textColored("ROM VER:  v1.98-OSD (" .. hInfo.version .. ")", hksLime)
-    ui.setCursor(vec2(sx + 12, sy + 49)); ui.textColored("ECU LINK: F-CON V Pro + EVC-IV Boost", t.textPrimary)
-    ui.setCursor(vec2(sx + 12, sy + 66)); ui.textColored("DISPLAY:  NTSC Composite TV Channels", hksCyn)
-    ui.setCursor(vec2(sx + 12, sy + 83)); ui.textColored("STAGE:    " .. hInfo.trackName, t.textPrimary)
-    ui.setCursor(vec2(sx + 12, sy + 100)); ui.textColored("AUTHOR:   " .. hInfo.author .. " Tuning", hksMag)
+    ui.setCursor(vec2(sx + 12, sy + 32)); ui.textColored("UNIT ROM:   v1.98-OSD (" .. hInfo.version .. " • " .. hInfo.author .. ")", hksLime)
+    ui.setCursor(vec2(sx + 12, sy + 49)); ui.textColored("ABOUT UNIT: 1998 in-dash TV tuner & F-CON engine video overlay.", t.textPrimary)
+    ui.setCursor(vec2(sx + 12, sy + 66)); ui.textColored("OSD GAUGES: Analog boost/RPM dial, throttle & lateral-G bars.", hksCyn)
+    ui.setCursor(vec2(sx + 12, sy + 83)); ui.textColored("AV INPUTS:  Switch between stage tools via CH-01..CH-06 rack.", t.textPrimary)
+    ui.setCursor(vec2(sx + 12, sy + 100)); ui.textColored("VIDEO FEED: " .. hInfo.trackName, hksMag)
     popFontStyle()
     return h
   end
@@ -4165,9 +4165,9 @@ THEME_RENDERERS.defi = {
     popFontStyle()
 
     pushFontStyle("small")
-    ui.setCursor(vec2(sx + 12, sy + 31)); ui.textColored("ROM VER:  v2.10-BUS (" .. hInfo.version .. ")   |   AUTHOR: " .. hInfo.author, t.accent)
-    ui.setCursor(vec2(sx + 12, sy + 48)); ui.textColored("FEATURES: Peak-Warning LEDs, Gear/Speed/RPM Bus & Stacked Node Rack", t.textPrimary)
-    ui.setCursor(vec2(sx + 12, sy + 65)); ui.textColored("STAGE:    " .. hInfo.trackName .. "   |   " .. hInfo.serverName, t.textMuted)
+    ui.setCursor(vec2(sx + 12, sy + 31)); ui.textColored("UNIT ROM:   v2.10-BUS (" .. hInfo.version .. " • " .. hInfo.author .. ")", t.accent)
+    ui.setCursor(vec2(sx + 12, sy + 48)); ui.textColored("ABOUT UNIT: High-contrast Nippon Seiki daisy-chain gauge controller.", t.textPrimary)
+    ui.setCursor(vec2(sx + 12, sy + 65)); ui.textColored("BUS METERS: Redline warning lamp, live gear/speed/RPM & node menu.", t.textMuted)
 
     -- Bottom Horizontal 6-Node Daisy-Chain LED Bus Schematic
     local busY = sy + h - 22
@@ -4589,7 +4589,7 @@ THEME_RENDERERS.apexi = {
     ui.drawLine(vec2(lx + 8, ly + 1), vec2(lx + 13, ly + 14), t.titleText, 2.0)
     ui.drawLine(vec2(lx - 2, ly + 10), vec2(lx + 16, ly + 7), t.accent, 1.8)
     pushFontStyle("title")
-    ui.setCursor(vec2(sx + 40, sy + 7)); ui.textColored("APEXi RSM-GP // REV & SPEED METER", t.titleText)
+    ui.setCursor(vec2(sx + 40, sy + 7)); ui.textColored("APEXi RSM-GP // REV / SPEED METER", t.titleText)
     popFontStyle()
 
     -- Right Live 2D Ballistic G-Sensor Target Reticle
@@ -4602,11 +4602,11 @@ THEME_RENDERERS.apexi = {
     ui.drawCircleFilled(gC + vec2(math.sin((timer or 0) * 2.1) * 9, math.cos((timer or 0) * 1.6) * 8), 3.5, t.accent, 10)
 
     pushFontStyle("small")
-    ui.setCursor(vec2(sx + 20, sy + 32)); ui.textColored("ROM VER:  v1.75-RSM (" .. hInfo.version .. ")", t.accent)
-    ui.setCursor(vec2(sx + 20, sy + 49)); ui.textColored("SENSORS:  2D Ballistic G-Target + 0-100 Sprint", t.textPrimary)
-    ui.setCursor(vec2(sx + 20, sy + 66)); ui.textColored("TACH:     Stepped Exponential Peak-Hold Curve", t.textPrimary)
-    ui.setCursor(vec2(sx + 20, sy + 83)); ui.textColored("STAGE:    " .. hInfo.trackName, t.textMuted)
-    ui.setCursor(vec2(sx + 20, sy + 100)); ui.textColored("AUTHOR:   " .. hInfo.author .. " JDM Spec", t.textMuted)
+    ui.setCursor(vec2(sx + 20, sy + 32)); ui.textColored("UNIT ROM:   v1.75-RSM (" .. hInfo.version .. " • " .. hInfo.author .. ")", t.accent)
+    ui.setCursor(vec2(sx + 20, sy + 49)); ui.textColored("ABOUT UNIT: JDM street & circuit acceleration performance computer.", t.textPrimary)
+    ui.setCursor(vec2(sx + 20, sy + 66)); ui.textColored("G-SENSOR:   Live 2D G-force target, peak speed & 0-100 sprint timer.", t.textPrimary)
+    ui.setCursor(vec2(sx + 20, sy + 83)); ui.textColored("TACH BAR:   Rising exponential RPM curve with peak-hold memory.", t.textMuted)
+    ui.setCursor(vec2(sx + 20, sy + 100)); ui.textColored("ACTIVE RUN: " .. hInfo.trackName, t.textMuted)
     popFontStyle()
     return h
   end
@@ -5142,13 +5142,13 @@ end
       ui.drawCircleFilled(vec2(sx + sw - 64 + (l - 1) * 14, sy + 16), 4.0, lamps[l], 10)
     end
     pushFontStyle("title")
-    ui.setCursor(vec2(sx + 12, sy + 7)); ui.textColored("STACK ST8100 // WRC RALLY COMPUTER", stGlow)
+    ui.setCursor(vec2(sx + 12, sy + 7)); ui.textColored("STACK ST8100 // WRC RALLY TRIP & DASH SYSTEM", stGlow)
     popFontStyle()
 
     pushFontStyle("small")
-    ui.setCursor(vec2(sx + 12, sy + 32)); ui.textColored("ROM VER:  v4.12-ST8 (" .. hInfo.version .. ")   |   14.2V BUS [OK]", t.accent)
-    ui.setCursor(vec2(sx + 12, sy + 49)); ui.textColored("FEATURES: Live Tripmeter Distance/Avg Speed & Co-Driver Deck", t.textPrimary)
-    ui.setCursor(vec2(sx + 12, sy + 66)); ui.textColored("STAGE:    " .. hInfo.trackName .. "   |   " .. hInfo.author, t.textMuted)
+    ui.setCursor(vec2(sx + 12, sy + 32)); ui.textColored("UNIT ROM:   v4.12-ST8 (" .. hInfo.version .. " • " .. hInfo.author .. ")", t.accent)
+    ui.setCursor(vec2(sx + 12, sy + 49)); ui.textColored("ABOUT UNIT: British stage rally computer built for driver & co-driver.", t.textPrimary)
+    ui.setCursor(vec2(sx + 12, sy + 66)); ui.textColored("TRIP SUITE: 4 shift lamps, live km distance, avg speed & 9-gate bar.", t.textMuted)
 
     -- Bottom 9-Gate Rally Stage Spline Calibration Strip
     local barY, barW = sy + h - 22, sw - 24
@@ -5298,16 +5298,16 @@ THEME_RENDERERS.sony = {
     drawPs2BiosOrbs(sx + sw - 68, sy + 66, 48, 32, timer or 0, 0.95)
 
     pushFontStyle("title")
-    ui.setCursor(vec2(sx + 14, sy + 8)); ui.textColored("PlayStation 2  //  System Version", t.titleText)
+    ui.setCursor(vec2(sx + 14, sy + 8)); ui.textColored("PlayStation 2  //  System Information", t.titleText)
     popFontStyle()
 
     pushFontStyle("small")
     local rows = {
       { k = "Console",        v = "Emotion Engine 128-Bit  (v2.00-EE)" },
       { k = "Browser",        v = "PS2 BIOS OS  (" .. hInfo.version .. " • " .. hInfo.author .. ")" },
-      { k = "CD/DVD Player",  v = hInfo.trackName },
-      { k = "Network Event",  v = hInfo.serverName },
-      { k = "Core Features",  v = "3D Crystal HUD, Impact Shock & 3-Stage Boot" }
+      { k = "About System",   v = "2000 console dashboard with memory-card paddock blocks." },
+      { k = "3D Crystal Core",v = "Glows with headlights & flashes red on hard crashes!" },
+      { k = "Disc / Event",   v = hInfo.trackName .. "  (" .. hInfo.serverName .. ")" }
     }
     for i, r in ipairs(rows) do
       local ry = sy + 32 + (i - 1) * 18
@@ -6263,14 +6263,14 @@ local PAGE_TITLES = {
 }
 
 local FIRMWARE_META = {
-  wrc_dark = { ver = "v2.0.4-WRC", desc = "Chamfered carbon deck, 9-sector ticks, 12-block RPM meter & WRC roadbook." },
-  alpine   = { ver = "v1.01-CVA", desc = "Motorized 1-DIN deck, Windows media keys, 3D OEL speed-tunnel & Coverflow." },
-  motec    = { ver = "v3.42-ADL", desc = "Chartreuse LCD logger, 10-LED shift bar, tire/fuel bus & F1-F4 soft-keys." },
-  hks      = { ver = "v1.98-OSD", desc = "1998 NTSC composite video OSD, 4-color livery bars, boost pod & TV channels." },
-  defi     = { ver = "v2.10-BUS", desc = "Stealth obsidian Control Unit II, ember peak LEDs & daisy-chained bus rack." },
-  apexi    = { ver = "v1.75-RSM", desc = "Crimson speed-wedges, 2D ballistic G-sensor scope, 0-100 sprint & stepped tach." },
-  trip     = { ver = "v4.12-ST8", desc = "Blazing orange co-driver computer, live tripmeter, 9-gate map & pace-note deck." },
-  sony     = { ver = "v2.00-EE",  desc = "PS2 BIOS sapphire OS, 3D crystal core (crash shock!), dancing orbs & tower boot." }
+  wrc_dark = { ver = "v2.0.4-WRC", desc = "Dark gold-accented rally HUD with start-gate radar, 12-bar RPM meter & 9-sector lights." },
+  alpine   = { ver = "v1.01-CVA", desc = "Blue & amber car stereo with music controls, live visualizer, compass & disc carousel." },
+  motec    = { ver = "v3.42-ADL", desc = "Green racing logger with 10-LED shift bar, tire temp/fuel readouts & estimated finish time." },
+  hks      = { ver = "v1.98-OSD", desc = "Purple & cyan TV display with analog boost/RPM dial, throttle/G bars & TV channel menu." },
+  defi     = { ver = "v2.10-BUS", desc = "Black & orange gauge unit with RPM warning light, live gear/speed readout & node menu." },
+  apexi    = { ver = "v1.75-RSM", desc = "Red & black performance meter with live G-force target, 0-100 sprint timer & RPM curve." },
+  trip     = { ver = "v4.12-ST8", desc = "Bright orange co-driver computer with shift lights, live trip distance & stage progress bar." },
+  sony     = { ver = "v2.00-EE",  desc = "Deep blue console menu with 3D spinning crystal (reacts to crashes!), floating orbs & disc boot." }
 }
 
 local function closeAllMenus()
