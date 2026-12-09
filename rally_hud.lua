@@ -7085,31 +7085,6 @@ local function drawLicenseViewerWindow()
   else
     -- Xbox Live-style Driver Motto / Quote Strip (above PFP + Name + Rank)
     if p.quote and p.quote ~= "" then
-      local qStripH = 24
-      local tr = getActiveThemeRenderer()
-      if isThemeFxEnabled() and tr and tr.quoteStrip then
-        tr.quoteStrip(vec2(pX, curY), vec2(cW, qStripH), p.quote, t)
-      else
-        ui.drawRectFilled(vec2(pX, curY), vec2(pX + cW, curY + qStripH), t.cardBg, barRad)
-        ui.drawRectFilled(vec2(pX, curY + 4), vec2(pX + 2.5, curY + qStripH - 4), t.accent, 1)
-        pushFontStyle("small")
-        local rawRq = p.quote
-        local rqDisp = "\"" .. rawRq .. "\""
-        local rAvail = cW - 18
-        while #rawRq > 1 and ui.measureText(rqDisp).x > rAvail do
-          rawRq = string.sub(rawRq, 1, #rawRq - 1)
-          rqDisp = "\"" .. rawRq .. "...\""
-        end
-        local qLineH = ui.measureText("Ag").y
-        ui.setCursor(vec2(pX + 9, curY + math.max(2, math.floor((qStripH - qLineH) * 0.5))))
-        ui.textColored(rqDisp, t.textPrimary)
-        popFontStyle()
-      end
-      curY = curY + qStripH + 6
-    end
-
-    -- Xbox Live-style Driver Motto / Quote Strip (above PFP + Name + Rank)
-    if p.quote and p.quote ~= "" then
       local qStripH = 26
       local tr = getActiveThemeRenderer()
       if isThemeFxEnabled() and tr and tr.quoteStrip then
