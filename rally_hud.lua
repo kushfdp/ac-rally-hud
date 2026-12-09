@@ -6751,7 +6751,7 @@ local function drawLicenseViewerWindow()
   popFontStyle()
 
   local subTxt = isLicLoading
-    and ("Opening http://paddock.race-net" .. string.rep(".", (math.floor(timer * 3) % 3) + 1))
+    and ("Opening http://dbworks.net/social" .. string.rep(".", (math.floor(timer * 3) % 3) + 1))
     or (p.isServerSynced and "ALL-STAGE CAREER PROFILE" or "SYNCING CAREER PROFILE...")
   ui.setCursor(licWinPos + vec2(12, 26))
   pushFontStyle("small")
@@ -6786,7 +6786,7 @@ local function drawLicenseViewerWindow()
     pushFontStyle("small")
     ui.setCursor(vec2(bx + 14, by + 13))
     local urlSlug = string.gsub(string.lower(p.driver or "driver"), "[^%w_%-]", "_")
-    ui.textColored("Address:  http://paddock.race-net" .. urlSlug .. ".htm", t.accent)
+    ui.textColored("Address:  http://dbworks.net/social/" .. urlSlug .. ".htm", t.accent)
 
     -- Choppy Top-to-Bottom License Wireframe Reveal
     local bodyTop = by + 38
@@ -7102,7 +7102,7 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
     ui.drawRect(vec2(bx + 8, by + 8), vec2(bx + bw - 8, by + 30), t.btnBorder, 2, 1.0)
     pushFontStyle("small")
     ui.setCursor(vec2(bx + 14, by + 13))
-    ui.textColored("Address:  http://paddock.race-net", t.accent)
+    ui.textColored("Address:  http://dbworks.net/social", t.accent)
 
     -- Stuttery Top-to-Bottom Skeleton Page Wireframe Reveal
     local bodyTop = by + 38
@@ -7131,7 +7131,7 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
     local itemsLeft = math.max(0, 6 - math.floor(prog * 6))
     local phaseTxt
     if rawP < s1 * 0.55 then
-      phaseTxt = "Opening page http://paddock.race-net..."
+      phaseTxt = "Opening page http://dbworks.net/social/me.htm..."
     elseif rawP < s1 + w1 then
       phaseTxt = string.format("Web site found. Waiting for reply... (%d%%)", pctInt)
     elseif rawP < s2 then
@@ -7139,7 +7139,7 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
     elseif rawP < s2 + w2 then
       phaseTxt = string.format("(%d items remaining) Reading table paddock_roster.htm... (%d%%)", itemsLeft, pctInt)
     elseif rawP < 0.94 then
-      phaseTxt = string.format("(1 item remaining) Downloading license_card.gif... (%d%%)", pctInt)
+      phaseTxt = string.format("(1 item remaining) Downloading license_card.xbm... (%d%%)", pctInt)
     else
       phaseTxt = "Done"
     end
@@ -8250,13 +8250,13 @@ local function startFirmwareFlash(tid)
   end
 
   if needDl then
-    addStep(0.05 + math.random() * 0.05, cBlue,  "[NET ] Resolving cdn.dbworks-rally.net (TLS 1.3)...")
+    addStep(0.05 + math.random() * 0.05, cBlue,  "[NET ] Resolving cdn.dbworks.net (TLS 1.3)...")
     addStep(0.04 + math.random() * 0.05, cWhite, "[HTTP] 200 OK — Content-Length: 524288 bytes")
     addStep(0.05 + math.random() * 0.06, cWhite, string.format("[GET ] /rom/%s_%s.bin (8 sectors)", tid, fMeta.ver))
     if doRetry then
       addStep(0.20 + math.random() * 0.10, cAmb,   "DL_BAR", "dl_fail")
       addStep(0.08 + math.random() * 0.06, cRed,   "[ERR ] TCP stream stalled @ sector 5 (CRC_ERR) — Retrying [1/1]...")
-      addStep(0.06 + math.random() * 0.05, cBlue,  "[NET ] Switching to backup mirror2.dbworks-rally.net...")
+      addStep(0.06 + math.random() * 0.05, cBlue,  "[NET ] Switching to backup mirror2.dbworks.net...")
     end
     addStep(0.28 + math.random() * 0.14, cGreen, "DL_BAR", "dl")
     addStep(0.04 + math.random() * 0.05, cBlue,  "[SHA ] Verifying SHA-256 package digest... MATCH")
