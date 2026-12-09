@@ -6665,6 +6665,31 @@ local function classifyDrivingStyle(p)
   return "CLEAN DRIVER", string.format("Balanced %d%% WOT, tidy apexes & %d%% avg wear.", p.wot or 0, p.dmg or 0)
 end
 
+function pfpState.getLicenseRank(p, t)
+  local runs = (p and p.runs) or 0
+  if runs <= 0 then return "ROOKIE", t.textMuted end
+  local pods = (p and p.podiums) or 0
+  local dmg = (p and p.dmg) or 0
+  local spins = (p and p.spins) or 0
+  local isWr = (p and p.bestRank == "#1")
+  local safeClean = (dmg <= 10 and spins < 0.4)
+
+  if dmg >= 22 or spins >= 0.8 then
+    return "D  HAZARD", t.gapText
+  elseif runs >= 25 and pods >= 5 and isWr and dmg <= 5 and spins < 0.25 then
+    return "S+ LEGEND", t.gold
+  elseif runs >= 15 and pods >= 3 and dmg <= 8 and spins < 0.3 then
+    return "S  PRO", t.gold
+  elseif (isWr or (runs >= 10 and pods >= 2)) and safeClean then
+    return "A+ ACE", t.accent
+  elseif runs >= 8 and dmg <= 12 and spins < 0.5 then
+    return "A  RALLY", t.gainText
+  elseif runs >= 4 and dmg <= 16 then
+    return "B  CLUB", t.titleText
+  end
+  return "C  AMATEUR", t.textPrimary
+end
+
 local function findBestDriverStatKey(driverName)
   local targetLow = string.lower(driverName or "")
   for idx, row in ipairs(lists.overall or {}) do
@@ -7112,7 +7137,7 @@ local function drawLicenseViewerWindow()
     pfpState.rivalZoomed = hasRImg and nextRZoom or false
 
     local rnX = pX + rAvSz + 10
-    local rGrade = (p.bestRank == "#1") and "A+ ACE" or ((p.runs > 0) and "A- RALLY" or "ROOKIE")
+    local rGrade, rGradeCol = pfpState.getLicenseRank(p, t)
     pushFontStyle("huge")
     local rNameM = ui.measureText(p.driver)
     local rNameY = curY + math.max(0, math.floor((rAvSz - rNameM.y) * 0.5))
@@ -7126,7 +7151,7 @@ local function drawLicenseViewerWindow()
     local rRkX = rnX + rNameM.x + 8
     if rRkX + rRkM.x <= pX + cW then
       ui.setCursor(vec2(rRkX, rNameY + math.max(0, math.floor((rNameM.y - rRkM.y) * 0.5))))
-      ui.textColored(rRkTxt, t.accent)
+      ui.textColored(rRkTxt, rGradeCol)
     end
     popFontStyle()
     curY = curY + rAvSz + 6
@@ -7364,7 +7389,7 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
     return
   end
   local styleTag, styleDesc = classifyDrivingStyle(myProf)
-  local licGrade = (myProf.bestRank == "#1") and "A+ ACE" or ((myProf.runs > 0) and "A- RALLY" or "ROOKIE")
+  local licGrade, licGradeCol = pfpState.getLicenseRank(myProf, t)
 
   ui.pushClipRect(vec2(winPos.x + 2, viewTop), vec2(winPos.x + winSize.x - 2, viewBot), true)
   local trSoc = getActiveThemeRenderer()
@@ -7440,7 +7465,7 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
   local rkX = npX + hugeM.x + 10
   if rkX + rkM.x <= rightMaxX then
     ui.setCursor(vec2(rkX, nameRowY + math.max(0, math.floor((hugeM.y - rkM.y) * 0.5))))
-    ui.textColored(rankBadge, t.accent)
+    ui.textColored(rankBadge, licGradeCol)
   end
   popFontStyle()
   curY = curY + plateH + gap
