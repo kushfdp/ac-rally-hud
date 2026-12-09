@@ -1308,7 +1308,7 @@ local function updateHud(dt)
     if pfpState.outTimer <= 0 then
       local nextPkt = table.remove(pfpState.outQueue, 1)
       if nextPkt and #nextPkt <= 190 then ac.sendChatMessage(nextPkt) end
-      pfpState.outTimer = 0.40
+      pfpState.outTimer = 1.85
     end
   end
   if profCooldown > 0 then
@@ -1316,7 +1316,7 @@ local function updateHud(dt)
   elseif type(queuedProfReq) == "table" and #queuedProfReq > 0 then
     local qName = table.remove(queuedProfReq, 1)
     if qName and qName ~= "" then
-      profCooldown = 0.85
+      profCooldown = 1.75
       pfpState.lastReqAt = pfpState.lastReqAt or {}
       pfpState.lastReqAt[string.lower(qName)] = timer
       ac.sendChatMessage("!prof|" .. qName)
@@ -1324,7 +1324,7 @@ local function updateHud(dt)
   elseif type(queuedProfReq) == "string" and queuedProfReq ~= "" then
     local qName = queuedProfReq
     queuedProfReq = nil
-    profCooldown = 0.85
+    profCooldown = 1.75
     ac.sendChatMessage("!prof|" .. qName)
   end
   if ac.isKeyDown(ac.KeyIndex.Menu) and ac.isKeyDown(ac.KeyIndex.L) and keyCooldown <= 0 then
@@ -6524,7 +6524,7 @@ local function requestDriverProfile(driverName, forceRefresh)
     return
   end
   if profCooldown <= 0 then
-    profCooldown = 0.85
+    profCooldown = 1.75
     pfpState.lastReqAt[lowKey] = nowT
     ac.sendChatMessage("!prof|" .. driverName)
   else
