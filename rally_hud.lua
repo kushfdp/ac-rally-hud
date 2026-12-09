@@ -1789,10 +1789,11 @@ local function onChatHud(message, sender)
         local lowKey = string.lower(drv)
         local prof = profByDriver[lowKey] or buildFallbackProfile(drv, "")
         prof.pfpUrl = sanitizePfpUrl(rawU)
+        prof.isServerSynced = true
         prof.fetchedAt = timer or 0
         profByDriver[lowKey] = prof
         if selectedLicenseProf and string.lower(selectedLicenseProf.driver) == lowKey then
-          selectedLicenseProf.pfpUrl = prof.pfpUrl
+          selectedLicenseProf = prof
         end
       end
     elseif cmd == "PROFQT" then
@@ -1801,10 +1802,11 @@ local function onChatHud(message, sender)
         local lowKey = string.lower(drv)
         local prof = profByDriver[lowKey] or buildFallbackProfile(drv, "")
         prof.quote = (rawQ and rawQ ~= "") and string.sub(rawQ, 1, 42) or ""
+        prof.isServerSynced = true
         prof.fetchedAt = timer or 0
         profByDriver[lowKey] = prof
         if selectedLicenseProf and string.lower(selectedLicenseProf.driver) == lowKey then
-          selectedLicenseProf.quote = prof.quote
+          selectedLicenseProf = prof
         end
       end
     elseif cmd == "PROFSTAMP" then
@@ -1818,7 +1820,7 @@ local function onChatHud(message, sender)
           local myLocalStamp = getSavedProfileStamp()
           if pfpState.awaitingSaveStamp and srvStamp ~= "00000000" then
             pfpState.setStamp(srvStamp)
-            if not pfpState.outQueue or #pfpState.outQueue == 0 then
+            if not pfpState.masterQueue or #pfpState.masterQueue == 0 then
               pfpState.awaitingSaveStamp = false
             end
           elseif not pfpState.pushedThisSession and (srvStamp == "00000000" or srvStamp ~= myLocalStamp) and (getSavedCustomPfp() or getSavedCustomQuote() ~= "") then
@@ -6719,7 +6721,8 @@ end
 local function drawLicenseViewerWindow()
   if not licWinOpen or not selectedLicenseProf then return end
   local t = getTheme()
-  local p = selectedLicenseProf
+  local p = profByDriver[string.lower(selectedLicenseProf.driver or "")] or selectedLicenseProf
+  selectedLicenseProf = p
   local dt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
   pfpState.licLoadTimer = (pfpState.licLoadTimer or 99) + dt
   local licDur = pfpState.licLoadDur or 1.8
@@ -6919,7 +6922,8 @@ local function drawLicenseViewerWindow()
         rqDisp = "\"" .. rawRq .. "...\""
       end
       if ui.measureText(rqDisp).x <= rAvail then
-        ui.setCursor(vec2(rAfterX, rNameY + math.max(0, math.floor((rNameM.y - smallLineH) * 0.5))))
+        local qLineH = ui.measureText("Ag").y
+        ui.setCursor(vec2(rAfterX, rNameY + math.max(0, math.floor((rNameM.y - qLineH) * 0.5))))
         ui.textColored(rqDisp, t.textPrimary)
       end
       popFontStyle()
