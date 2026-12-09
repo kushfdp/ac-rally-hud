@@ -8252,20 +8252,21 @@ local function drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH
   ui.textColored("THEME & APPEARANCE", t.cardTitle)
   popFontStyle()
 
-  local bW = smallBtnH
+    local bW = smallBtnH
   local r1Y = sy + cardHdrH
   local thName = (THEMES[curThemeId] and THEMES[curThemeId].name) or "[RACE] 2.0"
-  local purgeW = 84
-  local fwBtnW = math.max(110, tHalf - purgeW - 4)
+  local hasCachedRoms = (string.match(uiStore.finishSpMap or "", "_fwDl=([^;]*)") or "") ~= ""
+  local purgeLbl = hasCachedRoms and "Purge ROMs" or "ROMs Clean"
+  pushFontStyle("small")
+  local purgeW = math.max(92, math.ceil(ui.measureText(purgeLbl).x) + 18)
+  popFontStyle()
+  local fwBtnW = math.max(120, tw - purgeW - 6)
   if drawBtn(vec2(tx, r1Y), vec2(fwBtnW, smallBtnH), "Change Firmware... [" .. thName .. "]", true, "small") and not anyOptDrop then
     navigateToPage("firmware")
   end
-  local hasCachedRoms = (string.match(uiStore.finishSpMap or "", "_fwDl=([^;]*)") or "") ~= ""
-  if drawBtn(vec2(tx + fwBtnW + 4, r1Y), vec2(purgeW, smallBtnH), hasCachedRoms and "Purge ROMs" or "ROMs Clean", false, "small") and not anyOptDrop then
+  if drawBtn(vec2(tx + tw - purgeW, r1Y), vec2(purgeW, smallBtnH), purgeLbl, false, "small") and not anyOptDrop then
     clearDownloadedFirmwares()
   end
-
-  local slPos, slSz = vec2(tx + tHalf + 6, r1Y), vec2(tHalf, smallBtnH)
   local opVal = math.max(0.10, math.min(1.0, uiStore.bgAlpha ~= nil and uiStore.bgAlpha or 0.88))
   local opNorm = (opVal - 0.10) / 0.90
   local slHov = (not anyOptDrop) and isHovered(slPos.x, slPos.y, slSz.x, slSz.y)
@@ -8312,12 +8313,13 @@ local function drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH
   local r3Y = r2Y + smallBtnH + gap
   local accIdx = uiStore.accentIdx or 0
   local accName = (ACCENT_SWATCHES[accIdx + 1] and ACCENT_SWATCHES[accIdx + 1].name) or "Theme Default"
-  drawStepper(vec2(tx, r3Y), vec2(tw, smallBtnH), "Accent Color: " .. accName, function()
+  drawStepper(vec2(tx, r3Y), vec2(tHalf, smallBtnH), "Accent: " .. accName, function()
     uiStore.accentIdx = (accIdx - 1) % #ACCENT_SWATCHES
   end, function()
     uiStore.accentIdx = (accIdx + 1) % #ACCENT_SWATCHES
   end)
 
+  local slPos, slSz = vec2(tx + tHalf + 6, r3Y), vec2(tHalf, smallBtnH)
   local optY = sy + themeCardH + gap
   local scSteps = { 0.85, 1.0, 1.15, 1.30 }
   local curSc = uiStore.uiScale or 1.0
