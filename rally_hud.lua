@@ -100,8 +100,12 @@ local fwFlashState = {
   targetId = nil,
   isDownload = false,
   timer = 0,
-  dur = 2.6
+  dur = 3.2,
+  steps = {},
+  dlStall = 0.35,
+  flStall = 0.78
 }
+
 
 local function isFriendDriver(name)
   if not name or name == "" then return false end
@@ -7903,14 +7907,70 @@ local function drawExternalAppletPage(winSize, viewTop, viewBot, viewH, btnH, sm
       "APPLET NOT LOADED", { (entry and entry.err) or "No external applet selected." }, t)
   end
 end
+local function evalJerkyProgress(rawNorm, stallPoint)
+  local x = math.max(0, math.min(1, rawNorm))
+  if x >= 0.98 then return 100 end
+  -- Authentic old-school bursty progress with a brief stall near stallPoint and a 99% hold
+  local s = stallPoint or 0.45
+  local warped = x
+  if x < s then
+    warped = (x / s) * (s * 1.15)
+  elseif x < s + 0.14 then
+    warped = s * 1.15 + ((x - s) / 0.14) * 0.03
+  else
+    local rem = (x - (s + 0.14)) / math.max(0.05, 0.84 - s)
+    warped = (s * 1.15 + 0.03) + rem * (0.99 - (s * 1.15 + 0.03))
+  end
+  return math.max(0, math.min(99, math.floor(warped * 100 + 0.5)))
+end
+
 local function startFirmwareFlash(tid)
   if not tid or not THEMES[tid] then return end
   local needDl = not isFirmwareDownloaded(tid)
+  local targetTh = THEMES[tid]
+  local fMeta = FIRMWARE_META[tid] or { ver = "v1.0.0", desc = "" }
+  local cBlue  = rgbm(0.55, 0.82, 1.0, 1.0)
+  local cWhite = rgbm(0.90, 0.95, 1.0, 1.0)
+  local cAmb   = rgbm(1.00, 0.82, 0.28, 1.0)
+  local cGreen = rgbm(0.45, 0.96, 0.65, 1.0)
+  local crcHex = string.format("0x%04X%04X", math.random(0x1000, 0xFFFF), math.random(0x1000, 0xFFFF))
+  local seedHex = string.format("0x%04X", math.random(0x1000, 0xFFFF))
+
   fwFlashState.active = true
   fwFlashState.targetId = tid
   fwFlashState.isDownload = needDl
   fwFlashState.timer = 0
-  fwFlashState.dur = needDl and 3.4 or 1.9
+  fwFlashState.dur = needDl and (2.90 + math.random() * 1.85) or (1.85 + math.random() * 1.25)
+  fwFlashState.dlStall = 0.28 + math.random() * 0.34
+  fwFlashState.flStall = 0.32 + math.random() * 0.36
+
+  -- Build irregular, randomized-timing terminal steps
+  local steps = {}
+  local curT = 0.0
+  local function addStep(dtFrac, col, txt, kind)
+    table.insert(steps, { at = curT, col = col, txt = txt, kind = kind })
+    curT = curT + dtFrac
+  end
+
+  if needDl then
+    addStep(0.06 + math.random() * 0.06, cBlue,  "[NET ] Resolving cdn.dbworks-rally.net (TLS 1.3)...")
+    addStep(0.05 + math.random() * 0.07, cWhite, string.format("[GET ] /rom/%s_%s.bin (512 KB, 8 blocks)", tid, fMeta.ver))
+    addStep(0.24 + math.random() * 0.14, cGreen, "DL_BAR", "dl")
+    addStep(0.04 + math.random() * 0.05, cBlue,  "[SHA ] Verifying package digest... MATCH")
+    addStep(0.05 + math.random() * 0.06, cWhite, "[NVRAM] Caching ROM image to Bank-B...")
+  end
+  addStep(0.04 + math.random() * 0.05, cBlue,  "[BUS ] Probing CAN-H / CAN-L @ 1000 kbps... OK")
+  addStep(0.05 + math.random() * 0.07, cAmb,   "[SEC ] Bootloader seed-key (" .. seedHex .. ") -> UNLOCKED")
+  addStep(0.06 + math.random() * 0.08, cAmb,   "[ERASE] Wiping EEPROM sectors 0x0000..0x7FFF...")
+  addStep(0.26 + math.random() * 0.16, cWhite, "FL_BAR", "fl")
+  addStep(0.05 + math.random() * 0.07, cBlue,  "[CRC ] IEEE-802.3 CRC32: " .. crcHex .. " [VERIFIED]")
+  addStep(0.04 + math.random() * 0.05, cGreen, "[INIT] Latching " .. targetTh.name .. " display registers...")
+  addStep(0.04,                        cGreen, "[OK  ] Flash complete! Cold-booting display unit...")
+
+  -- Normalize step timestamps to [0.0 .. 0.95] so final line always displays cleanly
+  local scale = (curT > 0) and (0.95 / curT) or 1.0
+  for _, st in ipairs(steps) do st.at = st.at * scale end
+  fwFlashState.steps = steps
   scrollY = 0
 end
 
@@ -7925,7 +7985,6 @@ local function drawFirmwarePage(winSize, viewTop, viewBot, viewH, btnH, smallBtn
     local targetTh = THEMES[fwFlashState.targetId] or t
     local fMeta = FIRMWARE_META[fwFlashState.targetId] or { ver = "v1.0.0", desc = "" }
 
-    -- PowerShell Dark Console Window
     local termBot = viewBot - btnH - 8
     ui.drawRectFilled(vec2(sx, sy), vec2(sx + sw, termBot), rgbm(0.01, 0.04, 0.09, 0.97), 3)
     ui.drawRect(vec2(sx, sy), vec2(sx + sw, termBot), rgbm(0.24, 0.56, 0.92, 0.90), 3, 1.2)
@@ -7933,31 +7992,37 @@ local function drawFirmwarePage(winSize, viewTop, viewBot, viewH, btnH, smallBtn
 
     ui.pushFont(ui.Font.Monospace)
     ui.setCursor(vec2(sx + 8, sy + 3))
-    ui.textColored("PS C:\\RACE-ECU\\FLASH> flash-util.exe --target " .. fwFlashState.targetId .. ".bin", rgbm(0.88, 0.95, 1.0, 1.0))
+    ui.textColored("PS C:\\RACE-ECU> flash-util.exe --rom " .. fwFlashState.targetId .. ".bin", rgbm(0.88, 0.95, 1.0, 1.0))
 
-    local lines = {}
-    if fwFlashState.isDownload then
-      table.insert(lines, { t = 0.00, col = rgbm(0.55, 0.82, 1.0, 1.0), txt = "[NET] Connecting to cdn.dbworks-rally.net:443 (TLS 1.3)..." })
-      table.insert(lines, { t = 0.14, col = rgbm(0.85, 0.92, 1.0, 1.0), txt = string.format("[GET] /firmware/%s_%s.rom  (512 KB)", fwFlashState.targetId, fMeta.ver) })
-      local dlPct = math.min(100, math.floor(math.min(1.0, p / 0.52) * 100))
-      table.insert(lines, { t = 0.20, col = rgbm(0.45, 0.96, 0.65, 1.0), txt = string.format("[DL ] Downloading image blocks... %3d%%  [SHA256: OK]", dlPct) })
-      table.insert(lines, { t = 0.52, col = rgbm(0.55, 0.82, 1.0, 1.0), txt = "[CACHE] Saved ROM package to local NVRAM bank." })
-    end
-    local fBase = fwFlashState.isDownload and 0.56 or 0.02
-    local fSpan = 1.0 - fBase
-    local flPct = math.min(100, math.floor(math.max(0, (p - fBase) / fSpan) * 100))
-    table.insert(lines, { t = fBase,        col = rgbm(1.00, 0.82, 0.28, 1.0), txt = "[ECU] Unlocking bootloader & erasing display sector 0x00..0x7F..." })
-    table.insert(lines, { t = fBase + fSpan * 0.25, col = rgbm(0.92, 0.96, 1.0, 1.0), txt = string.format("[WRT] Flashing %s (%s)... %3d%%", targetTh.name, fMeta.ver, flPct) })
-    table.insert(lines, { t = fBase + fSpan * 0.72, col = rgbm(0.45, 0.96, 0.65, 1.0), txt = "[CHK] Checksum verified. Latching theme registers..." })
-    table.insert(lines, { t = 0.94,         col = rgbm(0.45, 0.96, 0.65, 1.0), txt = "[OK ] Flash complete! Rebooting display unit..." })
-
-    local ly = sy + 28
-    for _, ln in ipairs(lines) do
-      if p >= ln.t and (ly + 16) < (termBot - 24) then
-        ui.setCursor(vec2(sx + 10, ly))
-        ui.textColored(ln.txt, ln.col)
-        ly = ly + 17
+    -- Collect visible lines and auto-scroll if they exceed terminal height
+    local visibleLines = {}
+    local steps = fwFlashState.steps or {}
+    for idx, st in ipairs(steps) do
+      if p >= st.at then
+        local nextAt = (steps[idx + 1] and steps[idx + 1].at) or 0.98
+        local segNorm = (nextAt > st.at) and ((p - st.at) / (nextAt - st.at)) or 1.0
+        local txt = st.txt
+        if st.kind == "dl" then
+          local pct = evalJerkyProgress(segNorm, fwFlashState.dlStall)
+          local blocks = math.floor(pct / 12.5)
+          txt = string.format("[DL  ] Receiving blocks [%s%s] %3d%%", string.rep("#", blocks), string.rep(".", 8 - blocks), pct)
+        elseif st.kind == "fl" then
+          local pct = evalJerkyProgress(segNorm, fwFlashState.flStall)
+          local addr = math.floor((pct / 100) * 0x7FFF)
+          txt = string.format("[WRT ] Writing %s @ 0x%04X... %3d%%", fMeta.ver, addr, pct)
+        end
+        table.insert(visibleLines, { col = st.col, txt = txt })
       end
+    end
+
+    local lineStep = 16
+    local maxLines = math.max(3, math.floor(((termBot - 24) - (sy + 26)) / lineStep))
+    local startIdx = math.max(1, #visibleLines - maxLines + 1)
+    local ly = sy + 26
+    for i = startIdx, #visibleLines do
+      ui.setCursor(vec2(sx + 10, ly))
+      ui.textColored(visibleLines[i].txt, visibleLines[i].col)
+      ly = ly + lineStep
     end
 
     -- Progress Bar at bottom of terminal
