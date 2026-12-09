@@ -5185,7 +5185,7 @@ THEME_RENDERERS.trip = {
 local function drawPs2BiosOrbs(cx, cy, rx, ry, nowT, alphaScale)
   local aScale = alphaScale or 1.0
   local orbCount = 7
-  local trailSteps = 5
+  local trailSteps = 14
   for o = 1, orbCount do
     local phase0 = (o - 1) * ((math.pi * 2) / orbCount)
     for tr = trailSteps, 0, -1 do
