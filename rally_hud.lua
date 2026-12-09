@@ -2185,45 +2185,50 @@ THEME_RENDERERS.wrc_dark = {
 local alpineEqState = { levels = {}, peaks = {} }
 local function getAlpineEqBands(numCols, musicOn, fallbackPhase)
   local dt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
-  local rawSpec = nil
+  local rawSpec, specLen = nil, 0
   pcall(function()
-    if ac.getAudioSpectrum then
-      rawSpec = ac.getAudioSpectrum()
+    local m = ac.currentlyPlaying and ac.currentlyPlaying()
+    if m and m.spectrum then
+      rawSpec = m.spectrum
+    elseif ac.getAudioBands then
+      rawSpec = ac.getAudioBands()
+    end
+    if rawSpec then
+      specLen = #rawSpec
+      if specLen == 0 and rawSpec[0] ~= nil then
+        specLen = 32
+      end
     end
   end)
 
   local hasLiveFft = false
-  if rawSpec and #rawSpec >= 4 then
-    for i = 1, math.min(#rawSpec, 16) do
-      if (rawSpec[i] or 0) > 0.002 then hasLiveFft = true break end
+  if rawSpec and specLen >= 4 then
+    for i = 0, math.min(specLen, 24) do
+      local val = rawSpec[i]
+      if val and (val + 0) > 0.001 then hasLiveFft = true break end
     end
   end
 
   for c = 1, numCols do
-    local target = 0.08
+    local target = 0.04
     if hasLiveFft then
-      -- Logarithmic-ish bin mapping: bass on left, mids center, highs right
-      local binIdx = math.max(1, math.min(#rawSpec, math.floor(math.pow((c - 1) / math.max(1, numCols - 1), 1.35) * (#rawSpec - 1)) + 1))
-      local v = (rawSpec[binIdx] or 0) * (1.15 + (c / numCols) * 0.65)
-      target = math.max(0.06, math.min(1.0, v))
-    elseif musicOn then
-      local b1 = math.abs(math.sin(fallbackPhase + c * 0.62))
-      local b2 = math.abs(math.cos(fallbackPhase * 1.45 - c * 0.95))
-      target = math.min(1.0, b1 * 0.65 + b2 * 0.45)
-    else
-      target = 0.12 + 0.06 * math.abs(math.sin(fallbackPhase + c * 0.48))
+      local norm = (c - 1) / math.max(1, numCols - 1)
+      local maxIdx = math.max(1, specLen - 1)
+      local binIdx = math.max(1, math.min(maxIdx, math.floor(math.pow(norm, 1.35) * maxIdx) + 1))
+      local v = ((rawSpec[binIdx] or rawSpec[binIdx - 1] or 0) + 0) * (1.25 + norm * 0.85)
+      target = math.max(0.04, math.min(1.0, v))
     end
 
     local prev = alpineEqState.levels[c] or target
-    local cur = (target >= prev) and (prev + (target - prev) * math.min(1.0, dt * 28.0))
-      or math.max(target, prev - dt * 2.4)
+    local cur = (target >= prev) and (prev + (target - prev) * math.min(1.0, dt * 32.0))
+      or math.max(target, prev - dt * 2.8)
     alpineEqState.levels[c] = cur
 
     local pk = alpineEqState.peaks[c] or cur
     if cur >= pk then
       pk = cur
     else
-      pk = math.max(cur, pk - dt * 0.65)
+      pk = math.max(cur, pk - dt * 0.70)
     end
     alpineEqState.peaks[c] = pk
   end
