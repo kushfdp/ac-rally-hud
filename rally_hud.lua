@@ -142,6 +142,9 @@ local pfpState = {
   inputDraft = "",
   quoteDraft = "",
   zoomModalUrl = nil,
+  zoomModalPos = nil,
+  zoomDragging = false,
+  zoomDragOffset = vec2(0, 0),
   myZoomed = false,
   rivalZoomed = false,
   myHoverAlpha = 0,
@@ -6846,7 +6849,6 @@ local function drawAvatarBox(pos, sz, avUrl, isZoomed, hoverAlphaKey, inBounds, 
     return false, false
   end
 
-
   local hov = inBounds and isHovered(pos.x, pos.y, sz, sz)
   local targetA = hov and 1.0 or 0.0
   local dt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
@@ -6867,8 +6869,18 @@ local function drawAvatarBox(pos, sz, avUrl, isZoomed, hoverAlphaKey, inBounds, 
   if hov and ui.mouseClicked(ui.MouseButton.Left) then
     if pfpState.zoomModalUrl == safeUrl then
       pfpState.zoomModalUrl = nil
+      pfpState.zoomModalPos = nil
+      pfpState.zoomDragging = false
     else
+      local mp = ui.mousePos()
+      local vSz = ui.windowSize and ui.windowSize() or vec2(1920, 1080)
+      local boxSz = 168
+      local mSz = vec2(boxSz + 20, boxSz + 42)
+      local spawnX = math.max(8, math.min(vSz.x - mSz.x - 8, mp.x + 12))
+      local spawnY = math.max(8, math.min(vSz.y - mSz.y - 8, mp.y + 12))
       pfpState.zoomModalUrl = safeUrl
+      pfpState.zoomModalPos = vec2(math.floor(spawnX), math.floor(spawnY))
+      pfpState.zoomDragging = false
       pfpState.zoomOpenedAt = timer or 0
     end
   end
@@ -6879,12 +6891,38 @@ local function drawPfpZoomModal()
   local safeUrl = sanitizeImgurUrl(pfpState.zoomModalUrl)
   if not safeUrl then
     pfpState.zoomModalUrl = nil
+    pfpState.zoomModalPos = nil
+    pfpState.zoomDragging = false
     return
   end
   local t = getTheme()
   local boxSz = 168
   local mSz = vec2(boxSz + 20, boxSz + 42)
-  local mPos = vec2(math.floor(winPos.x + (winWidth - mSz.x) * 0.5), math.floor(winPos.y + 44))
+  local vSz = ui.windowSize and ui.windowSize() or vec2(1920, 1080)
+  if not pfpState.zoomModalPos then
+    pfpState.zoomModalPos = vec2(math.floor(winPos.x + (winWidth - mSz.x) * 0.5), math.floor(winPos.y + 44))
+  end
+
+  local mp = ui.mousePos()
+  local mPos = pfpState.zoomModalPos
+  local inModal = isHovered(mPos.x, mPos.y, mSz.x, mSz.y)
+  local inClose = isHovered(mPos.x + mSz.x - 30, mPos.y + 4, 22, 18)
+
+  if inModal and not inClose and ui.mouseClicked(ui.MouseButton.Left) then
+    pfpState.zoomDragging = true
+    pfpState.zoomDragOffset = mp - mPos
+  end
+  if pfpState.zoomDragging then
+    if ui.mouseDown(ui.MouseButton.Left) then
+      local nx = math.max(4, math.min(vSz.x - mSz.x - 4, mp.x - pfpState.zoomDragOffset.x))
+      local ny = math.max(4, math.min(vSz.y - mSz.y - 4, mp.y - pfpState.zoomDragOffset.y))
+      pfpState.zoomModalPos = vec2(math.floor(nx), math.floor(ny))
+      mPos = pfpState.zoomModalPos
+    else
+      pfpState.zoomDragging = false
+    end
+  end
+
   drawWinFrame(mPos, mSz)
   pushFontStyle("small")
   ui.setCursor(mPos + vec2(10, 6))
@@ -6892,6 +6930,8 @@ local function drawPfpZoomModal()
   popFontStyle()
   if drawBtn(mPos + vec2(mSz.x - 30, 4), vec2(22, 18), "X", false, "small") then
     pfpState.zoomModalUrl = nil
+    pfpState.zoomModalPos = nil
+    pfpState.zoomDragging = false
     return
   end
   local imgP0 = vec2(mPos.x + 10, mPos.y + 28)
@@ -6902,8 +6942,9 @@ local function drawPfpZoomModal()
   if isRdy and timer > 1.2 and pfpState.firstReadyAt[safeUrl] and (timer - pfpState.firstReadyAt[safeUrl]) >= 0.4 then
     pcall(function() ui.drawImage(safeUrl, imgP0, imgP1) end)
   end
-  if ((timer or 0) - (pfpState.zoomOpenedAt or 0)) > 0.15 and ui.mouseClicked(ui.MouseButton.Left) and not isHovered(mPos.x, mPos.y, mSz.x, mSz.y) then
+  if not pfpState.zoomDragging and ((timer or 0) - (pfpState.zoomOpenedAt or 0)) > 0.15 and ui.mouseClicked(ui.MouseButton.Left) and not inModal then
     pfpState.zoomModalUrl = nil
+    pfpState.zoomModalPos = nil
   end
 end
 
@@ -9518,6 +9559,7 @@ if #currentList == 0 then
   drawTelemetryWindow()
   drawLicenseViewerWindow()
   drawAppPopoutWindow(frameDt)
+  drawPfpZoomModal()
 end
 
 
