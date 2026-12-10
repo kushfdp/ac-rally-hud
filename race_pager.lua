@@ -1,143 +1,109 @@
 -- ============================================================================
--- [RACE] PAGER — DBWorks MODEL DW-2001 (v0.1.0-skeleton)
--- Architecture: Strict Table-Namespaced 90s Firmware + Layered Skin Hooks
+-- [RACE] MOBILE — LEGACY HANDSET SKELETON (v0.2.0-skel)
+-- Architecture: Strict 6-Table Vertical Stack + Skin-Driven Metrics & Inputs
 -- ============================================================================
 
 -- === 01. CONSTANTS & HARDWARE SPECS =========================================
 local CFG = {
-  -- [01A] Hardware Dimensions & Identity
+  -- [01A] Identity & Scaling Bounds
   BRAND         = "DBWorks",
   MODEL         = "DW-2001",
-  VERSION       = "v0.1.0-skel",
-  COLLAPSED_W   = 260,
-  COLLAPSED_H   = 128,
-  EXPANDED_W    = 310,
-  EXPANDED_H    = 370,
+  VERSION       = "v0.2.0-skel",
+  MIN_SCALE     = 0.65,
+  MAX_SCALE     = 1.75,
 
-  -- [01B] 1-Bit Piezo Synthesis Specs (8kHz Mono 8-Bit PCM Square Wave)
-  SAMPLE_RATE   = 8000,
-  CARRIER_HZ    = 2400,
-  BEEP_SEC      = 0.08,
-  GAP_SEC       = 0.06,
-  B64_CHARS     = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/",
-  FALLBACK_WAV  = "https://githubusercontent.com",
-
-  -- [01C] Default 1999 Olive-Green Electroluminescent LCD Palette
+  -- [01B] Default 1999 Olive-Green Electroluminescent LCD Palette
   LCD_BG_IDLE   = rgbm(0.11, 0.16, 0.07, 0.96),
   LCD_BG_FLASH  = rgbm(0.24, 0.34, 0.13, 0.98),
   LCD_BORDER    = rgbm(0.34, 0.50, 0.19, 0.90),
   LCD_INK       = rgbm(0.76, 0.96, 0.36, 1.00),
   LCD_INK_DIM   = rgbm(0.46, 0.64, 0.22, 0.85),
-  LED_IDLE      = rgbm(0.16, 0.52, 0.26, 0.90)
+  LED_IDLE      = rgbm(0.16, 0.52, 0.26, 0.90),
+
+  -- [01C] Launcher App Registry (2x2 Grid)
+  MENU_APPS     = {
+    { id = "phone",   label = "PHONE",   sub = "PADDOCK VOICE" },
+    { id = "sms",     label = "SMS",     sub = "INBOX / PAGE"  },
+    { id = "options", label = "OPTIONS", sub = "HANDSET CFG"   },
+    { id = "games",   label = "GAMES",   sub = "SNAKE.SIS"     }
+  },
+
+  ALERT_MODES   = { "MINI-DOCK", "AUTO-OPEN", "LED+AUDIO", "SILENT" }
 }
 
 -- === 02. PERSISTENCE & RUNTIME STATE ========================================
 local STORE = ac.storage({
-  posX     = 564,
-  posY     = 180,
-  skinId   = "dw2001_stock",
-  alertMode = "clip"
+  posX      = 564,
+  posY      = 180,
+  uiScale   = 1.00,
+  skinId    = "legacy_stock",
+  alertIdx  = 1,
+  themeSync = false
 })
 
 local STATE = {
-  -- [02A] Window & Mechanical Shell State
-  open       = true,
-  expanded   = false,
-  pos        = vec2(STORE.posX, STORE.posY),
-  dragging   = false,
-  dragOffset = vec2(0, 0),
+  -- [02A] Window, Drag & Uniform Resize State
+  open        = true,
+  expanded    = true,
+  pos         = vec2(STORE.posX, STORE.posY),
+  dragging    = false,
+  dragOffset  = vec2(0, 0),
+  resizing    = false,
+  resizeStart = vec2(0, 0),
+  scaleStart  = 1.0,
 
-  -- [02B] Timers & Visual Alert Pulse
-  clock      = 0,
-  flashTimer = 0,
-  beepCount  = 0,
+  -- [02B] Navigation & App Screen State
+  screen      = "HOME",     -- "HOME" | "PHONE" | "SMS" | "OPTIONS" | "GAMES"
+  menuIdx     = 1,          -- 1..4 in HOME 2x2 grid
+  subIdx      = 1,          -- Cursor inside active sub-app
+  callState   = "IDLE",     -- "IDLE" | "RINGING" | "CONNECTED"
+  callTarget  = "PADDOCK RADIO",
+  replyTimer  = 0,
+  inbox       = {
+    { from = "RACE_CTRL", time = "20:30", msg = "STAGE CLEAR // STAND BY" }
+  },
 
-  -- [02C] Audio Sandbox Probe State
-  audioReady = false,
-  audioMode  = "UNINIT",
-  statusLine = "READY // PRESS BEEP TO TEST",
-  player     = nil,
-  wavUri     = nil
+  -- [02C] Timers, Visual Pulse & Audio Handles
+  clock       = 0,
+  flashTimer  = 0,
+  beepCount   = 0,
+  statusLine  = "READY // USE D-PAD OR CLICK",
+  player      = nil,
+  fmodHold    = {}
 }
 
--- === 03. 1-BIT PIEZO AUDIO & SANDBOX UTILS ==================================
+-- === 03. AUDIO BANK & SANDBOX UTILS =========================================
 local UTIL = {}
 
--- [03A] Split-String HTTPS Test Stream (Immune to URL Filter Truncation)
+-- [03A] Split-String HTTPS Audio Stream (Immune to URL Filter Truncation)
 UTIL.TEST_HTTPS_AUDIO = "https:" .. "//" .. "actions" .. "." .. "google" .. "." .. "com/sounds/v1/alarms/beep_short" .. "." .. "ogg"
 
-UTIL.FMOD_CANDIDATES = {
-  "cars/:own/horn",
-  "common/horn",
-  "common/limiter",
-  "common/crash",
-  "common/scrape"
-}
-
--- [03B] Probe 1: ui.MediaPlayer() Streaming Real Remote Audio
-function UTIL.testMediaPlayerHttps()
+-- [03B] Non-Blocking Audio Chirp via ui.MediaPlayer()
+function UTIL.playChirp()
   STATE.beepCount = STATE.beepCount + 1
-  STATE.flashTimer = 0.35
-  local ok, err = pcall(function()
-    if not ui.MediaPlayer then error("no ui.MediaPlayer") end
+  STATE.flashTimer = 0.22
+  pcall(function()
+    if not ui.MediaPlayer then return end
     if not STATE.player then
       STATE.player = ui.MediaPlayer()
       STATE.player:setSource(UTIL.TEST_HTTPS_AUDIO)
     end
-    STATE.player:setVolume(1.0)
+    STATE.player:setVolume(0.85)
     STATE.player:setCurrentTime(0)
     STATE.player:play()
   end)
-  STATE.statusLine = ok
-    and string.format("#%d HTTPS STREAM: PLAY() [err=%s]", STATE.beepCount, tostring(STATE.player and STATE.player:hasError()))
-    or ("HTTPS ERR: " .. tostring(err))
 end
 
--- [03C] Probe 2: Built-In 3D/2D FMOD ac.AudioEvent Positioned at Car
-function UTIL.testFmodEvent()
-  STATE.beepCount = STATE.beepCount + 1
-  STATE.flashTimer = 0.35
-  local fired = {}
-  local ok, err = pcall(function()
-    if not ac.AudioEvent then error("no ac.AudioEvent") end
-    local car = ac.getCar(0)
-    STATE.fmodHold = STATE.fmodHold or {}
-    for _, evName in ipairs(UTIL.FMOD_CANDIDATES) do
-      local ev = ac.AudioEvent(evName, true)
-      if ev and ev.isValid and ev:isValid() then
-        ev.volume = 1.0
-        if car and car.position and ev.setPosition then
-          ev:setPosition(car.position)
-        end
-        ev:start()
-        STATE.fmodHold[evName] = ev
-        fired[#fired + 1] = evName
-      end
-    end
-  end)
-  if not ok then
-    STATE.statusLine = "FMOD ERR: " .. tostring(err)
-  elseif #fired > 0 then
-    STATE.statusLine = "FIRED: " .. table.concat(fired, ",")
-  else
-    STATE.statusLine = "FMOD OK, 0 VALID EVENTS"
-  end
+-- [03C] Uniform Scaling Helpers
+function UTIL.sc(val)
+  return val * (STORE.uiScale or 1.0)
 end
 
--- [03D] Probe 3: Dump Available Audio/IO Globals in Online Sandbox
-function UTIL.scanSandboxAudio()
-  STATE.flashTimer = 0.35
-  local found = {}
-  if ui.MediaPlayer then found[#found + 1] = "MediaPlayer" end
-  if ac.AudioEvent then found[#found + 1] = "AudioEvent" end
-  if ac.setClipboardText then found[#found + 1] = "Clip" end
-  if io and io.open then found[#found + 1] = "IO" end
-  if os and os.execute then found[#found + 1] = "OS" end
-  if web and web.request then found[#found + 1] = "WebReq" end
-  STATE.statusLine = "API: " .. (#found > 0 and table.concat(found, "+") or "NONE")
+function UTIL.clampScale(s)
+  return math.max(CFG.MIN_SCALE, math.min(CFG.MAX_SCALE, s))
 end
 
--- [03E] Safe ASCII Text Truncator
+-- [03D] Safe ASCII Text Truncator
 function UTIL.fitText(str, maxW)
   local s = str or ""
   while #s > 4 and ui.measureText(s).x > maxW do
@@ -146,13 +112,163 @@ function UTIL.fitText(str, maxW)
   return s
 end
 
--- === 04. LEGACY SKELETON BACKBONE (FALLBACK UI) ==============================
-local SKELETON = {}
+-- [03E] Palette Resolver (Standalone Retro LCD vs [RACE] HUD Theme Sync)
+function UTIL.getPalette(ctx)
+  local t = ctx.theme
+  if STORE.themeSync and t then
+    return {
+      chassisBg     = t.winBg,
+      chassisBorder = t.winBorder,
+      accent        = t.accent,
+      titleText     = t.titleText,
+      lcdBg         = t.panelBg or CFG.LCD_BG_IDLE,
+      lcdFlash      = t.accent,
+      lcdBorder     = t.winBorder,
+      lcdInk        = t.titleText,
+      lcdInkDim     = t.subText or t.titleText
+    }
+  end
+  return {
+    chassisBg     = t.winBg,
+    chassisBorder = t.winBorder,
+    accent        = t.accent,
+    titleText     = t.titleText,
+    lcdBg         = CFG.LCD_BG_IDLE,
+    lcdFlash      = CFG.LCD_BG_FLASH,
+    lcdBorder     = CFG.LCD_BORDER,
+    lcdInk        = CFG.LCD_INK,
+    lcdInkDim     = CFG.LCD_INK_DIM
+  }
+end
 
--- [04A] Drag & Bounds Handler
-function SKELETON.handleDrag(x0, y0, w, hdrH)
+-- === 04. LEGACY SKELETON BACKBONE (FALLBACK UI & INPUT ROUTER) ==============
+local SKELETON = {}
+-- [04A] Central Logical Action Dispatcher (Decouples Hardware Keys from App Logic)
+function SKELETON.dispatch(action)
+  UTIL.playChirp()
+
+  if action == "TOGGLE_EXPAND" then
+    STATE.expanded = not STATE.expanded
+    return
+  elseif action == "HOME" then
+    STATE.screen = "HOME"
+    STATE.subIdx = 1
+    return
+  elseif action == "CALL" then
+    if STATE.callState == "IDLE" then
+      STATE.callState = "RINGING"
+      STATE.screen = "PHONE"
+      STATE.statusLine = "DIALING " .. STATE.callTarget .. "..."
+    elseif STATE.callState == "RINGING" then
+      STATE.callState = "CONNECTED"
+      STATE.statusLine = "CONNECTED: " .. STATE.callTarget
+    end
+    return
+  elseif action == "END" then
+    if STATE.callState ~= "IDLE" then
+      STATE.callState = "IDLE"
+      STATE.statusLine = "CALL ENDED"
+    else
+      STATE.screen = "HOME"
+    end
+    return
+  end
+
+  if STATE.screen == "HOME" then
+    if action == "DPAD_LEFT" or action == "DPAD_RIGHT" then
+      STATE.menuIdx = (STATE.menuIdx % 2 == 1) and (STATE.menuIdx + 1) or (STATE.menuIdx - 1)
+    elseif action == "DPAD_UP" or action == "DPAD_DOWN" then
+      STATE.menuIdx = (STATE.menuIdx <= 2) and (STATE.menuIdx + 2) or (STATE.menuIdx - 2)
+    elseif action == "SOFTKEY_L" or action == "DPAD_OK" then
+      local app = CFG.MENU_APPS[STATE.menuIdx]
+      if app then
+        STATE.screen = string.upper(app.id)
+        STATE.subIdx = 1
+      end
+    elseif action == "SOFTKEY_R" then
+      STATE.expanded = false
+    end
+
+  elseif STATE.screen == "PHONE" then
+    local peers = { "PADDOCK RADIO", "DBWORKS [HOST]", "MARCO_RALLY" }
+    if action == "DPAD_UP" then
+      STATE.subIdx = (STATE.subIdx > 1) and (STATE.subIdx - 1) or #peers
+      STATE.callTarget = peers[STATE.subIdx]
+    elseif action == "DPAD_DOWN" then
+      STATE.subIdx = (STATE.subIdx < #peers) and (STATE.subIdx + 1) or 1
+      STATE.callTarget = peers[STATE.subIdx]
+    elseif action == "SOFTKEY_L" or action == "DPAD_OK" then
+      SKELETON.dispatch("CALL")
+    elseif action == "SOFTKEY_R" then
+      STATE.screen = "HOME"
+    end
+
+  elseif STATE.screen == "SMS" then
+    if action == "SOFTKEY_L" or action == "DPAD_OK" then
+      table.insert(STATE.inbox, 1, {
+        from = "DISCORD_BOT",
+        time = string.format("%02d:%02d", math.floor(STATE.clock / 60) % 24, math.floor(STATE.clock) % 60),
+        msg  = "TEST PAGE: READY FOR STAGE 2?"
+      })
+      if #STATE.inbox > 5 then table.remove(STATE.inbox) end
+      STATE.replyTimer = 20.0
+      STATE.flashTimer = 0.60
+      STATE.statusLine = "NEW PAGE // 20s REPLY ARMED"
+    elseif action == "DPAD_UP" or action == "DPAD_DOWN" then
+      STATE.subIdx = (STATE.subIdx < #STATE.inbox) and (STATE.subIdx + 1) or 1
+    elseif action == "SOFTKEY_R" then
+      STATE.screen = "HOME"
+    end
+
+  elseif STATE.screen == "OPTIONS" then
+    local maxOpts = 4
+    if action == "DPAD_UP" then
+      STATE.subIdx = (STATE.subIdx > 1) and (STATE.subIdx - 1) or maxOpts
+    elseif action == "DPAD_DOWN" then
+      STATE.subIdx = (STATE.subIdx < maxOpts) and (STATE.subIdx + 1) or 1
+    elseif action == "SOFTKEY_L" or action == "DPAD_OK" then
+      if STATE.subIdx == 1 then
+        STORE.alertIdx = (STORE.alertIdx % #CFG.ALERT_MODES) + 1
+      elseif STATE.subIdx == 2 then
+        STORE.themeSync = not STORE.themeSync
+      elseif STATE.subIdx == 3 then
+        STORE.uiScale = 1.00
+      elseif STATE.subIdx == 4 then
+        STATE.statusLine = "AUDIO CHIRP TEST #" .. tostring(STATE.beepCount)
+      end
+    elseif action == "SOFTKEY_R" then
+      STATE.screen = "HOME"
+    end
+
+  elseif STATE.screen == "GAMES" then
+    if action == "SOFTKEY_R" or action == "DPAD_OK" then
+      STATE.screen = "HOME"
+    end
+  end
+end
+
+-- [04B] Drag & Corner Resize Handler
+function SKELETON.handleWindowTransform(x0, y0, w, h, hdrH)
   local mp = ui.mousePos()
-  local inHdr = mp.x >= x0 and mp.x <= (x0 + w - 28) and mp.y >= y0 and mp.y <= (y0 + hdrH)
+  local gripSz = UTIL.sc(14)
+
+  local inGrip = mp.x >= (x0 + w - gripSz) and mp.x <= (x0 + w) and mp.y >= (y0 + h - gripSz) and mp.y <= (y0 + h)
+  if inGrip and ui.mouseClicked(ui.MouseButton.Left) then
+    STATE.resizing = true
+    STATE.resizeStart = mp
+    STATE.scaleStart = STORE.uiScale or 1.0
+  end
+  if STATE.resizing then
+    if ui.mouseDown(ui.MouseButton.Left) then
+      local delta = ((mp.x - STATE.resizeStart.x) + (mp.y - STATE.resizeStart.y)) * 0.003
+      STORE.uiScale = UTIL.clampScale(STATE.scaleStart + delta)
+    else
+      STATE.resizing = false
+    end
+    return STATE.pos.x, STATE.pos.y
+  end
+
+  local inHdr = mp.x >= x0 and mp.x <= (x0 + w - UTIL.sc(52)) and mp.y >= y0 and mp.y <= (y0 + hdrH)
   if inHdr and ui.mouseClicked(ui.MouseButton.Left) then
     STATE.dragging = true
     STATE.dragOffset = mp - STATE.pos
@@ -168,139 +284,295 @@ function SKELETON.handleDrag(x0, y0, w, hdrH)
   return STATE.pos.x, STATE.pos.y
 end
 
--- [04B] Baseline Chassis & Header Chrome
-function SKELETON.drawChassis(x0, y0, w, h, t, ctx)
-  ui.drawRectFilled(vec2(x0, y0), vec2(x0 + w, y0 + h), t.winBg, 4)
-  ui.drawRect(vec2(x0, y0), vec2(x0 + w, y0 + h), t.winBorder, 4, 1.4)
-  ui.drawRectFilled(vec2(x0 + 2, y0 + 1), vec2(x0 + w - 2, y0 + 3.5), t.accent, 1)
+-- [04C] Baseline Chassis & Header Chrome
+function SKELETON.drawChassis(x0, y0, w, h, pal, ctx)
+  local hdrH = UTIL.sc(24)
+  ui.drawRectFilled(vec2(x0, y0), vec2(x0 + w, y0 + h), pal.chassisBg, UTIL.sc(6))
+  ui.drawRect(vec2(x0, y0), vec2(x0 + w, y0 + h), pal.chassisBorder, UTIL.sc(6), 1.5)
+  ui.drawRectFilled(vec2(x0 + 2, y0 + 1), vec2(x0 + w - 2, y0 + 3.5), pal.accent, 1)
 
-  -- Hardware Status LED
-  local ledCol = (STATE.flashTimer > 0) and t.accent or CFG.LED_IDLE
-  ui.drawCircleFilled(vec2(x0 + 12, y0 + 13), 4.0, ledCol, 12)
+  local ledCol = (STATE.flashTimer > 0 or STATE.replyTimer > 0) and pal.accent or CFG.LED_IDLE
+  ui.drawCircleFilled(vec2(x0 + UTIL.sc(12), y0 + UTIL.sc(13)), UTIL.sc(4), ledCol, 12)
 
   ctx.pushFont("small")
-  ui.setCursor(vec2(x0 + 22, y0 + 6))
-  ui.textColored(CFG.BRAND .. " " .. CFG.MODEL .. " // PAGER", t.titleText)
+  ui.setCursor(vec2(x0 + UTIL.sc(22), y0 + UTIL.sc(6)))
+  ui.textColored(CFG.BRAND .. " " .. CFG.MODEL, pal.titleText)
   ctx.popFont()
 
-  if ctx.drawBtn(vec2(x0 + w - 28, y0 + 4), vec2(22, 18), "X", false, "small") then
+  local expLbl = STATE.expanded and "_" or "+"
+  if ctx.drawBtn(vec2(x0 + w - UTIL.sc(48), y0 + UTIL.sc(4)), vec2(UTIL.sc(20), UTIL.sc(17)), expLbl, false, "small") then
+    SKELETON.dispatch("TOGGLE_EXPAND")
+  end
+
+  if ctx.drawBtn(vec2(x0 + w - UTIL.sc(25), y0 + UTIL.sc(4)), vec2(UTIL.sc(20), UTIL.sc(17)), "X", false, "small") then
     STATE.open = false
     return false
   end
+
+  local g = UTIL.sc(10)
+  ui.drawTriangleFilled(
+    vec2(x0 + w - 3, y0 + h - 3),
+    vec2(x0 + w - 3 - g, y0 + h - 3),
+    vec2(x0 + w - 3, y0 + h - 3 - g),
+    pal.chassisBorder
+  )
   return true
 end
+-- [04D] LCD Viewport & Active OS Screen Renderer
+function SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal, ctx)
+  local bgCol = (STATE.flashTimer > 0) and pal.lcdFlash or pal.lcdBg
+  ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), bgCol, UTIL.sc(3))
+  ui.drawRect(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), pal.lcdBorder, UTIL.sc(3), 1.2)
 
--- [04C] Baseline Monochrome LCD Display Module
-function SKELETON.drawLcd(x0, y0, w, ctx)
-  local lcdX, lcdY, lcdW, lcdH = x0 + 10, y0 + 28, w - 20, 44
-  local bgCol = (STATE.flashTimer > 0) and CFG.LCD_BG_FLASH or CFG.LCD_BG_IDLE
-  ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), bgCol, 2)
-  ui.drawRect(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), CFG.LCD_BORDER, 2, 1.0)
-
-  -- [TEMP DEBUG] Click LCD screen to copy full untruncated status/error string to clipboard
-  local mp = ui.mousePos()
-  local lcdHov = mp.x >= lcdX and mp.x <= (lcdX + lcdW) and mp.y >= lcdY and mp.y <= (lcdY + lcdH)
-  if lcdHov and ui.mouseClicked(ui.MouseButton.Left) and ac.setClipboardText then
-    ac.setClipboardText(tostring(STATE.statusLine or ""))
-    STATE.flashTimer = 0.25
-    STATE.copiedFlash = 1.0
-  end
-  if (STATE.copiedFlash or 0) > 0 then
-    STATE.copiedFlash = math.max(0, STATE.copiedFlash - ((ac.getDeltaT and ac.getDeltaT()) or 0.016))
-  end
+  local pad = UTIL.sc(7)
+  local innerX, innerY = lcdX + pad, lcdY + pad
+  local innerW, innerH = lcdW - pad * 2, lcdH - pad * 2
 
   ctx.pushFont("small")
-  ui.setCursor(vec2(lcdX + 8, lcdY + 6))
-  local hdrTxt = ((STATE.copiedFlash or 0) > 0) and "[COPIED FULL TEXT TO CLIPBOARD!]"
-    or (lcdHov and "[CLICK LCD TO COPY FULL TEXT]" or ("1-BIT PIEZO SYNTH LAB (" .. CFG.VERSION .. ")"))
-  ui.textColored(hdrTxt, CFG.LCD_INK)
 
-  ui.setCursor(vec2(lcdX + 8, lcdY + 23))
-  ui.textColored(UTIL.fitText(STATE.statusLine, lcdW - 16), CFG.LCD_INK_DIM)
+  if not STATE.expanded then
+    local topMsg = STATE.inbox[1]
+    ui.setCursor(vec2(innerX, innerY))
+    ui.textColored(string.format("[%s] %s", STATE.callState, topMsg and topMsg.from or "STANDBY"), pal.lcdInk)
+    ui.setCursor(vec2(innerX, innerY + UTIL.sc(16)))
+    ui.textColored(UTIL.fitText(topMsg and topMsg.msg or STATE.statusLine, innerW), pal.lcdInkDim)
+    ctx.popFont()
+    return
+  end
+
+  local hdrH = UTIL.sc(16)
+  ui.setCursor(vec2(innerX, innerY))
+  ui.textColored("Yill  " .. STATE.screen, pal.lcdInk)
+  local scaleTxt = string.format("%.1fx [==]", STORE.uiScale or 1.0)
+  ui.setCursor(vec2(innerX + innerW - ui.measureText(scaleTxt).x, innerY))
+  ui.textColored(scaleTxt, pal.lcdInkDim)
+  ui.drawLine(vec2(innerX, innerY + hdrH), vec2(innerX + innerW, innerY + hdrH), pal.lcdBorder, 1.0)
+
+  local bodyY = innerY + hdrH + UTIL.sc(5)
+  local softH = UTIL.sc(16)
+  local bodyH = innerH - hdrH - softH - UTIL.sc(8)
+  local softL, softR = "SELECT", "BACK"
+
+  if STATE.screen == "HOME" then
+    softL, softR = "OPEN", "DOCK"
+    local cols, rows = 2, 2
+    local gap = UTIL.sc(5)
+    local cellW = (innerW - gap) / cols
+    local cellH = (bodyH - gap) / rows
+
+    for i, app in ipairs(CFG.MENU_APPS) do
+      local c = (i - 1) % cols
+      local r = math.floor((i - 1) / cols)
+      local cx = innerX + c * (cellW + gap)
+      local cy = bodyY + r * (cellH + gap)
+      local sel = (STATE.menuIdx == i)
+
+      if sel then
+        ui.drawRectFilled(vec2(cx, cy), vec2(cx + cellW, cy + cellH), pal.lcdInk, UTIL.sc(2))
+      else
+        ui.drawRect(vec2(cx, cy), vec2(cx + cellW, cy + cellH), pal.lcdBorder, UTIL.sc(2), 1.0)
+      end
+
+      local mp = ui.mousePos()
+      if mp.x >= cx and mp.x <= (cx + cellW) and mp.y >= cy and mp.y <= (cy + cellH) and ui.mouseClicked(ui.MouseButton.Left) then
+        STATE.menuIdx = i
+        SKELETON.dispatch("SOFTKEY_L")
+      end
+
+      local txtCol = sel and pal.lcdBg or pal.lcdInk
+      local subCol = sel and pal.lcdBg or pal.lcdInkDim
+      ui.setCursor(vec2(cx + UTIL.sc(6), cy + UTIL.sc(6)))
+      ui.textColored((sel and "> " or "  ") .. app.label, txtCol)
+      ui.setCursor(vec2(cx + UTIL.sc(6), cy + UTIL.sc(22)))
+      ui.textColored(UTIL.fitText(app.sub, cellW - UTIL.sc(10)), subCol)
+    end
+
+  elseif STATE.screen == "PHONE" then
+    softL, softR = "DIAL", "HOME"
+    local peers = { "PADDOCK RADIO", "DBWORKS [HOST]", "MARCO_RALLY" }
+    ui.setCursor(vec2(innerX, bodyY))
+    ui.textColored("STATUS: " .. STATE.callState, pal.lcdInk)
+    for i, name in ipairs(peers) do
+      local ry = bodyY + UTIL.sc(16) + (i - 1) * UTIL.sc(16)
+      local prefix = (STATE.subIdx == i) and "> " or "  "
+      ui.setCursor(vec2(innerX, ry))
+      ui.textColored(UTIL.fitText(prefix .. name, innerW), (STATE.subIdx == i) and pal.lcdInk or pal.lcdInkDim)
+    end
+
+  elseif STATE.screen == "SMS" then
+    softL, softR = "MOCK RX", "HOME"
+    local msg = STATE.inbox[STATE.subIdx] or STATE.inbox[1]
+    ui.setCursor(vec2(innerX, bodyY))
+    ui.textColored(string.format("[%d/%d] %s (%s)", STATE.subIdx, #STATE.inbox, msg.from, msg.time), pal.lcdInk)
+    ui.setCursor(vec2(innerX, bodyY + UTIL.sc(16)))
+    ui.textColored(UTIL.fitText(msg.msg, innerW), pal.lcdInkDim)
+    if STATE.replyTimer > 0 then
+      ui.setCursor(vec2(innerX, bodyY + UTIL.sc(36)))
+      ui.textColored(string.format("REPLY ARMED: %.0fs (D-PAD)", STATE.replyTimer), pal.lcdInk)
+    end
+
+  elseif STATE.screen == "OPTIONS" then
+    softL, softR = "TOGGLE", "HOME"
+    local items = {
+      "ALERT: " .. CFG.ALERT_MODES[STORE.alertIdx],
+      "HUD SYNC: " .. (STORE.themeSync and "ON" or "OFF"),
+      "RESET SCALE (1.0x)",
+      "TEST AUDIO CHIRP"
+    }
+    for i, lbl in ipairs(items) do
+      local ry = bodyY + (i - 1) * UTIL.sc(17)
+      local prefix = (STATE.subIdx == i) and "> " or "  "
+      ui.setCursor(vec2(innerX, ry))
+      ui.textColored(UTIL.fitText(prefix .. lbl, innerW), (STATE.subIdx == i) and pal.lcdInk or pal.lcdInkDim)
+    end
+
+  elseif STATE.screen == "GAMES" then
+    softL, softR = "PLAY", "HOME"
+    ui.setCursor(vec2(innerX, bodyY + UTIL.sc(6)))
+    ui.textColored("SNAKE.SIS // v0.3", pal.lcdInk)
+    ui.setCursor(vec2(innerX, bodyY + UTIL.sc(24)))
+    ui.textColored("STUB CARTRIDGE LOADED", pal.lcdInkDim)
+  end
+
+  local softY = innerY + innerH - softH
+  ui.drawLine(vec2(innerX, softY - 2), vec2(innerX + innerW, softY - 2), pal.lcdBorder, 1.0)
+  ui.setCursor(vec2(innerX, softY))
+  ui.textColored("[" .. softL .. "]", pal.lcdInk)
+  local rTxt = "[" .. softR .. "]"
+  ui.setCursor(vec2(innerX + innerW - ui.measureText(rTxt).x, softY))
+  ui.textColored(rTxt, pal.lcdInk)
+
   ctx.popFont()
 end
 
--- [04D] Baseline Hardware Controls (3-Vector Audio Bruteforce)
-function SKELETON.drawControls(x0, y0, w, ctx)
-  local btnW = math.floor((w - 28) / 3)
-  local by = y0 + 80
-  if ctx.drawBtn(vec2(x0 + 10, by), vec2(btnW, 36), "1:HTTPS", false, "small") then
-    UTIL.testMediaPlayerHttps(false)
+-- [04E] Baseline Physical Keypad Deck
+function SKELETON.drawKeypad(x0, y0, w, keyY, keyH, ctx)
+  local pad = UTIL.sc(10)
+  local gap = UTIL.sc(6)
+  local colW = (w - pad * 2 - gap * 2) / 3
+  local rowH = (keyH - gap * 2) / 3
+
+  if ctx.drawBtn(vec2(x0 + pad, keyY), vec2(colW, rowH), "SOFT L", false, "small") then
+    SKELETON.dispatch("SOFTKEY_L")
   end
-  if ctx.drawBtn(vec2(x0 + 14 + btnW, by), vec2(btnW, 36), "2:FMOD", false, "small") then
-    UTIL.testFmodEvent()
+  if ctx.drawBtn(vec2(x0 + pad + colW + gap, keyY), vec2(colW, rowH), "HOME", false, "small") then
+    SKELETON.dispatch("HOME")
   end
-  if ctx.drawBtn(vec2(x0 + 18 + btnW * 2, by), vec2(w - 28 - btnW * 2, 36), "3:SCAN", false, "small") then
-    UTIL.scanSandboxAudio()
+  if ctx.drawBtn(vec2(x0 + pad + (colW + gap) * 2, keyY), vec2(colW, rowH), "SOFT R", false, "small") then
+    SKELETON.dispatch("SOFTKEY_R")
+  end
+
+  local r2Y = keyY + rowH + gap
+  if ctx.drawBtn(vec2(x0 + pad, r2Y), vec2(colW, rowH), "CALL", false, "small") then
+    SKELETON.dispatch("CALL")
+  end
+  if ctx.drawBtn(vec2(x0 + pad + colW + gap, r2Y), vec2(colW, rowH), "^", false, "small") then
+    SKELETON.dispatch("DPAD_UP")
+  end
+  if ctx.drawBtn(vec2(x0 + pad + (colW + gap) * 2, r2Y), vec2(colW, rowH), "END", false, "small") then
+    SKELETON.dispatch("END")
+  end
+
+  local r3Y = keyY + (rowH + gap) * 2
+  if ctx.drawBtn(vec2(x0 + pad, r3Y), vec2(colW, rowH), "<", false, "small") then
+    SKELETON.dispatch("DPAD_LEFT")
+  end
+  if ctx.drawBtn(vec2(x0 + pad + colW + gap, r3Y), vec2(colW, rowH), "v", false, "small") then
+    SKELETON.dispatch("DPAD_DOWN")
+  end
+  if ctx.drawBtn(vec2(x0 + pad + (colW + gap) * 2, r3Y), vec2(colW, rowH), ">", false, "small") then
+    SKELETON.dispatch("DPAD_RIGHT")
   end
 end
 
--- [04E] Master Skeleton Frame Orchestrator
+-- [04F] Master Skeleton Frame Orchestrator
 function SKELETON.render(ctx, skin)
-  local t = ctx.theme
-  local w, h = CFG.COLLAPSED_W, CFG.COLLAPSED_H
-  local x0, y0 = SKELETON.handleDrag(STATE.pos.x, STATE.pos.y, w, 24)
+  local m = skin.metrics
+  local pal = UTIL.getPalette(ctx)
 
-  if skin and skin.drawChassis then
-    if not skin.drawChassis(x0, y0, w, h, t, ctx) then return end
+  local baseW = STATE.expanded and m.fullW or m.miniW
+  local baseH = STATE.expanded and m.fullH or m.miniH
+  local w, h = UTIL.sc(baseW), UTIL.sc(baseH)
+
+  local x0, y0 = SKELETON.handleWindowTransform(STATE.pos.x, STATE.pos.y, w, h, UTIL.sc(24))
+
+  if skin.drawChassis then
+    if not skin.drawChassis(x0, y0, w, h, pal, ctx) then return end
   else
-    if not SKELETON.drawChassis(x0, y0, w, h, t, ctx) then return end
+    if not SKELETON.drawChassis(x0, y0, w, h, pal, ctx) then return end
   end
 
-  if skin and skin.drawLcd then
-    skin.drawLcd(x0, y0, w, ctx)
+  local lcdRect = STATE.expanded and m.fullLcd or m.miniLcd
+  local lx = x0 + UTIL.sc(lcdRect.x)
+  local ly = y0 + UTIL.sc(lcdRect.y)
+  local lw = UTIL.sc(lcdRect.w)
+  local lh = UTIL.sc(lcdRect.h)
+
+  if skin.drawScreen then
+    skin.drawScreen(lx, ly, lw, lh, pal, ctx)
   else
-    SKELETON.drawLcd(x0, y0, w, ctx)
+    SKELETON.drawScreen(lx, ly, lw, lh, pal, ctx)
   end
 
-  if skin and skin.drawControls then
-    skin.drawControls(x0, y0, w, ctx)
-  else
-    SKELETON.drawControls(x0, y0, w, ctx)
+  if STATE.expanded then
+    local ky = y0 + UTIL.sc(m.keypadY)
+    local kh = UTIL.sc(m.keypadH)
+    if skin.drawKeypad then
+      skin.drawKeypad(x0, y0, w, ky, kh, ctx)
+    else
+      SKELETON.drawKeypad(x0, y0, w, ky, kh, ctx)
+    end
   end
 end
 
--- === 05. HARDWARE SKIN RENDERERS (THEME HOOKS) ==============================
+-- === 05. HANDSET OS & CHASSIS SKINS (THEME HOOKS) ===========================
 local SKINS = {}
 
--- [05A] Stock 1999 DBWorks DW-2001 Skin (Inherits Skeleton Defaults; Override Hooks Ready)
-SKINS.dw2001_stock = {
-  name = "DBWorks DW-2001 OEM",
+SKINS.legacy_stock = {
+  name = "DBWorks Legacy Candybar",
+  metrics = {
+    miniW   = 250,
+    miniH   = 74,
+    miniLcd = { x = 10, y = 26, w = 230, h = 40 },
+    fullW   = 250,
+    fullH   = 340,
+    fullLcd = { x = 10, y = 28, w = 230, h = 156 },
+    keypadY = 192,
+    keypadH = 136
+  },
   drawChassis = nil,
-  drawLcd = nil,
-  drawControls = nil
+  drawScreen  = nil,
+  drawKeypad  = nil
 }
 
 -- === 06. LIFECYCLE & MODULE EXPORTS =========================================
 local API = {}
 
--- [06A] Background Update Loop (Runs Even When Stowed)
 function API.update(dt)
   local d = dt or 0.016
   STATE.clock = STATE.clock + d
   if STATE.flashTimer > 0 then
     STATE.flashTimer = math.max(0, STATE.flashTimer - d)
   end
+  if STATE.replyTimer > 0 then
+    STATE.replyTimer = math.max(0, STATE.replyTimer - d)
+  end
 end
 
--- [06B] Toggle Visibility
 function API.toggle()
   STATE.open = not STATE.open
 end
 
--- [06C] Incoming [HUD] Packet Router (Ready for [HUD]PAGE & [HUD]CALL)
 function API.onPacket(payload)
-  -- Reserved for v0.2+ wire protocol handling
+  -- Reserved for integration phase
 end
 
--- [06D] Frameless Overlay Entry Point (Called by rally_hud.lua)
 function API.drawOverlay(dt, ctx)
   if not STATE.open or not ctx then return end
-  local activeSkin = SKINS[STORE.skinId] or SKINS.dw2001_stock
+  local activeSkin = SKINS[STORE.skinId] or SKINS.legacy_stock
   SKELETON.render(ctx, activeSkin)
 end
 
--- [06E] Fallback Standard Applet Entry Point
 function API.drawUI(pos, size, dt, ctx)
   API.drawOverlay(dt, ctx)
 end
