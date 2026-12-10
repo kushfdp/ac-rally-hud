@@ -8481,7 +8481,25 @@ local function startFirmwareFlash(tid)
     addStep(0.28 + math.random() * 0.14, cGreen, "DL_BAR", "dl")
     addStep(0.04 + math.random() * 0.05, cBlue,  "[SHA ] Verifying SHA-256 package digest... MATCH")
     addStep(0.05 + math.random() * 0.06, cWhite, "[NVRAM] Caching ROM image to Bank-B...")
+    addStep(0.18 + math.random() * 0.08, cAmb,   "[EXEC] Launching DBWorks ECU-ROM Flasher...")
+  else
+    addStep(0.02,                        cAmb,   "[EXEC] Launching DBWorks ECU-ROM Flasher...")
   end
+
+  local mythBanner = {
+    { cBlue,  [[ .--ECU-ROM FLASHER // POWERED BY [RACE]----------------. ]] },
+    { cWhite, [[ |  ___   ___   _     _   __   ___   _  __  ___         | ]] },
+    { cWhite, [[ | |   \ | _ ) | |   | | /  \ | _ \ | |/ / / __| [1999] | ]] },
+    { cWhite, [[ | | |) || _ \ | | _ | || () ||   / | ' <  \__ \ [v2.0] | ]] },
+    { cWhite, [[ | |___/ |___/  \_/ \_/  \__/ |_|_\ |_|\_\ |___/ [CRC!] | ]] },
+    { cBlue,  [[ '---------------------------------[ Proudly Presents ]-' ]] }
+  }
+  for idx, row in ipairs(mythBanner) do
+    local isLast = (idx == #mythBanner)
+    local holdDt = isLast and (needDl and (0.14 + math.random() * 0.04) or 0.03) or 0.008
+    addStep(holdDt, row[1], row[2])
+  end
+
   addStep(0.03 + math.random() * 0.04, cBlue,  "[BUS ] Probing CAN-H / CAN-L @ 1000 kbps... OK")
   addStep(0.03 + math.random() * 0.04, cBlue,  "[SYNC] Negotiating 115200 bps serial link... LOCKED")
   addStep(0.05 + math.random() * 0.06, cAmb,   "[SEC ] Bootloader seed-key (" .. seedHex .. ") -> UNLOCKED")
