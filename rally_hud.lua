@@ -1349,8 +1349,14 @@ local function updateHud(dt)
     keyCooldown = 0.35
   end
 
+  local pagerEntry = loadedApplets["race_pager"]
+  if pagerEntry and pagerEntry.ok and pagerEntry.mod and pagerEntry.mod.update then
+    pcall(pagerEntry.mod.update, dt)
+  end
+
   refreshCarNames()
   local car = ac.getCar(0)
+
 
   if car and not carInitialized then
     local myId = ac.getCarID(0)
@@ -7758,7 +7764,7 @@ end
 local APPS_REGISTRY = {
   { id = "react_tree",      code = "01", title = "LAUNCH LIGHT TRAINER", desc = "5-lamp start tree reaction timer (ms) — hold brake & release on green", kind = "builtin" },
   { id = "boot_bench",      code = "02", title = "BOOT SCREEN BENCH",    desc = "Preview all 8 brand startup sequences on demand",                     kind = "builtin" },
-  { id = "race_toy_apex",   code = "03", title = "G-FORCE BALANCE TOY",  desc = "Interactive weight-transfer physics ball (race_toy_apex.lua)",        kind = "external", module = "race_toy_apex" },
+  { id = "race_pager",      code = "03", title = "PAGER",                desc = "DBWorks DW-2001 collapsible pager & Discord pocket PDA",              kind = "external", module = "race_pager", frameless = true },
   { id = "race_toy_rhythm", code = "04", title = "PEDAL MODULATION LAB", desc = "Smooth throttle & trail-braking trainer (race_toy_rhythm.lua)",       kind = "external", module = "race_toy_rhythm" },
   { id = "race_minigame",   code = "05", title = "PADDOCK ARCADE",       desc = "Keyboard mini-game for start-line downtime (race_minigame.lua)",      kind = "external", module = "race_minigame" }
 }
@@ -7887,6 +7893,17 @@ end
 
 openAppPopout = function(app)
   if not app then return end
+  if app.frameless then
+    local entry = loadExternalApplet(app.module)
+    if entry and entry.ok and entry.mod then
+      if entry.mod.toggle then
+        entry.mod.toggle()
+      elseif entry.mod.open then
+        entry.mod.open()
+      end
+      return
+    end
+  end
   if not appLoaderState.winOpen then
     appLoaderState.winPos = vec2(winPos.x + winWidth + 12, winPos.y)
   end
@@ -9209,6 +9226,14 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     drawLicenseViewerWindow()
     drawAppPopoutWindow(frameDt)
     drawPfpZoomModal()
+    local pagerModSub = loadedApplets["race_pager"]
+    if pagerModSub and pagerModSub.ok and pagerModSub.mod and pagerModSub.mod.drawOverlay then
+      local pCtx = {
+        theme = t, car = ac.getCar(0), sim = ac.getSim(), sendCmd = sendCmd,
+        pushFont = pushFontStyle, popFont = popFontStyle, drawBtn = drawBtn, drawCard = drawAccentCard
+      }
+      pcall(pagerModSub.mod.drawOverlay, frameDt, pCtx)
+    end
     return
   end
 
@@ -9573,7 +9598,16 @@ if #currentList == 0 then
   drawLicenseViewerWindow()
   drawAppPopoutWindow(frameDt)
   drawPfpZoomModal()
+  local pagerMod = loadedApplets["race_pager"]
+  if pagerMod and pagerMod.ok and pagerMod.mod and pagerMod.mod.drawOverlay then
+    local pCtx = {
+      theme = t, car = ac.getCar(0), sim = ac.getSim(), sendCmd = sendCmd,
+      pushFont = pushFontStyle, popFont = popFontStyle, drawBtn = drawBtn, drawCard = drawAccentCard
+    }
+    pcall(pagerMod.mod.drawOverlay, frameDt, pCtx)
+  end
 end
+
 
 
 return {
