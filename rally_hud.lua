@@ -1349,7 +1349,7 @@ local function updateHud(dt)
     keyCooldown = 0.35
   end
 
-  local pagerEntry = loadedApplets["race_pager"]
+  local pagerEntry = loadedApplets["race_pager"] or loadExternalApplet("race_pager")
   if pagerEntry and pagerEntry.ok and pagerEntry.mod and pagerEntry.mod.update then
     pcall(pagerEntry.mod.update, dt)
   end
@@ -9227,12 +9227,12 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     drawAppPopoutWindow(frameDt)
     drawPfpZoomModal()
     local pagerModSub = loadedApplets["race_pager"]
+    local pagerModSub = loadedApplets["race_pager"]
     if pagerModSub and pagerModSub.ok and pagerModSub.mod and pagerModSub.mod.drawOverlay then
-      local pCtx = {
-        theme = t, car = ac.getCar(0), sim = ac.getSim(), sendCmd = sendCmd,
-        pushFont = pushFontStyle, popFont = popFontStyle, drawBtn = drawBtn, drawCard = drawAccentCard
-      }
-      pcall(pagerModSub.mod.drawOverlay, frameDt, pCtx)
+      local okOv, errOv = pcall(pagerModSub.mod.drawOverlay, frameDt, {
+        theme = t, car = ac.getCar(0), sim = ac.getSim(), sendCmd = sendCmd
+      })
+      if not okOv then pagerModSub.overlayErr = tostring(errOv) end
     end
     return
   end
@@ -9600,12 +9600,11 @@ if #currentList == 0 then
   drawPfpZoomModal()
   local pagerMod = loadedApplets["race_pager"]
   if pagerMod and pagerMod.ok and pagerMod.mod and pagerMod.mod.drawOverlay then
-    local pCtx = {
-      theme = t, car = ac.getCar(0), sim = ac.getSim(), sendCmd = sendCmd,
-      pushFont = pushFontStyle, popFont = popFontStyle, drawBtn = drawBtn, drawCard = drawAccentCard
-    }
-    pcall(pagerMod.mod.drawOverlay, frameDt, pCtx)
-  end
+      local okOv, errOv = pcall(pagerModSub.mod.drawOverlay, frameDt, {
+        theme = t, car = ac.getCar(0), sim = ac.getSim(), sendCmd = sendCmd
+      })
+      if not okOv then pagerModSub.overlayErr = tostring(errOv) end
+    end
 end
 
 
