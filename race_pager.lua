@@ -63,112 +63,74 @@ local STATE = {
 -- === 03. 1-BIT PIEZO AUDIO & SANDBOX UTILS ==================================
 local UTIL = {}
 
--- [03A] Pure-Lua Base64 Encoder (Run Once at Init)
-function UTIL.toBase64(raw)
-  local out, len, chars = {}, #raw, CFG.B64_CHARS
-  for i = 1, len, 3 do
-    local b1 = string.byte(raw, i)
-    local b2 = (i + 1 <= len) and string.byte(raw, i + 1) or 0
-    local b3 = (i + 2 <= len) and string.byte(raw, i + 2) or 0
-    local n  = b1 * 65536 + b2 * 256 + b3
-    local c1 = math.floor(n / 262144) % 64 + 1
-    local c2 = math.floor(n / 4096) % 64 + 1
-    local c3 = math.floor(n / 64) % 64 + 1
-    local c4 = n % 64 + 1
-    out[#out + 1] = string.sub(chars, c1, c1)
-      .. string.sub(chars, c2, c2)
-      .. ((i + 1 <= len) and string.sub(chars, c3, c3) or "=")
-      .. ((i + 2 <= len) and string.sub(chars, c4, c4) or "=")
-  end
-  return table.concat(out)
-end
+-- [03A] Known Lightweight Public Test Audio + FMOD Candidates
+UTIL.TEST_HTTPS_AUDIO = "https://google.com"
+UTIL.FMOD_CANDIDATES = {
+  "cars/:own/horn",
+  "common/horn",
+  "gui/click",
+  "ui/click",
+  "common/limiter"
+}
 
--- [03B] Little-Endian Integer Packers
-function UTIL.u32le(n)
-  return string.char(
-    n % 256,
-    math.floor(n / 256) % 256,
-    math.floor(n / 65536) % 256,
-    math.floor(n / 16777216) % 256
-  )
-end
-
-function UTIL.u16le(n)
-  return string.char(n % 256, math.floor(n / 256) % 256)
-end
-
--- [03C] Bit-Banged 1-Bit Square Wave RIFF/WAV Synthesizer
-function UTIL.buildPiezoDataUri()
-  local sr         = CFG.SAMPLE_RATE
-  local halfPeriod = math.max(1, math.floor(sr / (CFG.CARRIER_HZ * 2)))
-  local beepSmp    = math.floor(sr * CFG.BEEP_SEC)
-  local gapSmp     = math.floor(sr * CFG.GAP_SEC)
-  local buf        = {}
-
-  local function pushSquare(samples, active)
-    for i = 0, samples - 1 do
-      if active then
-        local hi = (math.floor(i / halfPeriod) % 2) == 0
-        buf[#buf + 1] = hi and "\245" or "\10"
-      else
-        buf[#buf + 1] = "\128"
-      end
-    end
-  end
-
-  pushSquare(beepSmp, true)
-  pushSquare(gapSmp,  false)
-  pushSquare(beepSmp, true)
-
-  local pcm = table.concat(buf)
-  local hdr = "RIFF" .. UTIL.u32le(36 + #pcm) .. "WAVE"
-    .. "fmt " .. UTIL.u32le(16) .. UTIL.u16le(1) .. UTIL.u16le(1)
-    .. UTIL.u32le(sr) .. UTIL.u32le(sr) .. UTIL.u16le(1) .. UTIL.u16le(8)
-    .. "data" .. UTIL.u32le(#pcm)
-  return "data:audio/wav;base64," .. UTIL.toBase64(hdr .. pcm)
-end
-
--- [03D] One-Time Audio Pre-Bake
-function UTIL.initAudio()
-  if STATE.audioReady then return end
-  STATE.wavUri = UTIL.buildPiezoDataUri()
-  STATE.audioReady = true
-  STATE.audioMode = "DATA_URI"
-end
-
--- [03E] Trigger 1-Bit Piezo Beep (Probes Data URI -> HTTPS Fallback)
-function UTIL.playBeep()
-  UTIL.initAudio()
+-- [03B] Probe 1: ui.MediaPlayer() over HTTPS + rawOutput toggle
+function UTIL.testMediaPlayerHttps(useFmodRoute)
   STATE.beepCount = STATE.beepCount + 1
   STATE.flashTimer = 0.35
-
   local ok, err = pcall(function()
-    if not ui.MediaPlayer then
-      error("ui.MediaPlayer missing")
+    if not ui.MediaPlayer then error("no ui.MediaPlayer") end
+    STATE.player = ui.MediaPlayer()
+    if STATE.player.setRawOutput then
+      STATE.player:setRawOutput(not useFmodRoute)
     end
-    if not STATE.player then
-      STATE.player = ui.MediaPlayer()
-    end
-    local src = (STATE.audioMode == "HTTPS_FALLBACK") and CFG.FALLBACK_WAV or STATE.wavUri
-    STATE.player:setSource(src)
+    STATE.player:setSource(UTIL.TEST_HTTPS_AUDIO)
     STATE.player:setVolume(1.0)
-    STATE.player:setCurrentTime(0)
     STATE.player:play()
   end)
+  STATE.statusLine = ok
+    and string.format("#%d HTTPS %s: PLAY()", STATE.beepCount, useFmodRoute and "FMOD" or "RAW")
+    or ("HTTPS ERR: " .. tostring(err))
+end
 
-  if ok then
-    STATE.statusLine = string.format("TX #%d [%s]: PLAY() OK", STATE.beepCount, STATE.audioMode)
-  else
-    if STATE.audioMode == "DATA_URI" then
-      STATE.audioMode = "HTTPS_FALLBACK"
-      STATE.statusLine = "DATA URI ERR -> NEXT: HTTPS"
-    else
-      STATE.statusLine = "ERR: " .. tostring(err)
+-- [03C] Probe 2: Built-In FMOD ac.AudioEvent (Zero External Files)
+function UTIL.testFmodEvent()
+  STATE.beepCount = STATE.beepCount + 1
+  STATE.flashTimer = 0.35
+  local fired = {}
+  local ok, err = pcall(function()
+    if not ac.AudioEvent then error("no ac.AudioEvent") end
+    for _, evName in ipairs(UTIL.FMOD_CANDIDATES) do
+      local ev = ac.AudioEvent(evName)
+      if ev and ev.isValid and ev:isValid() then
+        ev:setVolume(1.0)
+        ev:start()
+        fired[#fired + 1] = evName
+      end
     end
+  end)
+  if not ok then
+    STATE.statusLine = "FMOD ERR: " .. tostring(err)
+  elseif #fired > 0 then
+    STATE.statusLine = "FIRED: " .. table.concat(fired, ",")
+  else
+    STATE.statusLine = "FMOD OK, 0 VALID EVENTS"
   end
 end
 
--- [03F] Safe ASCII Text Truncator
+-- [03D] Probe 3: Dump Available Audio/IO Globals in Online Sandbox
+function UTIL.scanSandboxAudio()
+  STATE.flashTimer = 0.35
+  local found = {}
+  if ui.MediaPlayer then found[#found + 1] = "MediaPlayer" end
+  if ac.AudioEvent then found[#found + 1] = "AudioEvent" end
+  if ac.setClipboardText then found[#found + 1] = "Clip" end
+  if io and io.open then found[#found + 1] = "IO" end
+  if os and os.execute then found[#found + 1] = "OS" end
+  if web and web.request then found[#found + 1] = "WebReq" end
+  STATE.statusLine = "API: " .. (#found > 0 and table.concat(found, "+") or "NONE")
+end
+
+-- [03E] Safe ASCII Text Truncator
 function UTIL.fitText(str, maxW)
   local s = str or ""
   while #s > 4 and ui.measureText(s).x > maxW do
@@ -237,10 +199,18 @@ function SKELETON.drawLcd(x0, y0, w, ctx)
   ctx.popFont()
 end
 
--- [04D] Baseline Hardware Controls
+-- [04D] Baseline Hardware Controls (3-Vector Audio Bruteforce)
 function SKELETON.drawControls(x0, y0, w, ctx)
-  if ctx.drawBtn(vec2(x0 + 10, y0 + 80), vec2(w - 20, 36), "BEEP", STATE.flashTimer > 0, "title") then
-    UTIL.playBeep()
+  local btnW = math.floor((w - 28) / 3)
+  local by = y0 + 80
+  if ctx.drawBtn(vec2(x0 + 10, by), vec2(btnW, 36), "1:HTTPS", false, "small") then
+    UTIL.testMediaPlayerHttps(false)
+  end
+  if ctx.drawBtn(vec2(x0 + 14 + btnW, by), vec2(btnW, 36), "2:FMOD", false, "small") then
+    UTIL.testFmodEvent()
+  end
+  if ctx.drawBtn(vec2(x0 + 18 + btnW * 2, by), vec2(w - 28 - btnW * 2, 36), "3:SCAN", false, "small") then
+    UTIL.scanSandboxAudio()
   end
 end
 
