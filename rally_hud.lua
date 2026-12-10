@@ -8612,10 +8612,23 @@ local function drawFirmwarePage(winSize, viewTop, viewBot, viewH, btnH, smallBtn
       ly = ly + lineStep
     end
 
-    -- Progress Bar at bottom of terminal
+    -- Choppy Progress Bar synced to the active terminal step's discrete bursts
+    local barP = (#steps > 0) and (math.min(#visibleLines, #steps) / #steps) or p
+    local activeIdx = #visibleLines
+    local curSt = steps[activeIdx]
+    if curSt and (curSt.kind == "dl" or curSt.kind == "dl_fail" or curSt.kind == "fl") then
+      local nextAt = (steps[activeIdx + 1] and steps[activeIdx + 1].at) or 0.98
+      local segNorm = (nextAt > curSt.at) and ((p - curSt.at) / (nextAt - curSt.at)) or 1.0
+      local stall = (curSt.kind == "fl") and fwFlashState.flStall or fwFlashState.dlStall
+      local cap = (curSt.kind == "dl_fail") and 64 or 100
+      local stepPct = math.min(cap, evalJerkyProgress(segNorm, stall)) / 100.0
+      barP = ((activeIdx - 1) + stepPct) / #steps
+    end
+    barP = (p >= 0.98) and 1.0 or (math.floor(math.min(0.99, barP) * 28) / 28)
+
     local barY = termBot - 18
     ui.drawRectFilled(vec2(sx + 10, barY), vec2(sx + sw - 10, barY + 10), rgbm(0.05, 0.10, 0.20, 1.0), 2)
-    ui.drawRectFilled(vec2(sx + 10, barY), vec2(sx + 10 + math.floor((sw - 20) * p), barY + 10), targetTh.accent, 2)
+    ui.drawRectFilled(vec2(sx + 10, barY), vec2(sx + 10 + math.floor((sw - 20) * barP), barY + 10), targetTh.accent, 2)
     ui.popFont()
 
     if drawBtn(vec2(sx, viewBot - btnH), vec2(sw, btnH), "Abort Flash", false, "main") then
