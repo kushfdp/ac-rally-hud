@@ -190,9 +190,23 @@ function SKELETON.drawLcd(x0, y0, w, ctx)
   ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), bgCol, 2)
   ui.drawRect(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), CFG.LCD_BORDER, 2, 1.0)
 
+  -- [TEMP DEBUG] Click LCD screen to copy full untruncated status/error string to clipboard
+  local mp = ui.mousePos()
+  local lcdHov = mp.x >= lcdX and mp.x <= (lcdX + lcdW) and mp.y >= lcdY and mp.y <= (lcdY + lcdH)
+  if lcdHov and ui.mouseClicked(ui.MouseButton.Left) and ac.setClipboardText then
+    ac.setClipboardText(tostring(STATE.statusLine or ""))
+    STATE.flashTimer = 0.25
+    STATE.copiedFlash = 1.0
+  end
+  if (STATE.copiedFlash or 0) > 0 then
+    STATE.copiedFlash = math.max(0, STATE.copiedFlash - ((ac.getDeltaT and ac.getDeltaT()) or 0.016))
+  end
+
   ctx.pushFont("small")
   ui.setCursor(vec2(lcdX + 8, lcdY + 6))
-  ui.textColored("1-BIT PIEZO SYNTH LAB (" .. CFG.VERSION .. ")", CFG.LCD_INK)
+  local hdrTxt = ((STATE.copiedFlash or 0) > 0) and "[COPIED FULL TEXT TO CLIPBOARD!]"
+    or (lcdHov and "[CLICK LCD TO COPY FULL TEXT]" or ("1-BIT PIEZO SYNTH LAB (" .. CFG.VERSION .. ")"))
+  ui.textColored(hdrTxt, CFG.LCD_INK)
 
   ui.setCursor(vec2(lcdX + 8, lcdY + 23))
   ui.textColored(UTIL.fitText(STATE.statusLine, lcdW - 16), CFG.LCD_INK_DIM)
