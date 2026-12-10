@@ -12,13 +12,18 @@ local CFG = {
   MIN_SCALE     = 0.65,
   MAX_SCALE     = 1.75,
 
-  -- [01B] Default 1999 Olive-Green Electroluminescent LCD Palette
+  -- [01B] Standalone 2001 Handset Chassis & Olive-Green LCD Palette (Decoupled from HUD)
+  CHASSIS_BG    = rgbm(0.14, 0.15, 0.16, 0.97),
+  CHASSIS_BDR   = rgbm(0.36, 0.39, 0.42, 0.95),
+  CHASSIS_ACC   = rgbm(0.58, 0.78, 0.26, 1.00),
+  CHASSIS_TXT   = rgbm(0.86, 0.89, 0.84, 1.00),
   LCD_BG_IDLE   = rgbm(0.11, 0.16, 0.07, 0.96),
   LCD_BG_FLASH  = rgbm(0.24, 0.34, 0.13, 0.98),
   LCD_BORDER    = rgbm(0.34, 0.50, 0.19, 0.90),
   LCD_INK       = rgbm(0.76, 0.96, 0.36, 1.00),
   LCD_INK_DIM   = rgbm(0.46, 0.64, 0.22, 0.85),
   LED_IDLE      = rgbm(0.16, 0.52, 0.26, 0.90),
+  
 
   -- [01C] Launcher App Registry (2x2 Grid)
   MENU_APPS     = {
@@ -104,13 +109,14 @@ function UTIL.clampScale(s)
 end
 
 -- [03D] Safe ASCII Text Truncator & Interactive Hit Zone Helper
-function UTIL.fitText(str, maxW)
+function UTIL.fitText(str, maxW, basePx)
   local s = str or ""
-  while #s > 4 and ui.measureText(s).x > maxW do
+  while #s > 4 and UTIL.measure(s, basePx).x > maxW do
     s = string.sub(s, 1, #s - 4) .. ".."
   end
   return s
 end
+
 
 function UTIL.zoneHit(x, y, w, h)
   local mp = ui.mousePos()
@@ -118,9 +124,30 @@ function UTIL.zoneHit(x, y, w, h)
   return hov, hov and ui.mouseClicked(ui.MouseButton.Left)
 end
 
--- [03E] Palette Resolver (Standalone Retro LCD vs [RACE] HUD Theme Sync)
+-- [03F] Isolated DWrite Font Helpers (Zero Bleed Into [RACE] HUD Font Stack)
+function UTIL.fontStr(basePx)
+  local px = math.max(9, math.floor((basePx or 12) * (STORE.uiScale or 1.0) + 0.5))
+  return string.format("Consolas:%d;Weight=Bold", px)
+end
+
+function UTIL.measure(str, basePx)
+  local f = UTIL.fontStr(basePx)
+  ui.pushDWriteFont(f)
+  local sz = ui.measureDWriteText(str or "")
+  ui.popDWriteFont()
+  return sz
+end
+
+function UTIL.drawTxt(pos, str, col, basePx)
+  local f = UTIL.fontStr(basePx)
+  ui.pushDWriteFont(f)
+  ui.dwriteDrawText(str or "", pos, col)
+  ui.popDWriteFont()
+end
+
+-- [03E] Palette Resolver (100% Standalone Handset vs Optional [RACE] HUD Theme Sync)
 function UTIL.getPalette(ctx)
-  local t = ctx.theme
+  local t = ctx and ctx.theme
   if STORE.themeSync and t then
     return {
       chassisBg     = t.winBg,
@@ -135,10 +162,10 @@ function UTIL.getPalette(ctx)
     }
   end
   return {
-    chassisBg     = t.winBg,
-    chassisBorder = t.winBorder,
-    accent        = t.accent,
-    titleText     = t.titleText,
+    chassisBg     = CFG.CHASSIS_BG,
+    chassisBorder = CFG.CHASSIS_BDR,
+    accent        = CFG.CHASSIS_ACC,
+    titleText     = CFG.CHASSIS_TXT,
     lcdBg         = CFG.LCD_BG_IDLE,
     lcdFlash      = CFG.LCD_BG_FLASH,
     lcdBorder     = CFG.LCD_BORDER,
@@ -303,10 +330,7 @@ function SKELETON.drawChassis(x0, y0, w, h, pal, ctx)
   local ledCol = (STATE.flashTimer > 0 or STATE.replyTimer > 0) and pal.accent or CFG.LED_IDLE
   ui.drawCircleFilled(vec2(x0 + UTIL.sc(12), y0 + UTIL.sc(13)), UTIL.sc(4), ledCol, 12)
 
-  ctx.pushFont("small")
-  ui.setCursor(vec2(x0 + UTIL.sc(22), y0 + UTIL.sc(6)))
-  ui.textColored(CFG.BRAND .. " " .. CFG.MODEL, pal.titleText)
-  ctx.popFont()
+  UTIL.drawTxt(vec2(x0 + UTIL.sc(22), y0 + UTIL.sc(5)), CFG.BRAND .. " " .. CFG.MODEL, pal.titleText, 12)
 
   local expLbl = STATE.expanded and "_" or "+"
   if ctx.drawBtn(vec2(x0 + w - UTIL.sc(48), y0 + UTIL.sc(4)), vec2(UTIL.sc(20), UTIL.sc(17)), expLbl, false, "small") then
@@ -338,24 +362,17 @@ function SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal, ctx)
   local innerX, innerY = lcdX + pad, lcdY + pad
   local innerW, innerH = lcdW - pad * 2, lcdH - pad * 2
 
-  ctx.pushFont("small")
-
   if not STATE.expanded then
     local topMsg = STATE.inbox[1]
-    ui.setCursor(vec2(innerX, innerY))
-    ui.textColored(string.format("[%s] %s", STATE.callState, topMsg and topMsg.from or "STANDBY"), pal.lcdInk)
-    ui.setCursor(vec2(innerX, innerY + UTIL.sc(16)))
-    ui.textColored(UTIL.fitText(topMsg and topMsg.msg or STATE.statusLine, innerW), pal.lcdInkDim)
-    ctx.popFont()
+    UTIL.drawTxt(vec2(innerX, innerY), string.format("[%s] %s", STATE.callState, topMsg and topMsg.from or "STANDBY"), pal.lcdInk, 12)
+    UTIL.drawTxt(vec2(innerX, innerY + UTIL.sc(15)), UTIL.fitText(topMsg and topMsg.msg or STATE.statusLine, innerW, 11), pal.lcdInkDim, 11)
     return
   end
 
   local hdrH = UTIL.sc(16)
-  ui.setCursor(vec2(innerX, innerY))
-  ui.textColored("Yill  " .. STATE.screen, pal.lcdInk)
+  UTIL.drawTxt(vec2(innerX, innerY), "Yill  " .. STATE.screen, pal.lcdInk, 12)
   local scaleTxt = string.format("%.1fx [==]", STORE.uiScale or 1.0)
-  ui.setCursor(vec2(innerX + innerW - ui.measureText(scaleTxt).x, innerY))
-  ui.textColored(scaleTxt, pal.lcdInkDim)
+  UTIL.drawTxt(vec2(innerX + innerW - UTIL.measure(scaleTxt, 11).x, innerY + 1), scaleTxt, pal.lcdInkDim, 11)
   ui.drawLine(vec2(innerX, innerY + hdrH), vec2(innerX + innerW, innerY + hdrH), pal.lcdBorder, 1.0)
 
   local bodyY = innerY + hdrH + UTIL.sc(5)
@@ -388,17 +405,14 @@ function SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal, ctx)
 
       local txtCol = sel and pal.lcdBg or pal.lcdInk
       local subCol = sel and pal.lcdBg or pal.lcdInkDim
-      ui.setCursor(vec2(cx + UTIL.sc(6), cy + UTIL.sc(6)))
-      ui.textColored((sel and "> " or "  ") .. app.label, txtCol)
-      ui.setCursor(vec2(cx + UTIL.sc(6), cy + UTIL.sc(22)))
-      ui.textColored(UTIL.fitText(app.sub, cellW - UTIL.sc(10)), subCol)
+      UTIL.drawTxt(vec2(cx + UTIL.sc(6), cy + UTIL.sc(6)), (sel and "> " or "  ") .. app.label, txtCol, 12)
+      UTIL.drawTxt(vec2(cx + UTIL.sc(6), cy + UTIL.sc(22)), UTIL.fitText(app.sub, cellW - UTIL.sc(10), 10), subCol, 10)
     end
 
   elseif STATE.screen == "PHONE" then
     softL, softR = (STATE.callState == "IDLE" and "DIAL" or "END"), "HOME"
     local peers = { "PADDOCK RADIO", "DBWORKS [HOST]", "MARCO_RALLY" }
-    ui.setCursor(vec2(innerX, bodyY))
-    ui.textColored("STATUS: " .. STATE.callState, pal.lcdInk)
+    UTIL.drawTxt(vec2(innerX, bodyY), "STATUS: " .. STATE.callState, pal.lcdInk, 12)
     for i, name in ipairs(peers) do
       local ry = bodyY + UTIL.sc(16) + (i - 1) * UTIL.sc(17)
       local rh = UTIL.sc(15)
@@ -411,8 +425,7 @@ function SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal, ctx)
       if sel then
         ui.drawRectFilled(vec2(innerX, ry - 1), vec2(innerX + innerW, ry - 1 + rh), pal.lcdInk, UTIL.sc(2))
       end
-      ui.setCursor(vec2(innerX + 3, ry))
-      ui.textColored(UTIL.fitText((sel and "> " or "  ") .. name, innerW - 6), sel and pal.lcdBg or pal.lcdInkDim)
+      UTIL.drawTxt(vec2(innerX + 3, ry), UTIL.fitText((sel and "> " or "  ") .. name, innerW - 6, 11), sel and pal.lcdBg or pal.lcdInkDim, 11)
       if clk then SKELETON.dispatch(STATE.callState == "IDLE" and "CALL" or "END") end
     end
 
@@ -424,13 +437,10 @@ function SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal, ctx)
       ui.drawRect(vec2(innerX, bodyY), vec2(innerX + innerW, bodyY + UTIL.sc(34)), pal.lcdInk, UTIL.sc(2), 1.0)
     end
     if clkMsg and #STATE.inbox > 1 then SKELETON.dispatch("DPAD_DOWN") end
-    ui.setCursor(vec2(innerX + 3, bodyY + 2))
-    ui.textColored(string.format("[%d/%d] %s (%s)", STATE.subIdx, #STATE.inbox, msg.from, msg.time), pal.lcdInk)
-    ui.setCursor(vec2(innerX + 3, bodyY + UTIL.sc(17)))
-    ui.textColored(UTIL.fitText(msg.msg, innerW - 6), pal.lcdInkDim)
+    UTIL.drawTxt(vec2(innerX + 3, bodyY + 2), string.format("[%d/%d] %s (%s)", STATE.subIdx, #STATE.inbox, msg.from, msg.time), pal.lcdInk, 11)
+    UTIL.drawTxt(vec2(innerX + 3, bodyY + UTIL.sc(17)), UTIL.fitText(msg.msg, innerW - 6, 11), pal.lcdInkDim, 11)
     if STATE.replyTimer > 0 then
-      ui.setCursor(vec2(innerX, bodyY + UTIL.sc(38)))
-      ui.textColored(string.format("REPLY ARMED: %.0fs (D-PAD)", STATE.replyTimer), pal.lcdInk)
+      UTIL.drawTxt(vec2(innerX, bodyY + UTIL.sc(38)), string.format("REPLY ARMED: %.0fs (D-PAD)", STATE.replyTimer), pal.lcdInk, 11)
     end
 
   elseif STATE.screen == "OPTIONS" then
@@ -451,8 +461,7 @@ function SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal, ctx)
       if sel then
         ui.drawRectFilled(vec2(innerX, ry - 1), vec2(innerX + innerW, ry - 1 + rh), pal.lcdInk, UTIL.sc(2))
       end
-      ui.setCursor(vec2(innerX + 3, ry))
-      ui.textColored(UTIL.fitText((sel and "> " or "  ") .. lbl, innerW - 6), sel and pal.lcdBg or pal.lcdInkDim)
+      UTIL.drawTxt(vec2(innerX + 3, ry), UTIL.fitText((sel and "> " or "  ") .. lbl, innerW - 6, 11), sel and pal.lcdBg or pal.lcdInkDim, 11)
       if clk then SKELETON.dispatch("SOFTKEY_L") end
     end
 
@@ -462,39 +471,32 @@ function SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal, ctx)
     if hovG then
       ui.drawRectFilled(vec2(innerX, bodyY + UTIL.sc(4)), vec2(innerX + innerW, bodyY + UTIL.sc(40)), pal.lcdInk, UTIL.sc(2))
     end
-    ui.setCursor(vec2(innerX + 4, bodyY + UTIL.sc(6)))
-    ui.textColored("SNAKE.SIS // v0.3", hovG and pal.lcdBg or pal.lcdInk)
-    ui.setCursor(vec2(innerX + 4, bodyY + UTIL.sc(22)))
-    ui.textColored("STUB CARTRIDGE LOADED", hovG and pal.lcdBg or pal.lcdInkDim)
+    UTIL.drawTxt(vec2(innerX + 4, bodyY + UTIL.sc(6)), "SNAKE.SIS // v0.3", hovG and pal.lcdBg or pal.lcdInk, 12)
+    UTIL.drawTxt(vec2(innerX + 4, bodyY + UTIL.sc(22)), "STUB CARTRIDGE LOADED", hovG and pal.lcdBg or pal.lcdInkDim, 11)
     if clkG then UTIL.playChirp() end
   end
 
-  -- Interactive Bottom Softkeys (Hover Highlight + Direct Click)
   local softY = innerY + innerH - softH
   ui.drawLine(vec2(innerX, softY - 2), vec2(innerX + innerW, softY - 2), pal.lcdBorder, 1.0)
 
   local lTxt = "[" .. softL .. "]"
-  local lW = ui.measureText(lTxt).x + UTIL.sc(6)
+  local lW = UTIL.measure(lTxt, 11).x + UTIL.sc(6)
   local lHov, lClk = UTIL.zoneHit(innerX - 2, softY - 1, lW, softH)
   if lHov then
     ui.drawRectFilled(vec2(innerX - 2, softY - 1), vec2(innerX - 2 + lW, softY - 1 + softH), pal.lcdInk, UTIL.sc(2))
   end
-  ui.setCursor(vec2(innerX + 1, softY))
-  ui.textColored(lTxt, lHov and pal.lcdBg or pal.lcdInk)
+  UTIL.drawTxt(vec2(innerX + 1, softY), lTxt, lHov and pal.lcdBg or pal.lcdInk, 11)
   if lClk then SKELETON.dispatch("SOFTKEY_L") end
 
   local rTxt = "[" .. softR .. "]"
-  local rW = ui.measureText(rTxt).x + UTIL.sc(6)
+  local rW = UTIL.measure(rTxt, 11).x + UTIL.sc(6)
   local rX = innerX + innerW - rW + 2
   local rHov, rClk = UTIL.zoneHit(rX, softY - 1, rW, softH)
   if rHov then
     ui.drawRectFilled(vec2(rX, softY - 1), vec2(rX + rW, softY - 1 + softH), pal.lcdInk, UTIL.sc(2))
   end
-  ui.setCursor(vec2(rX + 3, softY))
-  ui.textColored(rTxt, rHov and pal.lcdBg or pal.lcdInk)
+  UTIL.drawTxt(vec2(rX + 3, softY), rTxt, rHov and pal.lcdBg or pal.lcdInk, 11)
   if rClk then SKELETON.dispatch("SOFTKEY_R") end
-
-  ctx.popFont()
 end
 
 -- [04E] Baseline Physical Keypad Deck
