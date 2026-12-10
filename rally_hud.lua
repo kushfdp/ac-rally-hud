@@ -2194,8 +2194,7 @@ THEME_RENDERERS.wrc_dark = {
       curY = curY + itemH + 6
     end
 
-    if drawBtn(vec2(x0, curY + 2), vec2(w, 26), "< BACK TO COMMAND DECK", true, "small") then navigateToPage("menu") end
-    maxScrollY = math.max(0, (curY + 46 - y0) - h)
+    return (curY - y0), "< BACK TO COMMAND DECK"
   end,
   trackInfoPage = function(pos, sz, info, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
@@ -7970,8 +7969,17 @@ local function drawAppLoaderPage(winSize, viewTop, viewBot, viewH, btnH, smallLi
   local tr = getActiveThemeRenderer()
   if isThemeFxEnabled() and tr and tr.appLoaderPage then
     local sbPad = (maxScrollY > 0) and 8 or 0
+    local sx, sy, sw = winPos.x + 12, viewTop - scrollY, winWidth - 24 - sbPad
     ui.pushClipRect(vec2(winPos.x + 2, viewTop), vec2(winPos.x + winSize.x - 2, viewBot), true)
-    tr.appLoaderPage(vec2(winPos.x + 12, viewTop - scrollY), vec2(winWidth - 24 - sbPad, viewH), APPS_REGISTRY, t)
+    local usedH, backLbl = tr.appLoaderPage(vec2(sx, sy), vec2(sw, viewH), APPS_REGISTRY, t)
+    if usedH then
+      local backY = sy + usedH + gap
+      if drawBtn(vec2(sx, backY), vec2(sw, btnH), backLbl or "< Back to [RACE] MENU", true, "main") then
+        navigateToPage("menu")
+      end
+      local totalH = (backY + btnH + 8 + scrollY) - viewTop
+      maxScrollY = math.max(0, totalH - viewH)
+    end
     ui.popClipRect()
     scrollY = animState.drawScrollbar("main", winPos.x + winSize.x - 7, viewTop, viewBot, scrollY, maxScrollY, viewH + maxScrollY, t)
     drawPageChrome(winSize, t)
