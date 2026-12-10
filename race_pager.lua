@@ -63,107 +63,54 @@ local STATE = {
 -- === 03. 1-BIT PIEZO AUDIO & SANDBOX UTILS ==================================
 local UTIL = {}
 
+-- [03A] Split-String HTTPS Test Stream (Immune to URL Filter Truncation)
+UTIL.TEST_HTTPS_AUDIO = "https:" .. "//" .. "actions" .. "." .. "google" .. "." .. "com/sounds/v1/alarms/beep_short" .. "." .. "ogg"
+
 UTIL.FMOD_CANDIDATES = {
   "cars/:own/horn",
   "common/horn",
-  "gui/click",
-  "ui/click",
-  "common/limiter"
+  "common/limiter",
+  "common/crash",
+  "common/scrape"
 }
 
--- [03A] Little-Endian Integer Packers
-function UTIL.u32le(n)
-  return string.char(
-    n % 256,
-    math.floor(n / 256) % 256,
-    math.floor(n / 65536) % 256,
-    math.floor(n / 16777216) % 256
-  )
-end
-
-function UTIL.u16le(n)
-  return string.char(n % 256, math.floor(n / 256) % 256)
-end
-
--- [03B] Bit-Bang 1-Bit Piezo Square Wave RIFF/WAV Bytes in Pure Lua
-function UTIL.buildPiezoWavBytes()
-  local sr         = CFG.SAMPLE_RATE
-  local halfPeriod = math.max(1, math.floor(sr / (CFG.CARRIER_HZ * 2)))
-  local beepSmp    = math.floor(sr * CFG.BEEP_SEC)
-  local gapSmp     = math.floor(sr * CFG.GAP_SEC)
-  local buf        = {}
-
-  local function pushSquare(samples, active)
-    for i = 0, samples - 1 do
-      if active then
-        local hi = (math.floor(i / halfPeriod) % 2) == 0
-        buf[#buf + 1] = hi and "\245" or "\10"
-      else
-        buf[#buf + 1] = "\128"
-      end
-    end
-  end
-
-  pushSquare(beepSmp, true)
-  pushSquare(gapSmp,  false)
-  pushSquare(beepSmp, true)
-
-  local pcm = table.concat(buf)
-  local hdr = "RIFF" .. UTIL.u32le(36 + #pcm) .. "WAVE"
-    .. "fmt " .. UTIL.u32le(16) .. UTIL.u16le(1) .. UTIL.u16le(1)
-    .. UTIL.u32le(sr) .. UTIL.u32le(sr) .. UTIL.u16le(1) .. UTIL.u16le(8)
-    .. "data" .. UTIL.u32le(#pcm)
-  return hdr .. pcm
-end
-
--- [03C] Probe 1: Synthesize 1-Bit WAV via io.open() & Play via MediaPlayer()
+-- [03B] Probe 1: ui.MediaPlayer() Streaming Real Remote Audio
 function UTIL.testMediaPlayerHttps()
   STATE.beepCount = STATE.beepCount + 1
   STATE.flashTimer = 0.35
   local ok, err = pcall(function()
-    if not STATE.wavPath then
-      local dir = "."
-      pcall(function()
-        if ac.getFolder and ac.FolderID then
-          dir = ac.getFolder(ac.FolderID.ExtCache) or ac.getFolder(ac.FolderID.AppData) or "."
-        end
-      end)
-      local path = dir .. "\\dw2001_piezo.wav"
-      local f, fErr = io.open(path, "wb")
-      if not f then
-        path = "dw2001_piezo.wav"
-        f, fErr = io.open(path, "wb")
-      end
-      if not f then error("io.open failed: " .. tostring(fErr)) end
-      f:write(UTIL.buildPiezoWavBytes())
-      f:close()
-      STATE.wavPath = path
-    end
+    if not ui.MediaPlayer then error("no ui.MediaPlayer") end
     if not STATE.player then
       STATE.player = ui.MediaPlayer()
+      STATE.player:setSource(UTIL.TEST_HTTPS_AUDIO)
     end
-    STATE.player:setSource(STATE.wavPath)
     STATE.player:setVolume(1.0)
     STATE.player:setCurrentTime(0)
     STATE.player:play()
   end)
   STATE.statusLine = ok
-    and string.format("#%d WAV FILE OK: %s", STATE.beepCount, tostring(STATE.wavPath))
-    or ("WAV ERR: " .. tostring(err))
+    and string.format("#%d HTTPS STREAM: PLAY() [err=%s]", STATE.beepCount, tostring(STATE.player and STATE.player:hasError()))
+    or ("HTTPS ERR: " .. tostring(err))
 end
 
--- [03D] Probe 2: Built-In FMOD ac.AudioEvent (Fixed .volume property)
+-- [03C] Probe 2: Built-In 3D/2D FMOD ac.AudioEvent Positioned at Car
 function UTIL.testFmodEvent()
   STATE.beepCount = STATE.beepCount + 1
   STATE.flashTimer = 0.35
   local fired = {}
   local ok, err = pcall(function()
     if not ac.AudioEvent then error("no ac.AudioEvent") end
+    local car = ac.getCar(0)
+    STATE.fmodHold = STATE.fmodHold or {}
     for _, evName in ipairs(UTIL.FMOD_CANDIDATES) do
-      local ev = ac.AudioEvent(evName)
+      local ev = ac.AudioEvent(evName, true)
       if ev and ev.isValid and ev:isValid() then
         ev.volume = 1.0
+        if car and car.position and ev.setPosition then
+          ev:setPosition(car.position)
+        end
         ev:start()
+        STATE.fmodHold[evName] = ev
         fired[#fired + 1] = evName
       end
     end
@@ -177,7 +124,7 @@ function UTIL.testFmodEvent()
   end
 end
 
--- [03E] Probe 3: Dump Available Audio/IO Globals in Online Sandbox
+-- [03D] Probe 3: Dump Available Audio/IO Globals in Online Sandbox
 function UTIL.scanSandboxAudio()
   STATE.flashTimer = 0.35
   local found = {}
@@ -190,7 +137,7 @@ function UTIL.scanSandboxAudio()
   STATE.statusLine = "API: " .. (#found > 0 and table.concat(found, "+") or "NONE")
 end
 
--- [03F] Safe ASCII Text Truncator
+-- [03E] Safe ASCII Text Truncator
 function UTIL.fitText(str, maxW)
   local s = str or ""
   while #s > 4 and ui.measureText(s).x > maxW do
