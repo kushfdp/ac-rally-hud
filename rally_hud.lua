@@ -1349,11 +1349,6 @@ local function updateHud(dt)
     keyCooldown = 0.35
   end
 
-  local pagerEntry = loadedApplets["race_pager"] or loadExternalApplet("race_pager")
-  if pagerEntry and pagerEntry.ok and pagerEntry.mod and pagerEntry.mod.update then
-    pcall(pagerEntry.mod.update, dt)
-  end
-
   refreshCarNames()
   local car = ac.getCar(0)
 
@@ -7894,15 +7889,10 @@ end
 openAppPopout = function(app)
   if not app then return end
   if app.frameless then
-    local entry = loadExternalApplet(app.module)
-    if entry and entry.ok and entry.mod then
-      if entry.mod.toggle then
-        entry.mod.toggle()
-      elseif entry.mod.open then
-        entry.mod.open()
-      end
-      return
+    if ac.broadcastSharedEvent then
+      ac.broadcastSharedEvent("race.mobile.toggle", {})
     end
+    return
   end
   if not appLoaderState.winOpen then
     appLoaderState.winPos = vec2(winPos.x + winWidth + 12, winPos.y)
@@ -9226,14 +9216,6 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     drawLicenseViewerWindow()
     drawAppPopoutWindow(frameDt)
     drawPfpZoomModal()
-    local pagerModSub = loadedApplets["race_pager"]
-    local pagerModSub = loadedApplets["race_pager"]
-    if pagerModSub and pagerModSub.ok and pagerModSub.mod and pagerModSub.mod.drawOverlay then
-      local okOv, errOv = pcall(pagerModSub.mod.drawOverlay, frameDt, {
-        theme = t, car = ac.getCar(0), sim = ac.getSim(), sendCmd = sendCmd
-      })
-      if not okOv then pagerModSub.overlayErr = tostring(errOv) end
-    end
     return
   end
 
@@ -9592,20 +9574,12 @@ if #currentList == 0 then
       carDropdownOpen = false
     end
   end
+    drawTelemetryWindow()
+    drawLicenseViewerWindow()
+    drawAppPopoutWindow(frameDt)
+    drawPfpZoomModal()
+    return
 
-  drawPageChrome(winSize, t)
-  drawTelemetryWindow()
-  drawLicenseViewerWindow()
-  drawAppPopoutWindow(frameDt)
-  drawPfpZoomModal()
-  local pagerMod = loadedApplets["race_pager"]
-  if pagerMod and pagerMod.ok and pagerMod.mod and pagerMod.mod.drawOverlay then
-      local okOv, errOv = pcall(pagerModSub.mod.drawOverlay, frameDt, {
-        theme = t, car = ac.getCar(0), sim = ac.getSim(), sendCmd = sendCmd
-      })
-      if not okOv then pagerModSub.overlayErr = tostring(errOv) end
-    end
-end
 
 
 
