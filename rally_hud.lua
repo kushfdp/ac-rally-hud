@@ -1,7 +1,7 @@
 -- ============================================================================
 -- [RACE] HUD & TELEMETRY SUITE (rally_hud.lua)
 -- ============================================================================
-local HUD_VERSION = "v1.5.1-beta1"
+local HUD_VERSION = "v1.5.1"
 
 -- === 01. STATE & CONFIGURATION ==============================================
 local lists = { overall = {}, overall_ss = {} }
@@ -8897,24 +8897,9 @@ local function drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH
     navigateToPage("menu")
   end
 
-  local totalOptH = (optY + btnH + 8 + scrollY) - viewTop
+    local totalOptH = (optY + btnH + 8 + scrollY) - viewTop
   maxScrollY = math.max(0, totalOptH - viewH)
   ui.popClipRect()
-
-  if themeDropdownOpen then
-    local mPos, mSize = vec2(thBtnPos.x, thBtnPos.y + thBtnSz.y + 2), vec2(thBtnSz.x, #THEME_ORDER * smallBtnH + 4)
-    ui.drawRectFilled(mPos, mPos + mSize, t.dropBg, barRad)
-    ui.drawRect(mPos, mPos + mSize, t.dropBorder, barRad, 1.2)
-    for idx, tid in ipairs(THEME_ORDER) do
-      if drawBtn(vec2(mPos.x + 2, mPos.y + 2 + (idx - 1) * smallBtnH), vec2(mSize.x - 4, smallBtnH - 2), THEMES[tid].name, curThemeId == tid, "small") then
-        uiStore.themeId = tid
-        themeDropdownOpen = false
-      end
-    end
-    if ui.mouseClicked(ui.MouseButton.Left) and not isHovered(thBtnPos.x, thBtnPos.y, thBtnSz.x, thBtnSz.y) and not isHovered(mPos.x, mPos.y, mSize.x, mSize.y) then
-      themeDropdownOpen = false
-    end
-  end
 
   if fontDropdownOpen then
     local mPos, mSize = vec2(fnPos.x, fnPos.y + fnSz.y + 2), vec2(fnSz.x, #FONT_ORDER * smallBtnH + 4)
@@ -8931,21 +8916,7 @@ local function drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH
     end
   end
 
-  if bootDropdownOpen then
-    local mPos, mSize = vec2(btPos.x, btPos.y + btSz.y + 2), vec2(btSz.x, #bStyles * smallBtnH + 4)
-    ui.drawRectFilled(mPos, mPos + mSize, t.dropBg, barRad)
-    ui.drawRect(mPos, mPos + mSize, t.dropBorder, barRad, 1.2)
-    for idx, bs in ipairs(bStyles) do
-      if drawBtn(vec2(mPos.x + 2, mPos.y + 2 + (idx - 1) * smallBtnH), vec2(mSize.x - 4, smallBtnH - 2), bNames[bs], curBStyle == bs, "small") then
-        uiStore.bootStyle = bs
-        bootDropdownOpen = false
-      end
-    end
-    if ui.mouseClicked(ui.MouseButton.Left) and not isHovered(btPos.x, btPos.y, btSz.x, btSz.y) and not isHovered(mPos.x, mPos.y, mSize.x, mSize.y) then
-      bootDropdownOpen = false
-    end
-  end
-  scrollY = animState.drawScrollbar("main", winPos.x + winSize.x - 7, viewTop, viewBot, scrollY, maxScrollY, totalH, t)
+  scrollY = animState.drawScrollbar("main", winPos.x + winSize.x - 7, viewTop, viewBot, scrollY, maxScrollY, totalOptH, t)
 end
 
 local function drawHudUI()
@@ -9390,11 +9361,6 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
   local gColX = winPos.x + 12 + listW - gapColW - 4
   local tColX = gColX - timeColW - 10
   local cColX = winPos.x + math.floor(listW * 0.31)
-
-  local gColX = winPos.x + 12 + listW - gapColW - 4
-  local tColX = gColX - timeColW - 10
-  local cColX = winPos.x + math.floor(listW * 0.31)
-
   local innerClipTop = math.max(viewTop, listTop)
   local innerClipBot = math.max(innerClipTop + 1, viewBot)
   ui.pushClipRect(vec2(winPos.x + 2, innerClipTop), vec2(winPos.x + winSize.x - 2 - outerSbPad, innerClipBot), true)
