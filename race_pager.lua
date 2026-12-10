@@ -124,33 +124,41 @@ function UTIL.zoneHit(x, y, w, h)
   return hov, hov and ui.mouseClicked(ui.MouseButton.Left)
 end
 
--- [03F] Isolated DWrite Font Helpers (Zero Bleed Into [RACE] HUD Font Stack)
-function UTIL.fontStr(basePx)
-  local px = math.max(9, math.floor((basePx or 12) * (STORE.uiScale or 1.0) + 0.5))
-  return string.format("Consolas:%d;Weight=Bold", px)
+-- [03F] Verified CSP Online-Safe Font & Standalone Button Helpers (Zero HUD Coupling)
+function UTIL.pickFont(basePx)
+  local px = (basePx or 12) * (STORE.uiScale or 1.0)
+  if px >= 17 then return ui.Font.Title end
+  if px >= 13 then return ui.Font.Main end
+  return ui.Font.Small
 end
 
 function UTIL.measure(str, basePx)
-  local s = str or ""
-  if ui.pushDWriteFont and ui.measureText then
-    ui.pushDWriteFont(UTIL.fontStr(basePx))
-    local sz = ui.measureText(s)
-    ui.popDWriteFont()
-    return sz
-  end
-  local px = math.max(9, math.floor((basePx or 12) * (STORE.uiScale or 1.0) + 0.5))
-  return vec2(#s * (px * 0.6), px)
+  ui.pushFont(UTIL.pickFont(basePx))
+  local sz = ui.measureText(str or "")
+  ui.popFont()
+  return sz
 end
 
 function UTIL.drawTxt(pos, str, col, basePx)
-  local s = str or ""
-  if ui.pushDWriteFont and ui.dwriteDrawText then
-    ui.pushDWriteFont(UTIL.fontStr(basePx))
-    ui.dwriteDrawText(s, pos, col)
-    ui.popDWriteFont()
-  else
-    ui.drawText(s, pos, col)
-  end
+  ui.pushFont(UTIL.pickFont(basePx))
+  ui.setCursor(pos)
+  ui.textColored(str or "", col)
+  ui.popFont()
+end
+
+function UTIL.drawKeyBtn(pos, sz, lbl, pal, basePx)
+  local hov, clk = UTIL.zoneHit(pos.x, pos.y, sz.x, sz.y)
+  local bg = hov and pal.accent or pal.chassisBg
+  local bd = hov and pal.titleText or pal.chassisBorder
+  local tx = hov and pal.lcdBg or pal.titleText
+  ui.drawRectFilled(pos, pos + sz, bg, UTIL.sc(3))
+  ui.drawRect(pos, pos + sz, bd, UTIL.sc(3), 1.0)
+  local m = UTIL.measure(lbl, basePx or 11)
+  UTIL.drawTxt(
+    vec2(pos.x + math.max(2, math.floor((sz.x - m.x) * 0.5)), pos.y + math.max(1, math.floor((sz.y - m.y) * 0.5))),
+    lbl, tx, basePx or 11
+  )
+  return clk
 end
 
 -- [03E] Palette Resolver (100% Standalone Handset vs Optional [RACE] HUD Theme Sync)
@@ -341,11 +349,11 @@ function SKELETON.drawChassis(x0, y0, w, h, pal, ctx)
   UTIL.drawTxt(vec2(x0 + UTIL.sc(22), y0 + UTIL.sc(5)), CFG.BRAND .. " " .. CFG.MODEL, pal.titleText, 12)
 
   local expLbl = STATE.expanded and "_" or "+"
-  if ctx.drawBtn(vec2(x0 + w - UTIL.sc(48), y0 + UTIL.sc(4)), vec2(UTIL.sc(20), UTIL.sc(17)), expLbl, false, "small") then
+  if UTIL.drawKeyBtn(vec2(x0 + w - UTIL.sc(48), y0 + UTIL.sc(4)), vec2(UTIL.sc(20), UTIL.sc(17)), expLbl, pal, 11) then
     SKELETON.dispatch("TOGGLE_EXPAND")
   end
 
-  if ctx.drawBtn(vec2(x0 + w - UTIL.sc(25), y0 + UTIL.sc(4)), vec2(UTIL.sc(20), UTIL.sc(17)), "X", false, "small") then
+  if UTIL.drawKeyBtn(vec2(x0 + w - UTIL.sc(25), y0 + UTIL.sc(4)), vec2(UTIL.sc(20), UTIL.sc(17)), "X", pal, 11) then
     STATE.open = false
     return false
   end
@@ -507,42 +515,42 @@ function SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal, ctx)
   if rClk then SKELETON.dispatch("SOFTKEY_R") end
 end
 
--- [04E] Baseline Physical Keypad Deck
-function SKELETON.drawKeypad(x0, y0, w, keyY, keyH, ctx)
+-- [04E] Baseline Physical Keypad Deck (100% Standalone Buttons)
+function SKELETON.drawKeypad(x0, y0, w, keyY, keyH, pal, ctx)
   local pad = UTIL.sc(10)
   local gap = UTIL.sc(6)
   local colW = (w - pad * 2 - gap * 2) / 3
   local rowH = (keyH - gap * 2) / 3
 
-  if ctx.drawBtn(vec2(x0 + pad, keyY), vec2(colW, rowH), "SOFT L", false, "small") then
+  if UTIL.drawKeyBtn(vec2(x0 + pad, keyY), vec2(colW, rowH), "SOFT L", pal, 11) then
     SKELETON.dispatch("SOFTKEY_L")
   end
-  if ctx.drawBtn(vec2(x0 + pad + colW + gap, keyY), vec2(colW, rowH), "HOME", false, "small") then
+  if UTIL.drawKeyBtn(vec2(x0 + pad + colW + gap, keyY), vec2(colW, rowH), "HOME", pal, 11) then
     SKELETON.dispatch("HOME")
   end
-  if ctx.drawBtn(vec2(x0 + pad + (colW + gap) * 2, keyY), vec2(colW, rowH), "SOFT R", false, "small") then
+  if UTIL.drawKeyBtn(vec2(x0 + pad + (colW + gap) * 2, keyY), vec2(colW, rowH), "SOFT R", pal, 11) then
     SKELETON.dispatch("SOFTKEY_R")
   end
 
   local r2Y = keyY + rowH + gap
-  if ctx.drawBtn(vec2(x0 + pad, r2Y), vec2(colW, rowH), "CALL", false, "small") then
+  if UTIL.drawKeyBtn(vec2(x0 + pad, r2Y), vec2(colW, rowH), "CALL", pal, 11) then
     SKELETON.dispatch("CALL")
   end
-  if ctx.drawBtn(vec2(x0 + pad + colW + gap, r2Y), vec2(colW, rowH), "^", false, "small") then
+  if UTIL.drawKeyBtn(vec2(x0 + pad + colW + gap, r2Y), vec2(colW, rowH), "^", pal, 11) then
     SKELETON.dispatch("DPAD_UP")
   end
-  if ctx.drawBtn(vec2(x0 + pad + (colW + gap) * 2, r2Y), vec2(colW, rowH), "END", false, "small") then
+  if UTIL.drawKeyBtn(vec2(x0 + pad + (colW + gap) * 2, r2Y), vec2(colW, rowH), "END", pal, 11) then
     SKELETON.dispatch("END")
   end
 
   local r3Y = keyY + (rowH + gap) * 2
-  if ctx.drawBtn(vec2(x0 + pad, r3Y), vec2(colW, rowH), "<", false, "small") then
+  if UTIL.drawKeyBtn(vec2(x0 + pad, r3Y), vec2(colW, rowH), "<", pal, 11) then
     SKELETON.dispatch("DPAD_LEFT")
   end
-  if ctx.drawBtn(vec2(x0 + pad + colW + gap, r3Y), vec2(colW, rowH), "v", false, "small") then
+  if UTIL.drawKeyBtn(vec2(x0 + pad + colW + gap, r3Y), vec2(colW, rowH), "v", pal, 11) then
     SKELETON.dispatch("DPAD_DOWN")
   end
-  if ctx.drawBtn(vec2(x0 + pad + (colW + gap) * 2, r3Y), vec2(colW, rowH), ">", false, "small") then
+  if UTIL.drawKeyBtn(vec2(x0 + pad + (colW + gap) * 2, r3Y), vec2(colW, rowH), ">", pal, 11) then
     SKELETON.dispatch("DPAD_RIGHT")
   end
 end
@@ -582,12 +590,11 @@ function SKELETON.render(ctx, skin)
     local ky = y0 + UTIL.sc(m.keypadY)
     local kh = UTIL.sc(m.keypadH)
     if skin.drawKeypad then
-      skin.drawKeypad(x0, y0, w, ky, kh, ctx)
+      skin.drawKeypad(x0, y0, w, ky, kh, pal, ctx)
     else
-      SKELETON.drawKeypad(x0, y0, w, ky, kh, ctx)
+      SKELETON.drawKeypad(x0, y0, w, ky, kh, pal, ctx)
     end
   end
-end
 
 -- === 05. HANDSET OS & CHASSIS SKINS (THEME HOOKS) ===========================
 local SKINS = {}
