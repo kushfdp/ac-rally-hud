@@ -64,7 +64,7 @@ local STATE = {
 local UTIL = {}
 
 -- [03A] Known Lightweight Public Test Audio + FMOD Candidates
-UTIL.TEST_HTTPS_AUDIO = "https://google.com"
+UTIL.TEST_HTTPS_AUDIO = "https://upload.wikimedia.org/wikipedia/commons/3/34/Beep_short.ogg"
 UTIL.FMOD_CANDIDATES = {
   "cars/:own/horn",
   "common/horn",
