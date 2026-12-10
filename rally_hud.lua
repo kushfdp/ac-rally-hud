@@ -7609,15 +7609,18 @@ local function drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
     end
     for i = 1, totalCars - 1 do
       local c = ac.getCar(i)
-      local dName = ac.getDriverName and ac.getDriverName(i) or ""
-      if c and c.isConnected and dName ~= "" and string.lower(dName) ~= myLow then
+      local rawName = (ac.getDriverName and ac.getDriverName(i)) or ""
+      local dName = string.gsub(rawName, "^%s*(.-)%s*$", "%1")
+      local dLow = string.lower(dName)
+      local slotConnected = c and (c.isConnected or c.isActive or (dName ~= "" and dLow ~= "driver" and allServerDrivers[dLow] ~= nil))
+      if slotConnected and dName ~= "" and dLow ~= myLow then
         onlineCount = onlineCount + 1
         local cid = (ac.getCarID and ac.getCarID(i)) or ""
         local inPit = (c.isInPit or c.isInPitlane) and true or false
         local spd = c.speedKmh or 0
         local stTxt = inPit and "IN PITS" or ((spd > 12) and "ON STAGE" or "STAGED")
         local stCol = inPit and t.textMuted or ((spd > 12) and t.gainText or t.accent)
-        rosterMap[string.lower(dName)] = {
+        rosterMap[dLow] = {
           name = dName, carId = cid, carName = getCarLabel(cid),
           isOnline = true, status = stTxt, statusCol = stCol,
           isFriend = isFriendDriver(dName)
