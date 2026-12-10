@@ -9077,6 +9077,8 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
         navigateToPage("hud")
       elseif activePage == "applet" then
         navigateToPage("apps")
+      elseif activePage == "firmware" then
+        navigateToPage("options")
       else
         navigateToPage("menu")
       end
