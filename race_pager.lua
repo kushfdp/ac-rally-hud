@@ -131,18 +131,26 @@ function UTIL.fontStr(basePx)
 end
 
 function UTIL.measure(str, basePx)
-  local f = UTIL.fontStr(basePx)
-  ui.pushDWriteFont(f)
-  local sz = ui.measureDWriteText(str or "")
-  ui.popDWriteFont()
-  return sz
+  local s = str or ""
+  if ui.pushDWriteFont and ui.measureText then
+    ui.pushDWriteFont(UTIL.fontStr(basePx))
+    local sz = ui.measureText(s)
+    ui.popDWriteFont()
+    return sz
+  end
+  local px = math.max(9, math.floor((basePx or 12) * (STORE.uiScale or 1.0) + 0.5))
+  return vec2(#s * (px * 0.6), px)
 end
 
 function UTIL.drawTxt(pos, str, col, basePx)
-  local f = UTIL.fontStr(basePx)
-  ui.pushDWriteFont(f)
-  ui.dwriteDrawText(str or "", pos, col)
-  ui.popDWriteFont()
+  local s = str or ""
+  if ui.pushDWriteFont and ui.dwriteDrawText then
+    ui.pushDWriteFont(UTIL.fontStr(basePx))
+    ui.dwriteDrawText(s, pos, col)
+    ui.popDWriteFont()
+  else
+    ui.drawText(s, pos, col)
+  end
 end
 
 -- [03E] Palette Resolver (100% Standalone Handset vs Optional [RACE] HUD Theme Sync)
