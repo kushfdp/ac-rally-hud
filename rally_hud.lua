@@ -2280,9 +2280,8 @@ THEME_RENDERERS.wrc_dark = {
       local fc = info.forecast
       ui.textColored(string.format("OUTLOOK (~%dm): %s (%d%%)  |  ALT: %s (%d%%)", fc.etaMins, weatherLabel(nextId), fc.predictedProb, weatherLabel(fc.runnerUpId), fc.runnerUpProb), t.textPrimary)
     end
-    if drawBtn(vec2(x0, wy + 104), vec2(w, 26), "< BACK TO COMMAND DECK", true, "small") then navigateToPage("menu") end
     popFontStyle()
-    maxScrollY = math.max(0, (wy + 142 - y0) - h)
+    return (wy + 100 - y0), "< BACK TO COMMAND DECK"
   end,
   optionsPage = function(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, smallLineH, gap, t) end,
   helpBanner = function(sx, sy, sw, hInfo, t)
@@ -8150,8 +8149,17 @@ local function drawTrackInfoPage(winSize, viewTop, viewBot, viewH, btnH, smallLi
   local tr = getActiveThemeRenderer()
   if isThemeFxEnabled() and tr and tr.trackInfoPage then
     local sbPad = (maxScrollY > 0) and 8 or 0
+    local sx, sy, sw = winPos.x + 12, viewTop - scrollY, winWidth - 24 - sbPad
     ui.pushClipRect(vec2(winPos.x + 2, viewTop), vec2(winPos.x + winSize.x - 2, viewBot), true)
-    tr.trackInfoPage(vec2(winPos.x + 12, viewTop - scrollY), vec2(winWidth - 24 - sbPad, viewH), info, t)
+    local usedH, backLbl = tr.trackInfoPage(vec2(sx, sy), vec2(sw, viewH), info, t)
+    if usedH then
+      local backY = sy + usedH + gap
+      if drawBtn(vec2(sx, backY), vec2(sw, btnH), backLbl or "< Back to [RACE] MENU", true, "main") then
+        navigateToPage("menu")
+      end
+      local totalH = (backY + btnH + 8 + scrollY) - viewTop
+      maxScrollY = math.max(0, totalH - viewH)
+    end
     ui.popClipRect()
     scrollY = animState.drawScrollbar("main", winPos.x + winSize.x - 7, viewTop, viewBot, scrollY, maxScrollY, viewH + maxScrollY, t)
     drawPageChrome(winSize, t)
