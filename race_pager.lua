@@ -595,6 +595,7 @@ function SKELETON.render(ctx, skin)
       SKELETON.drawKeypad(x0, y0, w, ky, kh, pal, ctx)
     end
   end
+end
 
 -- === 05. HANDSET OS & CHASSIS SKINS (THEME HOOKS) ===========================
 local SKINS = {}
