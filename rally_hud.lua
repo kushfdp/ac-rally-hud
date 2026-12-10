@@ -9578,7 +9578,7 @@ if #currentList == 0 then
     drawLicenseViewerWindow()
     drawAppPopoutWindow(frameDt)
     drawPfpZoomModal()
-    return
+end
 
 
 
