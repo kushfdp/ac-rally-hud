@@ -2963,10 +2963,7 @@ THEME_RENDERERS.alpine = {
     if drawBtn(vec2(x0 + w - sideW, navY), vec2(sideW, 24), "NEXT >>", false, "small") then
       appLoaderState.alpineIdx = (selIdx % total) + 1
     end
-    if drawBtn(vec2(x0, y0 + h - 24), vec2(w, 22), "< EJECT TO SOURCE MENU", false, "small") then
-      navigateToPage("menu")
-    end
-    maxScrollY = 0
+    return (navY + 26 - y0), "< EJECT TO SOURCE MENU"
   end,
   trackInfoPage = function(pos, sz, info, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
@@ -3040,9 +3037,8 @@ THEME_RENDERERS.alpine = {
       local fc = info.forecast
       ui.textColored(string.format("OUTLOOK (~%dm): %s (%d%%)  |  ALT: %s (%d%%)", fc.etaMins, weatherLabel(nextId), fc.predictedProb, weatherLabel(fc.runnerUpId), fc.runnerUpProb), t.textPrimary)
     end
-    if drawBtn(vec2(x0, wy + 104), vec2(w, 26), "< BACK TO SOURCE MENU", true, "small") then navigateToPage("menu") end
     popFontStyle()
-    maxScrollY = math.max(0, (wy + 142 - y0) - h)
+    return (wy + 98 - y0), "< BACK TO SOURCE MENU"
   end,
   optionsPage = function(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, smallLineH, gap, t)
     local alpAmb = rgbm(1.00, 0.62, 0.14, 1.0)
@@ -3490,8 +3486,7 @@ THEME_RENDERERS.motec = {
       curY = curY + itemH + 6
     end
 
-    if drawBtn(vec2(x0, curY + 2), vec2(w, 26), "[F1] RETURN TO ECU DIRECTORY", true, "small") then navigateToPage("menu") end
-    maxScrollY = math.max(0, (curY + 46 - y0) - h)
+    return (curY - y0), "[F1] RETURN TO ECU DIRECTORY"
   end,
   trackInfoPage = function(pos, sz, info, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
@@ -3527,9 +3522,8 @@ THEME_RENDERERS.motec = {
       ui.setCursor(vec2(bx1 + 10, ry + 5)); ui.textColored(r.val, t.titleText)
     end
     local btnY = math.max(y0 + 206, y0 + h - 28)
-    if drawBtn(vec2(x0, btnY), vec2(w, 26), "[F1] RETURN TO ECU DIRECTORY", true, "small") then navigateToPage("menu") end
     popFontStyle()
-    maxScrollY = math.max(0, (btnY + 38 - y0) - h)
+    return 202, "[F1] RETURN TO ECU DIRECTORY"
   end,
   helpBanner = function(sx, sy, sw, hInfo, t)
     local h, darkInk, lcdDim = 122, rgbm(0.04, 0.07, 0.02, 1.0), rgbm(0.16, 0.26, 0.08, 0.85)
@@ -3865,8 +3859,7 @@ THEME_RENDERERS.hks = {
       curY = curY + itemH + 6
     end
 
-    if drawBtn(vec2(x0, curY + 2), vec2(w, 26), "< EXIT TO OSD CHANNELS", true, "small") then navigateToPage("menu") end
-    maxScrollY = math.max(0, (curY + 46 - y0) - h)
+    return (curY - y0), "< EXIT TO OSD CHANNELS"
   end,
   trackInfoPage = function(pos, sz, info, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
@@ -3955,9 +3948,8 @@ THEME_RENDERERS.hks = {
       local fc = info.forecast
       ui.textColored(string.format("OUTLOOK (~%dm): %s (%d%%)  |  ALT: %s (%d%%)", fc.etaMins, weatherLabel(nextId), fc.predictedProb, weatherLabel(fc.runnerUpId), fc.runnerUpProb), t.textPrimary)
     end
-    if drawBtn(vec2(x0, wy + 104), vec2(w, 26), "< EXIT TO OSD CHANNELS", true, "small") then navigateToPage("menu") end
     popFontStyle()
-    maxScrollY = math.max(0, (wy + 142 - y0) - h)
+    return (wy + 98 - y0), "< EXIT TO OSD CHANNELS"
   end,
   helpBanner = function(sx, sy, sw, hInfo, t)
     local h, hksMag, hksCyn, hksLime = 122, rgbm(0.92, 0.18, 0.52, 1.0), rgbm(0.16, 0.90, 0.96, 1.0), rgbm(0.74, 0.96, 0.20, 1.0)
@@ -4266,8 +4258,7 @@ THEME_RENDERERS.defi = {
       curY = curY + itemH + 6
     end
 
-    if drawBtn(vec2(x0, curY + 2), vec2(w, 26), "< RETURN TO BUS NODES", true, "small") then navigateToPage("menu") end
-    maxScrollY = math.max(0, (curY + 46 - y0) - h)
+    return (curY - y0), "< RETURN TO BUS NODES"
   end,
   trackInfoPage = function(pos, sz, info, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
@@ -4340,9 +4331,8 @@ THEME_RENDERERS.defi = {
       local fc = info.forecast
       ui.textColored(string.format("OUTLOOK (~%dm): %s (%d%%)  |  ALT: %s (%d%%)", fc.etaMins, weatherLabel(nextId), fc.predictedProb, weatherLabel(fc.runnerUpId), fc.runnerUpProb), t.textPrimary)
     end
-    if drawBtn(vec2(x0, wy + 104), vec2(w, 26), "< RETURN TO BUS NODES", true, "small") then navigateToPage("menu") end
     popFontStyle()
-    maxScrollY = math.max(0, (wy + 142 - y0) - h)
+    return (wy + 98 - y0), "< RETURN TO BUS NODES"
   end,
   helpBanner = function(sx, sy, sw, hInfo, t)
     local h = 122
@@ -4690,8 +4680,8 @@ THEME_RENDERERS.apexi = {
     end
 
     local endY = startY + math.ceil(#registry / 2) * (cardH + 6)
-    if drawBtn(vec2(x0, endY + 2), vec2(w, 24), "< EXIT RSM-GP MENU", true, "small") then navigateToPage("menu") end
-    maxScrollY = math.max(0, (endY + 44 - y0) - h)
+    local endY = startY + math.ceil(#registry / 2) * (cardH + 6)
+    return (endY - y0), "< EXIT RSM-GP MENU"
   end,
   trackInfoPage = function(pos, sz, info, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
@@ -4778,9 +4768,8 @@ THEME_RENDERERS.apexi = {
       local fc = info.forecast
       ui.textColored(string.format("OUTLOOK (~%dm): %s (%d%%)  |  ALT: %s (%d%%)", fc.etaMins, weatherLabel(nextId), fc.predictedProb, weatherLabel(fc.runnerUpId), fc.runnerUpProb), t.textPrimary)
     end
-    if drawBtn(vec2(x0, wy + 104), vec2(w, 26), "< EXIT RSM-GP MENU", true, "small") then navigateToPage("menu") end
     popFontStyle()
-    maxScrollY = math.max(0, (wy + 142 - y0) - h)
+    return (wy + 98 - y0), "< EXIT RSM-GP MENU"
   end,
   helpBanner = function(sx, sy, sw, hInfo, t)
     local h = 122
@@ -5189,8 +5178,7 @@ THEME_RENDERERS.trip = {
       curY = curY + itemH + 6
     end
 
-    if drawBtn(vec2(x0, curY + 2), vec2(w, 26), "< BACK TO CO-DRIVER DECK", true, "small") then navigateToPage("menu") end
-    maxScrollY = math.max(0, (curY + 46 - y0) - h)
+    return (curY - y0), "< BACK TO CO-DRIVER DECK"
   end,
   trackInfoPage = function(pos, sz, info, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
@@ -5272,9 +5260,8 @@ THEME_RENDERERS.trip = {
       local fc = info.forecast
       ui.textColored(string.format("OUTLOOK (~%dm): %s (%d%%)  |  ALT: %s (%d%%)", fc.etaMins, weatherLabel(nextId), fc.predictedProb, weatherLabel(fc.runnerUpId), fc.runnerUpProb), t.textPrimary)
     end
-    if drawBtn(vec2(x0, wy + 102), vec2(w, 26), "< BACK TO CO-DRIVER DECK", true, "small") then navigateToPage("menu") end
     popFontStyle()
-    maxScrollY = math.max(0, (wy + 140 - y0) - h)
+    return (wy + 96 - y0), "< BACK TO CO-DRIVER DECK"
   end,
   helpBanner = function(sx, sy, sw, hInfo, t)
     local h, stGlow = 122, rgbm(1.00, 0.78, 0.30, 1.0)
@@ -5792,16 +5779,8 @@ THEME_RENDERERS.sony = {
       end
     end
 
-    local botY = y0 + h - 22
-    ui.drawLine(vec2(x0 + 6, botY - 4), vec2(x0 + w - 6, botY - 4), t.btnBorder, 1.0)
-    pushFontStyle("small")
-    ui.setCursor(vec2(x0 + 12, botY))
-    ui.textColored("[X] Boot Module     [O] Back to BIOS", t.textMuted)
-    if drawBtn(vec2(x0 + w - 94, botY - 2), vec2(88, 20), "[O] Back", false, "small") then
-      navigateToPage("menu")
-    end
-    popFontStyle()
-    maxScrollY = 0
+    local listEnd = y0 + 10 + (#registry * rowStep)
+    return math.max(listEnd - y0, h - 38), "[O] Back to BIOS Browser"
   end,
   trackInfoPage = function(pos, sz, info, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
@@ -5909,9 +5888,8 @@ THEME_RENDERERS.sony = {
       local fc = info.forecast
       ui.textColored(string.format("OUTLOOK (~%dm): %s (%d%%)  |  ALT: %s (%d%%)", fc.etaMins, weatherLabel(nextId), fc.predictedProb, weatherLabel(fc.runnerUpId), fc.runnerUpProb), t.textPrimary)
     end
-    if drawBtn(vec2(x0, wy + 104), vec2(w, 26), "[O] Back to BIOS Browser", true, "small") then navigateToPage("menu") end
     popFontStyle()
-    maxScrollY = math.max(0, (wy + 142 - y0) - h)
+    return (wy + 98 - y0), "[O] Back to BIOS Browser"
   end,
   optionsBounds = function(wPos, wSz, vTop, vBot, vH, t)
     local x0, y0, w = wPos.x + 12, vTop + 2, wSz.x - 24
