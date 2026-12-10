@@ -2195,7 +2195,7 @@ THEME_RENDERERS.wrc_dark = {
     end
 
     if drawBtn(vec2(x0, curY + 2), vec2(w, 26), "< BACK TO COMMAND DECK", true, "small") then navigateToPage("menu") end
-    maxScrollY = math.max(0, (curY + 34 - y0) - h)
+    maxScrollY = math.max(0, (curY + 46 - y0) - h)
   end,
   trackInfoPage = function(pos, sz, info, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
@@ -2282,7 +2282,7 @@ THEME_RENDERERS.wrc_dark = {
     end
     if drawBtn(vec2(x0, wy + 104), vec2(w, 26), "< BACK TO COMMAND DECK", true, "small") then navigateToPage("menu") end
     popFontStyle()
-    maxScrollY = 0
+    maxScrollY = math.max(0, (wy + 142 - y0) - h)
   end,
   optionsPage = function(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, smallLineH, gap, t) end,
   helpBanner = function(sx, sy, sw, hInfo, t)
@@ -3044,7 +3044,7 @@ THEME_RENDERERS.alpine = {
     end
     if drawBtn(vec2(x0, wy + 104), vec2(w, 26), "< BACK TO SOURCE MENU", true, "small") then navigateToPage("menu") end
     popFontStyle()
-    maxScrollY = 0
+    maxScrollY = math.max(0, (wy + 142 - y0) - h)
   end,
   optionsPage = function(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, smallLineH, gap, t)
     local alpAmb = rgbm(1.00, 0.62, 0.14, 1.0)
@@ -3493,7 +3493,7 @@ THEME_RENDERERS.motec = {
     end
 
     if drawBtn(vec2(x0, curY + 2), vec2(w, 26), "[F1] RETURN TO ECU DIRECTORY", true, "small") then navigateToPage("menu") end
-    maxScrollY = math.max(0, (curY + 34 - y0) - h)
+    maxScrollY = math.max(0, (curY + 46 - y0) - h)
   end,
   trackInfoPage = function(pos, sz, info, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
@@ -3528,9 +3528,10 @@ THEME_RENDERERS.motec = {
       ui.drawRectFilled(vec2(bx0 + 1, ry + 7), vec2(bx0 + 1 + math.floor((bx1 - bx0 - 2) * r.pct), ry + 15), t.accent, 0)
       ui.setCursor(vec2(bx1 + 10, ry + 5)); ui.textColored(r.val, t.titleText)
     end
-    if drawBtn(vec2(x0, y0 + h - 28), vec2(w, 26), "[F1] RETURN TO ECU DIRECTORY", true, "small") then navigateToPage("menu") end
+    local btnY = math.max(y0 + 206, y0 + h - 28)
+    if drawBtn(vec2(x0, btnY), vec2(w, 26), "[F1] RETURN TO ECU DIRECTORY", true, "small") then navigateToPage("menu") end
     popFontStyle()
-    maxScrollY = 0
+    maxScrollY = math.max(0, (btnY + 38 - y0) - h)
   end,
   helpBanner = function(sx, sy, sw, hInfo, t)
     local h, darkInk, lcdDim = 122, rgbm(0.04, 0.07, 0.02, 1.0), rgbm(0.16, 0.26, 0.08, 0.85)
@@ -3867,7 +3868,7 @@ THEME_RENDERERS.hks = {
     end
 
     if drawBtn(vec2(x0, curY + 2), vec2(w, 26), "< EXIT TO OSD CHANNELS", true, "small") then navigateToPage("menu") end
-    maxScrollY = math.max(0, (curY + 34 - y0) - h)
+    maxScrollY = math.max(0, (curY + 46 - y0) - h)
   end,
   trackInfoPage = function(pos, sz, info, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
@@ -3958,7 +3959,7 @@ THEME_RENDERERS.hks = {
     end
     if drawBtn(vec2(x0, wy + 104), vec2(w, 26), "< EXIT TO OSD CHANNELS", true, "small") then navigateToPage("menu") end
     popFontStyle()
-    maxScrollY = 0
+    maxScrollY = math.max(0, (wy + 142 - y0) - h)
   end,
   helpBanner = function(sx, sy, sw, hInfo, t)
     local h, hksMag, hksCyn, hksLime = 122, rgbm(0.92, 0.18, 0.52, 1.0), rgbm(0.16, 0.90, 0.96, 1.0), rgbm(0.74, 0.96, 0.20, 1.0)
@@ -4268,7 +4269,7 @@ THEME_RENDERERS.defi = {
     end
 
     if drawBtn(vec2(x0, curY + 2), vec2(w, 26), "< RETURN TO BUS NODES", true, "small") then navigateToPage("menu") end
-    maxScrollY = math.max(0, (curY + 34 - y0) - h)
+    maxScrollY = math.max(0, (curY + 46 - y0) - h)
   end,
   trackInfoPage = function(pos, sz, info, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
@@ -4343,7 +4344,7 @@ THEME_RENDERERS.defi = {
     end
     if drawBtn(vec2(x0, wy + 104), vec2(w, 26), "< RETURN TO BUS NODES", true, "small") then navigateToPage("menu") end
     popFontStyle()
-    maxScrollY = 0
+    maxScrollY = math.max(0, (wy + 142 - y0) - h)
   end,
   helpBanner = function(sx, sy, sw, hInfo, t)
     local h = 122
@@ -4692,7 +4693,7 @@ THEME_RENDERERS.apexi = {
 
     local endY = startY + math.ceil(#registry / 2) * (cardH + 6)
     if drawBtn(vec2(x0, endY + 2), vec2(w, 24), "< EXIT RSM-GP MENU", true, "small") then navigateToPage("menu") end
-    maxScrollY = math.max(0, (endY + 32 - y0) - h)
+    maxScrollY = math.max(0, (endY + 44 - y0) - h)
   end,
   trackInfoPage = function(pos, sz, info, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
@@ -4781,7 +4782,7 @@ THEME_RENDERERS.apexi = {
     end
     if drawBtn(vec2(x0, wy + 104), vec2(w, 26), "< EXIT RSM-GP MENU", true, "small") then navigateToPage("menu") end
     popFontStyle()
-    maxScrollY = 0
+    maxScrollY = math.max(0, (wy + 142 - y0) - h)
   end,
   helpBanner = function(sx, sy, sw, hInfo, t)
     local h = 122
@@ -5191,7 +5192,7 @@ THEME_RENDERERS.trip = {
     end
 
     if drawBtn(vec2(x0, curY + 2), vec2(w, 26), "< BACK TO CO-DRIVER DECK", true, "small") then navigateToPage("menu") end
-    maxScrollY = math.max(0, (curY + 34 - y0) - h)
+    maxScrollY = math.max(0, (curY + 46 - y0) - h)
   end,
   trackInfoPage = function(pos, sz, info, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
@@ -5275,7 +5276,7 @@ THEME_RENDERERS.trip = {
     end
     if drawBtn(vec2(x0, wy + 102), vec2(w, 26), "< BACK TO CO-DRIVER DECK", true, "small") then navigateToPage("menu") end
     popFontStyle()
-    maxScrollY = 0
+    maxScrollY = math.max(0, (wy + 140 - y0) - h)
   end,
   helpBanner = function(sx, sy, sw, hInfo, t)
     local h, stGlow = 122, rgbm(1.00, 0.78, 0.30, 1.0)
@@ -5912,7 +5913,7 @@ THEME_RENDERERS.sony = {
     end
     if drawBtn(vec2(x0, wy + 104), vec2(w, 26), "[O] Back to BIOS Browser", true, "small") then navigateToPage("menu") end
     popFontStyle()
-    maxScrollY = 0
+    maxScrollY = math.max(0, (wy + 142 - y0) - h)
   end,
   optionsBounds = function(wPos, wSz, vTop, vBot, vH, t)
     local x0, y0, w = wPos.x + 12, vTop + 2, wSz.x - 24
@@ -8133,15 +8134,9 @@ local function getTrackBriefingData()
     forecast = weatherForecastState
   }
 end
+
 local function drawTrackInfoPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
   local info = getTrackBriefingData()
-  local tr = getActiveThemeRenderer()
-  if isThemeFxEnabled() and tr and tr.trackInfoPage then
-    tr.trackInfoPage(vec2(winPos.x + 12, viewTop), vec2(winWidth - 24, viewH), info, t)
-    drawPageChrome(winSize, t)
-    return
-  end
-
   local inView = isHovered(winPos.x, viewTop, winSize.x, viewH)
   if inView and maxScrollY > 0 and ui.mouseWheel then
     local mw = ui.mouseWheel()
@@ -8152,12 +8147,22 @@ local function drawTrackInfoPage(winSize, viewTop, viewBot, viewH, btnH, smallLi
   end
   scrollY = math.max(0, math.min(maxScrollY, scrollY))
 
+  local tr = getActiveThemeRenderer()
+  if isThemeFxEnabled() and tr and tr.trackInfoPage then
+    local sbPad = (maxScrollY > 0) and 8 or 0
+    ui.pushClipRect(vec2(winPos.x + 2, viewTop), vec2(winPos.x + winSize.x - 2, viewBot), true)
+    tr.trackInfoPage(vec2(winPos.x + 12, viewTop - scrollY), vec2(winWidth - 24 - sbPad, viewH), info, t)
+    ui.popClipRect()
+    scrollY = animState.drawScrollbar("main", winPos.x + winSize.x - 7, viewTop, viewBot, scrollY, maxScrollY, viewH + maxScrollY, t)
+    drawPageChrome(winSize, t)
+    return
+  end
+
   local sbPad = (maxScrollY > 0) and 8 or 0
   local sx, sy, sw = winPos.x + 12, viewTop + 2 - scrollY, winWidth - 24 - sbPad
   local barRad = math.max(0, t.radius - 2)
   local smallBtnH = math.max(22, math.ceil(smallLineH) + 8)
   local lineStep = math.ceil(smallLineH) + 4
-
   ui.pushClipRect(vec2(winPos.x + 2, viewTop), vec2(winPos.x + winSize.x - 2, viewBot), true)
 
   -- 1. STAGE SURFACE & CONDITIONS CARD
