@@ -8655,12 +8655,14 @@ local function drawFirmwarePage(winSize, viewTop, viewBot, viewH, btnH, smallBtn
     if isCur then
       ui.drawRectFilled(bPos, bPos + vec2(actBtnW, 24), fTh.accentSoft, cRad)
       ui.drawRect(bPos, bPos + vec2(actBtnW, 24), fTh.accent, cRad, 1.0)
-      local instLbl = "[INSTALLED]"
-      ui.setCursor(vec2(bPos.x + math.floor((actBtnW - ui.measureText(instLbl).x) * 0.5), bPos.y + 5))
-      ui.textColored(instLbl, fTh.accent)
+      local instM = ui.measureText("[INSTALLED]")
+      ui.setCursor(vec2(bPos.x + math.floor((actBtnW - instM.x) * 0.5), bPos.y + math.floor((24 - instM.y) * 0.5)))
+      ui.textColored("[INSTALLED]", fTh.accent)
     else
       local btnLbl = isDl and "Flash Firmware" or "Download Firmware"
-      if drawBtn(bPos, vec2(actBtnW, 24), btnLbl, not isDl, "small") then
+      local btnTxtW = ui.measureText(btnLbl).x
+      local padSpaces = math.max(0, math.floor(((actBtnW - 16 - btnTxtW) * 0.5) / math.max(1, ui.measureText(" ").x)))
+      if drawBtn(bPos, vec2(actBtnW, 24), string.rep(" ", padSpaces) .. btnLbl, not isDl, "small") then
         startFirmwareFlash(tid)
       end
     end
