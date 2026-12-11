@@ -1086,53 +1086,115 @@ SKINS.nokia_3320 = {
 SKINS.se_k800i = {
   name = "Sony Ericsson K800i",
   palette = {
-    chassisBg     = rgbm(0.11, 0.11, 0.13, 0.98),
-    chassisBorder = rgbm(0.56, 0.58, 0.62, 0.95),
-    accent        = rgbm(0.88, 0.42, 0.10, 1.00),
-    titleText     = rgbm(0.92, 0.93, 0.95, 1.00),
-    lcdBg         = rgbm(0.07, 0.11, 0.18, 0.98),
-    lcdFlash      = rgbm(0.16, 0.25, 0.38, 0.99),
-    lcdBorder     = rgbm(0.45, 0.48, 0.54, 0.95),
-    lcdInk        = rgbm(0.95, 0.97, 1.00, 1.00),
-    lcdInkDim     = rgbm(0.55, 0.68, 0.86, 0.92)
+    chassisBg     = rgbm(0.09, 0.095, 0.11, 0.99),
+    chassisBorder = rgbm(0.03, 0.035, 0.045, 1.00),
+    accent        = rgbm(0.90, 0.44, 0.10, 1.00),
+    titleText     = rgbm(0.94, 0.95, 0.97, 1.00),
+    lcdBg         = rgbm(0.06, 0.10, 0.17, 0.99),
+    lcdFlash      = rgbm(0.15, 0.24, 0.38, 1.00),
+    lcdBorder     = rgbm(0.04, 0.05, 0.07, 1.00),
+    lcdInk        = rgbm(0.96, 0.98, 1.00, 1.00),
+    lcdInkDim     = rgbm(0.58, 0.72, 0.90, 0.94)
   },
   metrics = {
     miniW   = 236,
     miniH   = 74,
     miniLcd = { x = 14, y = 26, w = 208, h = 40 },
-    fullW   = 236,
-    fullH   = 376,
-    fullLcd = { x = 16, y = 32, w = 204, h = 154 },
-    keypadY = 196,
-    keypadH = 168
+    fullW   = 216,
+    fullH   = 468,
+    fullLcd = { x = 25, y = 58, w = 166, h = 194 },
+    keypadY = 274,
+    navH    = 58,
+    keypadH = 182
   },
 
   drawChassis = function(x0, y0, w, h, pal)
-    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + w, y0 + h), pal.chassisBg, UTIL.sc(10))
-    ui.drawRect(vec2(x0, y0), vec2(x0 + w, y0 + h), pal.chassisBorder, UTIL.sc(10), 1.6)
-    ui.drawRectFilled(vec2(x0 + 2, y0 + 2), vec2(x0 + w - 2, y0 + UTIL.sc(24)), rgbm(0.24, 0.25, 0.28, 0.98), UTIL.sc(8))
-    ui.drawCircleFilled(vec2(x0 + UTIL.sc(13), y0 + UTIL.sc(13)), UTIL.sc(4.5), rgbm(0.20, 0.85, 0.38, 1.00), 12)
-    UTIL.drawTxt(vec2(x0 + UTIL.sc(23), y0 + UTIL.sc(6)), "Sony Ericsson", pal.titleText, 11)
+    local midX = x0 + w * 0.5
+    local rimDark = rgbm(0.02, 0.025, 0.035, 0.99)
+    local silvTop = rgbm(0.84, 0.86, 0.90, 1.00)
+    local silvMid = rgbm(0.68, 0.71, 0.76, 1.00)
+    local bezGray = rgbm(0.36, 0.38, 0.42, 1.00)
+    local bezHi   = rgbm(0.52, 0.55, 0.60, 1.00)
 
+    if not STATE.expanded then
+      ui.drawRectFilled(vec2(x0 - 1.5, y0 - 1.5), vec2(x0 + w + 1.5, y0 + h + 1.5), rimDark, UTIL.sc(8))
+      ui.drawRectFilled(vec2(x0, y0), vec2(x0 + w, y0 + h), pal.chassisBg, UTIL.sc(7))
+      ui.drawRectFilled(vec2(x0 + 2, y0), vec2(x0 + w - 2, y0 + UTIL.sc(3)), silvMid, UTIL.sc(2))
+      UTIL.drawTxt(vec2(x0 + UTIL.sc(14), y0 + UTIL.sc(6)), "Sony Ericsson", pal.titleText, 11)
+    else
+      local rMon = UTIL.sc(7)
+      -- 1. Monolithic brushed-black architectural body
+      ui.drawRectFilled(vec2(x0 - 1.5, y0 - 1.5), vec2(x0 + w + 1.5, y0 + h + 1.5), rimDark, rMon + 1)
+      ui.drawRectFilled(vec2(x0, y0), vec2(x0 + w, y0 + h), pal.chassisBg, rMon)
+
+      -- 2. Thin flat metallic silver top & bottom caps + full-height vertical side pinstripes
+      ui.drawRectFilled(vec2(x0 + UTIL.sc(4), y0), vec2(x0 + w - UTIL.sc(4), y0 + UTIL.sc(3.5)), silvTop, UTIL.sc(1.5))
+      ui.drawRectFilled(vec2(x0 + UTIL.sc(4), y0 + h - UTIL.sc(3.5)), vec2(x0 + w - UTIL.sc(4), y0 + h), silvMid, UTIL.sc(1.5))
+      ui.drawRectFilled(vec2(x0 + UTIL.sc(1.5), y0 + UTIL.sc(5)), vec2(x0 + UTIL.sc(3.5), y0 + h - UTIL.sc(5)), silvMid, 0)
+      ui.drawRectFilled(vec2(x0 + w - UTIL.sc(3.5), y0 + UTIL.sc(5)), vec2(x0 + w - UTIL.sc(1.5), y0 + h - UTIL.sc(5)), silvMid, 0)
+
+      -- 3. Top Earpiece & Front Video-Call Camera Stadium Bar
+      local barW, barH = UTIL.sc(92), UTIL.sc(14)
+      local barX, barY = midX - barW * 0.5, y0 + UTIL.sc(11)
+      ui.drawRectFilled(vec2(barX, barY), vec2(barX + barW, barY + barH), bezGray, barH * 0.5)
+      ui.drawRect(vec2(barX, barY), vec2(barX + barW, barY + barH), silvMid, barH * 0.5, 1.0)
+      -- Left 2/3 perforated speaker mesh (2 rows of micro dots)
+      for r = 0, 1 do
+        for c = 0, 8 do
+          local dx = barX + UTIL.sc(10) + c * UTIL.sc(5.2)
+          local dy = barY + UTIL.sc(4.8) + r * UTIL.sc(4.4)
+          ui.drawCircleFilled(vec2(dx, dy), UTIL.sc(1.0), rimDark, 6)
+        end
+      end
+      -- Right 1/3 front video-call camera lens with dark ring
+      local camX = barX + barW - UTIL.sc(13)
+      local camY = barY + barH * 0.5
+      ui.drawCircleFilled(vec2(camX, camY), UTIL.sc(5.2), rimDark, 14)
+      ui.drawCircleFilled(vec2(camX, camY), UTIL.sc(2.6), rgbm(0.14, 0.24, 0.42, 1.00), 12)
+      ui.drawCircleFilled(vec2(camX - 0.8, camY - 0.8), UTIL.sc(0.9), silvTop, 8)
+
+      -- 4. Continuous Medium-Gray Metallic Screen Surround Bezel
+      local bL, bR = x0 + UTIL.sc(10), x0 + w - UTIL.sc(10)
+      local bT, bB = y0 + UTIL.sc(34), y0 + UTIL.sc(272)
+      ui.drawRectFilled(vec2(bL, bT), vec2(bR, bB), bezGray, UTIL.sc(6))
+      ui.drawRect(vec2(bL, bT), vec2(bR, bB), bezHi, UTIL.sc(6), 1.0)
+
+      -- Upper bezel wordmark: Sony Ericsson
+      local seM = UTIL.measure("Sony Ericsson", 11)
+      UTIL.drawTxt(vec2(midX - seM.x * 0.5, bT + UTIL.sc(5)), "Sony Ericsson", silvTop, 11)
+
+      -- Lower bezel wordmark: Cyber-shot
+      local csM = UTIL.measure("Cyber-shot", 10)
+      UTIL.drawTxt(vec2(midX - csM.x * 0.5, bB - UTIL.sc(15)), "Cyber-shot", silvTop, 10)
+
+      -- Sharp-cornered thin black inner LCD frame
+      local lx, ly = x0 + UTIL.sc(25), y0 + UTIL.sc(58)
+      local lw, lh = UTIL.sc(166), UTIL.sc(194)
+      ui.drawRectFilled(vec2(lx - 2, ly - 2), vec2(lx + lw + 2, ly + lh + 2), rimDark, 0)
+    end
+
+    -- Minimalist top-right window controls
     local expLbl = STATE.expanded and "_" or "+"
-    if UTIL.drawKeyBtn(vec2(x0 + w - UTIL.sc(46), y0 + UTIL.sc(5)), vec2(UTIL.sc(18), UTIL.sc(15)), expLbl, pal, 10) then
-      SKELETON.dispatch("TOGGLE_EXPAND")
-    end
-    if UTIL.drawKeyBtn(vec2(x0 + w - UTIL.sc(25), y0 + UTIL.sc(5)), vec2(UTIL.sc(18), UTIL.sc(15)), "X", pal, 10) then
-      STATE.open = false
-      return false
-    end
+    local eHov, eClk = UTIL.zoneHit(x0 + w - UTIL.sc(42), y0 + UTIL.sc(7), UTIL.sc(15), UTIL.sc(14))
+    ui.drawRectFilled(vec2(x0 + w - UTIL.sc(42), y0 + UTIL.sc(7)), vec2(x0 + w - UTIL.sc(27), y0 + UTIL.sc(21)), eHov and silvMid or rimDark, UTIL.sc(3))
+    UTIL.drawTxt(vec2(x0 + w - UTIL.sc(37), y0 + UTIL.sc(6)), expLbl, eHov and rimDark or pal.titleText, 10)
+    if eClk then SKELETON.dispatch("TOGGLE_EXPAND") end
 
-    local g = UTIL.sc(10)
+    local cHov, cClk = UTIL.zoneHit(x0 + w - UTIL.sc(24), y0 + UTIL.sc(7), UTIL.sc(15), UTIL.sc(14))
+    ui.drawRectFilled(vec2(x0 + w - UTIL.sc(24), y0 + UTIL.sc(7)), vec2(x0 + w - UTIL.sc(9), y0 + UTIL.sc(21)), cHov and rgbm(0.85, 0.25, 0.25, 1.0) or rimDark, UTIL.sc(3))
+    UTIL.drawTxt(vec2(x0 + w - UTIL.sc(19), y0 + UTIL.sc(7)), "X", pal.titleText, 10)
+    if cClk then STATE.open = false return false end
+
+    -- Subtle bottom-right resize grip
+    local g = UTIL.sc(8)
     ui.drawTriangleFilled(
-      vec2(x0 + w - 3, y0 + h - 3),
-      vec2(x0 + w - 3 - g, y0 + h - 3),
-      vec2(x0 + w - 3, y0 + h - 3 - g),
-      pal.accent
+      vec2(x0 + w - 5, y0 + h - 5),
+      vec2(x0 + w - 5 - g, y0 + h - 5),
+      vec2(x0 + w - 5, y0 + h - 5 - g),
+      silvMid
     )
     return true
   end,
-
   drawScreen = function(lcdX, lcdY, lcdW, lcdH, pal)
     if not STATE.expanded or STATE.screen ~= "HOME" then
       SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal)
@@ -1140,28 +1202,47 @@ SKINS.se_k800i = {
     end
 
     local bgCol = (STATE.flashTimer > 0) and pal.lcdFlash or pal.lcdBg
-    ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), bgCol, UTIL.sc(2))
-    ui.drawRect(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), pal.lcdBorder, UTIL.sc(2), 1.4)
+    ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), bgCol, 0)
 
-    local pad = UTIL.sc(5)
+    local pad = UTIL.sc(4)
     local ix, iy = lcdX + pad, lcdY + pad
     local iw, ih = lcdW - pad * 2, lcdH - pad * 2
 
-    local activeApp = CFG.MENU_APPS[STATE.menuIdx] or CFG.MENU_APPS[1]
-    ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + UTIL.sc(16)), pal.accent, UTIL.sc(2))
-    UTIL.drawTxt(vec2(ix + 4, iy + 1), activeApp.label, pal.lcdInk, 12)
-    UTIL.drawTxt(vec2(ix + iw - UTIL.measure("K800i", 10).x - 4, iy + 2), "K800i", pal.lcdInk, 10)
+    -- Sony Ericsson 2006 Top Status Strip (Signal bars + 3G + Battery + Clock)
+    for b = 1, 5 do
+      local bh = UTIL.sc(2 + b * 1.5)
+      ui.drawRectFilled(vec2(ix + (b - 1) * UTIL.sc(3), iy + UTIL.sc(10) - bh), vec2(ix + (b - 1) * UTIL.sc(3) + UTIL.sc(2), iy + UTIL.sc(10)), pal.lcdInk, 0)
+    end
+    UTIL.drawTxt(vec2(ix + UTIL.sc(18), iy), "3G", pal.accent, 10)
+    local batX = ix + iw - UTIL.sc(15)
+    ui.drawRect(vec2(batX, iy + UTIL.sc(2)), vec2(batX + UTIL.sc(12), iy + UTIL.sc(9)), pal.lcdInk, 0, 1.0)
+    ui.drawRectFilled(vec2(batX + UTIL.sc(12), iy + UTIL.sc(4)), vec2(batX + UTIL.sc(14), iy + UTIL.sc(7)), pal.lcdInk, 0)
+    ui.drawRectFilled(vec2(batX + 2, iy + UTIL.sc(3.5)), vec2(batX + UTIL.sc(10), iy + UTIL.sc(7.5)), rgbm(0.25, 0.88, 0.42, 1.00), 0)
 
-    local gridY = iy + UTIL.sc(20)
+    -- Active App Title Banner
+    local activeApp = CFG.MENU_APPS[STATE.menuIdx] or CFG.MENU_APPS[1]
+    local hdrY = iy + UTIL.sc(13)
+    ui.drawRectFilled(vec2(ix, hdrY), vec2(ix + iw, hdrY + UTIL.sc(17)), pal.accent, UTIL.sc(2))
+    local tm = UTIL.measure(activeApp.label, 12)
+    UTIL.drawTxt(vec2(ix + (iw - tm.x) * 0.5, hdrY + 1), activeApp.label, pal.lcdInk, 12)
+
+    -- 3x3 Sony Ericsson Icon Matrix
+    local gridY = hdrY + UTIL.sc(21)
     local softH = UTIL.sc(16)
-    local gridH = ih - UTIL.sc(22) - softH
+    local gridH = ih - UTIL.sc(36) - softH
     local gap = UTIL.sc(3)
     local cw = (iw - gap * 2) / 3
     local ch = (gridH - gap * 2) / 3
     local tiles = {
-      { tag = "PHONE",   app = 1 }, { tag = "SMS",     app = 2 }, { tag = "WEB",  app = nil },
-      { tag = "CAM",     app = nil }, { tag = "GAMES", app = 4 }, { tag = "CALC", app = nil },
-      { tag = "OPTIONS", app = 3 }, { tag = "MEDIA",   app = nil }, { tag = "IR",   app = nil }
+      { tag = "PHONE",   app = 1, col = rgbm(0.24, 0.78, 0.42, 1.0) },
+      { tag = "SMS",     app = 2, col = rgbm(0.95, 0.68, 0.18, 1.0) },
+      { tag = "WEB",     app = nil, col = rgbm(0.22, 0.66, 0.98, 1.0) },
+      { tag = "CAM",     app = nil, col = rgbm(0.88, 0.42, 0.10, 1.0) },
+      { tag = "GAMES",   app = 4, col = rgbm(0.76, 0.34, 0.92, 1.0) },
+      { tag = "ORG",     app = nil, col = rgbm(0.32, 0.82, 0.88, 1.0) },
+      { tag = "OPTIONS", app = 3, col = rgbm(0.68, 0.74, 0.84, 1.0) },
+      { tag = "MEDIA",   app = nil, col = rgbm(0.94, 0.30, 0.44, 1.0) },
+      { tag = "IR",      app = nil, col = rgbm(0.45, 0.86, 0.55, 1.0) }
     }
 
     for idx, t in ipairs(tiles) do
@@ -1173,57 +1254,147 @@ SKINS.se_k800i = {
       if hov and t.app then STATE.menuIdx = t.app end
       local sel = (t.app ~= nil and STATE.menuIdx == t.app)
 
-      ui.drawRectFilled(vec2(tx, ty), vec2(tx + cw, ty + ch), sel and pal.accent or rgbm(0.11, 0.17, 0.27, 0.90), UTIL.sc(3))
-      if sel or hov then
-        ui.drawRect(vec2(tx, ty), vec2(tx + cw, ty + ch), pal.lcdInk, UTIL.sc(3), 1.2)
+      ui.drawRectFilled(vec2(tx, ty), vec2(tx + cw, ty + ch), sel and rgbm(0.18, 0.32, 0.54, 0.96) or rgbm(0.09, 0.14, 0.24, 0.90), UTIL.sc(3))
+      if sel then
+        ui.drawRect(vec2(tx, ty), vec2(tx + cw, ty + ch), pal.accent, UTIL.sc(3), 1.4)
       end
-      local m = UTIL.measure(t.tag, 11)
-      UTIL.drawTxt(vec2(tx + (cw - m.x) * 0.5, ty + (ch - m.y) * 0.5), t.tag, sel and pal.lcdInk or pal.lcdInkDim, 11)
+      local icX, icY = tx + cw * 0.5, ty + ch * 0.36
+      ui.drawCircleFilled(vec2(icX, icY), UTIL.sc(6.5), sel and pal.accent or t.col, 14)
+      local m = UTIL.measure(t.tag, 10)
+      UTIL.drawTxt(vec2(tx + (cw - m.x) * 0.5, ty + ch - m.y - 2), t.tag, sel and pal.lcdInk or pal.lcdInkDim, 10)
       if clk then
         if t.app then SKELETON.dispatch("SOFTKEY_L") else UTIL.playChirp() end
       end
     end
 
+    -- Sony Ericsson Bottom Softkey Bar (Left: Select | Right: Back)
     local softY = iy + ih - softH
-    if UTIL.drawKeyBtn(vec2(ix, softY), vec2(UTIL.sc(54), softH), "SELECT", pal, 10) then SKELETON.dispatch("SOFTKEY_L") end
-    if UTIL.drawKeyBtn(vec2(ix + iw - UTIL.sc(54), softY), vec2(UTIL.sc(54), softH), "DOCK", pal, 10) then SKELETON.dispatch("SOFTKEY_R") end
+    ui.drawRectFilled(vec2(ix, softY), vec2(ix + iw, softY + softH), rgbm(0.04, 0.07, 0.13, 0.95), 0)
+    local lHov, lClk = UTIL.zoneHit(ix, softY, UTIL.sc(52), softH)
+    UTIL.drawTxt(vec2(ix + 4, softY + 1), "Select", lHov and pal.accent or pal.lcdInk, 11)
+    if lClk then SKELETON.dispatch("SOFTKEY_L") end
+
+    local rM = UTIL.measure("Back", 11)
+    local rHov, rClk = UTIL.zoneHit(ix + iw - UTIL.sc(52), softY, UTIL.sc(52), softH)
+    UTIL.drawTxt(vec2(ix + iw - rM.x - 4, softY + 1), "Back", rHov and pal.accent or pal.lcdInk, 11)
+    if rClk then SKELETON.dispatch("SOFTKEY_R") end
   end,
+  drawKeypad = function(x0, y0, w, keyY, keyH, pal, navOnly)
+    local midX = x0 + w * 0.5
+    local deckL = x0 + UTIL.sc(10)
+    local deckR = x0 + w - UTIL.sc(10)
+    local deckW = deckR - deckL
+    local silvBtn = rgbm(0.76, 0.79, 0.84, 1.00)
+    local silvHov = rgbm(0.90, 0.93, 0.97, 1.00)
+    local seamCol = rgbm(0.14, 0.16, 0.20, 1.00)
+    local darkInk = rgbm(0.10, 0.12, 0.15, 1.00)
 
-    drawKeypad = function(x0, y0, w, keyY, keyH, pal, navOnly)
-    local pad = UTIL.sc(12)
-    local gap = UTIL.sc(5)
-    local innerW = w - pad * 2
-    local navH = UTIL.sc(48)
-
-    local sideW = (innerW - UTIL.sc(58)) * 0.5
-    if UTIL.drawKeyBtn(vec2(x0 + pad, keyY), vec2(sideW, UTIL.sc(20)), "--", pal, 11) then SKELETON.dispatch("SOFTKEY_L") end
-    if UTIL.drawKeyBtn(vec2(x0 + pad, keyY + UTIL.sc(24)), vec2(sideW, UTIL.sc(20)), "BACK", pal, 10) then SKELETON.dispatch("SOFTKEY_R") end
-
-    local rx = x0 + w - pad - sideW
-    if UTIL.drawKeyBtn(vec2(rx, keyY), vec2(sideW, UTIL.sc(20)), "--", pal, 11) then SKELETON.dispatch("SOFTKEY_R") end
-    if UTIL.drawKeyBtn(vec2(rx, keyY + UTIL.sc(24)), vec2(sideW, UTIL.sc(20)), "C", pal, 10) then SKELETON.dispatch("END") end
-
-    local jx = x0 + (w - UTIL.sc(46)) * 0.5
-    if UTIL.drawKeyBtn(vec2(jx, keyY + UTIL.sc(4)), vec2(UTIL.sc(46), UTIL.sc(38)), "( o )", pal, 12) then
-      SKELETON.dispatch("DPAD_OK")
+    local function drawCell(x, y, cw, ch, lbl, basePx)
+      local hov, clk = UTIL.zoneHit(x, y, cw, ch)
+      ui.drawRectFilled(vec2(x, y), vec2(x + cw, y + ch), hov and silvHov or silvBtn, 0)
+      ui.drawRect(vec2(x, y), vec2(x + cw, y + ch), seamCol, 0, 1.0)
+      if lbl and lbl ~= "" then
+        local m = UTIL.measure(lbl, basePx or 10)
+        UTIL.drawTxt(vec2(x + (cw - m.x) * 0.5, y + (ch - m.y) * 0.5), lbl, darkInk, basePx or 10)
+      end
+      return clk
     end
 
+    -- 1. NAVIGATION & FUNCTION CLUSTER (Brushed-Silver Rectangular Block Directly Touching Screen Bezel)
+    local nH = UTIL.sc(54)
+    local outerStripW = UTIL.sc(22)
+    local circW = UTIL.sc(58)
+    local innerColW = (deckW - outerStripW * 2 - circW) * 0.5
+    local halfH = nH * 0.5
+
+    -- Outer Left Strip: Full-height vertical Internet / Globe key
+    local glX = deckL
+    if drawCell(glX, keyY, outerStripW, nH, "", 10) then UTIL.playChirp() end
+    local gCx, gCy = glX + outerStripW * 0.5, keyY + nH * 0.5
+    ui.drawCircle(vec2(gCx, gCy), UTIL.sc(5.5), darkInk, 14, 1.1)
+    ui.drawLine(vec2(gCx - UTIL.sc(5.5), gCy), vec2(gCx + UTIL.sc(5.5), gCy), darkInk, 1.0)
+    ui.drawLine(vec2(gCx, gCy - UTIL.sc(5.5)), vec2(gCx, gCy + UTIL.sc(5.5)), darkInk, 1.0)
+
+    -- Inner Left Column: Top Left Soft Key (—) + Bottom Back Arrow (<-)
+    local ilX = glX + outerStripW
+    if drawCell(ilX, keyY, innerColW, halfH, "-", 12) then SKELETON.dispatch("SOFTKEY_L") end
+    if drawCell(ilX, keyY + halfH, innerColW, halfH, "<-", 10) then SKELETON.dispatch("SOFTKEY_R") end
+
+    -- Center Column: Circular 5-Way D-Pad Ring + Raised Center Joystick Nub
+    local cX = ilX + innerColW
+    ui.drawRectFilled(vec2(cX, keyY), vec2(cX + circW, keyY + nH), silvBtn, 0)
+    ui.drawRect(vec2(cX, keyY), vec2(cX + circW, keyY + nH), seamCol, 0, 1.0)
+    local dCx, dCy = cX + circW * 0.5, keyY + nH * 0.5
+    local dR = UTIL.sc(24)
+    ui.drawCircleFilled(vec2(dCx, dCy), dR, rgbm(0.82, 0.85, 0.90, 1.00), 24)
+    ui.drawCircle(vec2(dCx, dCy), dR, seamCol, 24, 1.3)
+    -- 4 Diagonal seams dividing Up/Down/Left/Right directional wedges
+    local sIn, sOut = UTIL.sc(9), dR - 1
+    for _, ang in ipairs({ math.pi * 0.25, math.pi * 0.75, -math.pi * 0.25, -math.pi * 0.75 }) do
+      ui.drawLine(
+        vec2(dCx + math.cos(ang) * sIn, dCy + math.sin(ang) * sIn),
+        vec2(dCx + math.cos(ang) * sOut, dCy + math.sin(ang) * sOut),
+        seamCol, 1.1
+      )
+    end
+    -- Clickable directional wedge hit zones
+    local _, clkU = UTIL.zoneHit(dCx - UTIL.sc(10), dCy - dR, UTIL.sc(20), UTIL.sc(15))
+    local _, clkD = UTIL.zoneHit(dCx - UTIL.sc(10), dCy + dR - UTIL.sc(15), UTIL.sc(20), UTIL.sc(15))
+    local _, clkL = UTIL.zoneHit(dCx - dR, dCy - UTIL.sc(10), UTIL.sc(15), UTIL.sc(20))
+    local _, clkR = UTIL.zoneHit(dCx + dR - UTIL.sc(15), dCy - UTIL.sc(10), UTIL.sc(15), UTIL.sc(20))
+    if clkU then SKELETON.dispatch("DPAD_UP")
+    elseif clkD then SKELETON.dispatch("DPAD_DOWN")
+    elseif clkL then SKELETON.dispatch("DPAD_LEFT")
+    elseif clkR then SKELETON.dispatch("DPAD_RIGHT") end
+
+    -- Raised Glossy Center Joystick Nub
+    local jHov, jClk = UTIL.zoneHit(dCx - UTIL.sc(9), dCy - UTIL.sc(9), UTIL.sc(18), UTIL.sc(18))
+    ui.drawCircleFilled(vec2(dCx, dCy), UTIL.sc(9), jHov and silvHov or rgbm(0.88, 0.91, 0.96, 1.00), 18)
+    ui.drawCircle(vec2(dCx, dCy), UTIL.sc(9), seamCol, 18, 1.2)
+    if jClk then SKELETON.dispatch("DPAD_OK") end
+
+    -- Inner Right Column: Top Right Soft Key (—) + Bottom Clear (C)
+    local irX = cX + circW
+    if drawCell(irX, keyY, innerColW, halfH, "-", 12) then SKELETON.dispatch("SOFTKEY_R") end
+    if drawCell(irX, keyY + halfH, innerColW, halfH, "C", 11) then SKELETON.dispatch("END") end
+
+    -- Outer Right Strip: Full-height vertical Activity Menu key (overlapping squares icon)
+    local actX = irX + innerColW
+    if drawCell(actX, keyY, outerStripW, nH, "", 10) then SKELETON.dispatch("HOME") end
+    local aCx, aCy = actX + outerStripW * 0.5, keyY + nH * 0.5
+    ui.drawRect(vec2(aCx - UTIL.sc(4.5), aCy - UTIL.sc(4.5)), vec2(aCx + UTIL.sc(1.5), aCy + UTIL.sc(1.5)), darkInk, 0, 1.1)
+    ui.drawRectFilled(vec2(aCx - UTIL.sc(1.5), aCy - UTIL.sc(1.5)), vec2(aCx + UTIL.sc(4.5), aCy + UTIL.sc(4.5)), silvBtn, 0)
+    ui.drawRect(vec2(aCx - UTIL.sc(1.5), aCy - UTIL.sc(1.5)), vec2(aCx + UTIL.sc(4.5), aCy + UTIL.sc(4.5)), darkInk, 0, 1.1)
+
     if navOnly then return end
-    local gridY = keyY + navH + UTIL.sc(6)
-    local gridH = keyH - navH - UTIL.sc(6)
-    local cw = (innerW - gap * 2) / 3
-    local ch = (gridH - gap * 3) / 4
+
+    -- 2. UNIFIED FLUSH 3x4 MATTE-BLACK ALPHANUMERIC KEYPAD (T-Junction Silver Dividers + Left-Aligned Legends)
+    local gridY = keyY + nH + UTIL.sc(5)
+    local gridH = keyH - nH - UTIL.sc(12)
+    local cw = deckW / 3
+    local ch = gridH / 4
+    local keyBg  = rgbm(0.11, 0.115, 0.13, 1.00)
+    local keyHov = rgbm(0.19, 0.21, 0.25, 1.00)
+    local divCol = rgbm(0.46, 0.49, 0.55, 0.90)
+
     local keys = {
-      { "1", "2 ABC", "3 DEF" },
-      { "4 GHI", "5 JKL", "6 MNO" },
-      { "7 PQRS", "8 TUV", "9 WXYZ" },
-      { "*", "0 +", "#" }
+      { num = "1", sub = "o_o" }, { num = "2", sub = "ABC"  }, { num = "3", sub = "DEF"  },
+      { num = "4", sub = "GHI" }, { num = "5", sub = "JKL"  }, { num = "6", sub = "MNO"  },
+      { num = "7", sub = "PQRS"}, { num = "8", sub = "TUV"  }, { num = "9", sub = "WXYZ" },
+      { num = "*", sub = "a/A" }, { num = "0", sub = "+"    }, { num = "#", sub = "-/~"  }
     }
     for r = 1, 4 do
       for c = 1, 3 do
-        local bx = x0 + pad + (c - 1) * (cw + gap)
-        local by = gridY + (r - 1) * (ch + gap)
-        if UTIL.drawKeyBtn(vec2(bx, by), vec2(cw, ch), keys[r][c], pal, 10) then
+        local idx = (r - 1) * 3 + c
+        local k = keys[idx]
+        local bx = deckL + (c - 1) * cw
+        local by = gridY + (r - 1) * ch
+        local hov, clk = UTIL.zoneHit(bx, by, cw, ch)
+        ui.drawRectFilled(vec2(bx, by), vec2(bx + cw, by + ch), hov and keyHov or keyBg, 0)
+        -- Left-aligned larger digit + smaller sub-legend to its right
+        UTIL.drawTxt(vec2(bx + UTIL.sc(8), by + (ch - UTIL.measure(k.num, 12).y) * 0.5), k.num, pal.titleText, 12)
+        UTIL.drawTxt(vec2(bx + UTIL.sc(21), by + (ch - UTIL.measure(k.sub, 10).y) * 0.5 + 1), k.sub, silvMid, 10)
+        if clk then
           if r == 1 and c == 2 then SKELETON.dispatch("DPAD_UP")
           elseif r == 3 and c == 2 then SKELETON.dispatch("DPAD_DOWN")
           elseif r == 2 and c == 1 then SKELETON.dispatch("DPAD_LEFT")
@@ -1233,8 +1404,20 @@ SKINS.se_k800i = {
         end
       end
     end
+
+    -- Internal 90-degree T-junction divider lines + outer rounded perimeter frame
+    for c = 1, 2 do
+      local lx = deckL + c * cw
+      ui.drawLine(vec2(lx, gridY), vec2(lx, gridY + gridH), divCol, 1.0)
+    end
+    for r = 1, 3 do
+      local ly = gridY + r * ch
+      ui.drawLine(vec2(deckL, ly), vec2(deckR, ly), divCol, 1.0)
+    end
+    ui.drawRect(vec2(deckL, gridY), vec2(deckR, gridY + gridH), divCol, UTIL.sc(5), 1.1)
   end
 }
+
 
 SKINS.moto_razr_v3 = {
   name = "Motorola RAZR V3",
