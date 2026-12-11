@@ -1,18 +1,16 @@
 -- ============================================================================
--- [RACE] MOBILE — STANDALONE RETRO HANDSET SKELETON (v0.2.1-standalone)
+-- [RACE] MOBILE — STANDALONE RETRO HANDSET SKELETON (v0.2.2-themes)
 -- Architecture: Strict 6-Table Vertical Stack + Zero HUD Coupling
 -- ============================================================================
 
 -- === 01. CONSTANTS & HARDWARE SPECS =========================================
 local CFG = {
-  -- [01A] Identity & Scaling Bounds
   BRAND         = "DBWorks",
   MODEL         = "DW-2001",
-  VERSION       = "v0.2.1-skel",
+  VERSION       = "v0.2.2-themes",
   MIN_SCALE     = 0.65,
   MAX_SCALE     = 1.75,
 
-  -- [01B] Standalone 2001 Handset Chassis & Olive-Green LCD Palette
   CHASSIS_BG    = rgbm(0.14, 0.15, 0.16, 0.97),
   CHASSIS_BDR   = rgbm(0.36, 0.39, 0.42, 0.95),
   CHASSIS_ACC   = rgbm(0.58, 0.78, 0.26, 1.00),
@@ -24,7 +22,6 @@ local CFG = {
   LCD_INK_DIM   = rgbm(0.46, 0.64, 0.22, 0.85),
   LED_IDLE      = rgbm(0.16, 0.52, 0.26, 0.90),
 
-  -- [01C] Launcher App Registry (2x2 Grid)
   MENU_APPS     = {
     { id = "phone",   label = "PHONE",   sub = "PADDOCK VOICE" },
     { id = "sms",     label = "SMS",     sub = "INBOX / PAGE"  },
@@ -33,7 +30,7 @@ local CFG = {
   },
 
   ALERT_MODES   = { "MINI-DOCK", "AUTO-OPEN", "LED+AUDIO", "SILENT" },
-  SKIN_ORDER    = { "legacy_stock", "nokia_3320" }
+  SKIN_ORDER    = { "legacy_stock", "nokia_3320", "se_k800i", "moto_razr_v3" }
 }
 
 -- === 02. PERSISTENCE & RUNTIME STATE ========================================
@@ -118,7 +115,6 @@ function UTIL.pickFont(basePx)
   return ui.Font.Small
 end
 
-
 function UTIL.measure(str, basePx)
   local f = UTIL.pickFont(basePx)
   if f then ui.pushFont(f) end
@@ -134,7 +130,6 @@ function UTIL.drawTxt(pos, str, col, basePx)
   ui.textColored(str or "", col)
   if f then ui.popFont() end
 end
-
 function UTIL.fitText(str, maxW, basePx)
   local s = str or ""
   while #s > 4 and UTIL.measure(s, basePx).x > maxW do
@@ -176,7 +171,7 @@ end
 
 -- === 04. LEGACY SKELETON BACKBONE (FALLBACK UI & INPUT ROUTER) ==============
 local SKELETON = {}
--- [04A] Central Logical Action Dispatcher
+
 function SKELETON.dispatch(action)
   UTIL.playChirp()
 
@@ -286,8 +281,6 @@ function SKELETON.dispatch(action)
     end
   end
 end
-
--- [04B] Drag & Corner Resize Handler
 function SKELETON.handleWindowTransform(x0, y0, w, h, hdrH)
   local mp = ui.mousePos()
   local gripSz = UTIL.sc(14)
@@ -324,7 +317,6 @@ function SKELETON.handleWindowTransform(x0, y0, w, h, hdrH)
   return STATE.pos.x, STATE.pos.y
 end
 
--- [04C] Standalone Chassis & Header Chrome
 function SKELETON.drawChassis(x0, y0, w, h, pal)
   ui.drawRectFilled(vec2(x0, y0), vec2(x0 + w, y0 + h), pal.chassisBg, UTIL.sc(6))
   ui.drawRect(vec2(x0, y0), vec2(x0 + w, y0 + h), pal.chassisBorder, UTIL.sc(6), 1.5)
@@ -346,7 +338,7 @@ function SKELETON.drawChassis(x0, y0, w, h, pal)
   end
 
   local g = UTIL.sc(10)
-  ui.(
+  ui.drawTriangleFilled(
     vec2(x0 + w - 3, y0 + h - 3),
     vec2(x0 + w - 3 - g, y0 + h - 3),
     vec2(x0 + w - 3, y0 + h - 3 - g),
@@ -354,7 +346,7 @@ function SKELETON.drawChassis(x0, y0, w, h, pal)
   )
   return true
 end
--- [04D] LCD Viewport & Active OS Screen Renderer
+
 function SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal)
   local bgCol = (STATE.flashTimer > 0) and pal.lcdFlash or pal.lcdBg
   ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), bgCol, UTIL.sc(3))
@@ -447,8 +439,14 @@ function SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal)
 
   elseif STATE.screen == "OPTIONS" then
     softL, softR = "TOGGLE", "HOME"
+    local skinNames = {
+      legacy_stock = "DW-2001 OEM",
+      nokia_3320   = "NOKIA 3320",
+      se_k800i     = "SE K800i",
+      moto_razr_v3 = "RAZR V3"
+    }
     local items = {
-      "THEME: " .. (STORE.skinId == "nokia_3320" and "NOKIA 3320" or "DW-2001"),
+      "THEME: " .. (skinNames[STORE.skinId] or "DW-2001 OEM"),
       "ALERT: " .. CFG.ALERT_MODES[STORE.alertIdx],
       "KEYPAD: " .. (STORE.showKeypad and "SHOWN" or "SCREEN ONLY"),
       "RESET SCALE (1.0x)",
@@ -500,8 +498,6 @@ function SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal)
   UTIL.drawTxt(vec2(rX + 3, softY), rTxt, rHov and pal.lcdBg or pal.lcdInk, 11)
   if rClk then SKELETON.dispatch("SOFTKEY_R") end
 end
-
--- [04E] Baseline Physical Keypad Deck
 function SKELETON.drawKeypad(x0, y0, w, keyY, keyH, pal)
   local pad = UTIL.sc(10)
   local gap = UTIL.sc(6)
@@ -523,7 +519,6 @@ function SKELETON.drawKeypad(x0, y0, w, keyY, keyH, pal)
   if UTIL.drawKeyBtn(vec2(x0 + pad + (colW + gap) * 2, r3Y), vec2(colW, rowH), ">", pal, 11) then SKELETON.dispatch("DPAD_RIGHT") end
 end
 
--- [04F] Master Skeleton Frame Orchestrator
 function SKELETON.render(skin)
   local m = skin.metrics
   local pal = UTIL.getPalette(skin)
@@ -564,6 +559,7 @@ function SKELETON.render(skin)
     end
   end
 end
+
 -- === 05. HANDSET OS & CHASSIS SKINS (STANDALONE THEME SUITE) =================
 local SKINS = {}
 
@@ -646,7 +642,7 @@ SKINS.nokia_3320 = {
     return true
   end,
 
-  drawScreen = function(lcdX, lcdY, lcdW, lcdH, pal)
+    drawScreen = function(lcdX, lcdY, lcdW, lcdH, pal)
     if not STATE.expanded or STATE.screen ~= "HOME" then
       SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal)
       return
@@ -673,18 +669,18 @@ SKINS.nokia_3320 = {
     local cardH = ih - UTIL.sc(42)
 
     local lArrHov, lArrClk = UTIL.zoneHit(ix, cardY, UTIL.sc(22), cardH)
-    UTIL.drawTxt(vec2(ix + UTIL.sc(4), cardY + cardH * 0.32), "<", lArrHov and pal.lcdBg or pal.lcdInk, 16)
+    UTIL.drawTxt(vec2(ix + UTIL.sc(4), cardY + cardH * 0.32), "<", lArrHov and pal.lcdBg or pal.lcdInk, 14)
     if lArrClk then SKELETON.dispatch("DPAD_LEFT") end
 
     local rArrHov, rArrClk = UTIL.zoneHit(ix + iw - UTIL.sc(22), cardY, UTIL.sc(22), cardH)
-    UTIL.drawTxt(vec2(ix + iw - UTIL.sc(16), cardY + cardH * 0.32), ">", rArrHov and pal.lcdBg or pal.lcdInk, 16)
+    UTIL.drawTxt(vec2(ix + iw - UTIL.sc(16), cardY + cardH * 0.32), ">", rArrHov and pal.lcdBg or pal.lcdInk, 14)
     if rArrClk then SKELETON.dispatch("DPAD_RIGHT") end
 
     local cX, cW = ix + UTIL.sc(24), iw - UTIL.sc(48)
     local cHov, cClk = UTIL.zoneHit(cX, cardY, cW, cardH)
     ui.drawRect(vec2(cX, cardY), vec2(cX + cW, cardY + cardH), pal.lcdInk, UTIL.sc(2), cHov and 2.0 or 1.2)
-    local lblM = UTIL.measure(app.label, 17)
-    UTIL.drawTxt(vec2(cX + (cW - lblM.x) * 0.5, cardY + UTIL.sc(10)), app.label, pal.lcdInk, 17)
+    local lblM = UTIL.measure(app.label, 14)
+    UTIL.drawTxt(vec2(cX + (cW - lblM.x) * 0.5, cardY + UTIL.sc(12)), app.label, pal.lcdInk, 14)
     local subFit = UTIL.fitText(app.sub, cW - UTIL.sc(8), 10)
     UTIL.drawTxt(vec2(cX + (cW - UTIL.measure(subFit, 10).x) * 0.5, cardY + UTIL.sc(34)), subFit, pal.lcdInkDim, 10)
     if cClk then SKELETON.dispatch("SOFTKEY_L") end
@@ -737,6 +733,269 @@ SKINS.nokia_3320 = {
           elseif r == 2 and c == 1 then SKELETON.dispatch("DPAD_LEFT")
           elseif r == 2 and c == 3 then SKELETON.dispatch("DPAD_RIGHT")
           elseif r == 2 and c == 2 then SKELETON.dispatch("DPAD_OK")
+          else UTIL.playChirp() end
+        end
+      end
+    end
+  end
+}
+
+SKINS.se_k800i = {
+  name = "Sony Ericsson K800i",
+  palette = {
+    chassisBg     = rgbm(0.11, 0.11, 0.13, 0.98),
+    chassisBorder = rgbm(0.56, 0.58, 0.62, 0.95),
+    accent        = rgbm(0.88, 0.42, 0.10, 1.00),
+    titleText     = rgbm(0.92, 0.93, 0.95, 1.00),
+    lcdBg         = rgbm(0.07, 0.11, 0.18, 0.98),
+    lcdFlash      = rgbm(0.16, 0.25, 0.38, 0.99),
+    lcdBorder     = rgbm(0.45, 0.48, 0.54, 0.95),
+    lcdInk        = rgbm(0.95, 0.97, 1.00, 1.00),
+    lcdInkDim     = rgbm(0.55, 0.68, 0.86, 0.92)
+  },
+  metrics = {
+    miniW   = 236,
+    miniH   = 74,
+    miniLcd = { x = 14, y = 26, w = 208, h = 40 },
+    fullW   = 236,
+    fullH   = 376,
+    fullLcd = { x = 16, y = 32, w = 204, h = 154 },
+    keypadY = 196,
+    keypadH = 168
+  },
+
+  drawChassis = function(x0, y0, w, h, pal)
+    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + w, y0 + h), pal.chassisBg, UTIL.sc(10))
+    ui.drawRect(vec2(x0, y0), vec2(x0 + w, y0 + h), pal.chassisBorder, UTIL.sc(10), 1.6)
+    ui.drawRectFilled(vec2(x0 + 2, y0 + 2), vec2(x0 + w - 2, y0 + UTIL.sc(24)), rgbm(0.24, 0.25, 0.28, 0.98), UTIL.sc(8))
+    ui.drawCircleFilled(vec2(x0 + UTIL.sc(13), y0 + UTIL.sc(13)), UTIL.sc(4.5), rgbm(0.20, 0.85, 0.38, 1.00), 12)
+    UTIL.drawTxt(vec2(x0 + UTIL.sc(23), y0 + UTIL.sc(6)), "Sony Ericsson", pal.titleText, 11)
+
+    local expLbl = STATE.expanded and "_" or "+"
+    if UTIL.drawKeyBtn(vec2(x0 + w - UTIL.sc(46), y0 + UTIL.sc(5)), vec2(UTIL.sc(18), UTIL.sc(15)), expLbl, pal, 10) then
+      SKELETON.dispatch("TOGGLE_EXPAND")
+    end
+    if UTIL.drawKeyBtn(vec2(x0 + w - UTIL.sc(25), y0 + UTIL.sc(5)), vec2(UTIL.sc(18), UTIL.sc(15)), "X", pal, 10) then
+      STATE.open = false
+      return false
+    end
+
+    local g = UTIL.sc(10)
+    ui.drawTriangleFilled(
+      vec2(x0 + w - 3, y0 + h - 3),
+      vec2(x0 + w - 3 - g, y0 + h - 3),
+      vec2(x0 + w - 3, y0 + h - 3 - g),
+      pal.accent
+    )
+    return true
+  end,
+
+  drawScreen = function(lcdX, lcdY, lcdW, lcdH, pal)
+    if not STATE.expanded or STATE.screen ~= "HOME" then
+      SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal)
+      return
+    end
+
+    local bgCol = (STATE.flashTimer > 0) and pal.lcdFlash or pal.lcdBg
+    ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), bgCol, UTIL.sc(2))
+    ui.drawRect(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), pal.lcdBorder, UTIL.sc(2), 1.4)
+
+    local pad = UTIL.sc(5)
+    local ix, iy = lcdX + pad, lcdY + pad
+    local iw, ih = lcdW - pad * 2, lcdH - pad * 2
+
+    local activeApp = CFG.MENU_APPS[STATE.menuIdx] or CFG.MENU_APPS[1]
+    ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + UTIL.sc(16)), pal.accent, UTIL.sc(2))
+    UTIL.drawTxt(vec2(ix + 4, iy + 1), activeApp.label, pal.lcdInk, 12)
+    UTIL.drawTxt(vec2(ix + iw - UTIL.measure("K800i", 10).x - 4, iy + 2), "K800i", pal.lcdInk, 10)
+
+    local gridY = iy + UTIL.sc(20)
+    local softH = UTIL.sc(16)
+    local gridH = ih - UTIL.sc(22) - softH
+    local gap = UTIL.sc(3)
+    local cw = (iw - gap * 2) / 3
+    local ch = (gridH - gap * 2) / 3
+    local tiles = {
+      { tag = "[TEL]", app = 1 }, { tag = "[SMS]", app = 2 }, { tag = "[WEB]", app = nil },
+      { tag = "[CAM]", app = nil }, { tag = "[GAM]", app = 4 }, { tag = "[ORG]", app = nil },
+      { tag = "[CFG]", app = 3 }, { tag = "[MP3]", app = nil }, { tag = "[IR]",  app = nil }
+    }
+
+    for idx, t in ipairs(tiles) do
+      local c = (idx - 1) % 3
+      local r = math.floor((idx - 1) / 3)
+      local tx = ix + c * (cw + gap)
+      local ty = gridY + r * (ch + gap)
+      local hov, clk = UTIL.zoneHit(tx, ty, cw, ch)
+      if hov and t.app then STATE.menuIdx = t.app end
+      local sel = (t.app ~= nil and STATE.menuIdx == t.app)
+
+      ui.drawRectFilled(vec2(tx, ty), vec2(tx + cw, ty + ch), sel and pal.accent or rgbm(0.11, 0.17, 0.27, 0.90), UTIL.sc(3))
+      if sel or hov then
+        ui.drawRect(vec2(tx, ty), vec2(tx + cw, ty + ch), pal.lcdInk, UTIL.sc(3), 1.2)
+      end
+      local m = UTIL.measure(t.tag, 11)
+      UTIL.drawTxt(vec2(tx + (cw - m.x) * 0.5, ty + (ch - m.y) * 0.5), t.tag, sel and pal.lcdInk or pal.lcdInkDim, 11)
+      if clk then
+        if t.app then SKELETON.dispatch("SOFTKEY_L") else UTIL.playChirp() end
+      end
+    end
+
+    local softY = iy + ih - softH
+    if UTIL.drawKeyBtn(vec2(ix, softY), vec2(UTIL.sc(54), softH), "SELECT", pal, 10) then SKELETON.dispatch("SOFTKEY_L") end
+    if UTIL.drawKeyBtn(vec2(ix + iw - UTIL.sc(54), softY), vec2(UTIL.sc(54), softH), "DOCK", pal, 10) then SKELETON.dispatch("SOFTKEY_R") end
+  end,
+
+  drawKeypad = function(x0, y0, w, keyY, keyH, pal)
+    local pad = UTIL.sc(12)
+    local gap = UTIL.sc(5)
+    local innerW = w - pad * 2
+    local navH = UTIL.sc(48)
+
+    local sideW = (innerW - UTIL.sc(58)) * 0.5
+    if UTIL.drawKeyBtn(vec2(x0 + pad, keyY), vec2(sideW, UTIL.sc(20)), "--", pal, 11) then SKELETON.dispatch("SOFTKEY_L") end
+    if UTIL.drawKeyBtn(vec2(x0 + pad, keyY + UTIL.sc(24)), vec2(sideW, UTIL.sc(20)), "BACK", pal, 10) then SKELETON.dispatch("SOFTKEY_R") end
+
+    local rx = x0 + w - pad - sideW
+    if UTIL.drawKeyBtn(vec2(rx, keyY), vec2(sideW, UTIL.sc(20)), "--", pal, 11) then SKELETON.dispatch("SOFTKEY_R") end
+    if UTIL.drawKeyBtn(vec2(rx, keyY + UTIL.sc(24)), vec2(sideW, UTIL.sc(20)), "C", pal, 10) then SKELETON.dispatch("END") end
+
+    local jx = x0 + (w - UTIL.sc(46)) * 0.5
+    if UTIL.drawKeyBtn(vec2(jx, keyY + UTIL.sc(4)), vec2(UTIL.sc(46), UTIL.sc(38)), "( o )", pal, 12) then
+      SKELETON.dispatch("DPAD_OK")
+    end
+
+    local gridY = keyY + navH + UTIL.sc(6)
+    local gridH = keyH - navH - UTIL.sc(6)
+    local cw = (innerW - gap * 2) / 3
+    local ch = (gridH - gap * 3) / 4
+    local keys = {
+      { "1", "2 ABC", "3 DEF" },
+      { "4 GHI", "5 JKL", "6 MNO" },
+      { "7 PQRS", "8 TUV", "9 WXYZ" },
+      { "*", "0 +", "#" }
+    }
+    for r = 1, 4 do
+      for c = 1, 3 do
+        local bx = x0 + pad + (c - 1) * (cw + gap)
+        local by = gridY + (r - 1) * (ch + gap)
+        if UTIL.drawKeyBtn(vec2(bx, by), vec2(cw, ch), keys[r][c], pal, 10) then
+          if r == 1 and c == 2 then SKELETON.dispatch("DPAD_UP")
+          elseif r == 3 and c == 2 then SKELETON.dispatch("DPAD_DOWN")
+          elseif r == 2 and c == 1 then SKELETON.dispatch("DPAD_LEFT")
+          elseif r == 2 and c == 3 then SKELETON.dispatch("DPAD_RIGHT")
+          elseif r == 2 and c == 2 then SKELETON.dispatch("DPAD_OK")
+          else UTIL.playChirp() end
+        end
+      end
+    end
+  end
+}
+
+SKINS.moto_razr_v3 = {
+  name = "Motorola RAZR V3",
+  palette = {
+    chassisBg     = rgbm(0.68, 0.71, 0.75, 0.98),
+    chassisBorder = rgbm(0.88, 0.91, 0.95, 0.98),
+    accent        = rgbm(0.12, 0.76, 0.98, 1.00),
+    titleText     = rgbm(0.10, 0.13, 0.17, 1.00),
+    lcdBg         = rgbm(0.05, 0.09, 0.16, 0.98),
+    lcdFlash      = rgbm(0.10, 0.24, 0.40, 0.99),
+    lcdBorder     = rgbm(0.22, 0.26, 0.32, 0.95),
+    lcdInk        = rgbm(0.52, 0.92, 1.00, 1.00),
+    lcdInkDim     = rgbm(0.30, 0.64, 0.82, 0.92)
+  },
+  metrics = {
+    miniW   = 232,
+    miniH   = 78,
+    miniLcd = { x = 16, y = 26, w = 200, h = 42 },
+    fullW   = 232,
+    fullH   = 388,
+    fullLcd = { x = 18, y = 30, w = 196, h = 148 },
+    keypadY = 204,
+    keypadH = 166
+  },
+
+  drawChassis = function(x0, y0, w, h, pal)
+    local hingeY = y0 + UTIL.sc(186)
+    if STATE.expanded then
+      ui.drawRectFilled(vec2(x0 + UTIL.sc(4), y0), vec2(x0 + w - UTIL.sc(4), hingeY), pal.chassisBg, UTIL.sc(14))
+      ui.drawRect(vec2(x0 + UTIL.sc(4), y0), vec2(x0 + w - UTIL.sc(4), hingeY), pal.chassisBorder, UTIL.sc(14), 1.6)
+      ui.drawRectFilled(vec2(x0, hingeY - UTIL.sc(4)), vec2(x0 + w, hingeY + UTIL.sc(10)), rgbm(0.46, 0.49, 0.54, 0.98), UTIL.sc(6))
+      ui.drawRect(vec2(x0, hingeY - UTIL.sc(4)), vec2(x0 + w, hingeY + UTIL.sc(10)), pal.chassisBorder, UTIL.sc(6), 1.4)
+      ui.drawRectFilled(vec2(x0 + UTIL.sc(4), hingeY + UTIL.sc(8)), vec2(x0 + w - UTIL.sc(4), y0 + h), pal.chassisBg, UTIL.sc(12))
+      ui.drawRect(vec2(x0 + UTIL.sc(4), hingeY + UTIL.sc(8)), vec2(x0 + w - UTIL.sc(4), y0 + h), pal.chassisBorder, UTIL.sc(12), 1.6)
+      ui.drawRectFilled(vec2(x0 + UTIL.sc(4), y0 + h - UTIL.sc(12)), vec2(x0 + w - UTIL.sc(4), y0 + h), rgbm(0.52, 0.55, 0.60, 0.98), UTIL.sc(8))
+    else
+      ui.drawRectFilled(vec2(x0, y0), vec2(x0 + w, y0 + h), pal.chassisBg, UTIL.sc(14))
+      ui.drawRect(vec2(x0, y0), vec2(x0 + w, y0 + h), pal.chassisBorder, UTIL.sc(14), 1.6)
+    end
+
+    UTIL.drawTxt(vec2(x0 + UTIL.sc(14), y0 + UTIL.sc(6)), "MOTOROLA  V3", pal.titleText, 11)
+    local expLbl = STATE.expanded and "_" or "+"
+    if UTIL.drawKeyBtn(vec2(x0 + w - UTIL.sc(46), y0 + UTIL.sc(5)), vec2(UTIL.sc(17), UTIL.sc(15)), expLbl, pal, 10) then
+      SKELETON.dispatch("TOGGLE_EXPAND")
+    end
+    if UTIL.drawKeyBtn(vec2(x0 + w - UTIL.sc(26), y0 + UTIL.sc(5)), vec2(UTIL.sc(17), UTIL.sc(15)), "X", pal, 10) then
+      STATE.open = false
+      return false
+    end
+
+    local g = UTIL.sc(10)
+    ui.drawTriangleFilled(
+      vec2(x0 + w - UTIL.sc(6), y0 + h - 3),
+      vec2(x0 + w - UTIL.sc(6) - g, y0 + h - 3),
+      vec2(x0 + w - UTIL.sc(6), y0 + h - 3 - g),
+      pal.accent
+    )
+    return true
+  end,
+
+  drawKeypad = function(x0, y0, w, keyY, keyH, pal)
+    local pad = UTIL.sc(12)
+    local innerW = w - pad * 2
+    local etCol = pal.accent
+
+    local topH = UTIL.sc(42)
+    local sW = UTIL.sc(44)
+    if UTIL.drawKeyBtn(vec2(x0 + pad, keyY), vec2(sW, UTIL.sc(18)), "SOFT L", pal, 10) then SKELETON.dispatch("SOFTKEY_L") end
+    if UTIL.drawKeyBtn(vec2(x0 + pad, keyY + UTIL.sc(21)), vec2(sW, UTIL.sc(18)), "SEND", pal, 10) then SKELETON.dispatch("CALL") end
+
+    local rx = x0 + w - pad - sW
+    if UTIL.drawKeyBtn(vec2(rx, keyY), vec2(sW, UTIL.sc(18)), "SOFT R", pal, 10) then SKELETON.dispatch("SOFTKEY_R") end
+    if UTIL.drawKeyBtn(vec2(rx, keyY + UTIL.sc(21)), vec2(sW, UTIL.sc(18)), "END", pal, 10) then SKELETON.dispatch("END") end
+
+    local midW = innerW - sW * 2 - UTIL.sc(10)
+    local mx = x0 + pad + sW + UTIL.sc(5)
+    if UTIL.drawKeyBtn(vec2(mx, keyY + UTIL.sc(2)), vec2(midW, UTIL.sc(36)), "[ OK ]", pal, 11) then SKELETON.dispatch("DPAD_OK") end
+
+    local gridY = keyY + topH + UTIL.sc(4)
+    local gridH = keyH - topH - UTIL.sc(4)
+    local cw = innerW / 3
+    local ch = gridH / 4
+    local keys = {
+      { "1 .@", "2 ABC", "3 DEF" },
+      { "4 GHI", "5 JKL", "6 MNO" },
+      { "7 PQRS", "8 TUV", "9 WXYZ" },
+      { "* #", "0 +", "MENU" }
+    }
+    for r = 1, 4 do
+      local ry = gridY + (r - 1) * ch
+      ui.drawLine(vec2(x0 + pad, ry), vec2(x0 + w - pad, ry), etCol, 1.0)
+      for c = 1, 3 do
+        local bx = x0 + pad + (c - 1) * cw
+        local hov, clk = UTIL.zoneHit(bx, ry, cw, ch)
+        if hov then
+          ui.drawRectFilled(vec2(bx + 1, ry + 1), vec2(bx + cw - 1, ry + ch - 1), rgbm(0.12, 0.76, 0.98, 0.25), 0)
+        end
+        local m = UTIL.measure(keys[r][c], 10)
+        UTIL.drawTxt(vec2(bx + (cw - m.x) * 0.5, ry + (ch - m.y) * 0.5), keys[r][c], hov and pal.lcdInk or pal.titleText, 10)
+        if clk then
+          if r == 1 and c == 2 then SKELETON.dispatch("DPAD_UP")
+          elseif r == 3 and c == 2 then SKELETON.dispatch("DPAD_DOWN")
+          elseif r == 2 and c == 1 then SKELETON.dispatch("DPAD_LEFT")
+          elseif r == 2 and c == 3 then SKELETON.dispatch("DPAD_RIGHT")
+          elseif r == 4 and c == 3 then SKELETON.dispatch("HOME")
           else UTIL.playChirp() end
         end
       end
