@@ -1652,18 +1652,14 @@ local function razrDrawKeypad(x0, y0, w, keyY, keyH, pal, navOnly)
   if navOnly then return end
   local gY, gH = keyY + navH + UTIL.sc(6), math.max(UTIL.sc(40), keyH - navH - UTIL.sc(14))
   local cw, ch = dW / 3, gH / 4
-  local kRad = math.min(UTIL.sc(8), gH * 0.2)
-  ui.drawRectFilled(vec2(dL, gY), vec2(dR, gY + gH), rgbm(0.22, 0.24, 0.28, 1.0), kRad)
-  ui.pushClipRect(vec2(dL + 1, gY + 1), vec2(dR - 1, gY + gH - 1), true)
-  ui.drawCircleFilled(vec2(midX, gY + gH * 0.48), dW * 0.42, rgbm(0.30, 0.33, 0.38, 1.0), 24)
-  ui.drawCircleFilled(vec2(midX, gY + gH * 0.48), dW * 0.24, rgbm(0.39, 0.42, 0.48, 0.55), 20)
-  ui.popClipRect()
-  ui.drawRect(vec2(dL, gY), vec2(dR, gY + gH), el, kRad, 1.3)
+  ui.drawRectFilled(vec2(dL, gY), vec2(dR, gY + gH), rgbm(0.22, 0.24, 0.28, 1.0), 0)
+  ui.drawRectFilled(vec2(dL + cw * 0.65, gY + UTIL.sc(6)), vec2(dR - cw * 0.65, gY + gH - UTIL.sc(6)), rgbm(0.29, 0.32, 0.37, 1.0), 0)
+  ui.drawRect(vec2(dL, gY), vec2(dR, gY + gH), el, 0, 1.3)
 
   local amp = UTIL.sc(4.2)
   for r = 1, 3 do
-    for s = 0, 27 do
-      local u1, u2 = s / 28, (s + 1) / 28
+    for s = 0, 11 do
+      local u1, u2 = s / 12, (s + 1) / 12
       ui.drawLine(
         vec2(dL + 2 + (dW - 4) * u1, gY + r * ch - math.cos(u1 * math.pi * 2) * amp),
         vec2(dL + 2 + (dW - 4) * u2, gY + r * ch - math.cos(u2 * math.pi * 2) * amp),
