@@ -884,53 +884,42 @@ local function oemDrawKeypad(x0, y0, w, keyY, keyH, pal, navOnly)
 
   if navOnly then return end
 
-  -- 2. UNIFORM MOULDED 3x4 TAPERED KEYPAD (tone-on-tone brushed silver + soft grooves)
   local gridY = keyY + navH + UTIL.sc(8)
-  local gridH = keyH - navH - UTIL.sc(24)
+  local rowH  = (keyH - navH - UTIL.sc(34.5)) / 4
   local gap   = UTIL.sc(3.5)
-  local rowH  = (gridH - gap * 3) / 4
-
-  local keys = {
-    { num = "1", sub = "oo"   }, { num = "2", sub = "ABC"  }, { num = "3", sub = "DEF"  },
-    { num = "4", sub = "GHI"  }, { num = "5", sub = "JKL"  }, { num = "6", sub = "MNO"  },
-    { num = "7", sub = "PQRS" }, { num = "8", sub = "TUV"  }, { num = "9", sub = "WXYZ" },
-    { num = "*", sub = ""     }, { num = "0", sub = "+"    }, { num = "#", sub = "d"    }
+  local keys  = {
+    { "1", "oo" }, { "2", "ABC" }, { "3", "DEF" },
+    { "4", "GHI" }, { "5", "JKL" }, { "6", "MNO" },
+    { "7", "PQRS" }, { "8", "TUV" }, { "9", "WXYZ" },
+    { "*", "" }, { "0", "+" }, { "#", "d" }
   }
   for r = 1, 4 do
-    local taper = UTIL.sc((r - 1) * 4.2)
-    local rowW  = (w - UTIL.sc(56)) - taper * 2
-    local colW  = (rowW - gap * 2) / 3
-    local rowX  = midX - rowW * 0.5
-    local by    = gridY + (r - 1) * (rowH + gap)
+    local rowW = (w - UTIL.sc(56)) - UTIL.sc((r - 1) * 8.4)
+    local colW = (rowW - gap * 2) / 3
+    local by   = gridY + (r - 1) * (rowH + gap)
     for c = 1, 3 do
       local idx = (r - 1) * 3 + c
-      local k   = keys[idx]
-      local bx  = rowX + (c - 1) * (colW + gap)
+      local bx  = (midX - rowW * 0.5) + (c - 1) * (colW + gap)
       local rad = math.min(colW, rowH) * 0.34
       local hov, clk = UTIL.zoneHit(bx, by, colW, rowH)
-      local pressed  = hov and mDown
-
-      ui.drawRectFilled(vec2(bx, by), vec2(bx + colW, by + rowH), pressed and keyDown or (hov and keyHi or keyCap), rad)
+      local pr  = hov and mDown
+      ui.drawRectFilled(vec2(bx, by), vec2(bx + colW, by + rowH), pr and keyDown or (hov and keyHi or keyCap), rad)
       ui.drawRect(vec2(bx, by), vec2(bx + colW, by + rowH), groove, rad, 1.0)
-
-      local numM = UTIL.measure(k.num, 11)
-      local tyOff = pressed and 0.8 or 0
-      UTIL.drawTxt(vec2(bx + UTIL.sc(5), by + (rowH - numM.y) * 0.5 + tyOff), k.num, darkInk, 11)
+      local tyOff = pr and 0.8 or 0
+      UTIL.drawTxt(vec2(bx + UTIL.sc(5), by + (rowH - UTIL.measure(keys[idx][1], 11).y) * 0.5 + tyOff), keys[idx][1], darkInk, 11)
       if idx == 10 then
         local blX, blY = bx + UTIL.sc(16), by + rowH * 0.5 + tyOff
         ui.drawTriangleFilled(vec2(blX, blY - UTIL.sc(2.8)), vec2(blX - UTIL.sc(2.8), blY + UTIL.sc(1.8)), vec2(blX + UTIL.sc(2.8), blY + UTIL.sc(1.8)), groove)
         ui.drawCircleFilled(vec2(blX, blY + UTIL.sc(2.8)), UTIL.sc(1.0), groove, 8)
       else
-        local subM = UTIL.measure(k.sub, 9)
-        UTIL.drawTxt(vec2(bx + UTIL.sc(14), by + (rowH - subM.y) * 0.5 + 1 + tyOff), k.sub, groove, 9)
+        UTIL.drawTxt(vec2(bx + UTIL.sc(14), by + (rowH - UTIL.measure(keys[idx][2], 9).y) * 0.5 + 1 + tyOff), keys[idx][2], groove, 9)
       end
-
       if clk then
-        if r == 1 and c == 2 then SKELETON.dispatch("DPAD_UP")
-        elseif r == 3 and c == 2 then SKELETON.dispatch("DPAD_DOWN")
-        elseif r == 2 and c == 1 then SKELETON.dispatch("DPAD_LEFT")
-        elseif r == 2 and c == 3 then SKELETON.dispatch("DPAD_RIGHT")
-        elseif r == 2 and c == 2 then SKELETON.dispatch("DPAD_OK")
+        if idx == 2 then SKELETON.dispatch("DPAD_UP")
+        elseif idx == 8 then SKELETON.dispatch("DPAD_DOWN")
+        elseif idx == 4 then SKELETON.dispatch("DPAD_LEFT")
+        elseif idx == 6 then SKELETON.dispatch("DPAD_RIGHT")
+        elseif idx == 5 then SKELETON.dispatch("DPAD_OK")
         else UTIL.playChirp() end
       end
     end
