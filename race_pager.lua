@@ -641,8 +641,9 @@ end
 
 -- === 05. HANDSET OS & CHASSIS SKINS (STANDALONE THEME SUITE) =================
 local SKINS = {}
+local OEM   = {}
 
-local function oemDrawChassis(x0, y0, w, h, pal)
+function OEM.drawChassis(x0, y0, w, h, pal)
   local midX = x0 + w * 0.5
   local rimSlate = rgbm(0.42, 0.45, 0.50, 0.96)
   local antDark  = rgbm(0.18, 0.20, 0.23, 1.00)
@@ -716,7 +717,7 @@ local function oemDrawChassis(x0, y0, w, h, pal)
   return true
 end
 
-local function oemDrawScreen(lcdX, lcdY, lcdW, lcdH, pal)
+function OEM.drawScreen(lcdX, lcdY, lcdW, lcdH, pal)
   if not STATE.expanded or (STATE.screen ~= "HOME" and STATE.screen ~= "IDLE") then
     SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal)
     return
@@ -820,7 +821,7 @@ end
 
 
 
-local function oemDrawKeypad(x0, y0, w, keyY, keyH, pal, navOnly)
+function OEM.drawKeypad(x0, y0, w, keyY, keyH, pal, navOnly)
   local midX = x0 + w * 0.5
   local keyHi   = rgbm(0.95, 0.97, 0.99, 1.00)
   local keyCap  = rgbm(0.88, 0.90, 0.94, 1.00)
@@ -940,9 +941,9 @@ SKINS.legacy_stock = {
     navH    = 66,
     keypadH = 212
   },
-  drawChassis = oemDrawChassis,
-  drawScreen  = oemDrawScreen,
-  drawKeypad  = oemDrawKeypad
+  drawChassis = OEM.drawChassis,
+  drawScreen  = OEM.drawScreen,
+  drawKeypad  = OEM.drawKeypad
 }
 
 SKINS.nokia_3320 = {
@@ -1975,7 +1976,9 @@ SKINS.se_k800i = {
 }
 
 
-local function razrDrawChassis(x0, y0, w, h, pal)
+local RAZR = {}
+
+function RAZR.drawChassis(x0, y0, w, h, pal)
   local midX = x0 + w * 0.5
   local rimDark = rgbm(0.16, 0.18, 0.22, 0.99)
   local silvHi  = rgbm(0.91, 0.93, 0.96, 1.00)
@@ -2054,7 +2057,7 @@ local function razrDrawChassis(x0, y0, w, h, pal)
   return true
 end
 
-local function razrDrawScreen(lcdX, lcdY, lcdW, lcdH, pal)
+function RAZR.drawScreen(lcdX, lcdY, lcdW, lcdH, pal)
   if not STATE.expanded or (STATE.screen ~= "HOME" and STATE.screen ~= "IDLE") then
     SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal)
     return
@@ -2154,7 +2157,7 @@ local function razrDrawScreen(lcdX, lcdY, lcdW, lcdH, pal)
   end
 end
 
-local function razrDrawKeypad(x0, y0, w, keyY, keyH, pal, navOnly)
+function RAZR.drawKeypad(x0, y0, w, keyY, keyH, pal, navOnly)
   local midX = x0 + w * 0.5
   local deckL, deckR = x0 + UTIL.sc(12), x0 + w - UTIL.sc(12)
   local deckW = deckR - deckL
@@ -2348,9 +2351,9 @@ SKINS.moto_razr_v3 = {
     navH    = 68,
     keypadH = 216
   },
-  drawChassis = razrDrawChassis,
-  drawScreen  = razrDrawScreen,
-  drawKeypad  = razrDrawKeypad
+  drawChassis = RAZR.drawChassis,
+  drawScreen  = RAZR.drawScreen,
+  drawKeypad  = RAZR.drawKeypad
 }
 
 
