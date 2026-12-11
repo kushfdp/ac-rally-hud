@@ -2114,24 +2114,26 @@ SKINS.moto_razr_v3 = {
         local sy = by + (ch - subM.y) * 0.5 + 1
 
         if c == 3 then
-        UTIL.drawTxt(vec2(bx + UTIL.sc(6), sy), k.sub, elCol, 10)
-        UTIL.drawTxt(vec2(bx + cw - numM.x - UTIL.sc(8), ny), k.num, elCol, 13)
-      else
-      UTIL.drawTxt(vec2(bx + UTIL.sc(8), ny), k.num, elCol, 13)
-      UTIL.drawTxt(vec2(bx + UTIL.sc(20), sy), k.sub, elCol, 10)
-     end
-      if clk then
-      if r == 1 and c == 2 then SKELETON.dispatch("DPAD_UP")
-     elseif r == 3 and c == 2 then SKELETON.dispatch("DPAD_DOWN")
-     elseif r == 2 and c == 1 then SKELETON.dispatch("DPAD_LEFT")
-     elseif r == 2 and c == 3 then SKELETON.dispatch("DPAD_RIGHT")
-     elseif r == 2 and c == 2 then SKELETON.dispatch("DPAD_OK")
-     else UTIL.playChirp() end
-     end
+          UTIL.drawTxt(vec2(bx + UTIL.sc(6), sy), k.sub, elCol, 10)
+          UTIL.drawTxt(vec2(bx + cw - numM.x - UTIL.sc(8), ny), k.num, elCol, 13)
+        else
+          UTIL.drawTxt(vec2(bx + UTIL.sc(8), ny), k.num, elCol, 13)
+          UTIL.drawTxt(vec2(bx + UTIL.sc(20), sy), k.sub, elCol, 10)
+        end
+
+        if clk then
+          if r == 1 and c == 2 then SKELETON.dispatch("DPAD_UP")
+          elseif r == 3 and c == 2 then SKELETON.dispatch("DPAD_DOWN")
+          elseif r == 2 and c == 1 then SKELETON.dispatch("DPAD_LEFT")
+          elseif r == 2 and c == 3 then SKELETON.dispatch("DPAD_RIGHT")
+          elseif r == 2 and c == 2 then SKELETON.dispatch("DPAD_OK")
+          else UTIL.playChirp() end
+        end
+      end
+    end
   end
- end
-end
 }
+
 
 
 -- === 06. LIFECYCLE & STANDALONE EXPORTS =====================================
