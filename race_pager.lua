@@ -114,23 +114,25 @@ end
 
 function UTIL.pickFont(basePx)
   local px = (basePx or 12) * (STORE.uiScale or 1.0)
-  if px >= 17 then return ui.Font.Title end
-  if px >= 13 then return ui.Font.Main end
+  if px >= 13 and ui.Font.Main then return ui.Font.Main end
   return ui.Font.Small
 end
 
+
 function UTIL.measure(str, basePx)
-  ui.pushFont(UTIL.pickFont(basePx))
+  local f = UTIL.pickFont(basePx)
+  if f then ui.pushFont(f) end
   local sz = ui.measureText(str or "")
-  ui.popFont()
+  if f then ui.popFont() end
   return sz
 end
 
 function UTIL.drawTxt(pos, str, col, basePx)
-  ui.pushFont(UTIL.pickFont(basePx))
+  local f = UTIL.pickFont(basePx)
+  if f then ui.pushFont(f) end
   ui.setCursor(pos)
   ui.textColored(str or "", col)
-  ui.popFont()
+  if f then ui.popFont() end
 end
 
 function UTIL.fitText(str, maxW, basePx)
@@ -344,7 +346,7 @@ function SKELETON.drawChassis(x0, y0, w, h, pal)
   end
 
   local g = UTIL.sc(10)
-  ui.drawTriangleFilled(
+  ui.(
     vec2(x0 + w - 3, y0 + h - 3),
     vec2(x0 + w - 3 - g, y0 + h - 3),
     vec2(x0 + w - 3, y0 + h - 3 - g),
