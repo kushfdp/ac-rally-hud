@@ -954,12 +954,11 @@ local function oemDrawKeypad(x0, y0, w, keyY, keyH, pal, navOnly)
   local _, clkD = UTIL.zoneHit(midX - UTIL.sc(10), dCy + dR - UTIL.sc(14), UTIL.sc(20), UTIL.sc(14))
   local _, clkL = UTIL.zoneHit(midX - dR, dCy - UTIL.sc(10), UTIL.sc(14), UTIL.sc(20))
   local _, clkR = UTIL.zoneHit(midX + dR - UTIL.sc(14), dCy - UTIL.sc(10), UTIL.sc(14), UTIL.sc(20))
-  local _, clkC = UTIL.zoneHit(midX - UTIL.sc(9), dCy - UTIL.sc(9), UTIL.sc(18), UTIL.sc(18))
   if clkU then SKELETON.dispatch("DPAD_UP")
   elseif clkD then SKELETON.dispatch("DPAD_DOWN")
   elseif clkL then SKELETON.dispatch("DPAD_LEFT")
-  elseif clkR then SKELETON.dispatch("DPAD_RIGHT")
-  elseif clkC then SKELETON.dispatch("DPAD_OK") end
+  elseif clkR then SKELETON.dispatch("DPAD_RIGHT") end
+
 
   if navOnly then return end
 
@@ -998,7 +997,6 @@ local function oemDrawKeypad(x0, y0, w, keyY, keyH, pal, navOnly)
         elseif idx == 8 then SKELETON.dispatch("DPAD_DOWN")
         elseif idx == 4 then SKELETON.dispatch("DPAD_LEFT")
         elseif idx == 6 then SKELETON.dispatch("DPAD_RIGHT")
-        elseif idx == 5 then SKELETON.dispatch("DPAD_OK")
         else UTIL.playChirp() end
       end
     end
