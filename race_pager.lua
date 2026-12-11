@@ -2018,7 +2018,9 @@ local LCD3320 = {
     ant = "2.2#5.1#4.|1.3#4.3#3.|2.2#3.5#2.|2.2#5.1#4.|9.1#4.|9#5.",
     bat = "10.3#3.|9.2#1.2#2.|1.10#1.2#2.|1.10#1.2#2.|1.3#5.2#1.2#2.|10.3#3.|16.",
     sms = "1.12#2.|1.3#6.3#2.|1.1#2.2#2.2#2.1#2.|1.1#4.2#4.1#2.|1.1#10.1#2.|1.12#2.|15.",
-    tel = "19.|4.10#5.|2.14#3.|1.4#8.4#2.|1.4#8.4#2.|2.2#10.2#3.|19."
+    tel = "19.|4.10#5.|2.14#3.|1.4#8.4#2.|1.4#8.4#2.|2.2#10.2#3.|19.",
+    set = "4.1#4.1#4.2#3.|4.1#4.1#4.1#1.1#2.|4.1#4.1#4.1#4.|2.3#2.3#2.3#4.|1.1#2.1#1.4#1.4#4.|2.2#3.2#3.2#5.",
+    gam = "20.|1.2#3.1#3.1#2.1#1.1#1.1#2.|1.2#3.5#2.5#2.|1.2#3.4#3.4#3.|2.2#3.1#6.1#5.|3.1#4.1#6.1#4.|3.1#4.1#6.1#4."
   },
   FONT4 = {
     A="2#|#.#|###|#.#|#.#", B="##.|#.#|##.|#.#|##.", C=".##|#..|#..|#..|.##", D="##.|#.#|#.#|#.#|##.",
@@ -2148,6 +2150,102 @@ function LCD3320.composeStandby(deepSleep)
     LCD3320.drawText("MENU", 1, 41, 1)
     LCD3320.drawText("NAMES", 63, 41, 1)
   end
+end
+
+function LCD3320.blitRle2x(rle, x0, y0, v)
+  local py = y0
+  local val = v or 1
+  for rowStr in string.gmatch(rle, "[^|]+") do
+    local px = x0
+    for cntStr, ch in string.gmatch(rowStr, "(%d+)([.#])") do
+      local cnt = tonumber(cntStr) or 0
+      if ch == "#" then LCD3320.fillRect(px, py, cnt * 2, 2, val) end
+      px = px + cnt * 2
+    end
+    py = py + 2
+  end
+end
+
+function LCD3320.composeHome()
+  LCD3320.clear(0)
+  LCD3320.drawText(tostring(STATE.menuIdx), 78, 1, 1)
+  local titles = { "PHONE BOOK", "MESSAGES", "SETTINGS", "GAMES" }
+  local icons  = { LCD3320.ICONS.tel, LCD3320.ICONS.sms, LCD3320.ICONS.set, LCD3320.ICONS.gam }
+  local widths = { 19, 15, 19, 20 }
+  local t = titles[STATE.menuIdx] or "MENU"
+  LCD3320.drawText(t, math.max(2, math.floor((84 - #t * 4) * 0.5)), 8, 1)
+  LCD3320.drawText("<", 4, 21, 1)
+  LCD3320.drawText(">", 76, 21, 1)
+  local iw = (widths[STATE.menuIdx] or 16) * 2
+  LCD3320.blitRle2x(icons[STATE.menuIdx] or LCD3320.ICONS.tel, math.floor((84 - iw) * 0.5), 17, 1)
+  LCD3320.drawText("SELECT", 1, 41, 1)
+  LCD3320.drawText("BACK", 67, 41, 1)
+end
+
+function LCD3320.composeSubmenu()
+  LCD3320.clear(0)
+  local idxStr = string.format("%d-%d", STATE.menuIdx, STATE.subIdx)
+  LCD3320.drawText(idxStr, 83 - #idxStr * 4, 1, 1)
+  local subTitles = { PHONE = "PHONE BOOK", SMS = "MESSAGES", OPTIONS = "SETTINGS", GAMES = "GAMES" }
+  LCD3320.drawText(subTitles[STATE.screen] or STATE.screen, 1, 1, 1)
+  LCD3320.fillRect(0, 7, 84, 1, 1)
+
+  local lLbl = "SELECT"
+  if STATE.screen == "PHONE" or STATE.screen == "OPTIONS" then
+    local skinNames = { legacy_stock = "DW2001", nokia_3320 = "3320", se_k800i = "K800I", moto_razr_v3 = "RAZR" }
+    local rows = (STATE.screen == "PHONE") and { "PADDOCK RADIO", "DBWORKS HOST", "MARCO RALLY" }
+      or { "THEME:" .. (skinNames[STORE.skinId] or "3320"), "ALERT:" .. CFG.ALERT_MODES[STORE.alertIdx], "KEYS:" .. CFG.KEYPAD_MODES[STORE.keypadMode or 1], "RESET 1.0X", "CHIRP TEST" }
+    lLbl = (STATE.screen == "PHONE") and ((STATE.callState == "IDLE") and "DIAL" or "END") or "CHANGE"
+    local vis = math.min(#rows, 4)
+    local startI = (STATE.subIdx > vis) and (STATE.subIdx - vis + 1) or 1
+    for k = 0, vis - 1 do
+      local i = startI + k
+      local ry = 9 + k * 7
+      local sel = (STATE.subIdx == i)
+      if sel then LCD3320.fillRect(1, ry, 80, 7, 1) end
+      LCD3320.drawText(string.sub(rows[i], 1, 19), 2, ry + 1, sel and 0 or 1)
+    end
+    LCD3320.fillRect(82, 9, 1, 28, 1)
+    local thumbY = 9 + math.floor(((STATE.subIdx - 1) / math.max(1, #rows - 1)) * 22)
+    LCD3320.fillRect(81, thumbY, 3, 6, 1)
+  elseif STATE.screen == "SMS" then
+    local threads, threadMap = UTIL.getSmsThreads()
+    if not STATE.smsThread then
+      lLbl = "OPEN"
+      for i = 1, math.min(4, #threads) do
+        local th = threads[i]
+        local ry = 9 + (i - 1) * 7
+        local sel = (STATE.subIdx == i)
+        if sel then LCD3320.fillRect(1, ry, 82, 7, 1) end
+        LCD3320.drawText(string.sub(string.format("%s(%d)", th.from, #th.msgs), 1, 20), 2, ry + 1, sel and 0 or 1)
+      end
+    else
+      lLbl = "MOCKRX"
+      local cur = threadMap[STATE.smsThread]
+      local msgs = cur and cur.msgs or {}
+      local vis = math.min(#msgs, 2)
+      local startI = (STATE.subIdx > vis) and (STATE.subIdx - vis + 1) or 1
+      for k = 0, vis - 1 do
+        local idx = startI + k
+        local m = msgs[idx]
+        local ry = 9 + k * 14
+        local sel = (STATE.subIdx == idx)
+        if sel then LCD3320.fillRect(1, ry, 82, 13, 1) end
+        LCD3320.drawText(string.sub(m.time .. " " .. m.from, 1, 20), 2, ry + 1, sel and 0 or 1)
+        LCD3320.drawText(string.sub(m.msg, 1, 20), 2, ry + 7, sel and 0 or 1)
+      end
+    end
+  elseif STATE.screen == "GAMES" then
+    lLbl = "PLAY"
+    LCD3320.fillRect(4, 11, 76, 1, 1)
+    LCD3320.fillRect(4, 31, 76, 1, 1)
+    LCD3320.blitRle(LCD3320.ICONS.gam, 8, 14, 1)
+    LCD3320.drawText("SNAKE II", 32, 15, 1)
+    LCD3320.drawText("PRESS SELECT", 18, 24, 1)
+  end
+
+  LCD3320.drawText(lLbl, 1, 41, 1)
+  LCD3320.drawText("BACK", 67, 41, 1)
 end
 
 function LCD3320.render(gx, gy, px, ink)
@@ -2380,19 +2478,38 @@ SKINS.nokia_3320 = {
     local _, calClk = UTIL.zoneHit(lcdX + lcdW - UTIL.sc(24), lcdY, UTIL.sc(24), UTIL.sc(20))
     if calClk then LCD3320.calMode = not LCD3320.calMode; UTIL.playChirp() end
 
-    if LCD3320.calMode or STATE.screen == "IDLE" then
-      local px = UTIL.sc(1.66)
-      local gx = lcdX + (lcdW - 84 * px) * 0.5
-      local gy = lcdY + (lcdH - 48 * px) * 0.5
-      if LCD3320.calMode then LCD3320.composeCal() else LCD3320.composeStandby(deepSleep) end
-      LCD3320.render(gx, gy, px, ink)
-      local _, lClk = UTIL.zoneHit(lcdX, lcdY + lcdH - UTIL.sc(20), UTIL.sc(48), UTIL.sc(20))
-      if lClk then
-        if deepSleep then STATE.nokiaIdleTimer = 0; UTIL.playChirp() else SKELETON.dispatch("HOME") end
-      end
-      local _, rClk = UTIL.zoneHit(lcdX + lcdW - UTIL.sc(48), lcdY + lcdH - UTIL.sc(20), UTIL.sc(48), UTIL.sc(20))
-      if rClk and not deepSleep then STATE.screen = "PHONE"; STATE.subIdx = 1; UTIL.playChirp() end
-      return
+    local px = UTIL.sc(1.66)
+    local gx = lcdX + (lcdW - 84 * px) * 0.5
+    local gy = lcdY + (lcdH - 48 * px) * 0.5
+
+    if LCD3320.calMode then
+      LCD3320.composeCal()
+    elseif STATE.screen == "IDLE" then
+      LCD3320.composeStandby(deepSleep)
+    elseif STATE.screen == "HOME" then
+      LCD3320.composeHome()
+      local _, lArrC = UTIL.zoneHit(gx, gy + 14 * px, 22 * px, 22 * px)
+      local _, rArrC = UTIL.zoneHit(gx + 62 * px, gy + 14 * px, 22 * px, 22 * px)
+      local _, midC  = UTIL.zoneHit(gx + 24 * px, gy + 14 * px, 36 * px, 22 * px)
+      if lArrC then SKELETON.dispatch("DPAD_LEFT")
+      elseif rArrC then SKELETON.dispatch("DPAD_RIGHT")
+      elseif midC then SKELETON.dispatch("SOFTKEY_L") end
+    else
+      LCD3320.composeSubmenu()
+    end
+
+    LCD3320.render(gx, gy, px, ink)
+
+    local _, lClk = UTIL.zoneHit(lcdX, lcdY + lcdH - UTIL.sc(20), UTIL.sc(52), UTIL.sc(20))
+    if lClk then
+      if deepSleep then STATE.nokiaIdleTimer = 0; UTIL.playChirp()
+      elseif STATE.screen == "IDLE" then SKELETON.dispatch("HOME")
+      else SKELETON.dispatch("SOFTKEY_L") end
+    end
+    local _, rClk = UTIL.zoneHit(lcdX + lcdW - UTIL.sc(52), lcdY + lcdH - UTIL.sc(20), UTIL.sc(52), UTIL.sc(20))
+    if rClk and not deepSleep then
+      if STATE.screen == "IDLE" then STATE.screen = "PHONE"; STATE.subIdx = 1; UTIL.playChirp()
+      else SKELETON.dispatch("SOFTKEY_R") end
     end
 
     local pad = UTIL.sc(5)
