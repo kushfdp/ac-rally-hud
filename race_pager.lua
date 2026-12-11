@@ -1455,18 +1455,12 @@ local function razrDrawChassis(x0, y0, w, h, pal)
     UTIL.drawTxt(vec2(x0 + UTIL.sc(14), y0 + UTIL.sc(6)), "MOTOROLA  V3", pal.titleText, 11)
   else
     local hingeY, hingeH, lidIn = y0 + UTIL.sc(230), UTIL.sc(13), UTIL.sc(5)
-    local lidL, lidR, archH = x0 + lidIn, x0 + w - lidIn, UTIL.sc(14)
+    local lidL, lidR = x0 + lidIn, x0 + w - lidIn
 
-    for pad = 1.5, 0.0, -1.5 do
-      ui.pathClear()
-      for i = 0, 24 do
-        local u = i / 24
-        ui.pathLineTo(vec2((lidL - pad) + ((lidR - lidL) + pad * 2) * u, (y0 + archH - pad) - math.sin(u * math.pi) * archH))
-      end
-      ui.pathLineTo(vec2(lidR + pad, hingeY + 2))
-      ui.pathLineTo(vec2(lidL - pad, hingeY + 2))
-      ui.pathFillConvex((pad > 0) and rimDark or aluMid)
-    end
+    ui.drawRectFilled(vec2(lidL - 1.5, y0 - 1.5), vec2(lidR + 1.5, hingeY + 2), rimDark, UTIL.sc(22))
+    ui.drawRectFilled(vec2(lidL, y0), vec2(lidR, hingeY), aluMid, UTIL.sc(20))
+    ui.drawRectFilled(vec2(lidL + UTIL.sc(16), y0 + 1.5), vec2(lidR - UTIL.sc(16), y0 + UTIL.sc(4)), aluTop, 2)
+
 
     local mY, mR = y0 + UTIL.sc(13), UTIL.sc(6.5)
     ui.drawLine(vec2(midX - UTIL.sc(34), mY + UTIL.sc(3)), vec2(midX - mR - UTIL.sc(3), mY - UTIL.sc(1)), rimDark, 1.8)
@@ -1595,11 +1589,11 @@ local function razrDrawKeypad(x0, y0, w, keyY, keyH, pal, navOnly)
   ui.drawRectFilled(vec2(dL, keyY), vec2(dR, keyY + navH), rgbm(0.22, 0.24, 0.28, 1.0), UTIL.sc(8))
   ui.drawRect(vec2(dL, keyY), vec2(dR, keyY + navH), strk, UTIL.sc(8), 1.1)
 
-  local mW, mH = UTIL.sc(36), UTIL.sc(12)
+  local mW, mH = UTIL.sc(34), UTIL.sc(11)
   local mX, mY = midX - mW * 0.5, keyY + 1
   local mHov, mClk = UTIL.zoneHit(mX, mY, mW, mH)
-  ui.drawRectFilled(vec2(mX, mY), vec2(mX + mW, mY + mH), mHov and rgbm(0.12, 0.66, 1, 0.35) or rgbm(0.30, 0.33, 0.38, 1.0), UTIL.sc(4))
-  ui.drawRect(vec2(mX, mY), vec2(mX + mW, mY + mH), strk, UTIL.sc(4), 1.1)
+  ui.drawRectFilled(vec2(mX, mY), vec2(mX + mW, mY + mH), mHov and rgbm(0.12, 0.66, 1, 0.35) or rgbm(0.30, 0.33, 0.38, 1.0), 0)
+  ui.drawRect(vec2(mX, mY), vec2(mX + mW, mY + mH), strk, 0, 1.1)
   ui.drawLine(vec2(midX - UTIL.sc(6), mY + mH * 0.5), vec2(midX + UTIL.sc(6), mY + mH * 0.5), el, 1.5)
   if mClk then SKELETON.dispatch("HOME") end
 
