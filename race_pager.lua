@@ -594,46 +594,82 @@ SKINS.legacy_stock = {
 SKINS.nokia_3320 = {
   name = "Nokia 3320 Brick",
   palette = {
-    chassisBg     = rgbm(0.11, 0.16, 0.27, 0.98),
-    chassisBorder = rgbm(0.72, 0.76, 0.82, 0.95),
-    accent        = rgbm(0.78, 0.82, 0.88, 1.00),
-    titleText     = rgbm(0.90, 0.93, 0.98, 1.00),
-    lcdBg         = rgbm(0.45, 0.56, 0.34, 0.98),
-    lcdFlash      = rgbm(0.60, 0.73, 0.45, 0.99),
-    lcdBorder     = rgbm(0.12, 0.17, 0.08, 0.95),
-    lcdInk        = rgbm(0.08, 0.12, 0.05, 1.00),
-    lcdInkDim     = rgbm(0.18, 0.25, 0.12, 0.90)
+    chassisBg     = rgbm(0.10, 0.15, 0.25, 0.98),
+    chassisBorder = rgbm(0.75, 0.79, 0.85, 0.98),
+    accent        = rgbm(0.80, 0.84, 0.90, 1.00),
+    titleText     = rgbm(0.92, 0.95, 0.99, 1.00),
+    lcdBg         = rgbm(0.51, 0.63, 0.35, 0.98),
+    lcdFlash      = rgbm(0.66, 0.79, 0.46, 0.99),
+    lcdBorder     = rgbm(0.11, 0.15, 0.08, 0.98),
+    lcdInk        = rgbm(0.07, 0.11, 0.04, 1.00),
+    lcdInkDim     = rgbm(0.19, 0.27, 0.12, 0.92)
   },
   metrics = {
     miniW   = 236,
     miniH   = 76,
     miniLcd = { x = 18, y = 26, w = 200, h = 40 },
-    fullW   = 236,
-    fullH   = 372,
-    fullLcd = { x = 22, y = 38, w = 192, h = 136 },
-    keypadY = 188,
+    fullW   = 238,
+    fullH   = 378,
+    fullLcd = { x = 25, y = 46, w = 188, h = 128 },
+    keypadY = 192,
+    navH    = 50,
     keypadH = 166
   },
 
   drawChassis = function(x0, y0, w, h, pal)
-    local rOuter = UTIL.sc(24)
-    local waistInset = UTIL.sc(6)
-    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + w, y0 + h * 0.54), pal.chassisBg, rOuter)
-    ui.drawRectFilled(vec2(x0 + waistInset, y0 + h * 0.44), vec2(x0 + w - waistInset, y0 + h), pal.chassisBg, UTIL.sc(20))
-    ui.drawRect(vec2(x0, y0), vec2(x0 + w, y0 + h * 0.54), pal.chassisBorder, rOuter, 1.8)
-    ui.drawRect(vec2(x0 + waistInset, y0 + h * 0.44), vec2(x0 + w - waistInset, y0 + h), pal.chassisBorder, UTIL.sc(20), 1.8)
-
     local midX = x0 + w * 0.5
-    for i = -1, 1 do
-      local sx = midX + i * UTIL.sc(8) - UTIL.sc(2)
-      ui.drawRectFilled(vec2(sx, y0 + UTIL.sc(10)), vec2(sx + UTIL.sc(4), y0 + UTIL.sc(14)), pal.chassisBorder, 1)
-    end
-    UTIL.drawTxt(vec2(midX - UTIL.measure("NOKIA", 11).x * 0.5, y0 + UTIL.sc(18)), "NOKIA", pal.titleText, 11)
+    if not STATE.expanded then
+      ui.drawRectFilled(vec2(x0, y0), vec2(x0 + w, y0 + h), pal.chassisBg, UTIL.sc(18))
+      ui.drawRect(vec2(x0, y0), vec2(x0 + w, y0 + h), pal.chassisBorder, UTIL.sc(18), 1.6)
+      UTIL.drawTxt(vec2(x0 + UTIL.sc(18), y0 + UTIL.sc(6)), "NOKIA 3320", pal.titleText, 11)
+    else
+      -- Tapered 3310/3320 candybar contour via convex polygon + rounded crown/chin caps
+      local crownR = UTIL.sc(28)
+      local chinR  = UTIL.sc(24)
+      local wTop   = UTIL.sc(3)
+      local wMid   = UTIL.sc(8)
+      local wBot   = UTIL.sc(11)
+      ui.drawRectFilled(vec2(x0, y0), vec2(x0 + w, y0 + UTIL.sc(76)), pal.chassisBg, crownR)
+      ui.drawRectFilled(vec2(x0 + wBot, y0 + h - UTIL.sc(64)), vec2(x0 + w - wBot, y0 + h), pal.chassisBg, chinR)
+      ui.pathClear()
+      ui.pathLineTo(vec2(x0 + wTop, y0 + UTIL.sc(42)))
+      ui.pathLineTo(vec2(x0 + w - wTop, y0 + UTIL.sc(42)))
+      ui.pathLineTo(vec2(x0 + w - wMid, y0 + UTIL.sc(184)))
+      ui.pathLineTo(vec2(x0 + w - wBot, y0 + h - UTIL.sc(32)))
+      ui.pathLineTo(vec2(x0 + wBot, y0 + h - UTIL.sc(32)))
+      ui.pathLineTo(vec2(x0 + wMid, y0 + UTIL.sc(184)))
+      ui.pathFillConvex(pal.chassisBg)
 
-    if STATE.expanded then
-      local bPad = UTIL.sc(15)
-      ui.drawRectFilled(vec2(x0 + bPad, y0 + UTIL.sc(32)), vec2(x0 + w - bPad, y0 + UTIL.sc(180)), pal.accent, UTIL.sc(14))
-      ui.drawRect(vec2(x0 + bPad, y0 + UTIL.sc(32)), vec2(x0 + w - bPad, y0 + UTIL.sc(180)), pal.chassisBorder, UTIL.sc(14), 1.4)
+      -- Outer shell highlight border
+      ui.drawRect(vec2(x0, y0), vec2(x0 + w, y0 + UTIL.sc(76)), pal.chassisBorder, crownR, 1.5)
+      ui.drawRect(vec2(x0 + wBot, y0 + h - UTIL.sc(64)), vec2(x0 + w - wBot, y0 + h), pal.chassisBorder, chinR, 1.5)
+      ui.drawLine(vec2(x0 + wTop, y0 + UTIL.sc(46)), vec2(x0 + wMid, y0 + UTIL.sc(184)), pal.chassisBorder, 1.5)
+      ui.drawLine(vec2(x0 + w - wTop, y0 + UTIL.sc(46)), vec2(x0 + w - wMid, y0 + UTIL.sc(184)), pal.chassisBorder, 1.5)
+      ui.drawLine(vec2(x0 + wMid, y0 + UTIL.sc(184)), vec2(x0 + wBot, y0 + h - UTIL.sc(34)), pal.chassisBorder, 1.5)
+      ui.drawLine(vec2(x0 + w - wMid, y0 + UTIL.sc(184)), vec2(x0 + w - wBot, y0 + h - UTIL.sc(34)), pal.chassisBorder, 1.5)
+
+      -- 5-slot acoustic earpiece grille
+      for i = -2, 2 do
+        local sx = midX + i * UTIL.sc(6) - UTIL.sc(1.5)
+        ui.drawRectFilled(vec2(sx, y0 + UTIL.sc(11)), vec2(sx + UTIL.sc(3), y0 + UTIL.sc(16)), pal.chassisBorder, 1)
+      end
+
+      -- Iconic silver Xpress-on screen surround + dark inner LCD gasket
+      local bL, bR = x0 + UTIL.sc(16), x0 + w - UTIL.sc(16)
+      local bT, bB = y0 + UTIL.sc(24), y0 + UTIL.sc(182)
+      ui.drawRectFilled(vec2(bL, bT), vec2(bR, bB), pal.accent, UTIL.sc(16))
+      ui.drawRect(vec2(bL, bT), vec2(bR, bB), rgbm(0.92, 0.95, 0.99, 0.90), UTIL.sc(16), 1.4)
+      ui.drawRectFilled(vec2(x0 + UTIL.sc(21), y0 + UTIL.sc(42)), vec2(x0 + w - UTIL.sc(21), y0 + UTIL.sc(177)), rgbm(0.11, 0.13, 0.15, 0.98), UTIL.sc(6))
+
+      -- Dark navy NOKIA nameplate pill inside top silver arch
+      local badgeW = UTIL.sc(52)
+      ui.drawRectFilled(vec2(midX - badgeW * 0.5, y0 + UTIL.sc(27)), vec2(midX + badgeW * 0.5, y0 + UTIL.sc(39)), pal.chassisBg, UTIL.sc(3))
+      UTIL.drawTxt(vec2(midX - UTIL.measure("NOKIA", 10).x * 0.5, y0 + UTIL.sc(27)), "NOKIA", pal.titleText, 10)
+
+      -- Bottom chin 3-dot mic grille
+      for i = -1, 1 do
+        ui.drawCircleFilled(vec2(midX + i * UTIL.sc(6), y0 + h - UTIL.sc(9)), UTIL.sc(1.5), pal.chassisBorder, 8)
+      end
     end
 
     local expLbl = STATE.expanded and "_" or "+"
@@ -646,93 +682,152 @@ SKINS.nokia_3320 = {
     end
 
     local g = UTIL.sc(10)
+    local gx = x0 + w - (STATE.expanded and UTIL.sc(12) or 4)
     ui.drawTriangleFilled(
-      vec2(x0 + w - waistInset - 3, y0 + h - 4),
-      vec2(x0 + w - waistInset - 3 - g, y0 + h - 4),
-      vec2(x0 + w - waistInset - 3, y0 + h - 4 - g),
+      vec2(gx, y0 + h - 4),
+      vec2(gx - g, y0 + h - 4),
+      vec2(gx, y0 + h - 4 - g),
       pal.chassisBorder
     )
     return true
   end,
 
-    drawScreen = function(lcdX, lcdY, lcdW, lcdH, pal)
+  drawScreen = function(lcdX, lcdY, lcdW, lcdH, pal)
     if not STATE.expanded or STATE.screen ~= "HOME" then
       SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal)
       return
     end
 
+    -- 84x48 Monochrome Backlit LCD + Inner Bezel Shadow + Subtle Pixel Matrix
     local bgCol = (STATE.flashTimer > 0) and pal.lcdFlash or pal.lcdBg
-    ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), bgCol, UTIL.sc(4))
-    ui.drawRect(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), pal.lcdBorder, UTIL.sc(4), 1.5)
+    ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), bgCol, UTIL.sc(3))
+    ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + UTIL.sc(3)), rgbm(0.05, 0.08, 0.03, 0.25), 0)
+    ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + UTIL.sc(3), lcdY + lcdH), rgbm(0.05, 0.08, 0.03, 0.20), 0)
+    local scanCol = rgbm(0.06, 0.10, 0.03, 0.07)
+    local step = math.max(2, UTIL.sc(3))
+    for sy = lcdY + step, lcdY + lcdH - 2, step do
+      ui.drawLine(vec2(lcdX + 2, sy), vec2(lcdX + lcdW - 2, sy), scanCol, 1.0)
+    end
+    ui.drawRect(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), pal.lcdBorder, UTIL.sc(3), 1.5)
 
     local pad = UTIL.sc(6)
     local ix, iy = lcdX + pad, lcdY + pad
     local iw, ih = lcdW - pad * 2, lcdH - pad * 2
 
+    -- Left antenna tower + 4 stepped signal bars & Right 4-bar battery icon
+    local ink = pal.lcdInk
+    ui.drawLine(vec2(ix + UTIL.sc(2), iy + UTIL.sc(2)), vec2(ix + UTIL.sc(2), iy + UTIL.sc(13)), ink, 1.4)
+    ui.drawLine(vec2(ix, iy + UTIL.sc(2)), vec2(ix + UTIL.sc(4), iy + UTIL.sc(5)), ink, 1.2)
+    ui.drawLine(vec2(ix + UTIL.sc(4), iy + UTIL.sc(2)), vec2(ix, iy + UTIL.sc(5)), ink, 1.2)
     for b = 1, 4 do
-      local bh = UTIL.sc(3 + b * 2)
-      ui.drawRectFilled(vec2(ix + (b - 1) * UTIL.sc(4), iy + UTIL.sc(12) - bh), vec2(ix + (b - 1) * UTIL.sc(4) + UTIL.sc(2.5), iy + UTIL.sc(12)), pal.lcdInk, 0)
-      ui.drawRectFilled(vec2(ix + iw - b * UTIL.sc(4), iy + UTIL.sc(12) - bh), vec2(ix + iw - b * UTIL.sc(4) + UTIL.sc(2.5), iy + UTIL.sc(12)), pal.lcdInk, 0)
+      local bh = UTIL.sc(2 + b * 2.2)
+      local bx = ix + UTIL.sc(5) + (b - 1) * UTIL.sc(3.5)
+      ui.drawRectFilled(vec2(bx, iy + UTIL.sc(13) - bh), vec2(bx + UTIL.sc(2.2), iy + UTIL.sc(13)), ink, 0)
+      local rbx = ix + iw - UTIL.sc(3) - b * UTIL.sc(3.5)
+      ui.drawRectFilled(vec2(rbx, iy + UTIL.sc(13) - bh), vec2(rbx + UTIL.sc(2.2), iy + UTIL.sc(13)), ink, 0)
     end
-    local idxTxt = string.format("%d/%d", STATE.menuIdx, #CFG.MENU_APPS)
-    UTIL.drawTxt(vec2(ix + (iw - UTIL.measure(idxTxt, 11).x) * 0.5, iy), idxTxt, pal.lcdInkDim, 11)
+    ui.drawRectFilled(vec2(ix + iw - UTIL.sc(2), iy + UTIL.sc(5)), vec2(ix + iw, iy + UTIL.sc(11)), ink, 0)
 
-    local app = CFG.MENU_APPS[STATE.menuIdx] or CFG.MENU_APPS[1]
-    local cardY = iy + UTIL.sc(20)
-    local cardH = ih - UTIL.sc(42)
+    -- Classic Nokia top-right menu index numeral (1..4)
+    local idxTxt = tostring(STATE.menuIdx)
+    UTIL.drawTxt(vec2(ix + iw - UTIL.sc(24), iy + UTIL.sc(1)), idxTxt, ink, 11)
 
-    local lArrHov, lArrClk = UTIL.zoneHit(ix, cardY, UTIL.sc(22), cardH)
-    UTIL.drawTxt(vec2(ix + UTIL.sc(4), cardY + cardH * 0.32), "<", lArrHov and pal.lcdBg or pal.lcdInk, 14)
-    if lArrClk then SKELETON.dispatch("DPAD_LEFT") end
+    -- Bold centered menu title
+    local titles = { "Phone book", "Messages", "Settings", "Games" }
+    local titleStr = titles[STATE.menuIdx] or "Menu"
+    local tm = UTIL.measure(titleStr, 13)
+    UTIL.drawTxt(vec2(ix + (iw - tm.x) * 0.5, iy + UTIL.sc(15)), titleStr, ink, 13)
 
-    local rArrHov, rArrClk = UTIL.zoneHit(ix + iw - UTIL.sc(22), cardY, UTIL.sc(22), cardH)
-    UTIL.drawTxt(vec2(ix + iw - UTIL.sc(16), cardY + cardH * 0.32), ">", rArrHov and pal.lcdBg or pal.lcdInk, 14)
-    if rArrClk then SKELETON.dispatch("DPAD_RIGHT") end
+    -- Clickable left/right scroll chevrons + center 1-bit pixel art icon
+    local iconY = iy + UTIL.sc(34)
+    local iconH = UTIL.sc(44)
+    local lHov, lClk = UTIL.zoneHit(ix, iconY, UTIL.sc(24), iconH)
+    UTIL.drawTxt(vec2(ix + UTIL.sc(4), iconY + UTIL.sc(12)), "<", lHov and pal.lcdBg or ink, 13)
+    if lClk then SKELETON.dispatch("DPAD_LEFT") end
 
-    local cX, cW = ix + UTIL.sc(24), iw - UTIL.sc(48)
-    local cHov, cClk = UTIL.zoneHit(cX, cardY, cW, cardH)
-    ui.drawRect(vec2(cX, cardY), vec2(cX + cW, cardY + cardH), pal.lcdInk, UTIL.sc(2), cHov and 2.0 or 1.2)
-    local lblM = UTIL.measure(app.label, 14)
-    UTIL.drawTxt(vec2(cX + (cW - lblM.x) * 0.5, cardY + UTIL.sc(12)), app.label, pal.lcdInk, 14)
-    local subFit = UTIL.fitText(app.sub, cW - UTIL.sc(8), 10)
-    UTIL.drawTxt(vec2(cX + (cW - UTIL.measure(subFit, 10).x) * 0.5, cardY + UTIL.sc(34)), subFit, pal.lcdInkDim, 10)
-    local dots = ""
-    for d = 1, #CFG.MENU_APPS do
-      dots = dots .. (d == STATE.menuIdx and "[*]" or " . ")
+    local rHov, rClk = UTIL.zoneHit(ix + iw - UTIL.sc(24), iconY, UTIL.sc(24), iconH)
+    UTIL.drawTxt(vec2(ix + iw - UTIL.sc(16), iconY + UTIL.sc(12)), ">", rHov and pal.lcdBg or ink, 13)
+    if rClk then SKELETON.dispatch("DPAD_RIGHT") end
+
+    local cx, cy = ix + iw * 0.5, iconY + UTIL.sc(21)
+    local p = math.max(2, math.floor(UTIL.sc(3)))
+    local cHov, cClk = UTIL.zoneHit(cx - p * 7, iconY, p * 14, iconH)
+    if cHov then
+      ui.drawRect(vec2(cx - p * 7, iconY + 2), vec2(cx + p * 7, iconY + iconH - 2), ink, 0, 1.0)
     end
-    UTIL.drawTxt(vec2(cX + (cW - UTIL.measure(dots, 10).x) * 0.5, cardY + cardH - UTIL.sc(14)), dots, pal.lcdInk, 10)
+    if STATE.menuIdx == 1 then
+      -- 1-bit pixel phone handset
+      ui.drawRectFilled(vec2(cx - p * 5, cy - p * 3), vec2(cx + p * 5, cy - p), ink, 0)
+      ui.drawRectFilled(vec2(cx - p * 5, cy - p), vec2(cx - p * 2, cy + p * 2), ink, 0)
+      ui.drawRectFilled(vec2(cx + p * 2, cy - p), vec2(cx + p * 5, cy + p * 2), ink, 0)
+    elseif STATE.menuIdx == 2 then
+      -- 1-bit pixel envelope
+      ui.drawRect(vec2(cx - p * 5, cy - p * 3), vec2(cx + p * 5, cy + p * 3), ink, 0, math.max(1.5, p * 0.6))
+      ui.drawLine(vec2(cx - p * 5, cy - p * 3), vec2(cx, cy + p), ink, math.max(1.5, p * 0.6))
+      ui.drawLine(vec2(cx + p * 5, cy - p * 3), vec2(cx, cy + p), ink, math.max(1.5, p * 0.6))
+    elseif STATE.menuIdx == 3 then
+      -- 1-bit pixel wrench / gear
+      ui.drawRect(vec2(cx - p * 3, cy - p * 3), vec2(cx + p * 3, cy + p * 3), ink, 0, math.max(1.8, p * 0.7))
+      ui.drawRectFilled(vec2(cx - p, cy - p * 4.5), vec2(cx + p, cy + p * 4.5), ink, 0)
+      ui.drawRectFilled(vec2(cx - p * 4.5, cy - p), vec2(cx + p * 4.5, cy + p), ink, 0)
+    else
+      -- 1-bit coiled Snake II sprite
+      ui.drawRectFilled(vec2(cx - p * 5, cy - p * 3), vec2(cx + p * 4, cy - p * 1.5), ink, 0)
+      ui.drawRectFilled(vec2(cx + p * 2.5, cy - p * 3), vec2(cx + p * 4, cy + p * 1.5), ink, 0)
+      ui.drawRectFilled(vec2(cx - p * 4, cy), vec2(cx + p * 4, cy + p * 1.5), ink, 0)
+      ui.drawRectFilled(vec2(cx - p * 4, cy), vec2(cx - p * 2.5, cy + p * 3.5), ink, 0)
+      ui.drawRectFilled(vec2(cx - p * 4, cy + p * 2.5), vec2(cx + p * 5, cy + p * 4), ink, 0)
+    end
     if cClk then SKELETON.dispatch("SOFTKEY_L") end
 
-    local softY = iy + ih - UTIL.sc(16)
-    local navTxt = "SELECT"
-    local navW = UTIL.measure(navTxt, 12).x + UTIL.sc(14)
+    -- Iconic centered Nokia "Select" softkey label
+    local softY = iy + ih - UTIL.sc(15)
+    local navTxt = "Select"
+    local navW = UTIL.measure(navTxt, 12).x + UTIL.sc(12)
     local navX = ix + (iw - navW) * 0.5
-    local nHov, nClk = UTIL.zoneHit(navX, softY - 1, navW, UTIL.sc(16))
-    ui.drawRectFilled(vec2(navX, softY - 1), vec2(navX + navW, softY + UTIL.sc(15)), pal.lcdInk, UTIL.sc(2))
-    UTIL.drawTxt(vec2(navX + UTIL.sc(7), softY), navTxt, nHov and pal.lcdFlash or pal.lcdBg, 12)
+    local nHov, nClk = UTIL.zoneHit(navX, softY - 1, navW, UTIL.sc(15))
+    if nHov then
+      ui.drawRectFilled(vec2(navX, softY - 1), vec2(navX + navW, softY + UTIL.sc(14)), ink, 0)
+    end
+    UTIL.drawTxt(vec2(navX + UTIL.sc(6), softY), navTxt, nHov and pal.lcdBg or ink, 12)
     if nClk then SKELETON.dispatch("SOFTKEY_L") end
   end,
 
   drawKeypad = function(x0, y0, w, keyY, keyH, pal, navOnly)
-    local pad = UTIL.sc(16)
-    local gap = UTIL.sc(6)
+    local midX = x0 + w * 0.5
+    local pad = UTIL.sc(20)
     local innerW = w - pad * 2
-    local navH = UTIL.sc(34)
+    local navH = UTIL.sc(42)
 
-    local naviW = innerW * 0.52
-    local naviX = x0 + (w - naviW) * 0.5
-    if UTIL.drawKeyBtn(vec2(naviX, keyY), vec2(naviW, UTIL.sc(18)), "NAVI / OK", pal, 11) then
-      SKELETON.dispatch("SOFTKEY_L")
+    -- Signature center chrome Navi-Key bar (wide convex pill right under screen)
+    local naviW = UTIL.sc(74)
+    local naviH = UTIL.sc(17)
+    local naviX = midX - naviW * 0.5
+    local nHov, nClk = UTIL.zoneHit(naviX, keyY, naviW, naviH)
+    ui.drawRectFilled(vec2(naviX, keyY), vec2(naviX + naviW, keyY + naviH), nHov and pal.titleText or pal.accent, UTIL.sc(8))
+    ui.drawRect(vec2(naviX, keyY), vec2(naviX + naviW, keyY + naviH), pal.chassisBg, UTIL.sc(8), 1.4)
+    ui.drawLine(vec2(naviX + UTIL.sc(22), keyY + naviH * 0.5), vec2(naviX + naviW - UTIL.sc(22), keyY + naviH * 0.5), pal.chassisBg, 1.8)
+    if nClk then SKELETON.dispatch("SOFTKEY_L") end
+
+    -- Flanking C (left) and < / > dual scroll rocker (right)
+    local rY = keyY + UTIL.sc(18)
+    local cW = UTIL.sc(46)
+    local cH = UTIL.sc(20)
+    if UTIL.drawKeyBtn(vec2(x0 + pad, rY), vec2(cW, cH), "C", pal, 11) then
+      SKELETON.dispatch("SOFTKEY_R")
     end
 
-    local rY = keyY + UTIL.sc(22)
-    local bW = (innerW - gap * 2) / 3
-    if UTIL.drawKeyBtn(vec2(x0 + pad, rY), vec2(bW, UTIL.sc(18)), "C / BACK", pal, 10) then SKELETON.dispatch("SOFTKEY_R") end
-    if UTIL.drawKeyBtn(vec2(x0 + pad + bW + gap, rY), vec2(bW, UTIL.sc(18)), "< PREV", pal, 10) then SKELETON.dispatch("DPAD_LEFT") end
-    if UTIL.drawKeyBtn(vec2(x0 + pad + (bW + gap) * 2, rY), vec2(bW, UTIL.sc(18)), "NEXT >", pal, 10) then SKELETON.dispatch("DPAD_RIGHT") end
+    local rockW = UTIL.sc(34)
+    local rx = x0 + w - pad - rockW * 2 - UTIL.sc(3)
+    if UTIL.drawKeyBtn(vec2(rx, rY), vec2(rockW, cH), "<", pal, 11) then
+      SKELETON.dispatch("DPAD_LEFT")
+    end
+    if UTIL.drawKeyBtn(vec2(rx + rockW + UTIL.sc(3), rY), vec2(rockW, cH), ">", pal, 11) then
+      SKELETON.dispatch("DPAD_RIGHT")
+    end
 
     if navOnly then return end
-    local gridY = keyY + navH + UTIL.sc(12)
+    local gridY = keyY + navH + UTIL.sc(10)
     local gridH = keyH - navH - UTIL.sc(12)
     local cellW = (innerW - gap * 2) / 3
     local cellH = (gridH - gap * 3) / 4
