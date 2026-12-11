@@ -1225,10 +1225,16 @@ function SKELETON.dispatch(action)
       elseif action == "DPAD_UP" then
         STATE.menuIdx = (STATE.menuIdx > 1) and (STATE.menuIdx - 1) or n
       elseif action == "SOFTKEY_L" or action == "DPAD_OK" then
+      elseif action == "SOFTKEY_L" or action == "DPAD_OK" then
         local app = CFG.MENU_APPS[STATE.menuIdx]
-        if app then STATE.screen = string.upper(app.id); STATE.subIdx = 1 end
+        if app then
+          STATE.screen = string.upper(app.id)
+          STATE.subIdx = 1
+          STATE.oemWaitTimer = 0.2 + math.random() * 0.8
+        end
       elseif action == "SOFTKEY_R" then
         STATE.screen = "IDLE"
+        STATE.oemWaitTimer = 0.2 + math.random() * 0.8
       end
       return
     elseif STORE.skinId == "nokia_3320" and (action == "DPAD_LEFT" or action == "DPAD_RIGHT") then
@@ -2037,7 +2043,16 @@ local function oemDrawScreen(lcdX, lcdY, lcdW, lcdH, pal)
   local gx = lcdX + (lcdW - 101 * px) * 0.5
   local gy = lcdY + (lcdH - 80 * px) * 0.5
 
-  if (STATE.oemIdleTimer or 0) > 16.0 then
+  if (STATE.oemWaitTimer or 0) > 0 then
+    LCDSL45.clear(0)
+    LCDSL45.fillRect(6, 12, 89, 56, 1)
+    LCDSL45.fillRect(7, 13, 87, 54, 0)
+    if #LCDSL45.WAIT_FRAMES > 0 then
+      local wIdx = (math.floor(STATE.clock * 12) % #LCDSL45.WAIT_FRAMES) + 1
+      LCDSL45.blitRle(LCDSL45.WAIT_FRAMES[wIdx], 42, 18, 1)
+    end
+    LCDSL45.drawText("PLEASE WAIT", 18, 53, 1)
+  elseif (STATE.oemIdleTimer or 0) > 16.0 then
     LCDSL45.clear(0)
     LCDSL45.drawClock7x11("14:47", 31, 28, 1)
     LCDSL45.drawText("DW-2001 STANDBY", 6, 65, 1)
@@ -4011,6 +4026,7 @@ function API.update(dt)
   local d = dt or 0.016
   STATE.clock = STATE.clock + d
   if STATE.bootTimer > 0 then STATE.bootTimer = math.max(0, STATE.bootTimer - d) end
+  if (STATE.oemWaitTimer or 0) > 0 then STATE.oemWaitTimer = math.max(0, STATE.oemWaitTimer - d) end
   if STATE.flashTimer > 0 then STATE.flashTimer = math.max(0, STATE.flashTimer - d) end
   if STORE.skinId == "nokia_3320" and (STATE.bootTimer or 0) <= 0 then
     STATE.nokiaIdleTimer = (STATE.nokiaIdleTimer or 0) + d
