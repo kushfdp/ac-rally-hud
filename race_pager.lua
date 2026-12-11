@@ -645,13 +645,13 @@ local OEM   = {}
 
 function OEM.drawChassis(x0, y0, w, h, pal)
   local midX = x0 + w * 0.5
-  local rimSlate = rgbm(0.42, 0.45, 0.50, 0.96)
-  local antDark  = rgbm(0.18, 0.20, 0.23, 1.00)
-  local antHi    = rgbm(0.34, 0.37, 0.42, 1.00)
+  local rimSlate = pal.chassisBorder
+  local antDark  = pal.titleText
+  local antHi    = pal.chassisBorder
   local silvHi   = rgbm(0.90, 0.92, 0.95, 1.00)
-  local silvMid  = rgbm(0.80, 0.83, 0.87, 1.00)
+  local silvMid  = pal.chassisBg
   local silvShd  = rgbm(0.56, 0.59, 0.64, 1.00)
-  local darkInk  = rgbm(0.12, 0.14, 0.17, 1.00)
+  local darkInk  = pal.titleText
 
   if not STATE.expanded then
     ui.drawRectFilled(vec2(x0 - 1, y0 - 1), vec2(x0 + w + 1, y0 + h + 1), rimSlate, UTIL.sc(14))
@@ -826,8 +826,8 @@ function OEM.drawKeypad(x0, y0, w, keyY, keyH, pal, navOnly)
   local keyHi   = rgbm(0.95, 0.97, 0.99, 1.00)
   local keyCap  = rgbm(0.88, 0.90, 0.94, 1.00)
   local keyDown = rgbm(0.70, 0.73, 0.78, 1.00)
-  local groove  = rgbm(0.56, 0.59, 0.65, 1.00)
-  local darkInk = rgbm(0.12, 0.14, 0.17, 1.00)
+  local groove  = rgbm(0.56, 0.59, 0.64, 1.00)
+  local darkInk = pal.titleText
   local mDown   = ui.mouseDown(ui.MouseButton.Left)
 
   local navH = UTIL.sc(66)
@@ -1980,12 +1980,12 @@ local RAZR = {}
 
 function RAZR.drawChassis(x0, y0, w, h, pal)
   local midX = x0 + w * 0.5
-  local rimDark = rgbm(0.16, 0.18, 0.22, 0.99)
-  local silvHi  = rgbm(0.91, 0.93, 0.96, 1.00)
-  local silvMid = rgbm(0.76, 0.79, 0.84, 1.00)
+  local rimDark = pal.chassisBorder
+  local silvHi  = rgbm(0.90, 0.92, 0.95, 1.00)
+  local silvMid = pal.chassisBg
   local silvShd = rgbm(0.46, 0.49, 0.55, 1.00)
-  local darkInk = rgbm(0.10, 0.12, 0.15, 1.00)
-  local lensBlk = rgbm(0.05, 0.06, 0.08, 1.00)
+  local darkInk = pal.titleText
+  local lensBlk = pal.lcdBorder
 
   if not STATE.expanded then
     ui.drawRectFilled(vec2(x0 - 1.5, y0 - 1.5), vec2(x0 + w + 1.5, y0 + h + 1.5), rimDark, UTIL.sc(14))
