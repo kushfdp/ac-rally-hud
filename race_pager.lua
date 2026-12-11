@@ -272,13 +272,19 @@ function SKELETON.dispatch(action)
   end
 
   if STATE.screen == "HOME" then
-    if STORE.skinId == "legacy_stock" and (action == "DPAD_UP" or action == "DPAD_DOWN") then
+    if STORE.skinId == "legacy_stock" then
       local n = #CFG.MENU_APPS
       if action == "DPAD_DOWN" then
         STATE.menuIdx = (STATE.menuIdx % n) + 1
-      else
+      elseif action == "DPAD_UP" then
         STATE.menuIdx = (STATE.menuIdx > 1) and (STATE.menuIdx - 1) or n
+      elseif action == "SOFTKEY_L" or action == "DPAD_OK" then
+        local app = CFG.MENU_APPS[STATE.menuIdx]
+        if app then STATE.screen = string.upper(app.id); STATE.subIdx = 1 end
+      elseif action == "SOFTKEY_R" then
+        STATE.screen = "IDLE"
       end
+      return
     elseif STORE.skinId == "nokia_3320" and (action == "DPAD_LEFT" or action == "DPAD_RIGHT") then
       local n = #CFG.MENU_APPS
       if action == "DPAD_RIGHT" then
@@ -915,17 +921,22 @@ local function oemDrawKeypad(x0, y0, w, keyY, keyH, pal, navOnly)
       ui.drawCircle(vec2(cx + UTIL.sc(6.5), cy), UTIL.sc(2.4), darkInk, 10, 1.1)
     end
     if clk then
-      if wg.act == "SOFTKEY_L" and STATE.screen == "IDLE" then
-        SKELETON.dispatch("HOME")
-      elseif wg.act == "SOFTKEY_R" and STATE.screen == "IDLE" then
-        STATE.screen = "SMS"; STATE.subIdx = 1; UTIL.playChirp()
-      elseif wg.act == "SOFTKEY_R" and STATE.screen == "HOME" then
-        STATE.screen = "IDLE"; UTIL.playChirp()
+      if wg.act == "SOFTKEY_L" or wg.act == "CALL" then
+        if STATE.screen == "IDLE" then
+          SKELETON.dispatch("HOME")
+        elseif STATE.screen == "HOME" then
+          STATE.screen = "IDLE"; UTIL.playChirp()
+        else
+          SKELETON.dispatch("SOFTKEY_R")
+        end
       else
-        SKELETON.dispatch(wg.act)
+        if STATE.screen == "IDLE" then
+          STATE.screen = "SMS"; STATE.subIdx = 1; UTIL.playChirp()
+        else
+          SKELETON.dispatch("SOFTKEY_L")
+        end
       end
     end
-
   end
 
   local dHov = UTIL.zoneHit(midX - dR, dCy - dR, dR * 2, dR * 2)
