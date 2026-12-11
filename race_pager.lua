@@ -309,6 +309,48 @@ function BOOT.drawNokiaHands(ix, iy, iw, ih, p, ink)
   end
 end
 
+function BOOT.drawOem(lcdX, lcdY, lcdW, lcdH, pal, p)
+  local lit = (p >= 0.14)
+  local bgCol = lit and pal.lcdBg or rgbm(0.54, 0.56, 0.47, 0.99)
+  local glowCol = lit and rgbm(0.95, 0.72, 0.24, 1.00) or rgbm(0.58, 0.60, 0.51, 1.00)
+  local shdCol = lit and rgbm(0.32, 0.22, 0.06, 0.85) or rgbm(0.36, 0.38, 0.31, 0.65)
+  local ink = pal.lcdInk
+  local midX = lcdX + lcdW * 0.5
+
+  ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), bgCol, 0)
+  ui.drawRectFilled(vec2(lcdX + UTIL.sc(8), lcdY + UTIL.sc(7)), vec2(lcdX + lcdW - UTIL.sc(8), lcdY + lcdH - UTIL.sc(7)), glowCol, UTIL.sc(3))
+  local shdW = math.max(2, math.floor(UTIL.sc(2.8)))
+  ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + shdW), shdCol, 0)
+  ui.drawRectFilled(vec2(lcdX, lcdY + shdW), vec2(lcdX + shdW, lcdY + lcdH), shdCol, 0)
+  ui.drawRect(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), ink, 0, 1.0)
+
+  if p < 0.14 then return end
+
+  local bM = UTIL.measure("DBWorks", 14)
+  local boxW = bM.x + UTIL.sc(14)
+  local boxY = lcdY + UTIL.sc(12)
+  ui.drawRectFilled(vec2(midX - boxW * 0.5, boxY), vec2(midX + boxW * 0.5, boxY + UTIL.sc(18)), ink, 0)
+  UTIL.drawTxt(vec2(midX - bM.x * 0.5, boxY + UTIL.sc(2)), "DBWorks", glowCol, 14)
+
+  local subM = UTIL.measure("MOBILE // DW-2001", 9)
+  UTIL.drawTxt(vec2(midX - subM.x * 0.5, boxY + UTIL.sc(21)), "MOBILE // DW-2001", ink, 9)
+
+  local barX, barW = lcdX + UTIL.sc(16), lcdW - UTIL.sc(32)
+  local barY, barH = lcdY + UTIL.sc(48), UTIL.sc(9)
+  ui.drawRect(vec2(barX, barY), vec2(barX + barW, barY + barH), ink, 0, 1.1)
+  local segs = 10
+  local filled = math.min(segs, math.floor(((p - 0.14) / 0.80) * segs) + 1)
+  local segW = (barW - UTIL.sc(4)) / segs
+  for s = 1, filled do
+    local sx = barX + UTIL.sc(2) + (s - 1) * segW
+    ui.drawRectFilled(vec2(sx + 0.5, barY + 2), vec2(sx + segW - 1.0, barY + barH - 2), ink, 0)
+  end
+
+  local st = (p < 0.45) and "CHECKING SIM..." or ((p < 0.78) and "NET SEARCH..." or "SYSTEM READY")
+  local stM = UTIL.measure(st, 10)
+  UTIL.drawTxt(vec2(midX - stM.x * 0.5, barY + UTIL.sc(13)), st, ink, 10)
+end
+
 function BOOT.draw(lcdX, lcdY, lcdW, lcdH, pal)
   local p = 1.0 - (STATE.bootTimer / math.max(0.1, STATE.bootDur))
   local id = STORE.skinId
@@ -343,13 +385,7 @@ function BOOT.draw(lcdX, lcdY, lcdW, lcdH, pal)
     local hm = UTIL.measure("HELLOMOTO", 12)
     UTIL.drawTxt(vec2(midX - hm.x * 0.5, midY + UTIL.sc(10)), "HELLOMOTO", pal.accent, 12)
   else
-    ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), pal.lcdBg, 0)
-    local m = UTIL.measure("DBWorks DW-2001", 11)
-    UTIL.drawTxt(vec2(midX - m.x * 0.5, lcdY + UTIL.sc(16)), "DBWorks DW-2001", pal.lcdInk, 11)
-    local bw = (lcdW - UTIL.sc(24)) * math.min(1, p * 1.1)
-    ui.drawRect(vec2(lcdX + UTIL.sc(12), midY), vec2(lcdX + lcdW - UTIL.sc(12), midY + UTIL.sc(9)), pal.lcdInk, 0, 1.1)
-    ui.drawRectFilled(vec2(lcdX + UTIL.sc(14), midY + 2), vec2(lcdX + UTIL.sc(14) + bw, midY + UTIL.sc(7)), pal.lcdInk, 0)
-    UTIL.drawTxt(vec2(lcdX + UTIL.sc(12), midY + UTIL.sc(15)), p > 0.5 and "SIM CARD OK" or "SELF TEST...", pal.lcdInk, 10)
+    BOOT.drawOem(lcdX, lcdY, lcdW, lcdH, pal, p)
   end
 end
 
