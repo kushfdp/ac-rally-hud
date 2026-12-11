@@ -263,6 +263,8 @@ function SKELETON.dispatch(action)
     if STATE.callState ~= "IDLE" then
       STATE.callState = "IDLE"
       STATE.statusLine = "CALL ENDED"
+    elseif STORE.skinId == "legacy_stock" and STATE.screen == "HOME" then
+      STATE.screen = "IDLE"
     else
       STATE.screen = "HOME"
     end
@@ -270,7 +272,14 @@ function SKELETON.dispatch(action)
   end
 
   if STATE.screen == "HOME" then
-    if STORE.skinId == "nokia_3320" and (action == "DPAD_LEFT" or action == "DPAD_RIGHT") then
+    if STORE.skinId == "legacy_stock" and (action == "DPAD_UP" or action == "DPAD_DOWN") then
+      local n = #CFG.MENU_APPS
+      if action == "DPAD_DOWN" then
+        STATE.menuIdx = (STATE.menuIdx % n) + 1
+      else
+        STATE.menuIdx = (STATE.menuIdx > 1) and (STATE.menuIdx - 1) or n
+      end
+    elseif STORE.skinId == "nokia_3320" and (action == "DPAD_LEFT" or action == "DPAD_RIGHT") then
       local n = #CFG.MENU_APPS
       if action == "DPAD_RIGHT" then
         STATE.menuIdx = (STATE.menuIdx % n) + 1
@@ -905,7 +914,18 @@ local function oemDrawKeypad(x0, y0, w, keyY, keyH, pal, navOnly)
       ui.drawLine(vec2(cx - UTIL.sc(1.5), cy + UTIL.sc(1)), vec2(cx + UTIL.sc(3), cy - UTIL.sc(1.5)), darkInk, 2.0)
       ui.drawCircle(vec2(cx + UTIL.sc(6.5), cy), UTIL.sc(2.4), darkInk, 10, 1.1)
     end
-    if clk then SKELETON.dispatch(wg.act) end
+    if clk then
+      if wg.act == "SOFTKEY_L" and STATE.screen == "IDLE" then
+        SKELETON.dispatch("HOME")
+      elseif wg.act == "SOFTKEY_R" and STATE.screen == "IDLE" then
+        STATE.screen = "SMS"; STATE.subIdx = 1; UTIL.playChirp()
+      elseif wg.act == "SOFTKEY_R" and STATE.screen == "HOME" then
+        STATE.screen = "IDLE"; UTIL.playChirp()
+      else
+        SKELETON.dispatch(wg.act)
+      end
+    end
+
   end
 
   local dHov = UTIL.zoneHit(midX - dR, dCy - dR, dR * 2, dR * 2)
