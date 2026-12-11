@@ -562,7 +562,6 @@ function SKELETON.render(skin)
     end
   end
 end
-
 -- === 05. HANDSET OS & CHASSIS SKINS (STANDALONE THEME SUITE) =================
 local SKINS = {}
 
@@ -578,10 +577,7 @@ SKINS.legacy_stock = {
     fullLcd = { x = 10, y = 28, w = 230, h = 156 },
     keypadY = 192,
     keypadH = 136
-  },
-  drawChassis = nil,
-  drawScreen  = nil,
-  drawKeypad  = nil
+  }
 }
 
 SKINS.nokia_3320 = {
@@ -611,13 +607,11 @@ SKINS.nokia_3320 = {
   drawChassis = function(x0, y0, w, h, pal)
     local rOuter = UTIL.sc(24)
     local waistInset = UTIL.sc(6)
-    -- Tapered candybar shell with signature waist pinch
     ui.drawRectFilled(vec2(x0, y0), vec2(x0 + w, y0 + h * 0.54), pal.chassisBg, rOuter)
     ui.drawRectFilled(vec2(x0 + waistInset, y0 + h * 0.44), vec2(x0 + w - waistInset, y0 + h), pal.chassisBg, UTIL.sc(20))
     ui.drawRect(vec2(x0, y0), vec2(x0 + w, y0 + h * 0.54), pal.chassisBorder, rOuter, 1.8)
     ui.drawRect(vec2(x0 + waistInset, y0 + h * 0.44), vec2(x0 + w - waistInset, y0 + h), pal.chassisBorder, UTIL.sc(20), 1.8)
 
-    -- Earpiece grille slots + silver faceplate frame
     local midX = x0 + w * 0.5
     for i = -1, 1 do
       local sx = midX + i * UTIL.sc(8) - UTIL.sc(2)
@@ -631,7 +625,6 @@ SKINS.nokia_3320 = {
       ui.drawRect(vec2(x0 + bPad, y0 + UTIL.sc(32)), vec2(x0 + w - bPad, y0 + UTIL.sc(180)), pal.chassisBorder, UTIL.sc(14), 1.4)
     end
 
-    -- Top-right dock/close micro buttons
     local expLbl = STATE.expanded and "_" or "+"
     if UTIL.drawKeyBtn(vec2(x0 + w - UTIL.sc(46), y0 + UTIL.sc(7)), vec2(UTIL.sc(17), UTIL.sc(15)), expLbl, pal, 10) then
       SKELETON.dispatch("TOGGLE_EXPAND")
@@ -641,7 +634,6 @@ SKINS.nokia_3320 = {
       return false
     end
 
-    -- Bottom-right resize grip triangle
     local g = UTIL.sc(10)
     ui.drawTriangleFilled(
       vec2(x0 + w - waistInset - 3, y0 + h - 4),
@@ -653,13 +645,11 @@ SKINS.nokia_3320 = {
   end,
 
   drawScreen = function(lcdX, lcdY, lcdW, lcdH, pal)
-    -- Non-HOME screens & MINI-DOCK inherit SKELETON logic with monochrome green ink
     if not STATE.expanded or STATE.screen ~= "HOME" then
       SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal)
       return
     end
 
-    -- Classic 3320 Single-Item Carousel Launcher
     local bgCol = (STATE.flashTimer > 0) and pal.lcdFlash or pal.lcdBg
     ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), bgCol, UTIL.sc(4))
     ui.drawRect(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), pal.lcdBorder, UTIL.sc(4), 1.5)
@@ -668,7 +658,6 @@ SKINS.nokia_3320 = {
     local ix, iy = lcdX + pad, lcdY + pad
     local iw, ih = lcdW - pad * 2, lcdH - pad * 2
 
-    -- Signal & Battery step bars
     for b = 1, 4 do
       local bh = UTIL.sc(3 + b * 2)
       ui.drawRectFilled(vec2(ix + (b - 1) * UTIL.sc(4), iy + UTIL.sc(12) - bh), vec2(ix + (b - 1) * UTIL.sc(4) + UTIL.sc(2.5), iy + UTIL.sc(12)), pal.lcdInk, 0)
@@ -677,7 +666,6 @@ SKINS.nokia_3320 = {
     local idxTxt = string.format("%d/%d", STATE.menuIdx, #CFG.MENU_APPS)
     UTIL.drawTxt(vec2(ix + (iw - UTIL.measure(idxTxt, 11).x) * 0.5, iy), idxTxt, pal.lcdInkDim, 11)
 
-    -- Center Carousel Card (click left/right arrows or center card)
     local app = CFG.MENU_APPS[STATE.menuIdx] or CFG.MENU_APPS[1]
     local cardY = iy + UTIL.sc(20)
     local cardH = ih - UTIL.sc(42)
@@ -699,7 +687,6 @@ SKINS.nokia_3320 = {
     UTIL.drawTxt(vec2(cX + (cW - UTIL.measure(subFit, 10).x) * 0.5, cardY + UTIL.sc(34)), subFit, pal.lcdInkDim, 10)
     if cClk then SKELETON.dispatch("SOFTKEY_L") end
 
-    -- Iconic centered Navi-Key softbar
     local softY = iy + ih - UTIL.sc(16)
     local navTxt = "SELECT"
     local navW = UTIL.measure(navTxt, 12).x + UTIL.sc(14)
@@ -716,7 +703,6 @@ SKINS.nokia_3320 = {
     local innerW = w - pad * 2
     local navH = UTIL.sc(34)
 
-    -- Signature wide Navi-Key + C / < / > rocker cluster
     local naviW = innerW * 0.52
     local naviX = x0 + (w - naviW) * 0.5
     if UTIL.drawKeyBtn(vec2(naviX, keyY), vec2(naviW, UTIL.sc(18)), "NAVI / OK", pal, 11) then
@@ -729,7 +715,6 @@ SKINS.nokia_3320 = {
     if UTIL.drawKeyBtn(vec2(x0 + pad + bW + gap, rY), vec2(bW, UTIL.sc(18)), "< PREV", pal, 10) then SKELETON.dispatch("DPAD_LEFT") end
     if UTIL.drawKeyBtn(vec2(x0 + pad + (bW + gap) * 2, rY), vec2(bW, UTIL.sc(18)), "NEXT >", pal, 10) then SKELETON.dispatch("DPAD_RIGHT") end
 
-    -- Classic 3x4 Rubberized Alphanumeric Matrix
     local gridY = keyY + navH + UTIL.sc(12)
     local gridH = keyH - navH - UTIL.sc(12)
     local cellW = (innerW - gap * 2) / 3
@@ -758,9 +743,6 @@ SKINS.nokia_3320 = {
 }
 
 -- === 06. LIFECYCLE & STANDALONE EXPORTS =====================================
-
-
--- === 06. LIFECYCLE & STANDALONE EXPORTS =====================================
 local API = {}
 
 function API.update(dt)
@@ -769,7 +751,6 @@ function API.update(dt)
   if STATE.flashTimer > 0 then STATE.flashTimer = math.max(0, STATE.flashTimer - d) end
   if STATE.replyTimer > 0 then STATE.replyTimer = math.max(0, STATE.replyTimer - d) end
 
-  -- Cross-script IPC listener (works reliably across [SCRIPT_0] and [SCRIPT_1])
   local pingNow = IPC.raceMobilePing or 0
   if pingNow ~= STATE.lastPing then
     STATE.lastPing = pingNow
