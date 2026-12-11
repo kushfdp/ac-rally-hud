@@ -1351,7 +1351,7 @@ SKINS.se_k800i = {
     local mcM = UTIL.measure(miniClk, 10)
     UTIL.drawTxt(vec2(batX - mcM.x - UTIL.sc(5), iy), miniClk, pal.lcdInkDim, 10)
 
-    -- Active Selection Title (clean centered white text, no banner box)
+      -- Active Selection Title (clean centered white text, 1:1 with active vector icon)
     local menuLabels = {
       [1] = "Phone", [2] = "Messaging", [3] = "Settings", [4] = "Games"
     }
@@ -1359,7 +1359,7 @@ SKINS.se_k800i = {
     local tm = UTIL.measure(titleStr, 13)
     UTIL.drawTxt(vec2(ix + (iw - tm.x) * 0.5, iy + UTIL.sc(14)), titleStr, pal.lcdInk, 13)
 
-    -- 3x3 Sony Ericsson Geometric Vector Icon Matrix
+    -- 3x3 Sony Ericsson Geometric Vector Icon Matrix (4 active apps clustered in top-left 2x2 for D-pad reach)
     local gridY = iy + UTIL.sc(33)
     local softH = UTIL.sc(16)
     local gridH = ih - UTIL.sc(35) - softH
@@ -1368,9 +1368,9 @@ SKINS.se_k800i = {
     local ch = (gridH - gap * 2) / 3
 
     local tiles = {
-      { kind = "playnow",  app = 1 },   { kind = "web",      app = nil }, { kind = "games",    app = 4 },
-      { kind = "camera",   app = nil }, { kind = "sms",      app = 2 },   { kind = "music",    app = nil },
-      { kind = "contacts", app = nil }, { kind = "calendar", app = nil }, { kind = "settings", app = 3 }
+      { kind = "phone",    app = 1 },   { kind = "sms",      app = 2 },   { kind = "web",      app = nil },
+      { kind = "settings", app = 3 },   { kind = "games",    app = 4 },   { kind = "camera",   app = nil },
+      { kind = "contacts", app = nil }, { kind = "calendar", app = nil }, { kind = "music",    app = nil }
     }
 
     local function drawSeVectorIcon(kind, cx, cy, r, sel)
@@ -1379,10 +1379,10 @@ SKINS.se_k800i = {
       local amb = rgbm(0.98, 0.68, 0.18, 1.00)
       local grn = rgbm(0.28, 0.88, 0.46, 1.00)
       local red = rgbm(0.94, 0.30, 0.36, 1.00)
-      if kind == "playnow" then
-        ui.drawRectFilled(vec2(cx - r, cy - r * 0.72), vec2(cx + r, cy + r * 0.72), rgbm(0.14, 0.36, 0.68, 1.00), 2)
-        ui.drawRect(vec2(cx - r, cy - r * 0.72), vec2(cx + r, cy + r * 0.72), wht, 2, 1.2)
-        ui.drawTriangleFilled(vec2(cx - r * 0.28, cy - r * 0.38), vec2(cx - r * 0.28, cy + r * 0.38), vec2(cx + r * 0.42, cy), amb)
+      if kind == "phone" then
+        ui.drawRectFilled(vec2(cx - r * 0.85, cy - r * 0.42), vec2(cx + r * 0.85, cy - r * 0.08), grn, 3)
+        ui.drawRectFilled(vec2(cx - r * 0.85, cy - r * 0.25), vec2(cx - r * 0.38, cy + r * 0.38), grn, 2)
+        ui.drawRectFilled(vec2(cx + r * 0.38, cy - r * 0.25), vec2(cx + r * 0.85, cy + r * 0.38), grn, 2)
       elseif kind == "web" then
         ui.drawCircleFilled(vec2(cx, cy), r * 0.85, rgbm(0.10, 0.42, 0.78, 1.00), 16)
         ui.drawCircle(vec2(cx, cy), r * 0.85, cyn, 16, 1.3)
@@ -1441,8 +1441,8 @@ SKINS.se_k800i = {
         ui.drawRectFilled(vec2(tx, ty), vec2(tx + cw, ty + ch), rgbm(0.24, 0.56, 0.90, 0.32), UTIL.sc(5))
         ui.drawRect(vec2(tx, ty), vec2(tx + cw, ty + ch), rgbm(0.55, 0.86, 1.00, 0.85), UTIL.sc(5), 1.3)
       end
-      local baseR = math.min(cw, ch) * 0.30
-      drawSeVectorIcon(t.kind, tx + cw * 0.5, ty + ch * 0.5, sel and (baseR * 1.24) or baseR, sel)
+      local baseR = math.min(cw, ch) * 0.28
+      drawSeVectorIcon(t.kind, tx + cw * 0.5, ty + ch * 0.5, sel and (baseR * 1.40) or baseR, sel)
       if clk then
         if t.app then SKELETON.dispatch("SOFTKEY_L") else UTIL.playChirp() end
       end
