@@ -291,22 +291,72 @@ function BOOT.trigger(skinId)
   if id == "legacy_stock" then STATE.oemIdleTimer = 0 end
 end
 
-function BOOT.drawNokiaHands(ix, iy, iw, ih, p, ink)
-  local midY = iy + ih * 0.46
-  local reach = math.min(1.0, p / 0.52)
-  local clasp = (p >= 0.52)
-  local gripOff = clasp and math.sin((p - 0.52) * 24.0) * UTIL.sc(1.5) or 0
-  local armW = iw * 0.44 * reach
-  local armH = UTIL.sc(7)
-  ui.drawRectFilled(vec2(ix, midY - armH * 0.5 + gripOff), vec2(ix + armW, midY + armH * 0.5 + gripOff), ink, 2)
-  ui.drawRectFilled(vec2(ix + iw - armW, midY - armH * 0.5 - gripOff), vec2(ix + iw, midY + armH * 0.5 - gripOff), ink, 2)
-  if clasp then
-    local cx = ix + iw * 0.5
-    ui.drawCircleFilled(vec2(cx, midY), UTIL.sc(7), ink, 14)
-    for f = -1, 1 do
-      ui.drawLine(vec2(cx - UTIL.sc(4), midY + f * UTIL.sc(2.2)), vec2(cx + UTIL.sc(4), midY + f * UTIL.sc(2.2)), rgbm(0.52, 0.64, 0.36, 1), 1.1)
+BOOT.NOKIA_BASE = {
+  "....................................................................................",
+  "#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.",
+  ".#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#.#",
+  "....................................................................................",
+  "..........###....###....#####....###...###..###....#####.......###..................",
+  "..........####...###...#######...###..###...###...#######.....#####.................",
+  "..........#####..###..###...###..###.###....###..###...###...###.###................",
+  "..........###.##.###..###...###..######.....###..#########..#########...............",
+  "..........###..#####..###...###..###.###....###..###...###..###...###...............",
+  "..........###...####...#######...###..###...###..###...###..###...###...............",
+  "..........###....###....#####....###...###..###..###...###..###...###...............",
+  "....................................................................................",
+  "..................Connecting People.................................................",
+  "...................................................................................."
+}
+
+function BOOT.draw84Rows(rows, x0, y0, px, ink, rStart)
+  for r, row in ipairs(rows) do
+    local py = y0 + (rStart + r - 2) * px
+    local c = 1
+    while c <= #row do
+      if string.sub(row, c, c) == "#" then
+        local s = c
+        while c <= #row and string.sub(row, c, c) == "#" do c = c + 1 end
+        ui.drawRectFilled(vec2(x0 + (s - 1) * px, py), vec2(x0 + (c - 1) * px, py + px), ink, 0)
+      else
+        c = c + 1
+      end
     end
   end
+end
+
+function BOOT.drawNokiaHands(x0, y0, px, p, ink)
+  local reach = math.min(1.0, p / 0.56)
+  local shift = math.floor((1.0 - reach) * 26)
+  local clasp = (p >= 0.56)
+  local squeeze = clasp and math.floor(math.sin((p - 0.56) * 22.0) * 1.5) or 0
+  local rows = {}
+  for r = 1, 28 do
+    local line = {}
+    for c = 1, 84 do
+      local ch = "."
+      local dither = ((r + c) % 2 == 0)
+      if r >= 10 and r <= 19 and c <= (24 - shift) then
+        ch = (c <= 6 - shift or r == 10 or r == 19 or dither) and "#" or "."
+      elseif r >= 11 and r <= 18 and c > (24 - shift) and c <= (38 - shift) then
+        ch = (r == 11 or r == 18 or dither) and "#" or "."
+      elseif r >= 12 and r <= 17 and c > (38 - shift) and c <= (43 - shift) then
+        ch = (r % 2 == 0) and "#" or "."
+      end
+      if r >= 9 and r <= 18 and c >= (61 + shift) then
+        ch = (c >= 79 + shift or r == 9 or r == 18 or dither) and "#" or "."
+      elseif r >= 10 and r <= 17 and c >= (47 + shift) and c < (61 + shift) then
+        ch = (r == 10 or r == 17 or dither) and "#" or "."
+      elseif r >= 11 and r <= 16 and c >= (41 + shift) and c < (47 + shift) then
+        ch = (r % 2 == 1) and "#" or "."
+      end
+      if clasp and r >= (10 + squeeze) and r <= (18 - squeeze) and c >= 37 and c <= 47 then
+        ch = ((r == 10 + squeeze or r == 18 - squeeze or c == 37 or c == 47) or dither) and "#" or "."
+      end
+      line[c] = ch
+    end
+    rows[r] = table.concat(line)
+  end
+  BOOT.draw84Rows(rows, x0, y0, px, ink, 1)
 end
 
 function BOOT.drawOem(lcdX, lcdY, lcdW, lcdH, pal, p)
@@ -394,12 +444,30 @@ function BOOT.draw(lcdX, lcdY, lcdW, lcdH, pal)
   local midX, midY = lcdX + lcdW * 0.5, lcdY + lcdH * 0.5
 
   if id == "nokia_3320" then
-    ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), pal.lcdBg, UTIL.sc(4))
-    if p < 0.78 then
-      BOOT.drawNokiaHands(lcdX + UTIL.sc(6), lcdY + UTIL.sc(6), lcdW - UTIL.sc(12), lcdH - UTIL.sc(12), p, pal.lcdInk)
+    local bow = UTIL.sc(3.2)
+    ui.pathClear()
+    ui.pathLineTo(vec2(lcdX, lcdY + UTIL.sc(2)))
+    ui.pathLineTo(vec2(lcdX + lcdW * 0.25, lcdY - bow * 0.6))
+    ui.pathLineTo(vec2(midX, lcdY - bow))
+    ui.pathLineTo(vec2(lcdX + lcdW * 0.75, lcdY - bow * 0.6))
+    ui.pathLineTo(vec2(lcdX + lcdW, lcdY + UTIL.sc(2)))
+    ui.pathLineTo(vec2(lcdX + lcdW, lcdY + lcdH - UTIL.sc(2)))
+    ui.pathLineTo(vec2(lcdX + lcdW * 0.75, lcdY + lcdH + bow * 0.6))
+    ui.pathLineTo(vec2(midX, lcdY + lcdH + bow))
+    ui.pathLineTo(vec2(lcdX + lcdW * 0.25, lcdY + lcdH + bow * 0.6))
+    ui.pathLineTo(vec2(lcdX, lcdY + lcdH - UTIL.sc(2)))
+    ui.pathFillConvex(pal.lcdBg)
+
+    local px = UTIL.sc(1.7)
+    local gx = lcdX + (lcdW - 84 * px) * 0.5
+    local gy = lcdY + (lcdH - 48 * px) * 0.5
+    if p < 0.12 then
+      local sweep = math.floor((p / 0.12) * 48)
+      ui.drawRectFilled(vec2(gx, gy), vec2(gx + 84 * px, gy + sweep * px), pal.lcdInk, 0)
     else
-      local m = UTIL.measure("NOKIA", 15)
-      UTIL.drawTxt(vec2(midX - m.x * 0.5, midY - m.y * 0.5), "NOKIA", pal.lcdInk, 15)
+      local animP = (p - 0.12) / 0.88
+      BOOT.drawNokiaHands(gx, gy, px, animP, pal.lcdInk)
+      BOOT.draw84Rows(BOOT.NOKIA_BASE, gx, gy, px, pal.lcdInk, 31)
     end
   elseif id == "se_k800i" then
     ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), rgbm(0.03, 0.09, 0.20, 1.0), 0)
