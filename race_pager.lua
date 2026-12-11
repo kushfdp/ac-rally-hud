@@ -30,6 +30,7 @@ local CFG = {
   },
 
   ALERT_MODES   = { "MINI-DOCK", "AUTO-OPEN", "LED+AUDIO", "SILENT" },
+  KEYPAD_MODES  = { "NAV ONLY", "FULL KEYPAD", "SCREEN ONLY" },
   SKIN_ORDER    = { "legacy_stock", "nokia_3320", "se_k800i", "moto_razr_v3" }
 }
 
@@ -44,8 +45,9 @@ local STORE = ac.storage({
   uiScale    = 1.00,
   skinId     = "legacy_stock",
   alertIdx   = 1,
-  showKeypad = true
+  keypadMode = 1
 })
+
 
 local STATE = {
   open        = true,
@@ -272,7 +274,7 @@ function SKELETON.dispatch(action)
       elseif STATE.subIdx == 2 then
         STORE.alertIdx = (STORE.alertIdx % #CFG.ALERT_MODES) + 1
       elseif STATE.subIdx == 3 then
-        STORE.showKeypad = not STORE.showKeypad
+        STORE.keypadMode = ((STORE.keypadMode or 1) % #CFG.KEYPAD_MODES) + 1
       elseif STATE.subIdx == 4 then
         STORE.uiScale = 1.00
       elseif STATE.subIdx == 5 then
@@ -452,13 +454,15 @@ function SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal)
       se_k800i     = "SE K800i",
       moto_razr_v3 = "RAZR V3"
     }
+    
     local items = {
       "THEME: " .. (skinNames[STORE.skinId] or "DW-2001 OEM"),
       "ALERT: " .. CFG.ALERT_MODES[STORE.alertIdx],
-      "KEYPAD: " .. (STORE.showKeypad and "SHOWN" or "SCREEN ONLY"),
+      "KEYPAD: " .. (CFG.KEYPAD_MODES[STORE.keypadMode or 1] or "NAV ONLY"),
       "RESET SCALE (1.0x)",
       "TEST AUDIO CHIRP"
     }
+    
     for i, lbl in ipairs(items) do
       local ry = bodyY + (i - 1) * UTIL.sc(17)
       local rh = UTIL.sc(15)
@@ -529,10 +533,12 @@ end
 function SKELETON.render(skin)
   local m = skin.metrics
   local pal = UTIL.getPalette(skin)
+  local kMode = STORE.keypadMode or 1
+  local navH = m.navH or 56
 
   local baseW = STATE.expanded and m.fullW or m.miniW
   local baseH = STATE.expanded
-    and (STORE.showKeypad and m.fullH or (m.fullLcd.y + m.fullLcd.h + 12))
+    and (kMode == 2 and m.fullH or (kMode == 1 and (m.keypadY + navH + 14) or (m.fullLcd.y + m.fullLcd.h + 12)))
     or m.miniH
   local w, h = UTIL.sc(baseW), UTIL.sc(baseH)
 
@@ -556,13 +562,13 @@ function SKELETON.render(skin)
     SKELETON.drawScreen(lx, ly, lw, lh, pal)
   end
 
-  if STATE.expanded and STORE.showKeypad then
+  if STATE.expanded and kMode ~= 3 then
     local ky = y0 + UTIL.sc(m.keypadY)
-    local kh = UTIL.sc(m.keypadH)
+    local kh = UTIL.sc(kMode == 1 and navH or m.keypadH)
     if skin.drawKeypad then
-      skin.drawKeypad(x0, y0, w, ky, kh, pal)
+      skin.drawKeypad(x0, y0, w, ky, kh, pal, kMode == 1)
     else
-      SKELETON.drawKeypad(x0, y0, w, ky, kh, pal)
+      SKELETON.drawKeypad(x0, y0, w, ky, kh, pal, kMode == 1)
     end
   end
 end
@@ -707,7 +713,7 @@ SKINS.nokia_3320 = {
     if nClk then SKELETON.dispatch("SOFTKEY_L") end
   end,
 
-  drawKeypad = function(x0, y0, w, keyY, keyH, pal)
+  drawKeypad = function(x0, y0, w, keyY, keyH, pal, navOnly)
     local pad = UTIL.sc(16)
     local gap = UTIL.sc(6)
     local innerW = w - pad * 2
@@ -725,6 +731,7 @@ SKINS.nokia_3320 = {
     if UTIL.drawKeyBtn(vec2(x0 + pad + bW + gap, rY), vec2(bW, UTIL.sc(18)), "< PREV", pal, 10) then SKELETON.dispatch("DPAD_LEFT") end
     if UTIL.drawKeyBtn(vec2(x0 + pad + (bW + gap) * 2, rY), vec2(bW, UTIL.sc(18)), "NEXT >", pal, 10) then SKELETON.dispatch("DPAD_RIGHT") end
 
+    if navOnly then return end
     local gridY = keyY + navH + UTIL.sc(12)
     local gridH = keyH - navH - UTIL.sc(12)
     local cellW = (innerW - gap * 2) / 3
@@ -858,7 +865,7 @@ SKINS.se_k800i = {
     if UTIL.drawKeyBtn(vec2(ix + iw - UTIL.sc(54), softY), vec2(UTIL.sc(54), softH), "DOCK", pal, 10) then SKELETON.dispatch("SOFTKEY_R") end
   end,
 
-  drawKeypad = function(x0, y0, w, keyY, keyH, pal)
+    drawKeypad = function(x0, y0, w, keyY, keyH, pal, navOnly)
     local pad = UTIL.sc(12)
     local gap = UTIL.sc(5)
     local innerW = w - pad * 2
@@ -877,6 +884,7 @@ SKINS.se_k800i = {
       SKELETON.dispatch("DPAD_OK")
     end
 
+    if navOnly then return end
     local gridY = keyY + navH + UTIL.sc(6)
     local gridH = keyH - navH - UTIL.sc(6)
     local cw = (innerW - gap * 2) / 3
@@ -963,7 +971,7 @@ SKINS.moto_razr_v3 = {
     return true
   end,
 
-  drawKeypad = function(x0, y0, w, keyY, keyH, pal)
+  drawKeypad = function(x0, y0, w, keyY, keyH, pal, navOnly)
     local pad = UTIL.sc(12)
     local innerW = w - pad * 2
     local etCol = pal.accent
@@ -981,6 +989,7 @@ SKINS.moto_razr_v3 = {
     local mx = x0 + pad + sW + UTIL.sc(5)
     if UTIL.drawKeyBtn(vec2(mx, keyY + UTIL.sc(2)), vec2(midW, UTIL.sc(36)), "[ OK ]", pal, 11) then SKELETON.dispatch("DPAD_OK") end
 
+    if navOnly then return end
     local gridY = keyY + topH + UTIL.sc(4)
     local gridH = keyH - topH - UTIL.sc(4)
     local cw = innerW / 3
