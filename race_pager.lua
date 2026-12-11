@@ -1178,7 +1178,9 @@ function SKELETON.dispatch(action)
     if (STORE.skinId == "nokia_3320" or STORE.skinId == "se_k800i" or STORE.skinId == "legacy_stock") and STATE.screen == "HOME" then
       STATE.screen = "IDLE"
       STATE.seAsleep = false
+      if STORE.skinId == "legacy_stock" then STATE.oemWaitTimer = 0.2 + math.random() * 0.8 end
     else
+      if STORE.skinId == "legacy_stock" then STATE.oemWaitTimer = 0.2 + math.random() * 0.8 end
       STATE.screen = "HOME"
     end
     STATE.subIdx = 1
