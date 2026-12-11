@@ -744,11 +744,11 @@ function OEM.drawScreen(lcdX, lcdY, lcdW, lcdH, pal)
   ui.drawRect(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), ink, 0, 1.0)
 
   if deepSleep then
-    if ui.Font.Huge then ui.pushFont(ui.Font.Huge) end
+    if ui.Font.Main then ui.pushFont(ui.Font.Main) end
     local cM = ui.measureText("14:47")
     ui.setCursor(vec2(lcdX + (lcdW - cM.x) * 0.5, lcdY + (lcdH - cM.y) * 0.5 - UTIL.sc(4)))
     ui.textColored("14:47", ink)
-    if ui.Font.Huge then ui.popFont() end
+    if ui.Font.Main then ui.popFont() end
     local sM = UTIL.measure("DW-2001 STANDBY", 9)
     UTIL.drawTxt(vec2(lcdX + (lcdW - sM.x) * 0.5, lcdY + lcdH - UTIL.sc(15)), "DW-2001 STANDBY", ink, 9)
     return
