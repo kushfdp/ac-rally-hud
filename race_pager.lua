@@ -618,11 +618,11 @@ SKINS.nokia_3320 = {
 
   drawChassis = function(x0, y0, w, h, pal)
     local midX = x0 + w * 0.5
-    local rimDark  = rgbm(0.04, 0.07, 0.13, 0.98)
-    local navyDeep = rgbm(0.07, 0.11, 0.20, 0.98)
-    local navyHi   = rgbm(0.18, 0.26, 0.42, 0.55)
-    local silvTop  = rgbm(0.88, 0.91, 0.95, 1.00)
-    local silvMid  = rgbm(0.76, 0.80, 0.86, 1.00)
+    local rimDark  = rgbm(0.03, 0.05, 0.10, 0.99)
+    local navyDeep = rgbm(0.06, 0.09, 0.17, 0.98)
+    local navyHi   = rgbm(0.18, 0.26, 0.42, 0.50)
+    local silvTop  = rgbm(0.90, 0.93, 0.97, 1.00)
+    local silvMid  = rgbm(0.78, 0.82, 0.88, 1.00)
     local silvShd  = rgbm(0.50, 0.54, 0.61, 1.00)
 
     if not STATE.expanded then
@@ -630,17 +630,17 @@ SKINS.nokia_3320 = {
       ui.drawRectFilled(vec2(x0, y0), vec2(x0 + w, y0 + h), pal.chassisBg, UTIL.sc(16))
       UTIL.drawTxt(vec2(x0 + UTIL.sc(18), y0 + UTIL.sc(6)), "NOKIA 3320", pal.titleText, 11)
     else
-      -- Elongated 3320 Candybar Contour: tapered upper forehead, wide screen cheeks, sleek waist, smooth egg chin
+      -- Elongated 3320 Candybar Contour
       local function halfWAt(t)
         local base = w * 0.5
         local topCap = 0.14
         local botCap = 0.13
         if t <= topCap then
           local u = 1.0 - (t / topCap)
-          return base * 0.91 * math.sqrt(math.max(0, 1.0 - u * u))
+          return base * 0.92 * math.sqrt(math.max(0, 1.0 - u * u))
         elseif t <= 0.46 then
           local u = (t - topCap) / (0.46 - topCap)
-          return base * (0.91 + 0.085 * math.sin(u * math.pi * 0.65))
+          return base * (0.92 + 0.075 * math.sin(u * math.pi * 0.65))
         elseif t >= (1.0 - botCap) then
           local u = (t - (1.0 - botCap)) / botCap
           return base * 0.86 * math.sqrt(math.max(0, 1.0 - u * u))
@@ -670,7 +670,7 @@ SKINS.nokia_3320 = {
       -- Subtle continuous Xpress-on faceplate parting seam along outer navy perimeter
       for i = 1, steps - 1 do
         local t1, t2 = i / steps, (i + 1) / steps
-        local inset = UTIL.sc(3.2)
+        local inset = UTIL.sc(3.0)
         local x1R, y1R = midX + halfWAt(t1) - inset, y0 + h * t1
         local x2R, y2R = midX + halfWAt(t2) - inset, y0 + h * t2
         local x1L, x2L = midX - halfWAt(t1) + inset, midX - halfWAt(t2) + inset
@@ -678,19 +678,18 @@ SKINS.nokia_3320 = {
         ui.drawLine(vec2(x1L, y1R), vec2(x2L, y2R), rimDark, 1.0)
       end
 
-      -- Tapered Horseshoe Silver Trim:
-      -- Razor-thin over top corners (leaving central crown dark navy), widening down cheeks into parabolic lower nav bridge
+      -- Uniform Silver Horseshoe Halo (full crisp arch over top forehead, sweeping down cheeks into lower bridge)
       local segs = 36
-      local uTopY = y0 + UTIL.sc(3.5)
-      local uBotY = y0 + UTIL.sc(274)
-      local uInBotY = y0 + UTIL.sc(235)
+      local uTopY = y0 + UTIL.sc(3.0)
+      local uBotY = y0 + UTIL.sc(275)
+      local uInBotY = y0 + UTIL.sc(237)
       local rxOut = w * 0.478
-      local rxIn  = w * 0.422
+      local rxIn  = w * 0.425
 
       ui.pathClear()
       for i = 0, segs do
         local a = math.pi + (i / segs) * math.pi
-        ui.pathLineTo(vec2(midX + math.cos(a) * (rxOut * 0.91), uTopY + UTIL.sc(48) + math.sin(a) * UTIL.sc(48)))
+        ui.pathLineTo(vec2(midX + math.cos(a) * (rxOut * 0.92), uTopY + UTIL.sc(46) + math.sin(a) * UTIL.sc(46)))
       end
       for i = 0, segs do
         local a = (i / segs) * math.pi
@@ -698,44 +697,50 @@ SKINS.nokia_3320 = {
       end
       ui.pathFillConvex(silvMid)
 
-      -- Carve out inner navy cavity (shifted slightly down at top so crown stays dark navy and side rails taper thin)
+      -- Carve out inner navy cavity (leaves uniform silver top halo + generous navy moat around upper 3 nav keys)
       ui.pathClear()
       for i = 0, segs do
         local a = math.pi + (i / segs) * math.pi
-        ui.pathLineTo(vec2(midX + math.cos(a) * (rxIn * 0.94), uTopY + UTIL.sc(1.5) + UTIL.sc(45) + math.sin(a) * UTIL.sc(45)))
+        ui.pathLineTo(vec2(midX + math.cos(a) * (rxIn * 0.92), uTopY + UTIL.sc(5.5) + UTIL.sc(41) + math.sin(a) * UTIL.sc(41)))
       end
       for i = 0, segs do
         local a = (i / segs) * math.pi
-        ui.pathLineTo(vec2(midX + math.cos(a) * (rxIn * 0.94), uInBotY - UTIL.sc(32) + math.sin(a) * UTIL.sc(32)))
+        ui.pathLineTo(vec2(midX + math.cos(a) * (rxIn * 0.95), uInBotY - UTIL.sc(33) + math.sin(a) * UTIL.sc(33)))
       end
       ui.pathFillConvex(pal.chassisBg)
 
-      -- Taller 5-slot vertical earpiece stack inside elongated forehead
-      local epTop = y0 + UTIL.sc(13)
-      ui.drawRectFilled(vec2(midX - UTIL.sc(2.4), epTop - UTIL.sc(2)), vec2(midX + UTIL.sc(2.4), epTop + UTIL.sc(31)), navyHi, UTIL.sc(2))
+      -- 5 Slightly Larger, Darker Black Vertical Earpiece Dots inside subtle recessed channel
+      local epTop = y0 + UTIL.sc(14)
+      ui.drawRectFilled(vec2(midX - UTIL.sc(2.6), epTop - UTIL.sc(2)), vec2(midX + UTIL.sc(2.6), epTop + UTIL.sc(31)), navyHi, UTIL.sc(2.2))
       for i = 0, 4 do
         local ey = epTop + UTIL.sc(2) + i * UTIL.sc(6.4)
-        ui.drawCircleFilled(vec2(midX, ey), UTIL.sc(1.55), rimDark, 10)
+        ui.drawCircleFilled(vec2(midX, ey), UTIL.sc(1.85), rgbm(0.01, 0.02, 0.04, 1.00), 12)
       end
 
-      -- Subtle dark recessed rectangular NOKIA plaque with thin silver border
-      local pW, pH = UTIL.sc(50), UTIL.sc(13)
-      local pX, pY = midX - pW * 0.5, y0 + UTIL.sc(50)
-      ui.drawRect(vec2(pX, pY), vec2(pX + pW, pY + pH), silvMid, UTIL.sc(2), 1.0)
-      ui.drawRectFilled(vec2(pX + 1, pY + 1), vec2(pX + pW - 1, pY + pH - 1), navyDeep, UTIL.sc(1.5))
+      -- Tightened Silver-Rimmed Dark Recessed Plaque Hugging NOKIA Wordmark
       local nkM = UTIL.measure("NOKIA", 10)
-      UTIL.drawTxt(vec2(midX - nkM.x * 0.5, pY + (pH - nkM.y) * 0.5), "NOKIA", pal.titleText, 10)
+      local pW = nkM.x + UTIL.sc(10)
+      local pH = nkM.y + UTIL.sc(2.5)
+      local pX, pY = midX - pW * 0.5, y0 + UTIL.sc(51)
+      ui.drawRect(vec2(pX, pY), vec2(pX + pW, pY + pH), silvMid, UTIL.sc(1.8), 1.0)
+      ui.drawRectFilled(vec2(pX + 1, pY + 1), vec2(pX + pW - 1, pY + pH - 1), navyDeep, UTIL.sc(1.2))
+      UTIL.drawTxt(vec2(midX - nkM.x * 0.5, pY + (pH - nkM.y) * 0.5 - 0.5), "NOKIA", pal.titleText, 10)
 
-      -- Molded Navy Plastic LCD Basin (gently arched top & bottom edges, zero harsh black border)
+      -- Soft Pillow-Shaped Navy Bevel Recess for LCD (no sharp black rectangle)
       local lx, ly = x0 + UTIL.sc(35), y0 + UTIL.sc(74)
       local lw, lh = UTIL.sc(156), UTIL.sc(130)
+      local bow = UTIL.sc(4.0)
       ui.pathClear()
-      ui.pathLineTo(vec2(lx - UTIL.sc(3), ly - UTIL.sc(1)))
-      ui.pathLineTo(vec2(midX, ly - UTIL.sc(4.5)))
-      ui.pathLineTo(vec2(lx + lw + UTIL.sc(3), ly - UTIL.sc(1)))
-      ui.pathLineTo(vec2(lx + lw + UTIL.sc(3), ly + lh + UTIL.sc(1)))
-      ui.pathLineTo(vec2(midX, ly + lh + UTIL.sc(4.5)))
-      ui.pathLineTo(vec2(lx - UTIL.sc(3), ly + lh + UTIL.sc(1)))
+      ui.pathLineTo(vec2(lx - UTIL.sc(2), ly))
+      ui.pathLineTo(vec2(lx + lw * 0.25, ly - bow * 0.65))
+      ui.pathLineTo(vec2(midX, ly - bow))
+      ui.pathLineTo(vec2(lx + lw * 0.75, ly - bow * 0.65))
+      ui.pathLineTo(vec2(lx + lw + UTIL.sc(2), ly))
+      ui.pathLineTo(vec2(lx + lw + UTIL.sc(2), ly + lh))
+      ui.pathLineTo(vec2(lx + lw * 0.75, ly + lh + bow * 0.65))
+      ui.pathLineTo(vec2(midX, ly + lh + bow))
+      ui.pathLineTo(vec2(lx + lw * 0.25, ly + lh + bow * 0.65))
+      ui.pathLineTo(vec2(lx - UTIL.sc(2), ly + lh))
       ui.pathFillConvex(navyDeep)
 
       -- Bottom chin microphone pinhole
@@ -765,6 +770,7 @@ SKINS.nokia_3320 = {
     )
     return true
   end,
+
   drawScreen = function(lcdX, lcdY, lcdW, lcdH, pal)
     if not STATE.expanded or (STATE.screen ~= "HOME" and STATE.screen ~= "IDLE") then
       SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal)
@@ -773,34 +779,49 @@ SKINS.nokia_3320 = {
 
     local bgCol = (STATE.flashTimer > 0) and pal.lcdFlash or pal.lcdBg
     local ink = pal.lcdInk
-    ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), bgCol, UTIL.sc(5))
-    ui.drawRectFilled(vec2(lcdX + 1, lcdY), vec2(lcdX + lcdW - 1, lcdY + UTIL.sc(2.5)), rgbm(0.06, 0.10, 0.04, 0.22), 0)
-    ui.drawRectFilled(vec2(lcdX, lcdY + 1), vec2(lcdX + UTIL.sc(2.5), lcdY + lcdH - 1), rgbm(0.06, 0.10, 0.04, 0.18), 0)
+    local midX = lcdX + lcdW * 0.5
+    local bow = UTIL.sc(3.2)
+
+    -- Pillow-shaped green LCD viewport (gently bowed top & bottom edges, zero harsh black border)
+    ui.pathClear()
+    ui.pathLineTo(vec2(lcdX, lcdY + UTIL.sc(2)))
+    ui.pathLineTo(vec2(lcdX + lcdW * 0.25, lcdY - bow * 0.6))
+    ui.pathLineTo(vec2(midX, lcdY - bow))
+    ui.pathLineTo(vec2(lcdX + lcdW * 0.75, lcdY - bow * 0.6))
+    ui.pathLineTo(vec2(lcdX + lcdW, lcdY + UTIL.sc(2)))
+    ui.pathLineTo(vec2(lcdX + lcdW, lcdY + lcdH - UTIL.sc(2)))
+    ui.pathLineTo(vec2(lcdX + lcdW * 0.75, lcdY + lcdH + bow * 0.6))
+    ui.pathLineTo(vec2(midX, lcdY + lcdH + bow))
+    ui.pathLineTo(vec2(lcdX + lcdW * 0.25, lcdY + lcdH + bow * 0.6))
+    ui.pathLineTo(vec2(lcdX, lcdY + lcdH - UTIL.sc(2)))
+    ui.pathFillConvex(bgCol)
 
     local pad = UTIL.sc(5)
     local ix, iy = lcdX + pad, lcdY + pad
     local iw, ih = lcdW - pad * 2, lcdH - pad * 2
-
-    -- TOP-LEFT: 4 horizontal bars increasing bottom-to-top + 'D'
-    local barGap = UTIL.sc(2.7)
-    local barH = UTIL.sc(1.8)
-    for row = 1, 4 do
-      local bw = UTIL.sc(3 + (5 - row) * 2.0)
-      local by = iy + (row - 1) * barGap
-      ui.drawRectFilled(vec2(ix, by), vec2(ix + bw, by + barH), ink, 0)
-    end
-    UTIL.drawTxt(vec2(ix + UTIL.sc(13), iy - 1), "D", ink, 10)
-
-    -- TOP-RIGHT: 4 horizontal bars increasing bottom-to-top
-    for row = 1, 4 do
-      local bw = UTIL.sc(3 + (5 - row) * 2.0)
-      local by = iy + (row - 1) * barGap
-      ui.drawRectFilled(vec2(ix + iw - bw, by), vec2(ix + iw, by + barH), ink, 0)
-    end
-
-    -- BOTTOM-LEFT: Antenna icon above 'Menu' / 'Select'
     local softY = iy + ih - UTIL.sc(13)
-    local antX = ix + UTIL.sc(5)
+
+    -- LEFT EDGE: Tall vertical column of 4 rectangular blocks (thickest at top, thinnest at bottom) above antenna icon + 'D'
+    local colTop = iy + UTIL.sc(2)
+    local colBot = softY - UTIL.sc(14)
+    local blkStep = (colBot - colTop) / 4
+    local blkH = blkStep - UTIL.sc(2.5)
+    for row = 1, 4 do
+      local bw = UTIL.sc(3.2 + (5 - row) * 1.6)
+      local by = colTop + (row - 1) * blkStep
+      ui.drawRectFilled(vec2(ix, by), vec2(ix + bw, by + blkH), ink, 0)
+    end
+    UTIL.drawTxt(vec2(ix + UTIL.sc(11), colTop - 1), "D", ink, 10)
+
+    -- RIGHT EDGE: Matching tall vertical column of 4 rectangular blocks above vertical battery icon
+    for row = 1, 4 do
+      local bw = UTIL.sc(3.2 + (5 - row) * 1.6)
+      local by = colTop + (row - 1) * blkStep
+      ui.drawRectFilled(vec2(ix + iw - bw, by), vec2(ix + iw, by + blkH), ink, 0)
+    end
+
+    -- BOTTOM-LEFT: Antenna icon directly beneath left signal column & above 'Menu' / 'Select'
+    local antX = ix + UTIL.sc(3.5)
     local antTop = softY - UTIL.sc(10)
     ui.drawLine(vec2(antX, antTop), vec2(antX, softY - UTIL.sc(2)), ink, 1.3)
     ui.drawLine(vec2(antX - UTIL.sc(3), antTop), vec2(antX, antTop + UTIL.sc(3.5)), ink, 1.3)
@@ -815,9 +836,9 @@ SKINS.nokia_3320 = {
       if STATE.screen == "IDLE" then SKELETON.dispatch("HOME") else SKELETON.dispatch("SOFTKEY_L") end
     end
 
-    -- BOTTOM-RIGHT: Battery icon above right-aligned 'Agenda' / 'Back'
+    -- BOTTOM-RIGHT: Vertical battery icon directly beneath right battery column & above 'Agenda' / 'Back'
     local batW, batH = UTIL.sc(5.5), UTIL.sc(8.5)
-    local batX = ix + iw - UTIL.sc(9)
+    local batX = ix + iw - batW - UTIL.sc(1)
     local batY = softY - UTIL.sc(10)
     ui.drawRectFilled(vec2(batX + UTIL.sc(1.5), batY - UTIL.sc(1.8)), vec2(batX + batW - UTIL.sc(1.5), batY), ink, 0)
     ui.drawRect(vec2(batX, batY), vec2(batX + batW, batY + batH), ink, 0, 1.1)
@@ -853,16 +874,16 @@ SKINS.nokia_3320 = {
 
       local iconY = iy + UTIL.sc(34)
       local iconH = UTIL.sc(40)
-      local lArrH, lArrC = UTIL.zoneHit(ix, iconY, UTIL.sc(20), iconH)
-      UTIL.drawTxt(vec2(ix + UTIL.sc(2), iconY + UTIL.sc(11)), "<", lArrH and pal.lcdBg or ink, 13)
+      local lArrH, lArrC = UTIL.zoneHit(ix + UTIL.sc(10), iconY, UTIL.sc(18), iconH)
+      UTIL.drawTxt(vec2(ix + UTIL.sc(12), iconY + UTIL.sc(11)), "<", lArrH and pal.lcdBg or ink, 13)
       if lArrC then SKELETON.dispatch("DPAD_LEFT") end
 
-      local rArrH, rArrC = UTIL.zoneHit(ix + iw - UTIL.sc(20), iconY, UTIL.sc(20), iconH)
-      UTIL.drawTxt(vec2(ix + iw - UTIL.sc(12), iconY + UTIL.sc(11)), ">", rArrH and pal.lcdBg or ink, 13)
+      local rArrH, rArrC = UTIL.zoneHit(ix + iw - UTIL.sc(28), iconY, UTIL.sc(18), iconH)
+      UTIL.drawTxt(vec2(ix + iw - UTIL.sc(20), iconY + UTIL.sc(11)), ">", rArrH and pal.lcdBg or ink, 13)
       if rArrC then SKELETON.dispatch("DPAD_RIGHT") end
 
       local cx, cy = ix + iw * 0.5, iconY + UTIL.sc(19)
-      local p = math.max(2, math.floor(UTIL.sc(2.7)))
+      local p = math.max(2, math.floor(UTIL.sc(2.6)))
       local cHov, cClk = UTIL.zoneHit(cx - p * 6, iconY, p * 12, iconH)
       if STATE.menuIdx == 1 then
         ui.drawRectFilled(vec2(cx - p * 5, cy - p * 3), vec2(cx + p * 5, cy - p), ink, 0)
@@ -886,6 +907,7 @@ SKINS.nokia_3320 = {
       if cClk or (cHov and ui.mouseClicked(ui.MouseButton.Left)) then SKELETON.dispatch("SOFTKEY_L") end
     end
   end,
+
   drawKeypad = function(x0, y0, w, keyY, keyH, pal, navOnly)
     local midX = x0 + w * 0.5
     local silvBtn  = rgbm(0.85, 0.88, 0.93, 1.00)
@@ -909,59 +931,59 @@ SKINS.nokia_3320 = {
       return clk
     end
 
-    -- 1A. UPPER NAV ROW (Tightly nested inside upper cavity; soft keys hug circular Up shield with cyan dashes)
-    local u1Y = keyY + UTIL.sc(1)
+    -- 1A. UPPER NAV ROW (Scaled down ~7% & shifted up to leave a distinct dark-navy moat above the silver U-bridge)
+    local u1Y = keyY
     local lSoftPts = {
-      vec2(x0 + UTIL.sc(28), u1Y + UTIL.sc(1)),
+      vec2(x0 + UTIL.sc(33), u1Y + UTIL.sc(1)),
       vec2(x0 + UTIL.sc(66), u1Y + UTIL.sc(4)),
-      vec2(midX - UTIL.sc(20), u1Y + UTIL.sc(9)),
-      vec2(midX - UTIL.sc(22), u1Y + UTIL.sc(22)),
-      vec2(x0 + UTIL.sc(52), u1Y + UTIL.sc(23)),
-      vec2(x0 + UTIL.sc(30), u1Y + UTIL.sc(14))
+      vec2(midX - UTIL.sc(20), u1Y + UTIL.sc(8)),
+      vec2(midX - UTIL.sc(22), u1Y + UTIL.sc(19)),
+      vec2(x0 + UTIL.sc(54), u1Y + UTIL.sc(20)),
+      vec2(x0 + UTIL.sc(35), u1Y + UTIL.sc(12))
     }
-    local lsCx, lsCy = x0 + UTIL.sc(58), u1Y + UTIL.sc(13)
-    if drawPebbleKey(lSoftPts, lsCx, lsCy, UTIL.sc(60), UTIL.sc(22), "", nil, 11) then
+    local lsCx, lsCy = x0 + UTIL.sc(60), u1Y + UTIL.sc(11.5)
+    if drawPebbleKey(lSoftPts, lsCx, lsCy, UTIL.sc(54), UTIL.sc(19), "", nil, 11) then
       if STATE.screen == "IDLE" then SKELETON.dispatch("HOME") else SKELETON.dispatch("SOFTKEY_L") end
     end
-    ui.drawLine(vec2(lsCx - UTIL.sc(7), lsCy), vec2(lsCx + UTIL.sc(7), lsCy), cyanMark, 2.0)
+    ui.drawLine(vec2(lsCx - UTIL.sc(6.5), lsCy), vec2(lsCx + UTIL.sc(6.5), lsCy), cyanMark, 2.0)
 
-    -- Rounded Dome / Shield Up Button with bold wide black chevron
+    -- Rounded Dome / Shield Up Button with distinct navy moat around all sides
     local upPts = {
-      vec2(midX - UTIL.sc(16), u1Y + UTIL.sc(10)),
-      vec2(midX - UTIL.sc(8), u1Y + UTIL.sc(5)),
-      vec2(midX, u1Y + UTIL.sc(3.5)),
-      vec2(midX + UTIL.sc(8), u1Y + UTIL.sc(5)),
-      vec2(midX + UTIL.sc(16), u1Y + UTIL.sc(10)),
-      vec2(midX + UTIL.sc(18), u1Y + UTIL.sc(22)),
-      vec2(midX - UTIL.sc(18), u1Y + UTIL.sc(22))
+      vec2(midX - UTIL.sc(14), u1Y + UTIL.sc(9)),
+      vec2(midX - UTIL.sc(7), u1Y + UTIL.sc(4.5)),
+      vec2(midX, u1Y + UTIL.sc(3)),
+      vec2(midX + UTIL.sc(7), u1Y + UTIL.sc(4.5)),
+      vec2(midX + UTIL.sc(14), u1Y + UTIL.sc(9)),
+      vec2(midX + UTIL.sc(16), u1Y + UTIL.sc(19.5)),
+      vec2(midX - UTIL.sc(16), u1Y + UTIL.sc(19.5))
     }
-    local upCx, upCy = midX, u1Y + UTIL.sc(14)
-    if drawPebbleKey(upPts, upCx, upCy, UTIL.sc(36), UTIL.sc(19), "", nil, 11) then
+    local upCx, upCy = midX, u1Y + UTIL.sc(12.5)
+    if drawPebbleKey(upPts, upCx, upCy, UTIL.sc(32), UTIL.sc(17), "", nil, 11) then
       if STATE.screen == "HOME" then SKELETON.dispatch("DPAD_LEFT") else SKELETON.dispatch("DPAD_UP") end
     end
-    ui.drawLine(vec2(upCx - UTIL.sc(7), upCy + UTIL.sc(2)), vec2(upCx, upCy - UTIL.sc(3)), darkInk, 2.1)
-    ui.drawLine(vec2(upCx, upCy - UTIL.sc(3)), vec2(upCx + UTIL.sc(7), upCy + UTIL.sc(2)), darkInk, 2.1)
+    ui.drawLine(vec2(upCx - UTIL.sc(6.5), upCy + UTIL.sc(2)), vec2(upCx, upCy - UTIL.sc(2.5)), darkInk, 2.0)
+    ui.drawLine(vec2(upCx, upCy - UTIL.sc(2.5)), vec2(upCx + UTIL.sc(6.5), upCy + UTIL.sc(2)), darkInk, 2.0)
 
     local rSoftPts = {
-      vec2(midX + UTIL.sc(20), u1Y + UTIL.sc(9)),
+      vec2(midX + UTIL.sc(20), u1Y + UTIL.sc(8)),
       vec2(x0 + w - UTIL.sc(66), u1Y + UTIL.sc(4)),
-      vec2(x0 + w - UTIL.sc(28), u1Y + UTIL.sc(1)),
-      vec2(x0 + w - UTIL.sc(30), u1Y + UTIL.sc(14)),
-      vec2(x0 + w - UTIL.sc(52), u1Y + UTIL.sc(23)),
-      vec2(midX + UTIL.sc(22), u1Y + UTIL.sc(22))
+      vec2(x0 + w - UTIL.sc(33), u1Y + UTIL.sc(1)),
+      vec2(x0 + w - UTIL.sc(35), u1Y + UTIL.sc(12)),
+      vec2(x0 + w - UTIL.sc(54), u1Y + UTIL.sc(20)),
+      vec2(midX + UTIL.sc(22), u1Y + UTIL.sc(19))
     }
-    local rsCx, rsCy = x0 + w - UTIL.sc(58), u1Y + UTIL.sc(13)
-    if drawPebbleKey(rSoftPts, rsCx, rsCy, UTIL.sc(60), UTIL.sc(22), "", nil, 11) then
+    local rsCx, rsCy = x0 + w - UTIL.sc(60), u1Y + UTIL.sc(11.5)
+    if drawPebbleKey(rSoftPts, rsCx, rsCy, UTIL.sc(54), UTIL.sc(19), "", nil, 11) then
       if STATE.screen == "IDLE" then
         STATE.screen = "SMS"; STATE.subIdx = 1; UTIL.playChirp()
       else
         SKELETON.dispatch("SOFTKEY_R")
       end
     end
-    ui.drawLine(vec2(rsCx - UTIL.sc(7), rsCy), vec2(rsCx + UTIL.sc(7), rsCy), cyanMark, 2.0)
+    ui.drawLine(vec2(rsCx - UTIL.sc(6.5), rsCy), vec2(rsCx + UTIL.sc(6.5), rsCy), cyanMark, 2.0)
 
-    -- 1B. LOWER NAV ROW (Tightly nested inside silver horseshoe bridge)
-    local u2Y = u1Y + UTIL.sc(27)
+    -- 1B. LOWER NAV ROW (Embedded cleanly inside the silver horseshoe bridge below the navy moat)
+    local u2Y = u1Y + UTIL.sc(28.5)
     local callPts = {
       vec2(x0 + UTIL.sc(32), u2Y),
       vec2(midX - UTIL.sc(21), u2Y + UTIL.sc(5)),
@@ -978,7 +1000,6 @@ SKINS.nokia_3320 = {
     ui.drawLine(vec2(cCx - UTIL.sc(7), cCy - UTIL.sc(2)), vec2(cCx, cCy + UTIL.sc(2)), grn, 2.1)
     ui.drawLine(vec2(cCx, cCy + UTIL.sc(2)), vec2(cCx + UTIL.sc(7), cCy + UTIL.sc(3)), grn, 2.1)
 
-    -- Inverted Rounded Shield Down Button with bold wide black chevron
     local dnPts = {
       vec2(midX - UTIL.sc(18), u2Y + UTIL.sc(3)),
       vec2(midX + UTIL.sc(18), u2Y + UTIL.sc(3)),
@@ -1017,7 +1038,7 @@ SKINS.nokia_3320 = {
 
     if navOnly then return end
 
-    -- 2. FULL-BLEED SMILE-ARCHED JELLYBEAN KEYPAD (18% Larger Ovals, Deep Center Stagger, Fills Lower Housing)
+    -- 2. FULL-BLEED SMILE-ARCHED JELLYBEAN KEYPAD
     local gridY = keyY + UTIL.sc(80)
     local rowStep = UTIL.sc(31.5)
     local kW = UTIL.sc(50)
@@ -1060,7 +1081,6 @@ SKINS.nokia_3320 = {
     end
   end
 }
-
 
 
 SKINS.se_k800i = {
