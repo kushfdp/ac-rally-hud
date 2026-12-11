@@ -236,11 +236,16 @@ function SKELETON.dispatch(action)
     return
   end
   STATE.oemIdleTimer = 0
+  if STORE.skinId == "nokia_3320" and (STATE.nokiaIdleTimer or 0) > 20.0 and action ~= "TOGGLE_EXPAND" then
+    STATE.nokiaIdleTimer = 0
+    return
+  end
+  STATE.nokiaIdleTimer = 0
 
   if action == "TOGGLE_EXPAND" then
     STATE.expanded = not STATE.expanded
     return
-    elseif action == "HOME" then
+  elseif action == "HOME" then
     if (STORE.skinId == "nokia_3320" or STORE.skinId == "se_k800i" or STORE.skinId == "legacy_stock") and STATE.screen == "HOME" then
       STATE.screen = "IDLE"
       STATE.seAsleep = false
@@ -263,7 +268,7 @@ function SKELETON.dispatch(action)
     if STATE.callState ~= "IDLE" then
       STATE.callState = "IDLE"
       STATE.statusLine = "CALL ENDED"
-    elseif STORE.skinId == "legacy_stock" and STATE.screen == "HOME" then
+    elseif STORE.skinId == "legacy_stock" or STORE.skinId == "nokia_3320" then
       STATE.screen = "IDLE"
     else
       STATE.screen = "HOME"
@@ -1204,12 +1209,18 @@ SKINS.nokia_3320 = {
   end,
 
   drawScreen = function(lcdX, lcdY, lcdW, lcdH, pal)
-    if not STATE.expanded or (STATE.screen ~= "HOME" and STATE.screen ~= "IDLE") then
+    if not STATE.expanded then
       SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal)
       return
     end
 
-    local bgCol = (STATE.flashTimer > 0) and pal.lcdFlash or pal.lcdBg
+    STATE.nokiaIdleTimer = (STATE.nokiaIdleTimer or 0) + 0.016
+    local _, scrClk = UTIL.zoneHit(lcdX, lcdY, lcdW, lcdH)
+    if scrClk then STATE.nokiaIdleTimer = 0 end
+
+    local lightOff = (STATE.nokiaIdleTimer > 6.5) and (STATE.flashTimer <= 0)
+    local deepSleep = (STATE.nokiaIdleTimer > 20.0) and (STATE.flashTimer <= 0)
+    local bgCol = (STATE.flashTimer > 0) and pal.lcdFlash or (lightOff and rgbm(0.41, 0.49, 0.34, 0.99) or pal.lcdBg)
     local ink = pal.lcdInk
     local midX = lcdX + lcdW * 0.5
     local bow = UTIL.sc(3.2)
@@ -1259,16 +1270,6 @@ SKINS.nokia_3320 = {
     ui.drawLine(vec2(antX - UTIL.sc(3), antTop), vec2(antX, antTop + UTIL.sc(3.5)), ink, 1.3)
     ui.drawLine(vec2(antX + UTIL.sc(3), antTop), vec2(antX, antTop + UTIL.sc(3.5)), ink, 1.3)
 
-    local lLbl = (STATE.screen == "IDLE") and "Menu" or "Select"
-    local lW = UTIL.measure(lLbl, 11).x + UTIL.sc(5)
-    local lHov, lClk = UTIL.zoneHit(ix - 2, softY - 1, lW, UTIL.sc(14))
-    if lHov then ui.drawRectFilled(vec2(ix - 2, softY - 1), vec2(ix - 2 + lW, softY + UTIL.sc(13)), ink, 0) end
-    UTIL.drawTxt(vec2(ix + 1, softY), lLbl, lHov and pal.lcdBg or ink, 11)
-    if lClk then
-      if STATE.screen == "IDLE" then SKELETON.dispatch("HOME") else SKELETON.dispatch("SOFTKEY_L") end
-    end
-
-    -- BOTTOM-RIGHT: Vertical battery icon directly beneath right battery column & above 'Agenda' / 'Back'
     local batW, batH = UTIL.sc(5.5), UTIL.sc(8.5)
     local batX = ix + iw - batW - UTIL.sc(1)
     local batY = softY - UTIL.sc(10)
@@ -1276,28 +1277,23 @@ SKINS.nokia_3320 = {
     ui.drawRect(vec2(batX, batY), vec2(batX + batW, batY + batH), ink, 0, 1.1)
     ui.drawRectFilled(vec2(batX + 1.3, batY + 1.8), vec2(batX + batW - 1.3, batY + batH - 1.3), ink, 0)
 
-    local rLbl = (STATE.screen == "IDLE") and "Agenda" or "Back"
-    local rW = UTIL.measure(rLbl, 11).x + UTIL.sc(5)
-    local rX = ix + iw - rW + 2
-    local rHov, rClk = UTIL.zoneHit(rX, softY - 1, rW, UTIL.sc(14))
-    if rHov then ui.drawRectFilled(vec2(rX, softY - 1), vec2(rX + rW, softY + UTIL.sc(13)), ink, 0) end
-    UTIL.drawTxt(vec2(rX + 2, softY), rLbl, rHov and pal.lcdBg or ink, 11)
-    if rClk then
-      if STATE.screen == "IDLE" then
-        STATE.screen = "SMS"; STATE.subIdx = 1; UTIL.playChirp()
-      else
-        STATE.screen = "IDLE"; UTIL.playChirp()
-      end
-    end
+    local lLbl = deepSleep and "Unlock" or ((STATE.screen == "IDLE") and "Menu" or "Select")
+    local rLbl = deepSleep and "" or ((STATE.screen == "IDLE") and "Names" or "Back")
+    local cxL, cxR = ix + UTIL.sc(13), ix + iw - UTIL.sc(13)
+    local cw = cxR - cxL
 
-    -- CENTER DISPLAY
-    if STATE.screen == "IDLE" then
+    if deepSleep then
+      local cM = UTIL.measure("20:30", 14)
+      local nM = UTIL.measure("NOKIA 3320", 11)
+      UTIL.drawTxt(vec2(cxL + (cw - cM.x) * 0.5, iy + ih * 0.34), "20:30", ink, 14)
+      UTIL.drawTxt(vec2(cxL + (cw - nM.x) * 0.5, iy + ih * 0.52), "NOKIA 3320", ink, 11)
+    elseif STATE.screen == "IDLE" then
       local l1M = UTIL.measure("NOKIA", 15)
       local l2M = UTIL.measure("3320", 15)
       local midY = iy + ih * 0.44
-      UTIL.drawTxt(vec2(ix + (iw - l1M.x) * 0.5, midY - l1M.y), "NOKIA", ink, 15)
-      UTIL.drawTxt(vec2(ix + (iw - l2M.x) * 0.5, midY + UTIL.sc(2)), "3320", ink, 15)
-    else
+      UTIL.drawTxt(vec2(cxL + (cw - l1M.x) * 0.5, midY - l1M.y), "NOKIA", ink, 15)
+      UTIL.drawTxt(vec2(cxL + (cw - l2M.x) * 0.5, midY + UTIL.sc(2)), "3320", ink, 15)
+    elseif STATE.screen == "HOME" then
       UTIL.drawTxt(vec2(ix + iw - UTIL.sc(20), iy), tostring(STATE.menuIdx), ink, 10)
       local titles = { "Phone book", "Messages", "Settings", "Games" }
       local titleStr = titles[STATE.menuIdx] or "Menu"
@@ -1337,6 +1333,77 @@ SKINS.nokia_3320 = {
         ui.drawRectFilled(vec2(cx - p * 4, cy + p * 2.5), vec2(cx + p * 5, cy + p * 4), ink, 0)
       end
       if cClk or (cHov and ui.mouseClicked(ui.MouseButton.Left)) then SKELETON.dispatch("SOFTKEY_L") end
+    else
+      local idxStr = string.format("%d-%d", STATE.menuIdx, STATE.subIdx)
+      local idM = UTIL.measure(idxStr, 10)
+      UTIL.drawTxt(vec2(cxR - idM.x, iy), idxStr, ink, 10)
+      local subTitles = { PHONE = "Phone book", SMS = "Messages", OPTIONS = "Settings", GAMES = "Games" }
+      UTIL.drawTxt(vec2(cxL, iy + UTIL.sc(10)), subTitles[STATE.screen] or STATE.screen, ink, 11)
+      ui.drawLine(vec2(cxL, iy + UTIL.sc(22)), vec2(cxR, iy + UTIL.sc(22)), ink, 1.0)
+
+      local listY = iy + UTIL.sc(25)
+      local listH = softY - listY - UTIL.sc(3)
+      if STATE.screen == "PHONE" or STATE.screen == "OPTIONS" then
+        local skinNames = { legacy_stock = "DW-2001", nokia_3320 = "3320", se_k800i = "K800i", moto_razr_v3 = "RAZR V3" }
+        local rows = (STATE.screen == "PHONE") and { "PADDOCK RADIO", "DBWORKS [HOST]", "MARCO_RALLY" }
+          or { "THEME:" .. (skinNames[STORE.skinId] or "3320"), "ALERT:" .. CFG.ALERT_MODES[STORE.alertIdx], "KEYS:" .. CFG.KEYPAD_MODES[STORE.keypadMode or 1], "RESET 1.0x", "CHIRP TEST" }
+        if STATE.screen == "PHONE" then lLbl = (STATE.callState == "IDLE") and "Dial" or "End" end
+        if STATE.screen == "OPTIONS" then lLbl = "Change" end
+        local vis = math.min(#rows, 4)
+        local startI = (STATE.subIdx > vis) and (STATE.subIdx - vis + 1) or 1
+        local rowH = listH / vis
+        for k = 0, vis - 1 do
+          local i = startI + k
+          local ry = listY + k * rowH
+          local hov, clk = UTIL.zoneHit(cxL, ry, cw, rowH)
+          if hov then
+            STATE.subIdx = i
+            if STATE.screen == "PHONE" then STATE.callTarget = rows[i] end
+          end
+          local sel = (STATE.subIdx == i)
+          if sel then ui.drawRectFilled(vec2(cxL, ry), vec2(cxR, ry + rowH - 1), ink, 0) end
+          UTIL.drawTxt(vec2(cxL + 2, ry + 1), UTIL.fitText(rows[i], cw - 4, 10), sel and bgCol or ink, 10)
+          if clk then SKELETON.dispatch("SOFTKEY_L") end
+        end
+      elseif STATE.screen == "SMS" then
+        lLbl = "MockRX"
+        local msg = STATE.inbox[STATE.subIdx] or STATE.inbox[1]
+        UTIL.drawTxt(vec2(cxL, listY), string.format("[%d/%d] %s", STATE.subIdx, #STATE.inbox, msg.from), ink, 10)
+        UTIL.drawTxt(vec2(cxL, listY + UTIL.sc(13)), UTIL.fitText(msg.msg, cw, 10), ink, 10)
+        if STATE.replyTimer > 0 then
+          UTIL.drawTxt(vec2(cxL, listY + UTIL.sc(28)), string.format("REPLY: %.0fs", STATE.replyTimer), ink, 10)
+        end
+      elseif STATE.screen == "GAMES" then
+        lLbl = "Play"
+        ui.drawRect(vec2(cxL, listY + 2), vec2(cxR, listY + UTIL.sc(32)), ink, 0, 1.1)
+        UTIL.drawTxt(vec2(cxL + 3, listY + 4), "SNAKE II", ink, 11)
+        UTIL.drawTxt(vec2(cxL + 3, listY + UTIL.sc(17)), "PRESS SELECT", ink, 10)
+      end
+    end
+
+    local lW = UTIL.measure(lLbl, 11).x + UTIL.sc(5)
+    local lHov, lClk = UTIL.zoneHit(ix - 2, softY - 1, lW, UTIL.sc(14))
+    if lHov then ui.drawRectFilled(vec2(ix - 2, softY - 1), vec2(ix - 2 + lW, softY + UTIL.sc(13)), ink, 0) end
+    UTIL.drawTxt(vec2(ix + 1, softY), lLbl, lHov and bgCol or ink, 11)
+    if lClk then
+      if deepSleep then STATE.nokiaIdleTimer = 0; UTIL.playChirp()
+      elseif STATE.screen == "IDLE" then SKELETON.dispatch("HOME")
+      else SKELETON.dispatch("SOFTKEY_L") end
+    end
+
+    if rLbl ~= "" then
+      local rW = UTIL.measure(rLbl, 11).x + UTIL.sc(5)
+      local rX = ix + iw - rW + 2
+      local rHov, rClk = UTIL.zoneHit(rX, softY - 1, rW, UTIL.sc(14))
+      if rHov then ui.drawRectFilled(vec2(rX, softY - 1), vec2(rX + rW, softY + UTIL.sc(13)), ink, 0) end
+      UTIL.drawTxt(vec2(rX + 2, softY), rLbl, rHov and bgCol or ink, 11)
+      if rClk then
+        if STATE.screen == "IDLE" then
+          STATE.screen = "PHONE"; STATE.subIdx = 1; UTIL.playChirp()
+        else
+          SKELETON.dispatch("SOFTKEY_R")
+        end
+      end
     end
   end,
 
@@ -1375,7 +1442,9 @@ SKINS.nokia_3320 = {
     }
     local lsCx, lsCy = x0 + UTIL.sc(60), u1Y + UTIL.sc(11.5)
     if drawPebbleKey(lSoftPts, lsCx, lsCy, UTIL.sc(54), UTIL.sc(19), "", nil, 11) then
-      if STATE.screen == "IDLE" then SKELETON.dispatch("HOME") else SKELETON.dispatch("SOFTKEY_L") end
+      if (STATE.nokiaIdleTimer or 0) > 20.0 then STATE.nokiaIdleTimer = 0; UTIL.playChirp()
+      elseif STATE.screen == "IDLE" then SKELETON.dispatch("HOME")
+      else SKELETON.dispatch("SOFTKEY_L") end
     end
     ui.drawLine(vec2(lsCx - UTIL.sc(6.5), lsCy), vec2(lsCx + UTIL.sc(6.5), lsCy), cyanMark, 2.0)
 
@@ -1406,8 +1475,9 @@ SKINS.nokia_3320 = {
     }
     local rsCx, rsCy = x0 + w - UTIL.sc(60), u1Y + UTIL.sc(11.5)
     if drawPebbleKey(rSoftPts, rsCx, rsCy, UTIL.sc(54), UTIL.sc(19), "", nil, 11) then
-      if STATE.screen == "IDLE" then
-        STATE.screen = "SMS"; STATE.subIdx = 1; UTIL.playChirp()
+      if (STATE.nokiaIdleTimer or 0) > 20.0 then STATE.nokiaIdleTimer = 0; UTIL.playChirp()
+      elseif STATE.screen == "IDLE" then
+        STATE.screen = "PHONE"; STATE.subIdx = 1; UTIL.playChirp()
       else
         SKELETON.dispatch("SOFTKEY_R")
       end
