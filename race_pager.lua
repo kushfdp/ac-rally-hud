@@ -314,7 +314,7 @@ local BOOT = {}
 
 function BOOT.trigger(skinId)
   local id = skinId or STORE.skinId
-  STATE.bootDur = (id == "nokia_3320") and 3.95 or ((id == "legacy_stock") and 2.8 or 2.4)
+  STATE.bootDur = (id == "nokia_3320") and 3.95 or ((id == "legacy_stock") and 3.4 or 2.4)
   STATE.bootTimer = STATE.bootDur
   STATE.screen = "IDLE"
   STATE.smsThread = nil
@@ -1037,77 +1037,29 @@ function BOOT.drawOem(lcdX, lcdY, lcdW, lcdH, pal, p)
   local glowCol = lit and rgbm(0.95, 0.72, 0.24, 1.00) or rgbm(0.58, 0.60, 0.51, 1.00)
   local shdCol = lit and rgbm(0.32, 0.22, 0.06, 0.85) or rgbm(0.36, 0.38, 0.31, 0.65)
   local ink = pal.lcdInk
-  local midX = lcdX + lcdW * 0.5
 
   ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), bgCol, 0)
-  ui.drawRectFilled(vec2(lcdX + UTIL.sc(8), lcdY + UTIL.sc(7)), vec2(lcdX + lcdW - UTIL.sc(8), lcdY + lcdH - UTIL.sc(7)), glowCol, UTIL.sc(3))
+  ui.drawRectFilled(vec2(lcdX + UTIL.sc(6), lcdY + UTIL.sc(5)), vec2(lcdX + lcdW - UTIL.sc(6), lcdY + lcdH - UTIL.sc(5)), glowCol, UTIL.sc(3))
   local shdW = math.max(2, math.floor(UTIL.sc(2.8)))
   ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + shdW), shdCol, 0)
   ui.drawRectFilled(vec2(lcdX, lcdY + shdW), vec2(lcdX + shdW, lcdY + lcdH), shdCol, 0)
   ui.drawRect(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), ink, 0, 1.0)
-  if p < 0.12 then return end
 
-  if p < 0.62 then
-    local frames = {
-      {
-        "......##......", "....######....", "..##..##..##..", "##############",
-        "..##..##..##..", "....######....", "......##......"
-      },
-      {
-        "......##......", "....######....", "..###.##.###..", "##############",
-        "..###.##.###..", "....######....", "......##......"
-      },
-      {
-        "......##......", "....######....", "..####..####..", "##############",
-        "..####..####..", "....######....", "......##......"
-      },
-      {
-        "......##......", "....######....", "..##..##..##..", "##############",
-        "..##..##..##..", "....######....", "......##......"
-      },
-      {
-        "......##......", "....######....", "..#..####..#..", "##############",
-        "..#..####..#..", "....######....", "......##......"
-      },
-      {
-        "......##......", "....######....", "..#...##...#..", "##############",
-        "..#...##...#..", "....######....", "......##......"
-      }
-    }
-    local fIdx = (math.floor(((p - 0.12) / 0.50) * 18) % 6) + 1
-    local grid = frames[fIdx]
-    local px = math.max(2, math.floor(UTIL.sc(3.2)))
-    local gx = midX - 7 * px
-    local gy = lcdY + UTIL.sc(20)
-    for r, row in ipairs(grid) do
-      for c = 1, 14 do
-        if string.sub(row, c, c) == "#" then
-          ui.drawRectFilled(vec2(gx + (c - 1) * px, gy + (r - 1) * px), vec2(gx + c * px, gy + r * px), ink, 0)
-        end
-      end
-    end
-    local bootM = UTIL.measure("INITIALIZING...", 9)
-    UTIL.drawTxt(vec2(midX - bootM.x * 0.5, gy + 7 * px + UTIL.sc(8)), "INITIALIZING...", ink, 9)
+  local px = math.min((lcdW - UTIL.sc(8)) / 101, (lcdH - UTIL.sc(6)) / 80)
+  local gx = lcdX + (lcdW - 101 * px) * 0.5
+  local gy = lcdY + (lcdH - 80 * px) * 0.5
+  LCDSL45.clear(0)
+  if p < 0.12 then
+    LCDSL45.fillRect(0, 0, 101, math.floor((p / 0.12) * 80), 1)
+  elseif p < 0.65 and #LCDSL45.BOOT_FRAMES > 0 then
+    local fIdx = math.min(#LCDSL45.BOOT_FRAMES, math.floor(((p - 0.12) / 0.53) * #LCDSL45.BOOT_FRAMES) + 1)
+    LCDSL45.blitRle(LCDSL45.BOOT_FRAMES[fIdx], 0, 0, 1)
+  elseif LCDSL45.SPLASH_SL45 ~= "" then
+    LCDSL45.blitRle(LCDSL45.SPLASH_SL45, 0, 17, 1)
   else
-    local bM = UTIL.measure("DBWorks", 14)
-    local boxW = bM.x + UTIL.sc(14)
-    local boxY = lcdY + UTIL.sc(16)
-    ui.drawRectFilled(vec2(midX - boxW * 0.5, boxY), vec2(midX + boxW * 0.5, boxY + UTIL.sc(19)), ink, 0)
-    UTIL.drawTxt(vec2(midX - bM.x * 0.5, boxY + UTIL.sc(2)), "DBWorks", glowCol, 14)
-    local sM = UTIL.measure("DW-2001 // READY", 10)
-    UTIL.drawTxt(vec2(midX - sM.x * 0.5, boxY + UTIL.sc(26)), "DW-2001 // READY", ink, 10)
-
-    local wipe = math.min(1.0, (p - 0.62) / 0.24)
-    if wipe < 1.0 then
-      local strips = 8
-      local sh = (lcdH - UTIL.sc(12)) / strips
-      for s = 0, strips - 1 do
-        local sy = lcdY + UTIL.sc(6) + s * sh
-        local cover = sh * (1.0 - wipe)
-        ui.drawRectFilled(vec2(lcdX + UTIL.sc(6), sy), vec2(lcdX + lcdW - UTIL.sc(6), sy + cover), ink, 0)
-      end
-    end
+    LCDSL45.drawText("DBWORKS", 30, 32, 1)
   end
+  LCDSL45.render(gx, gy, px, ink)
 end
 
 function BOOT.draw(lcdX, lcdY, lcdW, lcdH, pal)
@@ -1668,6 +1620,162 @@ end
 -- === 05. HANDSET OS & CHASSIS SKINS (STANDALONE THEME SUITE) =================
 local SKINS = {}
 
+-- === 04B. SIEMENS SL45 (DW-2001) 101x80 STN VIRTUAL LCD ====================
+local LCDSL45 = {
+  W = 101, H = 80,
+  buf = {}, prev = {},
+  ICONS = {
+    m_menu  = "30#|30#|30#|30#|30#|7#1.6#1.15#|6#2.5#2.15#|5#3.4#3.15#|4#4.3#4.2#5.8#|3#5.2#5.2#5.8#|4#4.3#4.2#5.8#|5#3.4#3.15#|6#2.5#2.15#|7#1.6#1.15#|30#|30#|30#|30#",
+    m_book  = "30#|16#13.1#|15#1.11#2.1#|14#1.11#1.1#1.1#|13#1.2#7.2#1.2#1.1#|12#1.11#1.3#1.1#|11#1.2#7.2#1.3#2.1#|10#1.11#1.3#1.1#1.1#|9#1.2#7.2#1.3#1.2#1.1#|8#1.11#1.3#1.3#1.1#|7#1.11#1.3#1.3#1.2#|6#1.11#1.3#1.3#1.3#|5#1.11#1.3#1.3#1.4#|4#1.11#1.3#1.3#1.5#|3#1.11#1.3#1.3#1.6#|2#1.11#1.3#1.3#1.7#|30#|30#",
+    msg_new = "2#26.2#|2#26.2#|2#2.22#2.2#|2#3.20#3.2#|2#4.18#4.2#|2#2.1#2.16#2.1#2.2#|2#2.2#2.14#2.2#2.2#|2#2.3#2.12#2.3#2.2#|2#2.4#2.10#2.4#2.2#|2#2.5#2.8#2.5#2.2#|2#2.6#2.6#2.6#2.2#|2#2.7#2.4#2.7#2.2#|2#2.8#2.2#2.8#2.2#|2#2.9#4.9#2.2#|2#2.10#2.10#2.2#|2#2.22#2.2#|2#26.2#|2#26.2#",
+    s_beep  = "5#7.18#|4#4.1#4.17#|4#3.4#2.17#|3#3.4#4.16#|3#2.3#6.16#|3#2.2#7.16#|2#2.2#9.4#8.3#|2#2.1#10.4#8.3#|2#13.4#2.4#2.3#|2#13.4#2.4#2.3#|1#15.3#2.4#2.3#|1#15.3#2.4#2.3#|17.2#2.4#2.3#|17.2#2.4#2.3#|8#1.10#2.4#2.3#|7#3.9#2.4#2.3#|6#5.5#5.4#5.|7#3.6#5.4#5.",
+    s_iract = "6#2.22#|6#4.9#2.9#|6#5.8#2.9#|6#6.8#2.8#|6#7.3#2.2#2.8#|6#8.2#2.3#2.7#|6#9.2#2.2#2.7#|6#9.2#2.2#2.7#|6#9.2#2.2#2.7#|6#9.2#2.2#2.7#|6#9.2#2.2#2.7#|6#9.2#2.2#2.7#|6#8.2#2.3#2.7#|6#7.3#2.2#2.8#|6#6.8#2.8#|6#5.8#2.9#|6#4.9#2.9#|6#2.22#"
+  },
+  FONT5 = {
+    A=".###.|#...#|#...#|#####|#...#|#...#|#...#", B="####.|#...#|#...#|####.|#...#|#...#|####.",
+    C=".####|#....|#....|#....|#....|#....|.####", D="####.|#...#|#...#|#...#|#...#|#...#|####.",
+    E="#####|#....|#....|####.|#....|#....|#####", F="#####|#....|#....|####.|#....|#....|#....",
+    G=".####|#....|#....|#..##|#...#|#...#|.####", H="#...#|#...#|#...#|#####|#...#|#...#|#...#",
+    I=".###.|..#..|..#..|..#..|..#..|..#..|.###.", J="..###|...#.|...#.|...#.|#..#.|#..#.|.##..",
+    K="#...#|#..#.|#.#..|##...|#.#..|#..#.|#...#", L="#....|#....|#....|#....|#....|#....|#####",
+    M="#...#|##.##|#.#.#|#...#|#...#|#...#|#...#", N="#...#|##..#|#.#.#|#..##|#...#|#...#|#...#",
+    O=".###.|#...#|#...#|#...#|#...#|#...#|.###.", P="####.|#...#|#...#|####.|#....|#....|#....",
+    Q=".###.|#...#|#...#|#...#|#.#.#|#..#.|.##.#", R="####.|#...#|#...#|####.|#.#..|#..#.|#...#",
+    S=".####|#....|#....|.###.|....#|....#|####.", T="#####|..#..|..#..|..#..|..#..|..#..|..#..",
+    U="#...#|#...#|#...#|#...#|#...#|#...#|.###.", V="#...#|#...#|#...#|#...#|.#.#.|.#.#.|..#..",
+    W="#...#|#...#|#...#|#.#.#|#.#.#|##.##|#...#", X="#...#|.#.#.|..#..|..#..|..#..|.#.#.|#...#",
+    Y="#...#|.#.#.|..#..|..#..|..#..|..#..|..#..", Z="#####|....#|...#.|..#..|.#...|#....|#####",
+    ["0"]=".###.|#..##|#.#.#|##..#|#...#|#...#|.###.", ["1"]="..#..|.##..|..#..|..#..|..#..|..#..|.###.",
+    ["2"]=".###.|#...#|....#|..##.|.#...|#....|#####", ["3"]=".###.|#...#|....#|..##.|....#|#...#|.###.",
+    ["4"]="...#.|..##.|.#.#.|#..#.|#####|...#.|...#.", ["5"]="#####|#....|####.|....#|....#|#...#|.###.",
+    ["6"]=".###.|#....|####.|#...#|#...#|#...#|.###.", ["7"]="#####|....#|...#.|..#..|..#..|..#..|..#..",
+    ["8"]=".###.|#...#|#...#|.###.|#...#|#...#|.###.", ["9"]=".###.|#...#|#...#|.####|....#|....#|.###.",
+    [":"]=".....|..#..|..#..|.....|..#..|..#..|.....", ["-"]=".....|.....|.....|#####|.....|.....|.....",
+    ["."]=".....|.....|.....|.....|.....|..#..|..#..", ["/"]="....#|...#.|...#.|..#..|.#...|.#...|#....",
+    ["("]="...#.|..#..|.#...|.#...|.#...|..#..|...#.", [")"]=".#...|..#..|...#.|...#.|...#.|..#..|.#...",
+    ["["]="..###|..#..|..#..|..#..|..#..|..#..|..###", ["]"]="###..|..#..|..#..|..#..|..#..|..#..|###..",
+    [">"]=".#...|..#..|...#.|....#|...#.|..#..|.#...", [" "] =".....|.....|.....|.....|.....|.....|....."
+  },
+  DIG7 = {
+    ["0"]=".#####.|##...##|##...##|##...##|##...##|##...##|##...##|##...##|##...##|##...##|.#####.",
+    ["1"]="...##..|.####..|...##..|...##..|...##..|...##..|...##..|...##..|...##..|...##..|.######",
+    ["2"]=".#####.|##...##|.....##|.....##|....##.|...##..|..##...|.##....|##.....|##.....|#######",
+    ["3"]=".#####.|##...##|.....##|.....##|..####.|.....##|.....##|.....##|.....##|##...##|.#####.",
+    ["4"]="....###|...####|..##.##|.##..##|##...##|#######|.....##|.....##|.....##|.....##|.....##",
+    ["5"]="#######|##.....|##.....|######.|.....##|.....##|.....##|.....##|.....##|##...##|.#####.",
+    ["6"]=".#####.|##...##|##.....|##.....|######.|##...##|##...##|##...##|##...##|##...##|.#####.",
+    ["7"]="#######|##...##|.....##|....##.|....##.|...##..|...##..|..##...|..##...|..##...|..##...",
+    ["8"]=".#####.|##...##|##...##|##...##|.#####.|##...##|##...##|##...##|##...##|##...##|.#####.",
+    ["9"]=".#####.|##...##|##...##|##...##|.######|.....##|.....##|.....##|.....##|##...##|.#####.",
+    [":"]=".......|.......|..###..|..###..|.......|.......|.......|..###..|..###..|.......|......."
+  },
+  BOOT_FRAMES = {},
+  SPLASH_SL45 = {},
+  WAIT_FRAMES = {}
+}
+
+for i = 1, 101 * 80 do LCDSL45.buf[i] = 0; LCDSL45.prev[i] = 0 end
+
+function LCDSL45.clear(v)
+  local val = v or 0
+  for i = 1, 8080 do LCDSL45.buf[i] = val end
+end
+
+function LCDSL45.setPx(x, y, v)
+  if x >= 0 and x < 101 and y >= 0 and y < 80 then
+    LCDSL45.buf[y * 101 + x + 1] = v or 1
+  end
+end
+
+function LCDSL45.fillRect(x, y, w, h, v)
+  local x1, y1 = math.max(0, x), math.max(0, y)
+  local x2, y2 = math.min(100, x + w - 1), math.min(79, y + h - 1)
+  local val = v or 1
+  for py = y1, y2 do
+    local off = py * 101 + 1
+    for px = x1, x2 do LCDSL45.buf[off + px] = val end
+  end
+end
+
+function LCDSL45.blitRle(rows, x0, y0, v)
+  local list = (type(rows) == "table") and rows or nil
+  local val = v or 1
+  if list then
+    for r, line in ipairs(list) do
+      local col = 0
+      for cntStr, ch in string.gmatch(line, "(%d+)([.#])") do
+        local cnt = tonumber(cntStr) or 0
+        if ch == "#" and cnt > 0 then LCDSL45.fillRect(x0 + col, y0 + r - 1, cnt, 1, val) end
+        col = col + cnt
+      end
+    end
+  else
+    local py = y0
+    for rowStr in string.gmatch(rows or "", "[^|]+") do
+      local col = 0
+      for cntStr, ch in string.gmatch(rowStr, "(%d+)([.#])") do
+        local cnt = tonumber(cntStr) or 0
+        if ch == "#" and cnt > 0 then LCDSL45.fillRect(x0 + col, py, cnt, 1, val) end
+        col = col + cnt
+      end
+      py = py + 1
+    end
+  end
+end
+
+function LCDSL45.blitHalf(rle, x0, y0, v)
+  local sy, val = 0, v or 1
+  for rowStr in string.gmatch(rle or "", "[^|]+") do
+    if sy % 2 == 0 then
+      local col = 0
+      for cntStr, ch in string.gmatch(rowStr, "(%d+)([.#])") do
+        local cnt = tonumber(cntStr) or 0
+        if ch == "#" and cnt > 0 then
+          local hx1 = math.floor(col * 0.5)
+          local hx2 = math.max(hx1 + 1, math.floor((col + cnt + 1) * 0.5))
+          LCDSL45.fillRect(x0 + hx1, y0 + math.floor(sy * 0.5), hx2 - hx1, 1, val)
+        end
+        col = col + cnt
+      end
+    end
+    sy = sy + 1
+  end
+end
+
+function LCDSL45.drawText(str, x0, y0, v)
+  local cx, up = x0, string.upper(str or "")
+  for i = 1, #up do
+    local g = LCDSL45.FONT5[string.sub(up, i, i)]
+    if g then
+      local py = y0
+      for rStr in string.gmatch(g, "[^|]+") do
+        for k = 1, #rStr do
+          if string.sub(rStr, k, k) == "#" then LCDSL45.setPx(cx + k - 1, py, v or 1) end
+        end
+        py = py + 1
+      end
+    end
+    cx = cx + 6
+  end
+end
+
+function LCDSL45.drawClock7x11(str, x0, y0, v)
+  local cx = x0
+  for i = 1, #str do
+    local g = LCDSL45.DIG7[string.sub(str, i, i)]
+    if g then
+      local py = y0
+      for rStr in string.gmatch(g, "[^|]+") do
+        for k = 1, #rStr do
+          if string.sub(rStr, k, k) == "#" then LCDSL45.setPx(cx + k - 1, py, v or 1) end
+        end
+        py = py + 1
+      end
+    end
+    cx = cx + 8
+  end
+end
+
 local function oemDrawChassis(x0, y0, w, h, pal)
   local midX = x0 + w * 0.5
   local rimSlate = rgbm(0.42, 0.45, 0.50, 0.96)
@@ -1737,6 +1845,138 @@ local function oemDrawChassis(x0, y0, w, h, pal)
   return true
 end
 
+function LCDSL45.composeIdle()
+  LCDSL45.clear(0)
+  -- Zone A: Top Status Bar (y = 0..9)
+  LCDSL45.fillRect(3, 1, 1, 8, 1)
+  LCDSL45.setPx(2, 1, 1); LCDSL45.setPx(4, 1, 1)
+  for b = 1, 5 do
+    LCDSL45.fillRect(4 + b * 2, 9 - (b + 2), 1, b + 2, 1)
+  end
+  if #STATE.inbox > 0 then LCDSL45.blitHalf(LCDSL45.ICONS.msg_new, 22, 0, 1) end
+  if STORE.alertIdx == 4 then LCDSL45.blitHalf(LCDSL45.ICONS.s_beep, 40, 0, 1) end
+  LCDSL45.blitHalf(LCDSL45.ICONS.s_iract, 58, 0, 1)
+
+  -- Right Siemens 4-segment battery icon (x = 83..98)
+  LCDSL45.fillRect(83, 2, 14, 1, 1); LCDSL45.fillRect(83, 8, 14, 1, 1)
+  LCDSL45.fillRect(83, 2, 1, 7, 1); LCDSL45.fillRect(96, 2, 1, 7, 1)
+  LCDSL45.fillRect(97, 4, 2, 3, 1)
+  for seg = 0, 3 do LCDSL45.fillRect(85 + seg * 3, 4, 2, 3, 1) end
+
+  -- Zone B: Top Hairline Rule (y = 10)
+  LCDSL45.fillRect(1, 10, 99, 1, 1)
+
+  -- Zone C: Operator & 7x11 Digital Clock (y = 13..35)
+  LCDSL45.drawText("DBWORKS", 30, 13, 1)
+  LCDSL45.drawClock7x11("20:30", 31, 23, 1)
+
+  -- Zone D: Looping Terra/Wait_1..7 Hourglass Animation (y = 37..67)
+  if #LCDSL45.WAIT_FRAMES > 0 then
+    local wIdx = (math.floor(STATE.clock * 4) % #LCDSL45.WAIT_FRAMES) + 1
+    LCDSL45.blitRle(LCDSL45.WAIT_FRAMES[wIdx], 42, 37, 1)
+  end
+
+  -- Zone E: Bottom Softkey Bar (y = 69..79)
+  LCDSL45.fillRect(1, 69, 99, 1, 1)
+  LCDSL45.fillRect(50, 70, 1, 9, 1)
+  LCDSL45.blitHalf(LCDSL45.ICONS.m_menu, 2, 70, 1)
+  LCDSL45.drawText("MENU", 19, 71, 1)
+  LCDSL45.drawText("BOOK", 58, 71, 1)
+  LCDSL45.blitHalf(LCDSL45.ICONS.m_book, 84, 70, 1)
+end
+
+function LCDSL45.composeApp()
+  LCDSL45.clear(0)
+  local titles = { HOME = "MAIN MENU", PHONE = "PHONE BOOK", SMS = "MESSAGES", OPTIONS = "SETTINGS", GAMES = "GAMES" }
+  LCDSL45.blitHalf(LCDSL45.ICONS.m_menu, 2, 0, 1)
+  LCDSL45.drawText(titles[STATE.screen] or STATE.screen, 19, 1, 1)
+  LCDSL45.fillRect(1, 10, 99, 1, 1)
+
+  local rLbl = "SELECT"
+  if STATE.screen == "HOME" or STATE.screen == "PHONE" or STATE.screen == "OPTIONS" then
+    local skinNames = { legacy_stock = "DW2001", nokia_3320 = "3320", se_k800i = "K800I", moto_razr_v3 = "RAZR" }
+    local rows = (STATE.screen == "HOME") and { "PHONE BOOK", "MESSAGES", "SETTINGS", "GAMES" }
+      or ((STATE.screen == "PHONE") and { "PADDOCK RADIO", "DBWORKS HOST", "MARCO RALLY" }
+      or { "THEME:" .. (skinNames[STORE.skinId] or "DW2001"), "ALERT:" .. CFG.ALERT_MODES[STORE.alertIdx], "KEYS:" .. CFG.KEYPAD_MODES[STORE.keypadMode or 1], "RESET 1.0X", "AUDIO TEST" })
+    if STATE.screen == "PHONE" then rLbl = (STATE.callState == "IDLE") and "DIAL" or "END" end
+    if STATE.screen == "OPTIONS" then rLbl = "CHANGE" end
+    local cur = (STATE.screen == "HOME") and STATE.menuIdx or STATE.subIdx
+    local vis = math.min(#rows, 5)
+    local startI = (cur > vis) and (cur - vis + 1) or 1
+    for k = 0, vis - 1 do
+      local i = startI + k
+      local ry = 13 + k * 11
+      local sel = (cur == i)
+      if sel then LCDSL45.fillRect(2, ry, 97, 9, 1) end
+      LCDSL45.drawText(string.sub((sel and ">" or " ") .. rows[i], 1, 16), 3, ry + 1, sel and 0 or 1)
+    end
+  elseif STATE.screen == "SMS" then
+    local threads, threadMap = UTIL.getSmsThreads()
+    if not STATE.smsThread then
+      rLbl = "OPEN"
+      for i = 1, math.min(5, #threads) do
+        local th = threads[i]
+        local ry = 13 + (i - 1) * 11
+        local sel = (STATE.subIdx == i)
+        if sel then LCDSL45.fillRect(2, ry, 97, 9, 1) end
+        LCDSL45.drawText(string.sub(string.format("%s(%d)", th.from, #th.msgs), 1, 16), 3, ry + 1, sel and 0 or 1)
+      end
+    else
+      rLbl = "MOCKRX"
+      local cur = threadMap[STATE.smsThread]
+      local msgs = cur and cur.msgs or {}
+      local msg = msgs[STATE.subIdx] or msgs[1] or { from = STATE.smsThread, time = "--:--", msg = "EMPTY" }
+      LCDSL45.drawText(string.format("%s %d/%d", string.sub(msg.from, 1, 9), STATE.subIdx, #msgs), 3, 14, 1)
+      LCDSL45.drawText(string.sub(msg.msg, 1, 16), 3, 25, 1)
+      LCDSL45.drawText(string.sub(msg.msg, 17, 32), 3, 35, 1)
+    end
+  elseif STATE.screen == "GAMES" then
+    rLbl = "PLAY"
+    LCDSL45.drawText("SNAKE.SIS V0.3", 4, 18, 1)
+    LCDSL45.drawText("CARTRIDGE OK", 4, 30, 1)
+  end
+
+  LCDSL45.fillRect(1, 69, 99, 1, 1)
+  LCDSL45.fillRect(50, 70, 1, 9, 1)
+  LCDSL45.drawText("BACK", 3, 71, 1)
+  LCDSL45.drawText(rLbl, 98 - #rLbl * 6, 71, 1)
+end
+
+function LCDSL45.render(gx, gy, px, ink)
+  local ghostCol = rgbm(ink.r, ink.g, ink.b, 0.18)
+  local bleedCol = rgbm(ink.r, ink.g, ink.b, 0.30)
+  local pad = px * 0.08
+  local shdOff = UTIL.sc(1.0)
+  for y = 0, 79 do
+    local rowOff = y * 101 + 1
+    local py = gy + y * px
+    local x = 0
+    while x < 101 do
+      local idx = rowOff + x
+      local prv = LCDSL45.prev[idx]
+      if LCDSL45.buf[idx] == 1 then
+        local s = x
+        while x < 101 and LCDSL45.buf[rowOff + x] == 1 do
+          LCDSL45.prev[rowOff + x] = 1
+          x = x + 1
+        end
+        local x1, x2 = gx + s * px, gx + x * px
+        ui.drawRectFilled(vec2(x1 + shdOff, py + shdOff), vec2(x2 + shdOff, py + px + shdOff), ghostCol, UTIL.sc(0.5))
+        ui.drawRectFilled(vec2(x1 - pad, py - pad), vec2(x2 + pad, py + px + pad), bleedCol, UTIL.sc(0.7))
+        ui.drawRectFilled(vec2(x1 + pad, py + pad), vec2(x2 - pad, py + px - pad), ink, UTIL.sc(0.3))
+      else
+        if prv > 0.04 then
+          ui.drawRectFilled(vec2(gx + x * px + pad, py + pad), vec2(gx + (x + 1) * px - pad, py + px - pad), rgbm(ink.r, ink.g, ink.b, prv * 0.22), UTIL.sc(0.3))
+          LCDSL45.prev[idx] = prv * 0.78
+        else
+          LCDSL45.prev[idx] = 0
+        end
+        x = x + 1
+      end
+    end
+  end
+end
+
 local function oemDrawScreen(lcdX, lcdY, lcdW, lcdH, pal)
   if not STATE.expanded then
     SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal)
@@ -1744,157 +1984,47 @@ local function oemDrawScreen(lcdX, lcdY, lcdW, lcdH, pal)
   end
   if (STATE.bootTimer or 0) > 0 then BOOT.draw(lcdX, lcdY, lcdW, lcdH, pal); return end
 
-  STATE.oemIdleTimer = (STATE.oemIdleTimer or 0) + 0.016
   local _, scrClk = UTIL.zoneHit(lcdX, lcdY, lcdW, lcdH)
   if scrClk then STATE.oemIdleTimer = 0 end
 
-  local dimStage = (STATE.oemIdleTimer > 4.5)
+  local dimStage = ((STATE.oemIdleTimer or 0) > 4.5) and (STATE.flashTimer <= 0)
   local bgCol  = dimStage and rgbm(0.54, 0.56, 0.47, 0.99) or ((STATE.flashTimer > 0) and pal.lcdFlash or pal.lcdBg)
   local bgGlow = dimStage and rgbm(0.58, 0.60, 0.51, 1.00) or rgbm(0.95, 0.72, 0.24, 1.00)
   local shdCol = dimStage and rgbm(0.36, 0.38, 0.31, 0.65) or rgbm(0.32, 0.22, 0.06, 0.85)
   local ink    = pal.lcdInk
 
   ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), bgCol, 0)
-  ui.drawRectFilled(vec2(lcdX + UTIL.sc(8), lcdY + UTIL.sc(7)), vec2(lcdX + lcdW - UTIL.sc(8), lcdY + lcdH - UTIL.sc(7)), bgGlow, UTIL.sc(3))
+  ui.drawRectFilled(vec2(lcdX + UTIL.sc(6), lcdY + UTIL.sc(5)), vec2(lcdX + lcdW - UTIL.sc(6), lcdY + lcdH - UTIL.sc(5)), bgGlow, UTIL.sc(3))
   local shdW = math.max(2, math.floor(UTIL.sc(2.8)))
   ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + shdW), shdCol, 0)
   ui.drawRectFilled(vec2(lcdX, lcdY + shdW), vec2(lcdX + shdW, lcdY + lcdH), shdCol, 0)
   ui.drawRect(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), ink, 0, 1.0)
 
-  if STATE.oemIdleTimer > 16.0 then
-    if ui.Font.Main then ui.pushFont(ui.Font.Main) end
-    local cM = ui.measureText("14:47")
-    ui.setCursor(vec2(lcdX + (lcdW - cM.x) * 0.5, lcdY + (lcdH - cM.y) * 0.5 - UTIL.sc(4)))
-    ui.textColored("14:47", ink)
-    if ui.Font.Main then ui.popFont() end
-    local sM = UTIL.measure("DW-2001 STANDBY", 9)
-    UTIL.drawTxt(vec2(lcdX + (lcdW - sM.x) * 0.5, lcdY + lcdH - UTIL.sc(15)), "DW-2001 STANDBY", ink, 9)
-    return
-  end
+  local px = math.min((lcdW - UTIL.sc(8)) / 101, (lcdH - UTIL.sc(6)) / 80)
+  local gx = lcdX + (lcdW - 101 * px) * 0.5
+  local gy = lcdY + (lcdH - 80 * px) * 0.5
 
-  local pad = UTIL.sc(5)
-  local ix, iy = lcdX + pad, lcdY + pad
-  local iw, ih = lcdW - pad * 2, lcdH - pad * 2
-  local softH = UTIL.sc(14)
-  local softY = iy + ih - softH
-  local lLbl, rLbl = "Back", "Select"
-
-  if STATE.screen == "IDLE" then
-    lLbl, rLbl = "Menu", "Inbox"
-    for b = 1, 4 do
-      local bh = UTIL.sc(2 + b * 1.6)
-      ui.drawRectFilled(vec2(ix + (b - 1) * UTIL.sc(2.6), iy + UTIL.sc(9) - bh), vec2(ix + (b - 1) * UTIL.sc(2.6) + UTIL.sc(1.8), iy + UTIL.sc(9)), ink, 0)
-    end
-    local cM = UTIL.measure("DBWorks", 10)
-    UTIL.drawTxt(vec2(ix + (iw - cM.x) * 0.5, iy - 1), "DBWorks", ink, 10)
-    ui.drawRect(vec2(ix + iw - UTIL.sc(13), iy + UTIL.sc(2)), vec2(ix + iw - UTIL.sc(2), iy + UTIL.sc(8)), ink, 0, 1.0)
-    ui.drawRectFilled(vec2(ix + iw - UTIL.sc(2), iy + UTIL.sc(3.5)), vec2(ix + iw, iy + UTIL.sc(6.5)), ink, 0)
-    ui.drawRectFilled(vec2(ix + iw - UTIL.sc(11), iy + UTIL.sc(3.5)), vec2(ix + iw - UTIL.sc(4), iy + UTIL.sc(6.5)), ink, 0)
-
-    local p = math.max(2, math.floor(UTIL.sc(2.4)))
-    local art = {
-      ".......#............", "......###...........", ".....#####.....####.",
-      "....#######..######.", "...################.", "..########..#######.",
-      ".###################", "###..##########..###", "...##..........##...",
-      "####################"
-    }
-    local ax, ay = ix + (iw - 20 * p) * 0.5, iy + UTIL.sc(15)
-    for r, row in ipairs(art) do
-      for c = 1, 20 do
-        if string.sub(row, c, c) == "#" then
-          ui.drawRectFilled(vec2(ax + (c - 1) * p, ay + (r - 1) * p), vec2(ax + c * p, ay + r * p), ink, 0)
-        end
-      end
-    end
-    local tM = UTIL.measure("20:30  STAGE 1", 10)
-    UTIL.drawTxt(vec2(ix + (iw - tM.x) * 0.5, ay + 10 * p + UTIL.sc(4)), "20:30  STAGE 1", ink, 10)
+  if (STATE.oemIdleTimer or 0) > 16.0 then
+    LCDSL45.clear(0)
+    LCDSL45.drawClock7x11("14:47", 31, 28, 1)
+    LCDSL45.drawText("DW-2001 STANDBY", 6, 65, 1)
+  elseif STATE.screen == "IDLE" then
+    LCDSL45.composeIdle()
   else
-    local hdrTitles = { HOME = "Main Menu", PHONE = "Phone Book", SMS = "Messages", OPTIONS = "Handset Cfg", GAMES = "Games" }
-    ui.drawRect(vec2(ix, iy + 1), vec2(ix + UTIL.sc(7), iy + UTIL.sc(9)), ink, 0, 1.0)
-    ui.drawLine(vec2(ix + 2, iy + UTIL.sc(4)), vec2(ix + UTIL.sc(5), iy + UTIL.sc(4)), ink, 1.0)
-    ui.drawLine(vec2(ix + 2, iy + UTIL.sc(6.5)), vec2(ix + UTIL.sc(5), iy + UTIL.sc(6.5)), ink, 1.0)
-    UTIL.drawTxt(vec2(ix + UTIL.sc(10), iy - 1), hdrTitles[STATE.screen] or STATE.screen, ink, 11)
-    ui.drawLine(vec2(ix, iy + UTIL.sc(12)), vec2(ix + iw, iy + UTIL.sc(12)), ink, 1.2)
-
-    local listY = iy + UTIL.sc(15)
-    local listH = softY - listY - UTIL.sc(2)
-    if STATE.screen == "HOME" or STATE.screen == "PHONE" or STATE.screen == "OPTIONS" then
-      local skinNames = { legacy_stock = "DW-2001", nokia_3320 = "3320", se_k800i = "K800i", moto_razr_v3 = "RAZR V3" }
-      local rows = (STATE.screen == "HOME") and { "Phone Book", "Messages", "Handset Cfg", "Games" }
-        or ((STATE.screen == "PHONE") and { "PADDOCK RADIO", "DBWORKS [HOST]", "MARCO_RALLY" }
-        or { "THEME: " .. (skinNames[STORE.skinId] or "DW-2001"), "ALERT: " .. CFG.ALERT_MODES[STORE.alertIdx], "KEYS: " .. CFG.KEYPAD_MODES[STORE.keypadMode or 1], "RESET 1.0x", "AUDIO TEST" })
-      if STATE.screen == "PHONE" then rLbl = (STATE.callState == "IDLE") and "Dial" or "End" end
-      if STATE.screen == "OPTIONS" then rLbl = "Change" end
-      local rowH = listH / #rows
-      for i, txt in ipairs(rows) do
-        local ry = listY + (i - 1) * rowH
-        local hov, clk = UTIL.zoneHit(ix, ry, iw, rowH)
-        local isMenu = (STATE.screen == "HOME")
-        if hov then
-          if isMenu then STATE.menuIdx = i else STATE.subIdx = i end
-          if STATE.screen == "PHONE" then STATE.callTarget = txt end
-        end
-        local sel = isMenu and (STATE.menuIdx == i) or (STATE.subIdx == i)
-        local disp = UTIL.fitText(txt, iw - UTIL.sc(18), 10)
-        local lblM = UTIL.measure(disp, 10)
-        if sel then
-          ui.drawRect(vec2(ix, ry), vec2(ix + math.min(iw, lblM.x + UTIL.sc(17)), ry + rowH - 1), ink, 0, 1.2)
-          ui.drawRectFilled(vec2(ix + UTIL.sc(3), ry + rowH * 0.5 - UTIL.sc(2.5)), vec2(ix + UTIL.sc(8), ry + rowH * 0.5 + UTIL.sc(2.5)), ink, 0)
-          UTIL.drawTxt(vec2(ix + UTIL.sc(12), ry + (rowH - lblM.y) * 0.5 - 0.5), disp, ink, 10)
-        else
-          UTIL.drawTxt(vec2(ix + UTIL.sc(2), ry + (rowH - lblM.y) * 0.5 - 0.5), disp, ink, 10)
-        end
-        if clk then SKELETON.dispatch("SOFTKEY_L") end
-      end
-    elseif STATE.screen == "SMS" then
-      local threads, threadMap = UTIL.getSmsThreads()
-      if not STATE.smsThread then
-        rLbl = "Open"
-        local rowH = listH / math.max(1, math.min(4, #threads))
-        for i = 1, math.min(4, #threads) do
-          local th = threads[i]
-          local ry = listY + (i - 1) * rowH
-          local hov, clk = UTIL.zoneHit(ix, ry, iw, rowH)
-          if hov then STATE.subIdx = i end
-          local sel = (STATE.subIdx == i)
-          local disp = UTIL.fitText(string.format("%s (%d)", th.from, #th.msgs), iw - UTIL.sc(14), 10)
-          if sel then ui.drawRect(vec2(ix, ry), vec2(ix + iw, ry + rowH - 1), ink, 0, 1.2) end
-          UTIL.drawTxt(vec2(ix + UTIL.sc(4), ry + 1), (sel and "> " or "") .. disp, ink, 10)
-          if clk then SKELETON.dispatch("SOFTKEY_L") end
-        end
-      else
-        rLbl = "MockRX"
-        local cur = threadMap[STATE.smsThread]
-        local msgs = cur and cur.msgs or {}
-        local msg = msgs[STATE.subIdx] or msgs[1] or { from = STATE.smsThread, time = "--:--", msg = "EMPTY" }
-        ui.drawRect(vec2(ix, listY), vec2(ix + iw, listY + UTIL.sc(34)), ink, 0, 1.1)
-        UTIL.drawTxt(vec2(ix + 3, listY + 2), string.format("%s [%d/%d]", msg.from, STATE.subIdx, #msgs), ink, 10)
-        UTIL.drawTxt(vec2(ix + 3, listY + UTIL.sc(16)), UTIL.fitText(msg.msg, iw - 6, 10), ink, 10)
-      end
-    elseif STATE.screen == "GAMES" then
-      rLbl = "Play"
-      ui.drawRect(vec2(ix, listY + 2), vec2(ix + iw, listY + UTIL.sc(34)), ink, 0, 1.2)
-      UTIL.drawTxt(vec2(ix + 4, listY + 5), "SNAKE.SIS // v0.3", ink, 10)
-      UTIL.drawTxt(vec2(ix + 4, listY + UTIL.sc(18)), "CARTRIDGE READY", ink, 10)
-    end
+    LCDSL45.composeApp()
   end
 
-  local lW = UTIL.measure(lLbl, 10).x + UTIL.sc(8)
-  local _, lClk = UTIL.zoneHit(ix, softY, lW, softH)
-  ui.drawRectFilled(vec2(ix, softY), vec2(ix + lW, softY + softH), ink, 0)
-  UTIL.drawTxt(vec2(ix + UTIL.sc(4), softY + 1), lLbl, bgGlow, 10)
+  LCDSL45.render(gx, gy, px, ink)
+
+  local _, lClk = UTIL.zoneHit(lcdX, lcdY + lcdH - UTIL.sc(18), UTIL.sc(56), UTIL.sc(18))
   if lClk then
-    if STATE.screen == "IDLE" then SKELETON.dispatch("HOME")
+    if (STATE.oemIdleTimer or 0) > 16.0 then STATE.oemIdleTimer = 0; UTIL.playChirp()
+    elseif STATE.screen == "IDLE" then SKELETON.dispatch("HOME")
     elseif STATE.screen == "HOME" then STATE.screen = "IDLE"; UTIL.playChirp()
     else SKELETON.dispatch("SOFTKEY_R") end
   end
-
-  local rW = UTIL.measure(rLbl, 10).x + UTIL.sc(8)
-  local rX = ix + iw - rW
-  local _, rClk = UTIL.zoneHit(rX, softY, rW, softH)
-  ui.drawRectFilled(vec2(rX, softY), vec2(ix + iw, softY + softH), ink, 0)
-  UTIL.drawTxt(vec2(rX + UTIL.sc(4), softY + 1), rLbl, bgGlow, 10)
-  if rClk then
+  local _, rClk = UTIL.zoneHit(lcdX + lcdW - UTIL.sc(56), lcdY + lcdH - UTIL.sc(18), UTIL.sc(56), UTIL.sc(18))
+  if rClk and (STATE.oemIdleTimer or 0) <= 16.0 then
     if STATE.screen == "IDLE" then STATE.screen = "SMS"; STATE.subIdx = 1; UTIL.playChirp()
     else SKELETON.dispatch("SOFTKEY_L") end
   end
@@ -3851,6 +3981,8 @@ function API.update(dt)
   if STATE.flashTimer > 0 then STATE.flashTimer = math.max(0, STATE.flashTimer - d) end
   if STORE.skinId == "nokia_3320" and (STATE.bootTimer or 0) <= 0 then
     STATE.nokiaIdleTimer = (STATE.nokiaIdleTimer or 0) + d
+  elseif STORE.skinId == "legacy_stock" and (STATE.bootTimer or 0) <= 0 then
+    STATE.oemIdleTimer = (STATE.oemIdleTimer or 0) + d
   end
   if STATE.replyTimer > 0 then STATE.replyTimer = math.max(0, STATE.replyTimer - d) end
 
