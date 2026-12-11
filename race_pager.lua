@@ -241,7 +241,7 @@ function SKELETON.dispatch(action)
     STATE.expanded = not STATE.expanded
     return
     elseif action == "HOME" then
-    if (STORE.skinId == "nokia_3320" or STORE.skinId == "se_k800i") and STATE.screen == "HOME" then
+    if (STORE.skinId == "nokia_3320" or STORE.skinId == "se_k800i" or STORE.skinId == "legacy_stock") and STATE.screen == "HOME" then
       STATE.screen = "IDLE"
       STATE.seAsleep = false
     else
@@ -753,10 +753,64 @@ local function oemDrawScreen(lcdX, lcdY, lcdW, lcdH, pal)
   local softH = UTIL.sc(14)
   local softY = iy + ih - softH
 
+  if STATE.screen == "IDLE" then
+    -- Top signal bars (left) + DBWorks carrier (center) + battery icon (right)
+    for b = 1, 4 do
+      local bh = UTIL.sc(2 + b * 1.6)
+      ui.drawRectFilled(vec2(ix + (b - 1) * UTIL.sc(2.6), iy + UTIL.sc(9) - bh), vec2(ix + (b - 1) * UTIL.sc(2.6) + UTIL.sc(1.8), iy + UTIL.sc(9)), ink, 0)
+    end
+    local cM = UTIL.measure("DBWorks", 10)
+    UTIL.drawTxt(vec2(ix + (iw - cM.x) * 0.5, iy - 1), "DBWorks", ink, 10)
+    ui.drawRect(vec2(ix + iw - UTIL.sc(13), iy + UTIL.sc(2)), vec2(ix + iw - UTIL.sc(2), iy + UTIL.sc(8)), ink, 0, 1.0)
+    ui.drawRectFilled(vec2(ix + iw - UTIL.sc(2), iy + UTIL.sc(3.5)), vec2(ix + iw, iy + UTIL.sc(6.5)), ink, 0)
+    ui.drawRectFilled(vec2(ix + iw - UTIL.sc(11), iy + UTIL.sc(3.5)), vec2(ix + iw - UTIL.sc(4), iy + UTIL.sc(6.5)), ink, 0)
+
+    -- 2001 Monochrome Pixel-Art WRC Rally Car & Stage Bitmap (20x10 coarse pixel grid)
+    local p = math.max(2, math.floor(UTIL.sc(2.4)))
+    local art = {
+      ".......#............",
+      "......###...........",
+      ".....#####.....####.",
+      "....#######..######.",
+      "...################.",
+      "..########..#######.",
+      ".###################",
+      "###..##########..###",
+      "...##..........##...",
+      "####################"
+    }
+    local ax = ix + (iw - #art[1] * p) * 0.5
+    local ay = iy + UTIL.sc(15)
+    for r, row in ipairs(art) do
+      for c = 1, #row do
+        if string.sub(row, c, c) == "#" then
+          ui.drawRectFilled(vec2(ax + (c - 1) * p, ay + (r - 1) * p), vec2(ax + c * p, ay + r * p), ink, 0)
+        end
+      end
+    end
+    local tM = UTIL.measure("20:30  STAGE 1", 10)
+    UTIL.drawTxt(vec2(ix + (iw - tM.x) * 0.5, ay + 10 * p + UTIL.sc(4)), "20:30  STAGE 1", ink, 10)
+
+    -- Inverted SL45i Standby Softkeys: Menu (left) & Inbox (right)
+    local lW = UTIL.measure("Menu", 10).x + UTIL.sc(8)
+    local _, lClk = UTIL.zoneHit(ix, softY, lW, softH)
+    ui.drawRectFilled(vec2(ix, softY), vec2(ix + lW, softY + softH), ink, 0)
+    UTIL.drawTxt(vec2(ix + UTIL.sc(4), softY + 1), "Menu", bgGlow, 10)
+    if lClk then SKELETON.dispatch("HOME") end
+
+    local rW = UTIL.measure("Inbox", 10).x + UTIL.sc(8)
+    local rX = ix + iw - rW
+    local _, rClk = UTIL.zoneHit(rX, softY, rW, softH)
+    ui.drawRectFilled(vec2(rX, softY), vec2(ix + iw, softY + softH), ink, 0)
+    UTIL.drawTxt(vec2(rX + UTIL.sc(4), softY + 1), "Inbox", bgGlow, 10)
+    if rClk then STATE.screen = "SMS"; STATE.subIdx = 1; UTIL.playChirp() end
+    return
+  end
+
   ui.drawRect(vec2(ix, iy + 1), vec2(ix + UTIL.sc(7), iy + UTIL.sc(9)), ink, 0, 1.0)
   ui.drawLine(vec2(ix + 2, iy + UTIL.sc(4)), vec2(ix + UTIL.sc(5), iy + UTIL.sc(4)), ink, 1.0)
   ui.drawLine(vec2(ix + 2, iy + UTIL.sc(6.5)), vec2(ix + UTIL.sc(5), iy + UTIL.sc(6.5)), ink, 1.0)
-  UTIL.drawTxt(vec2(ix + UTIL.sc(10), iy - 1), (STATE.screen == "IDLE") and "DBWorks" or "Main Menu", ink, 11)
+  UTIL.drawTxt(vec2(ix + UTIL.sc(10), iy - 1), "Main Menu", ink, 11)
   ui.drawLine(vec2(ix, iy + UTIL.sc(12)), vec2(ix + iw, iy + UTIL.sc(12)), ink, 1.2)
 
   local rows = {
