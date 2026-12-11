@@ -1369,6 +1369,83 @@ SKINS.legacy_stock = {
   drawKeypad  = oemDrawKeypad
 }
 
+function SKINS.drawNokiaSubmenu(cxL, cxR, cw, iy, listY, listH, ink, bgCol)
+  local lLbl = "Select"
+  local idxStr = string.format("%d-%d", STATE.menuIdx, STATE.subIdx)
+  local idM = UTIL.measure(idxStr, 10)
+  UTIL.drawTxt(vec2(cxR - idM.x, iy), idxStr, ink, 10)
+  local subTitles = { PHONE = "Phone book", SMS = "Messages", OPTIONS = "Settings", GAMES = "Games" }
+  UTIL.drawTxt(vec2(cxL, iy + UTIL.sc(10)), subTitles[STATE.screen] or STATE.screen, ink, 11)
+  ui.drawLine(vec2(cxL, iy + UTIL.sc(22)), vec2(cxR, iy + UTIL.sc(22)), ink, 1.0)
+
+  if STATE.screen == "PHONE" or STATE.screen == "OPTIONS" then
+    local skinNames = { legacy_stock = "DW-2001", nokia_3320 = "3320", se_k800i = "K800i", moto_razr_v3 = "RAZR V3" }
+    local rows = (STATE.screen == "PHONE") and { "PADDOCK RADIO", "DBWORKS [HOST]", "MARCO_RALLY" }
+      or { "THEME:" .. (skinNames[STORE.skinId] or "3320"), "ALERT:" .. CFG.ALERT_MODES[STORE.alertIdx], "KEYS:" .. CFG.KEYPAD_MODES[STORE.keypadMode or 1], "RESET 1.0x", "CHIRP TEST" }
+    lLbl = (STATE.screen == "PHONE") and ((STATE.callState == "IDLE") and "Dial" or "End") or "Change"
+    local vis = math.min(#rows, 4)
+    local startI = (STATE.subIdx > vis) and (STATE.subIdx - vis + 1) or 1
+    local rowH = listH / vis
+    for k = 0, vis - 1 do
+      local i = startI + k
+      local ry = listY + k * rowH
+      local hov, clk = UTIL.zoneHit(cxL, ry, cw, rowH)
+      if hov then
+        STATE.subIdx = i
+        if STATE.screen == "PHONE" then STATE.callTarget = rows[i] end
+      end
+      local sel = (STATE.subIdx == i)
+      if sel then ui.drawRectFilled(vec2(cxL, ry), vec2(cxR, ry + rowH - 1), ink, 0) end
+      UTIL.drawTxt(vec2(cxL + 2, ry + 1), UTIL.fitText(rows[i], cw - 4, 10), sel and bgCol or ink, 10)
+      if clk then SKELETON.dispatch("SOFTKEY_L") end
+    end
+  elseif STATE.screen == "SMS" then
+    local threads, threadMap = UTIL.getSmsThreads()
+    if not STATE.smsThread then
+      lLbl = "Open"
+      local rowH = listH / math.max(1, math.min(4, #threads))
+      for i = 1, math.min(4, #threads) do
+        local th = threads[i]
+        local ry = listY + (i - 1) * rowH
+        local hov, clk = UTIL.zoneHit(cxL, ry, cw, rowH)
+        if hov then STATE.subIdx = i end
+        local sel = (STATE.subIdx == i)
+        if sel then ui.drawRectFilled(vec2(cxL, ry), vec2(cxR, ry + rowH - 1), ink, 0) end
+        UTIL.drawTxt(vec2(cxL + 2, ry + 1), UTIL.fitText(string.format("%s(%d)", th.from, #th.msgs), cw - 4, 10), sel and bgCol or ink, 10)
+        if clk then SKELETON.dispatch("SOFTKEY_L") end
+      end
+    else
+      lLbl = "MockRX"
+      local cur = threadMap[STATE.smsThread]
+      local msgs = cur and cur.msgs or {}
+      local vis = math.min(#msgs, 3)
+      local startI = (STATE.subIdx > vis) and (STATE.subIdx - vis + 1) or 1
+      local rowH = listH / math.max(1, vis)
+      for k = 0, vis - 1 do
+        local idx = startI + k
+        local m = msgs[idx]
+        local ry = listY + k * rowH
+        local hov, clk = UTIL.zoneHit(cxL, ry, cw, rowH)
+        if hov then STATE.subIdx = idx end
+        local sel = (STATE.subIdx == idx)
+        if sel then ui.drawRectFilled(vec2(cxL, ry), vec2(cxR, ry + rowH - 2), ink, 0) end
+        UTIL.drawTxt(vec2(cxL + 2, ry + 1), m.time .. " " .. m.from, sel and bgCol or ink, 9)
+        UTIL.drawTxt(vec2(cxL + 2, ry + UTIL.sc(11)), UTIL.fitText(m.msg, cw - 4, 10), sel and bgCol or ink, 10)
+        if not sel and k < vis - 1 then
+          ui.drawLine(vec2(cxL, ry + rowH - 1), vec2(cxR, ry + rowH - 1), ink, 1.0)
+        end
+        if clk then SKELETON.dispatch("SOFTKEY_L") end
+      end
+    end
+  elseif STATE.screen == "GAMES" then
+    lLbl = "Play"
+    ui.drawRect(vec2(cxL, listY + 2), vec2(cxR, listY + UTIL.sc(32)), ink, 0, 1.1)
+    UTIL.drawTxt(vec2(cxL + 3, listY + 4), "SNAKE II", ink, 11)
+    UTIL.drawTxt(vec2(cxL + 3, listY + UTIL.sc(17)), "PRESS SELECT", ink, 10)
+  end
+  return lLbl
+end
+
 SKINS.nokia_3320 = {
   name = "Nokia 3320 Brick",
   palette = {
@@ -1676,81 +1753,9 @@ SKINS.nokia_3320 = {
       end
       if cClk or (cHov and ui.mouseClicked(ui.MouseButton.Left)) then SKELETON.dispatch("SOFTKEY_L") end
     else
-      local idxStr = string.format("%d-%d", STATE.menuIdx, STATE.subIdx)
-      local idM = UTIL.measure(idxStr, 10)
-      UTIL.drawTxt(vec2(cxR - idM.x, iy), idxStr, ink, 10)
-      local subTitles = { PHONE = "Phone book", SMS = "Messages", OPTIONS = "Settings", GAMES = "Games" }
-      UTIL.drawTxt(vec2(cxL, iy + UTIL.sc(10)), subTitles[STATE.screen] or STATE.screen, ink, 11)
-      ui.drawLine(vec2(cxL, iy + UTIL.sc(22)), vec2(cxR, iy + UTIL.sc(22)), ink, 1.0)
-
       local listY = iy + UTIL.sc(25)
       local listH = softY - listY - UTIL.sc(3)
-      if STATE.screen == "PHONE" or STATE.screen == "OPTIONS" then
-        local skinNames = { legacy_stock = "DW-2001", nokia_3320 = "3320", se_k800i = "K800i", moto_razr_v3 = "RAZR V3" }
-        local rows = (STATE.screen == "PHONE") and { "PADDOCK RADIO", "DBWORKS [HOST]", "MARCO_RALLY" }
-          or { "THEME:" .. (skinNames[STORE.skinId] or "3320"), "ALERT:" .. CFG.ALERT_MODES[STORE.alertIdx], "KEYS:" .. CFG.KEYPAD_MODES[STORE.keypadMode or 1], "RESET 1.0x", "CHIRP TEST" }
-        if STATE.screen == "PHONE" then lLbl = (STATE.callState == "IDLE") and "Dial" or "End" end
-        if STATE.screen == "OPTIONS" then lLbl = "Change" end
-        local vis = math.min(#rows, 4)
-        local startI = (STATE.subIdx > vis) and (STATE.subIdx - vis + 1) or 1
-        local rowH = listH / vis
-        for k = 0, vis - 1 do
-          local i = startI + k
-          local ry = listY + k * rowH
-          local hov, clk = UTIL.zoneHit(cxL, ry, cw, rowH)
-          if hov then
-            STATE.subIdx = i
-            if STATE.screen == "PHONE" then STATE.callTarget = rows[i] end
-          end
-          local sel = (STATE.subIdx == i)
-          if sel then ui.drawRectFilled(vec2(cxL, ry), vec2(cxR, ry + rowH - 1), ink, 0) end
-          UTIL.drawTxt(vec2(cxL + 2, ry + 1), UTIL.fitText(rows[i], cw - 4, 10), sel and bgCol or ink, 10)
-          if clk then SKELETON.dispatch("SOFTKEY_L") end
-        end
-      elseif STATE.screen == "SMS" then
-        local threads, threadMap = UTIL.getSmsThreads()
-        if not STATE.smsThread then
-          lLbl = "Open"
-          local rowH = listH / math.max(1, math.min(4, #threads))
-          for i = 1, math.min(4, #threads) do
-            local th = threads[i]
-            local ry = listY + (i - 1) * rowH
-            local hov, clk = UTIL.zoneHit(cxL, ry, cw, rowH)
-            if hov then STATE.subIdx = i end
-            local sel = (STATE.subIdx == i)
-            if sel then ui.drawRectFilled(vec2(cxL, ry), vec2(cxR, ry + rowH - 1), ink, 0) end
-            UTIL.drawTxt(vec2(cxL + 2, ry + 1), UTIL.fitText(string.format("%s(%d)", th.from, #th.msgs), cw - 4, 10), sel and bgCol or ink, 10)
-            if clk then SKELETON.dispatch("SOFTKEY_L") end
-          end
-        else
-          lLbl = "MockRX"
-          local cur = threadMap[STATE.smsThread]
-          local msgs = cur and cur.msgs or {}
-          local vis = math.min(#msgs, 3)
-          local startI = (STATE.subIdx > vis) and (STATE.subIdx - vis + 1) or 1
-          local rowH = listH / math.max(1, vis)
-          for k = 0, vis - 1 do
-            local idx = startI + k
-            local m = msgs[idx]
-            local ry = listY + k * rowH
-            local hov, clk = UTIL.zoneHit(cxL, ry, cw, rowH)
-            if hov then STATE.subIdx = idx end
-            local sel = (STATE.subIdx == idx)
-            if sel then ui.drawRectFilled(vec2(cxL, ry), vec2(cxR, ry + rowH - 2), ink, 0) end
-            UTIL.drawTxt(vec2(cxL + 2, ry + 1), m.time .. " " .. m.from, sel and bgCol or ink, 9)
-            UTIL.drawTxt(vec2(cxL + 2, ry + UTIL.sc(11)), UTIL.fitText(m.msg, cw - 4, 10), sel and bgCol or ink, 10)
-            if not sel and k < vis - 1 then
-              ui.drawLine(vec2(cxL, ry + rowH - 1), vec2(cxR, ry + rowH - 1), ink, 1.0)
-            end
-            if clk then SKELETON.dispatch("SOFTKEY_L") end
-          end
-        end
-      elseif STATE.screen == "GAMES" then
-        lLbl = "Play"
-        ui.drawRect(vec2(cxL, listY + 2), vec2(cxR, listY + UTIL.sc(32)), ink, 0, 1.1)
-        UTIL.drawTxt(vec2(cxL + 3, listY + 4), "SNAKE II", ink, 11)
-        UTIL.drawTxt(vec2(cxL + 3, listY + UTIL.sc(17)), "PRESS SELECT", ink, 10)
-      end
+      lLbl = SKINS.drawNokiaSubmenu(cxL, cxR, cw, iy, listY, listH, ink, bgCol)
     end
 
     local lW = UTIL.measure(lLbl, 11).x + UTIL.sc(5)
