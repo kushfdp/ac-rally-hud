@@ -276,6 +276,16 @@ function SKELETON.dispatch(action)
     return
   end
 
+  if STORE.skinId == "se_k800i" and STATE.screen ~= "HOME" and STATE.screen ~= "IDLE" then
+    if action == "DPAD_LEFT" then
+      STATE.seTab = ((STATE.seTab or 1) > 1) and ((STATE.seTab or 1) - 1) or 3
+      return
+    elseif action == "DPAD_RIGHT" then
+      STATE.seTab = ((STATE.seTab or 1) % 3) + 1
+      return
+    end
+  end
+
   if STATE.screen == "HOME" then
     if STORE.skinId == "legacy_stock" then
       local n = #CFG.MENU_APPS
@@ -1695,8 +1705,8 @@ SKINS.se_k800i = {
     )
     return true
   end,
-    drawScreen = function(lcdX, lcdY, lcdW, lcdH, pal)
-    if not STATE.expanded or (STATE.screen ~= "HOME" and STATE.screen ~= "IDLE") then
+  drawScreen = function(lcdX, lcdY, lcdW, lcdH, pal)
+    if not STATE.expanded then
       SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal)
       return
     end
@@ -1938,15 +1948,79 @@ SKINS.se_k800i = {
       end
     end
 
-    -- Bottom Soft-Key Bar (Select on left, Back on right)
+    local lLbl, rLbl = "Select", "Back"
+    if STATE.screen ~= "HOME" then
+      local tabSets = {
+        PHONE   = { "All", "Missed", "Contacts" },
+        SMS     = { "Inbox", "Write", "Sent" },
+        OPTIONS = { "Display", "Sounds", "General" },
+        GAMES   = { "Games", "Apps", "Info" }
+      }
+      local tabs = tabSets[STATE.screen] or { "List", "Info", "More" }
+      local curTab = STATE.seTab or 1
+      local tabY, tabH = iy + UTIL.sc(13), UTIL.sc(16)
+      local tabW = iw / 3
+      for t = 1, 3 do
+        local tx = ix + (t - 1) * tabW
+        local tHov, tClk = UTIL.zoneHit(tx, tabY, tabW, tabH)
+        local act = (curTab == t)
+        ui.drawRectFilled(vec2(tx, tabY), vec2(tx + tabW - 1, tabY + tabH), act and pal.accent or rgbm(0.10, 0.22, 0.40, 0.90), UTIL.sc(2))
+        local tm = UTIL.measure(tabs[t], 10)
+        UTIL.drawTxt(vec2(tx + (tabW - tm.x) * 0.5, tabY + 2), tabs[t], act and rgbm(0.03, 0.08, 0.16, 1) or (tHov and pal.lcdInk or pal.lcdInkDim), 10)
+        if tClk then STATE.seTab = t; UTIL.playChirp() end
+      end
+
+      local listY = tabY + tabH + UTIL.sc(4)
+      local softY = iy + ih - softH
+      local listH = softY - listY - UTIL.sc(3)
+      if STATE.screen == "PHONE" or STATE.screen == "OPTIONS" then
+        local skinNames = { legacy_stock = "DW-2001", nokia_3320 = "3320", se_k800i = "K800i", moto_razr_v3 = "RAZR V3" }
+        local rows = (STATE.screen == "PHONE") and { "PADDOCK RADIO", "DBWORKS [HOST]", "MARCO_RALLY" }
+          or { "Theme: " .. (skinNames[STORE.skinId] or "K800i"), "Alert: " .. CFG.ALERT_MODES[STORE.alertIdx], "Keypad: " .. CFG.KEYPAD_MODES[STORE.keypadMode or 1], "Reset Scale 1.0x", "Test Ringtone" }
+        lLbl = (STATE.screen == "PHONE") and ((STATE.callState == "IDLE") and "Call" or "End") or "Edit"
+        local rowH = UTIL.sc(21)
+        for i, lbl in ipairs(rows) do
+          local ry = listY + (i - 1) * rowH
+          local hov, clk = UTIL.zoneHit(ix, ry, iw, rowH - 1)
+          if hov then
+            STATE.subIdx = i
+            if STATE.screen == "PHONE" then STATE.callTarget = lbl end
+          end
+          local sel = (STATE.subIdx == i)
+          if sel then
+            ui.drawRectFilled(vec2(ix, ry), vec2(ix + iw, ry + rowH - 2), rgbm(0.16, 0.58, 0.92, 0.72), UTIL.sc(3))
+            ui.drawRect(vec2(ix, ry), vec2(ix + iw, ry + rowH - 2), pal.accent, UTIL.sc(3), 1.0)
+          end
+          UTIL.drawTxt(vec2(ix + UTIL.sc(5), ry + 3), UTIL.fitText(lbl, iw - UTIL.sc(10), 11), pal.lcdInk, 11)
+          if clk then SKELETON.dispatch("SOFTKEY_L") end
+        end
+      elseif STATE.screen == "SMS" then
+        lLbl = "MockRX"
+        local msg = STATE.inbox[STATE.subIdx] or STATE.inbox[1]
+        ui.drawRectFilled(vec2(ix, listY), vec2(ix + iw, listY + UTIL.sc(54)), rgbm(0.08, 0.20, 0.38, 0.85), UTIL.sc(4))
+        ui.drawRect(vec2(ix, listY), vec2(ix + iw, listY + UTIL.sc(54)), pal.accent, UTIL.sc(4), 1.0)
+        UTIL.drawTxt(vec2(ix + 5, listY + 3), string.format("%s (%s)", msg.from, msg.time), pal.accent, 11)
+        UTIL.drawTxt(vec2(ix + 5, listY + UTIL.sc(19)), UTIL.fitText(msg.msg, iw - 10, 11), pal.lcdInk, 11)
+        if STATE.replyTimer > 0 then
+          UTIL.drawTxt(vec2(ix + 5, listY + UTIL.sc(36)), string.format("D-Pad Reply: %.0fs", STATE.replyTimer), pal.lcdInkDim, 10)
+        end
+      elseif STATE.screen == "GAMES" then
+        lLbl = "Start"
+        ui.drawRectFilled(vec2(ix, listY), vec2(ix + iw, listY + UTIL.sc(26)), rgbm(0.16, 0.58, 0.92, 0.72), UTIL.sc(3))
+        UTIL.drawTxt(vec2(ix + 5, listY + 2), "SNAKE.JAR (Java ME)", pal.lcdInk, 11)
+        UTIL.drawTxt(vec2(ix + 5, listY + UTIL.sc(14)), "MIDP 2.0 // READY", pal.lcdInkDim, 10)
+      end
+    end
+
     local softY = iy + ih - softH
-    local lHov, lClk = UTIL.zoneHit(ix, softY, UTIL.sc(52), softH)
-    UTIL.drawTxt(vec2(ix + 2, softY + 1), "Select", lHov and pal.accent or pal.lcdInk, 11)
+    ui.drawRectFilled(vec2(lcdX, softY - 2), vec2(lcdX + lcdW, lcdY + lcdH), rgbm(0.03, 0.08, 0.18, 0.92), 0)
+    local lHov, lClk = UTIL.zoneHit(ix, softY, UTIL.sc(54), softH)
+    UTIL.drawTxt(vec2(ix + 2, softY + 1), lLbl, lHov and pal.accent or pal.lcdInk, 11)
     if lClk then SKELETON.dispatch("SOFTKEY_L") end
 
-    local rM = UTIL.measure("Back", 11)
-    local rHov, rClk = UTIL.zoneHit(ix + iw - UTIL.sc(52), softY, UTIL.sc(52), softH)
-    UTIL.drawTxt(vec2(ix + iw - rM.x - 2, softY + 1), "Back", rHov and pal.accent or pal.lcdInk, 11)
+    local rM = UTIL.measure(rLbl, 11)
+    local rHov, rClk = UTIL.zoneHit(ix + iw - UTIL.sc(54), softY, UTIL.sc(54), softH)
+    UTIL.drawTxt(vec2(ix + iw - rM.x - 2, softY + 1), rLbl, rHov and pal.accent or pal.lcdInk, 11)
     if rClk then SKELETON.dispatch("HOME") end
   end,
   drawKeypad = function(x0, y0, w, keyY, keyH, pal, navOnly)
@@ -1995,7 +2069,7 @@ SKINS.se_k800i = {
       if STATE.screen == "IDLE" then STATE.screen = "PHONE"; STATE.subIdx = 1; UTIL.playChirp() else SKELETON.dispatch("SOFTKEY_L") end
     end
     if drawDarkCell(ilX, keyY + halfH, innerColW, halfH, "<-", 10) then
-      if STATE.screen == "HOME" then SKELETON.dispatch("HOME") else SKELETON.dispatch("SOFTKEY_R") end
+      if STATE.screen == "IDLE" then UTIL.playChirp() else SKELETON.dispatch("HOME") end
     end
 
     -- Center Column: Brushed Silver Circular 5-Way D-Pad + Flanking Silver Accent Dashes
@@ -2038,7 +2112,7 @@ SKINS.se_k800i = {
     -- Inner Right Column: Right Soft Key (—) + Clear (C)
     local irX = cX + circW
     if drawDarkCell(irX, keyY, innerColW, halfH, "-", 12) then
-      if STATE.screen == "IDLE" then SKELETON.dispatch("HOME") else SKELETON.dispatch("SOFTKEY_R") end
+      SKELETON.dispatch("HOME")
     end
     if drawDarkCell(irX, keyY + halfH, innerColW, halfH, "C", 11) then
       if STATE.screen == "IDLE" then STATE.seAsleep = true; UTIL.playChirp() else SKELETON.dispatch("END") end
