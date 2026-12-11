@@ -32,7 +32,8 @@ local CFG = {
     { id = "games",   label = "GAMES",   sub = "SNAKE.SIS"     }
   },
 
-  ALERT_MODES   = { "MINI-DOCK", "AUTO-OPEN", "LED+AUDIO", "SILENT" }
+  ALERT_MODES   = { "MINI-DOCK", "AUTO-OPEN", "LED+AUDIO", "SILENT" },
+  SKIN_ORDER    = { "legacy_stock", "nokia_3320" }
 }
 
 -- === 02. PERSISTENCE & RUNTIME STATE ========================================
@@ -251,19 +252,26 @@ function SKELETON.dispatch(action)
     end
 
   elseif STATE.screen == "OPTIONS" then
-    local maxOpts = 4
+    local maxOpts = 5
     if action == "DPAD_UP" then
       STATE.subIdx = (STATE.subIdx > 1) and (STATE.subIdx - 1) or maxOpts
     elseif action == "DPAD_DOWN" then
       STATE.subIdx = (STATE.subIdx < maxOpts) and (STATE.subIdx + 1) or 1
     elseif action == "SOFTKEY_L" or action == "DPAD_OK" then
       if STATE.subIdx == 1 then
-        STORE.alertIdx = (STORE.alertIdx % #CFG.ALERT_MODES) + 1
+        local cur = 1
+        for i, id in ipairs(CFG.SKIN_ORDER) do
+          if id == STORE.skinId then cur = i break end
+        end
+        STORE.skinId = CFG.SKIN_ORDER[(cur % #CFG.SKIN_ORDER) + 1]
+        STATE.statusLine = "THEME: " .. string.upper(STORE.skinId)
       elseif STATE.subIdx == 2 then
-        STORE.showKeypad = not STORE.showKeypad
+        STORE.alertIdx = (STORE.alertIdx % #CFG.ALERT_MODES) + 1
       elseif STATE.subIdx == 3 then
-        STORE.uiScale = 1.00
+        STORE.showKeypad = not STORE.showKeypad
       elseif STATE.subIdx == 4 then
+        STORE.uiScale = 1.00
+      elseif STATE.subIdx == 5 then
         STATE.statusLine = "AUDIO CHIRP TEST #" .. tostring(STATE.beepCount)
       end
     elseif action == "SOFTKEY_R" then
@@ -438,6 +446,7 @@ function SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal)
   elseif STATE.screen == "OPTIONS" then
     softL, softR = "TOGGLE", "HOME"
     local items = {
+      "THEME: " .. (STORE.skinId == "nokia_3320" and "NOKIA 3320" or "DW-2001"),
       "ALERT: " .. CFG.ALERT_MODES[STORE.alertIdx],
       "KEYPAD: " .. (STORE.showKeypad and "SHOWN" or "SCREEN ONLY"),
       "RESET SCALE (1.0x)",
@@ -574,6 +583,182 @@ SKINS.legacy_stock = {
   drawScreen  = nil,
   drawKeypad  = nil
 }
+
+SKINS.nokia_3320 = {
+  name = "Nokia 3320 Brick",
+  palette = {
+    chassisBg     = rgbm(0.11, 0.16, 0.27, 0.98),
+    chassisBorder = rgbm(0.72, 0.76, 0.82, 0.95),
+    accent        = rgbm(0.78, 0.82, 0.88, 1.00),
+    titleText     = rgbm(0.90, 0.93, 0.98, 1.00),
+    lcdBg         = rgbm(0.45, 0.56, 0.34, 0.98),
+    lcdFlash      = rgbm(0.60, 0.73, 0.45, 0.99),
+    lcdBorder     = rgbm(0.12, 0.17, 0.08, 0.95),
+    lcdInk        = rgbm(0.08, 0.12, 0.05, 1.00),
+    lcdInkDim     = rgbm(0.18, 0.25, 0.12, 0.90)
+  },
+  metrics = {
+    miniW   = 236,
+    miniH   = 76,
+    miniLcd = { x = 18, y = 26, w = 200, h = 40 },
+    fullW   = 236,
+    fullH   = 372,
+    fullLcd = { x = 22, y = 38, w = 192, h = 136 },
+    keypadY = 188,
+    keypadH = 166
+  },
+
+  drawChassis = function(x0, y0, w, h, pal)
+    local rOuter = UTIL.sc(24)
+    local waistInset = UTIL.sc(6)
+    -- Tapered candybar shell with signature waist pinch
+    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + w, y0 + h * 0.54), pal.chassisBg, rOuter)
+    ui.drawRectFilled(vec2(x0 + waistInset, y0 + h * 0.44), vec2(x0 + w - waistInset, y0 + h), pal.chassisBg, UTIL.sc(20))
+    ui.drawRect(vec2(x0, y0), vec2(x0 + w, y0 + h * 0.54), pal.chassisBorder, rOuter, 1.8)
+    ui.drawRect(vec2(x0 + waistInset, y0 + h * 0.44), vec2(x0 + w - waistInset, y0 + h), pal.chassisBorder, UTIL.sc(20), 1.8)
+
+    -- Earpiece grille slots + silver faceplate frame
+    local midX = x0 + w * 0.5
+    for i = -1, 1 do
+      local sx = midX + i * UTIL.sc(8) - UTIL.sc(2)
+      ui.drawRectFilled(vec2(sx, y0 + UTIL.sc(10)), vec2(sx + UTIL.sc(4), y0 + UTIL.sc(14)), pal.chassisBorder, 1)
+    end
+    UTIL.drawTxt(vec2(midX - UTIL.measure("NOKIA", 11).x * 0.5, y0 + UTIL.sc(18)), "NOKIA", pal.titleText, 11)
+
+    if STATE.expanded then
+      local bPad = UTIL.sc(15)
+      ui.drawRectFilled(vec2(x0 + bPad, y0 + UTIL.sc(32)), vec2(x0 + w - bPad, y0 + UTIL.sc(180)), pal.accent, UTIL.sc(14))
+      ui.drawRect(vec2(x0 + bPad, y0 + UTIL.sc(32)), vec2(x0 + w - bPad, y0 + UTIL.sc(180)), pal.chassisBorder, UTIL.sc(14), 1.4)
+    end
+
+    -- Top-right dock/close micro buttons
+    local expLbl = STATE.expanded and "_" or "+"
+    if UTIL.drawKeyBtn(vec2(x0 + w - UTIL.sc(46), y0 + UTIL.sc(7)), vec2(UTIL.sc(17), UTIL.sc(15)), expLbl, pal, 10) then
+      SKELETON.dispatch("TOGGLE_EXPAND")
+    end
+    if UTIL.drawKeyBtn(vec2(x0 + w - UTIL.sc(26), y0 + UTIL.sc(7)), vec2(UTIL.sc(17), UTIL.sc(15)), "X", pal, 10) then
+      STATE.open = false
+      return false
+    end
+
+    -- Bottom-right resize grip triangle
+    local g = UTIL.sc(10)
+    ui.drawTriangleFilled(
+      vec2(x0 + w - waistInset - 3, y0 + h - 4),
+      vec2(x0 + w - waistInset - 3 - g, y0 + h - 4),
+      vec2(x0 + w - waistInset - 3, y0 + h - 4 - g),
+      pal.chassisBorder
+    )
+    return true
+  end,
+
+  drawScreen = function(lcdX, lcdY, lcdW, lcdH, pal)
+    -- Non-HOME screens & MINI-DOCK inherit SKELETON logic with monochrome green ink
+    if not STATE.expanded or STATE.screen ~= "HOME" then
+      SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal)
+      return
+    end
+
+    -- Classic 3320 Single-Item Carousel Launcher
+    local bgCol = (STATE.flashTimer > 0) and pal.lcdFlash or pal.lcdBg
+    ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), bgCol, UTIL.sc(4))
+    ui.drawRect(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), pal.lcdBorder, UTIL.sc(4), 1.5)
+
+    local pad = UTIL.sc(6)
+    local ix, iy = lcdX + pad, lcdY + pad
+    local iw, ih = lcdW - pad * 2, lcdH - pad * 2
+
+    -- Signal & Battery step bars
+    for b = 1, 4 do
+      local bh = UTIL.sc(3 + b * 2)
+      ui.drawRectFilled(vec2(ix + (b - 1) * UTIL.sc(4), iy + UTIL.sc(12) - bh), vec2(ix + (b - 1) * UTIL.sc(4) + UTIL.sc(2.5), iy + UTIL.sc(12)), pal.lcdInk, 0)
+      ui.drawRectFilled(vec2(ix + iw - b * UTIL.sc(4), iy + UTIL.sc(12) - bh), vec2(ix + iw - b * UTIL.sc(4) + UTIL.sc(2.5), iy + UTIL.sc(12)), pal.lcdInk, 0)
+    end
+    local idxTxt = string.format("%d/%d", STATE.menuIdx, #CFG.MENU_APPS)
+    UTIL.drawTxt(vec2(ix + (iw - UTIL.measure(idxTxt, 11).x) * 0.5, iy), idxTxt, pal.lcdInkDim, 11)
+
+    -- Center Carousel Card (click left/right arrows or center card)
+    local app = CFG.MENU_APPS[STATE.menuIdx] or CFG.MENU_APPS[1]
+    local cardY = iy + UTIL.sc(20)
+    local cardH = ih - UTIL.sc(42)
+
+    local lArrHov, lArrClk = UTIL.zoneHit(ix, cardY, UTIL.sc(22), cardH)
+    UTIL.drawTxt(vec2(ix + UTIL.sc(4), cardY + cardH * 0.32), "<", lArrHov and pal.lcdBg or pal.lcdInk, 16)
+    if lArrClk then SKELETON.dispatch("DPAD_LEFT") end
+
+    local rArrHov, rArrClk = UTIL.zoneHit(ix + iw - UTIL.sc(22), cardY, UTIL.sc(22), cardH)
+    UTIL.drawTxt(vec2(ix + iw - UTIL.sc(16), cardY + cardH * 0.32), ">", rArrHov and pal.lcdBg or pal.lcdInk, 16)
+    if rArrClk then SKELETON.dispatch("DPAD_RIGHT") end
+
+    local cX, cW = ix + UTIL.sc(24), iw - UTIL.sc(48)
+    local cHov, cClk = UTIL.zoneHit(cX, cardY, cW, cardH)
+    ui.drawRect(vec2(cX, cardY), vec2(cX + cW, cardY + cardH), pal.lcdInk, UTIL.sc(2), cHov and 2.0 or 1.2)
+    local lblM = UTIL.measure(app.label, 17)
+    UTIL.drawTxt(vec2(cX + (cW - lblM.x) * 0.5, cardY + UTIL.sc(10)), app.label, pal.lcdInk, 17)
+    local subFit = UTIL.fitText(app.sub, cW - UTIL.sc(8), 10)
+    UTIL.drawTxt(vec2(cX + (cW - UTIL.measure(subFit, 10).x) * 0.5, cardY + UTIL.sc(34)), subFit, pal.lcdInkDim, 10)
+    if cClk then SKELETON.dispatch("SOFTKEY_L") end
+
+    -- Iconic centered Navi-Key softbar
+    local softY = iy + ih - UTIL.sc(16)
+    local navTxt = "SELECT"
+    local navW = UTIL.measure(navTxt, 12).x + UTIL.sc(14)
+    local navX = ix + (iw - navW) * 0.5
+    local nHov, nClk = UTIL.zoneHit(navX, softY - 1, navW, UTIL.sc(16))
+    ui.drawRectFilled(vec2(navX, softY - 1), vec2(navX + navW, softY + UTIL.sc(15)), pal.lcdInk, UTIL.sc(2))
+    UTIL.drawTxt(vec2(navX + UTIL.sc(7), softY), navTxt, nHov and pal.lcdFlash or pal.lcdBg, 12)
+    if nClk then SKELETON.dispatch("SOFTKEY_L") end
+  end,
+
+  drawKeypad = function(x0, y0, w, keyY, keyH, pal)
+    local pad = UTIL.sc(16)
+    local gap = UTIL.sc(6)
+    local innerW = w - pad * 2
+    local navH = UTIL.sc(34)
+
+    -- Signature wide Navi-Key + C / < / > rocker cluster
+    local naviW = innerW * 0.52
+    local naviX = x0 + (w - naviW) * 0.5
+    if UTIL.drawKeyBtn(vec2(naviX, keyY), vec2(naviW, UTIL.sc(18)), "NAVI / OK", pal, 11) then
+      SKELETON.dispatch("SOFTKEY_L")
+    end
+
+    local rY = keyY + UTIL.sc(22)
+    local bW = (innerW - gap * 2) / 3
+    if UTIL.drawKeyBtn(vec2(x0 + pad, rY), vec2(bW, UTIL.sc(18)), "C / BACK", pal, 10) then SKELETON.dispatch("SOFTKEY_R") end
+    if UTIL.drawKeyBtn(vec2(x0 + pad + bW + gap, rY), vec2(bW, UTIL.sc(18)), "< PREV", pal, 10) then SKELETON.dispatch("DPAD_LEFT") end
+    if UTIL.drawKeyBtn(vec2(x0 + pad + (bW + gap) * 2, rY), vec2(bW, UTIL.sc(18)), "NEXT >", pal, 10) then SKELETON.dispatch("DPAD_RIGHT") end
+
+    -- Classic 3x4 Rubberized Alphanumeric Matrix
+    local gridY = keyY + navH + UTIL.sc(12)
+    local gridH = keyH - navH - UTIL.sc(12)
+    local cellW = (innerW - gap * 2) / 3
+    local cellH = (gridH - gap * 3) / 4
+    local keys = {
+      { "1 oo", "2 abc", "3 def" },
+      { "4 ghi", "5 jkl", "6 mno" },
+      { "7 pqrs", "8 tuv", "9 wxyz" },
+      { "* +", "0 _", "# ^" }
+    }
+    for r = 1, 4 do
+      for c = 1, 3 do
+        local bx = x0 + pad + (c - 1) * (cellW + gap)
+        local by = gridY + (r - 1) * (cellH + gap)
+        if UTIL.drawKeyBtn(vec2(bx, by), vec2(cellW, cellH), keys[r][c], pal, 10) then
+          if r == 1 and c == 2 then SKELETON.dispatch("DPAD_UP")
+          elseif r == 3 and c == 2 then SKELETON.dispatch("DPAD_DOWN")
+          elseif r == 2 and c == 1 then SKELETON.dispatch("DPAD_LEFT")
+          elseif r == 2 and c == 3 then SKELETON.dispatch("DPAD_RIGHT")
+          elseif r == 2 and c == 2 then SKELETON.dispatch("DPAD_OK")
+          else UTIL.playChirp() end
+        end
+      end
+    end
+  end
+}
+
+-- === 06. LIFECYCLE & STANDALONE EXPORTS =====================================
+
 
 -- === 06. LIFECYCLE & STANDALONE EXPORTS =====================================
 local API = {}
