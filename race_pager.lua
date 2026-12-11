@@ -1228,7 +1228,6 @@ function SKELETON.dispatch(action)
       elseif action == "DPAD_UP" then
         STATE.menuIdx = (STATE.menuIdx > 1) and (STATE.menuIdx - 1) or n
       elseif action == "SOFTKEY_L" or action == "DPAD_OK" then
-      elseif action == "SOFTKEY_L" or action == "DPAD_OK" then
         local app = CFG.MENU_APPS[STATE.menuIdx]
         if app then
           STATE.screen = string.upper(app.id)
