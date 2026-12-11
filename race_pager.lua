@@ -1851,18 +1851,21 @@ SKINS.se_k800i = {
     local mcM = UTIL.measure(miniClk, 10)
     UTIL.drawTxt(vec2(batX - mcM.x - UTIL.sc(5), iy), miniClk, pal.lcdInkDim, 10)
 
-      -- Active Selection Title (clean centered white text, 1:1 with active vector icon)
-    local menuLabels = {
-      [1] = "Phone", [2] = "Messaging", [3] = "Settings", [4] = "Games"
-    }
-    local titleStr = menuLabels[STATE.menuIdx] or "Menu"
-    local tm = UTIL.measure(titleStr, 13)
-    UTIL.drawTxt(vec2(ix + (iw - tm.x) * 0.5, iy + UTIL.sc(14)), titleStr, pal.lcdInk, 13)
-
-    -- 3x3 Sony Ericsson Geometric Vector Icon Matrix (4 active apps clustered in top-left 2x2 for D-pad reach)
-    local gridY = iy + UTIL.sc(33)
     local softH = UTIL.sc(16)
-    local gridH = ih - UTIL.sc(35) - softH
+    local lLbl, rLbl = "Select", "Back"
+
+    if STATE.screen == "HOME" then
+      -- Active Selection Title (clean centered white text, 1:1 with active vector icon)
+      local menuLabels = {
+        [1] = "Phone", [2] = "Messaging", [3] = "Settings", [4] = "Games"
+      }
+      local titleStr = menuLabels[STATE.menuIdx] or "Menu"
+      local tm = UTIL.measure(titleStr, 13)
+      UTIL.drawTxt(vec2(ix + (iw - tm.x) * 0.5, iy + UTIL.sc(14)), titleStr, pal.lcdInk, 13)
+
+      -- 3x3 Sony Ericsson Geometric Vector Icon Matrix (4 active apps clustered in top-left 2x2 for D-pad reach)
+      local gridY = iy + UTIL.sc(33)
+      local gridH = ih - UTIL.sc(35) - softH
     local gap = UTIL.sc(4)
     local cw = (iw - gap * 2) / 3
     local ch = (gridH - gap * 2) / 3
@@ -1947,9 +1950,7 @@ SKINS.se_k800i = {
         if t.app then SKELETON.dispatch("SOFTKEY_L") else UTIL.playChirp() end
       end
     end
-
-    local lLbl, rLbl = "Select", "Back"
-    if STATE.screen ~= "HOME" then
+    else
       local tabSets = {
         PHONE   = { "All", "Missed", "Contacts" },
         SMS     = { "Inbox", "Write", "Sent" },
