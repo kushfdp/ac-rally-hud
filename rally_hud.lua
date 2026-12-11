@@ -9574,14 +9574,12 @@ if #currentList == 0 then
       carDropdownOpen = false
     end
   end
+    drawPageChrome(winSize, t)
     drawTelemetryWindow()
     drawLicenseViewerWindow()
     drawAppPopoutWindow(frameDt)
     drawPfpZoomModal()
 end
-
-
-
 
 return {
   update = updateHud,
