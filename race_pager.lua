@@ -1636,114 +1636,333 @@ SKINS.se_k800i = {
 SKINS.moto_razr_v3 = {
   name = "Motorola RAZR V3",
   palette = {
-    chassisBg     = rgbm(0.68, 0.71, 0.75, 0.98),
-    chassisBorder = rgbm(0.88, 0.91, 0.95, 0.98),
-    accent        = rgbm(0.12, 0.76, 0.98, 1.00),
-    titleText     = rgbm(0.10, 0.13, 0.17, 1.00),
-    lcdBg         = rgbm(0.05, 0.09, 0.16, 0.98),
-    lcdFlash      = rgbm(0.10, 0.24, 0.40, 0.99),
-    lcdBorder     = rgbm(0.22, 0.26, 0.32, 0.95),
-    lcdInk        = rgbm(0.52, 0.92, 1.00, 1.00),
-    lcdInkDim     = rgbm(0.30, 0.64, 0.82, 0.92)
+    chassisBg     = rgbm(0.75, 0.78, 0.83, 0.99),
+    chassisBorder = rgbm(0.16, 0.18, 0.22, 1.00),
+    accent        = rgbm(0.12, 0.82, 1.00, 1.00),
+    titleText     = rgbm(0.10, 0.12, 0.16, 1.00),
+    lcdBg         = rgbm(0.05, 0.10, 0.20, 0.99),
+    lcdFlash      = rgbm(0.12, 0.28, 0.48, 1.00),
+    lcdBorder     = rgbm(0.03, 0.04, 0.06, 1.00),
+    lcdInk        = rgbm(0.95, 0.98, 1.00, 1.00),
+    lcdInkDim     = rgbm(0.48, 0.84, 1.00, 0.94)
   },
   metrics = {
-    miniW   = 232,
+    miniW   = 224,
     miniH   = 78,
-    miniLcd = { x = 16, y = 26, w = 200, h = 42 },
-    fullW   = 232,
-    fullH   = 388,
-    fullLcd = { x = 18, y = 30, w = 196, h = 148 },
-    keypadY = 204,
-    keypadH = 166
+    miniLcd = { x = 16, y = 26, w = 192, h = 42 },
+    fullW   = 222,
+    fullH   = 478,
+    fullLcd = { x = 23, y = 34, w = 176, h = 164 },
+    keypadY = 246,
+    navH    = 58,
+    keypadH = 204
   },
 
   drawChassis = function(x0, y0, w, h, pal)
-    local hingeY = y0 + UTIL.sc(186)
-    if STATE.expanded then
-      ui.drawRectFilled(vec2(x0 + UTIL.sc(4), y0), vec2(x0 + w - UTIL.sc(4), hingeY), pal.chassisBg, UTIL.sc(14))
-      ui.drawRect(vec2(x0 + UTIL.sc(4), y0), vec2(x0 + w - UTIL.sc(4), hingeY), pal.chassisBorder, UTIL.sc(14), 1.6)
-      ui.drawRectFilled(vec2(x0, hingeY - UTIL.sc(4)), vec2(x0 + w, hingeY + UTIL.sc(10)), rgbm(0.46, 0.49, 0.54, 0.98), UTIL.sc(6))
-      ui.drawRect(vec2(x0, hingeY - UTIL.sc(4)), vec2(x0 + w, hingeY + UTIL.sc(10)), pal.chassisBorder, UTIL.sc(6), 1.4)
-      ui.drawRectFilled(vec2(x0 + UTIL.sc(4), hingeY + UTIL.sc(8)), vec2(x0 + w - UTIL.sc(4), y0 + h), pal.chassisBg, UTIL.sc(12))
-      ui.drawRect(vec2(x0 + UTIL.sc(4), hingeY + UTIL.sc(8)), vec2(x0 + w - UTIL.sc(4), y0 + h), pal.chassisBorder, UTIL.sc(12), 1.6)
-      ui.drawRectFilled(vec2(x0 + UTIL.sc(4), y0 + h - UTIL.sc(12)), vec2(x0 + w - UTIL.sc(4), y0 + h), rgbm(0.52, 0.55, 0.60, 0.98), UTIL.sc(8))
+    local midX = x0 + w * 0.5
+    local rimDark = rgbm(0.04, 0.05, 0.07, 0.99)
+    local aluTop  = rgbm(0.88, 0.91, 0.95, 1.00)
+    local aluMid  = rgbm(0.75, 0.78, 0.83, 1.00)
+    local aluShd  = rgbm(0.52, 0.56, 0.62, 1.00)
+    local lensBlk = rgbm(0.06, 0.07, 0.09, 1.00)
+
+    if not STATE.expanded then
+      -- Closed RAZR V3 Clamshell Lid with Glowing Cyan Batwing Emblem
+      ui.drawRectFilled(vec2(x0 - 1.5, y0 - 1.5), vec2(x0 + w + 1.5, y0 + h + 1.5), rimDark, UTIL.sc(16))
+      ui.drawRectFilled(vec2(x0, y0), vec2(x0 + w, y0 + h), aluMid, UTIL.sc(15))
+      ui.drawRectFilled(vec2(x0 + UTIL.sc(6), y0 + 2), vec2(x0 + w - UTIL.sc(6), y0 + UTIL.sc(4)), aluTop, 2)
+      UTIL.drawTxt(vec2(x0 + UTIL.sc(14), y0 + UTIL.sc(6)), "MOTOROLA  V3", pal.titleText, 11)
     else
-      ui.drawRectFilled(vec2(x0, y0), vec2(x0 + w, y0 + h), pal.chassisBg, UTIL.sc(14))
-      ui.drawRect(vec2(x0, y0), vec2(x0 + w, y0 + h), pal.chassisBorder, UTIL.sc(14), 1.6)
+      local hingeY = y0 + UTIL.sc(228)
+      local hingeH = UTIL.sc(14)
+      local lidIn  = UTIL.sc(5)
+
+      -- 1. Upper Flip Aluminum Lid
+      ui.drawRectFilled(vec2(x0 + lidIn - 1.5, y0 - 1.5), vec2(x0 + w - lidIn + 1.5, hingeY + 2), rimDark, UTIL.sc(18))
+      ui.drawRectFilled(vec2(x0 + lidIn, y0), vec2(x0 + w - lidIn, hingeY), aluMid, UTIL.sc(17))
+      ui.drawRectFilled(vec2(x0 + lidIn + UTIL.sc(12), y0 + 1.5), vec2(x0 + w - lidIn - UTIL.sc(12), y0 + UTIL.sc(4)), aluTop, 2)
+
+      -- Sculpted top earpiece speaker notch
+      ui.drawRectFilled(vec2(midX - UTIL.sc(18), y0 + UTIL.sc(9)), vec2(midX + UTIL.sc(18), y0 + UTIL.sc(13)), rimDark, UTIL.sc(2))
+
+      -- Full-flip dark glass display lens + bottom Motorola M batwing emblem
+      local gL, gR = x0 + lidIn + UTIL.sc(11), x0 + w - lidIn - UTIL.sc(11)
+      local gT, gB = y0 + UTIL.sc(22), hingeY - UTIL.sc(6)
+      ui.drawRectFilled(vec2(gL, gT), vec2(gR, gB), lensBlk, UTIL.sc(9))
+      ui.drawRect(vec2(gL, gT), vec2(gR, gB), aluShd, UTIL.sc(9), 1.0)
+
+      -- Silver Motorola M batwing emblem centered below LCD inside lower glass lip
+      local mY = gB - UTIL.sc(11)
+      local mR = UTIL.sc(7.5)
+      ui.drawCircle(vec2(midX, mY), mR, aluTop, 18, 1.2)
+      ui.drawLine(vec2(midX - mR * 0.65, mY + mR * 0.45), vec2(midX - mR * 0.30, mY - mR * 0.55), aluTop, 1.3)
+      ui.drawLine(vec2(midX - mR * 0.30, mY - mR * 0.55), vec2(midX, mY + mR * 0.15), aluTop, 1.3)
+      ui.drawLine(vec2(midX, mY + mR * 0.15), vec2(midX + mR * 0.30, mY - mR * 0.55), aluTop, 1.3)
+      ui.drawLine(vec2(midX + mR * 0.30, mY - mR * 0.55), vec2(midX + mR * 0.65, mY + mR * 0.45), aluTop, 1.3)
+
+      -- 2. Cylindrical RAZR Barrel Hinge (full width with left/right knuckle seams)
+      ui.drawRectFilled(vec2(x0 - 1.5, hingeY - 1.5), vec2(x0 + w + 1.5, hingeY + hingeH + 1.5), rimDark, UTIL.sc(6))
+      ui.drawRectFilled(vec2(x0, hingeY), vec2(x0 + w, hingeY + hingeH), aluShd, UTIL.sc(5))
+      ui.drawRectFilled(vec2(x0 + 2, hingeY + UTIL.sc(2)), vec2(x0 + w - 2, hingeY + UTIL.sc(6)), aluTop, UTIL.sc(2))
+      ui.drawLine(vec2(x0 + UTIL.sc(22), hingeY), vec2(x0 + UTIL.sc(22), hingeY + hingeH), rimDark, 1.4)
+      ui.drawLine(vec2(x0 + w - UTIL.sc(22), hingeY), vec2(x0 + w - UTIL.sc(22), hingeY + hingeH), rimDark, 1.4)
+
+      -- 3. Lower Keypad Deck + Iconic Raised Bottom Acoustic Chin
+      local lowY = hingeY + hingeH - 2
+      local chinH = UTIL.sc(22)
+      ui.drawRectFilled(vec2(x0 + lidIn - 1.5, lowY), vec2(x0 + w - lidIn + 1.5, y0 + h + 1.5), rimDark, UTIL.sc(14))
+      ui.drawRectFilled(vec2(x0 + lidIn, lowY), vec2(x0 + w - lidIn, y0 + h), aluMid, UTIL.sc(13))
+      -- Signature raised RAZR chin lip at bottom
+      ui.drawRectFilled(vec2(x0 + lidIn + 2, y0 + h - chinH), vec2(x0 + w - lidIn - 2, y0 + h), aluShd, UTIL.sc(11))
+      ui.drawRectFilled(vec2(x0 + lidIn + UTIL.sc(14), y0 + h - chinH + 1), vec2(x0 + w - lidIn - UTIL.sc(14), y0 + h - chinH + UTIL.sc(3)), aluTop, 1)
+      ui.drawRectFilled(vec2(midX - UTIL.sc(10), y0 + h - UTIL.sc(8)), vec2(midX + UTIL.sc(10), y0 + h - UTIL.sc(5.5)), rimDark, 1.5)
     end
 
-    UTIL.drawTxt(vec2(x0 + UTIL.sc(14), y0 + UTIL.sc(6)), "MOTOROLA  V3", pal.titleText, 11)
+    -- Minimalist top-right window controls
     local expLbl = STATE.expanded and "_" or "+"
-    if UTIL.drawKeyBtn(vec2(x0 + w - UTIL.sc(46), y0 + UTIL.sc(5)), vec2(UTIL.sc(17), UTIL.sc(15)), expLbl, pal, 10) then
-      SKELETON.dispatch("TOGGLE_EXPAND")
-    end
-    if UTIL.drawKeyBtn(vec2(x0 + w - UTIL.sc(26), y0 + UTIL.sc(5)), vec2(UTIL.sc(17), UTIL.sc(15)), "X", pal, 10) then
-      STATE.open = false
-      return false
-    end
+    local eHov, eClk = UTIL.zoneHit(x0 + w - UTIL.sc(44), y0 + UTIL.sc(6), UTIL.sc(15), UTIL.sc(13))
+    ui.drawRectFilled(vec2(x0 + w - UTIL.sc(44), y0 + UTIL.sc(6)), vec2(x0 + w - UTIL.sc(29), y0 + UTIL.sc(19)), eHov and pal.accent or aluShd, UTIL.sc(3))
+    UTIL.drawTxt(vec2(x0 + w - UTIL.sc(39), y0 + UTIL.sc(5)), expLbl, pal.titleText, 10)
+    if eClk then SKELETON.dispatch("TOGGLE_EXPAND") end
 
-    local g = UTIL.sc(10)
+    local cHov, cClk = UTIL.zoneHit(x0 + w - UTIL.sc(26), y0 + UTIL.sc(6), UTIL.sc(15), UTIL.sc(13))
+    ui.drawRectFilled(vec2(x0 + w - UTIL.sc(26), y0 + UTIL.sc(6)), vec2(x0 + w - UTIL.sc(11), y0 + UTIL.sc(19)), cHov and rgbm(0.85, 0.25, 0.25, 1.0) or aluShd, UTIL.sc(3))
+    UTIL.drawTxt(vec2(x0 + w - UTIL.sc(21), y0 + UTIL.sc(6)), "X", cHov and rgbm(1, 1, 1, 1) or pal.titleText, 10)
+    if cClk then STATE.open = false return false end
+
+    local g = UTIL.sc(8)
+    local gx = x0 + w - (STATE.expanded and UTIL.sc(8) or 4)
     ui.drawTriangleFilled(
-      vec2(x0 + w - UTIL.sc(6), y0 + h - 3),
-      vec2(x0 + w - UTIL.sc(6) - g, y0 + h - 3),
-      vec2(x0 + w - UTIL.sc(6), y0 + h - 3 - g),
+      vec2(gx, y0 + h - 4),
+      vec2(gx - g, y0 + h - 4),
+      vec2(gx, y0 + h - 4 - g),
       pal.accent
     )
     return true
   end,
+  drawScreen = function(lcdX, lcdY, lcdW, lcdH, pal)
+    if not STATE.expanded or (STATE.screen ~= "HOME" and STATE.screen ~= "IDLE") then
+      SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal)
+      return
+    end
 
+    -- Motorola 2006 Synergy Color LCD (deep cobalt/cyan gradient)
+    local bands = 8
+    local bh = lcdH / bands
+    for b = 0, bands - 1 do
+      local t = b / (bands - 1)
+      local col = rgbm(
+        0.04 * (1 - t) + 0.08 * t,
+        0.12 * (1 - t) + 0.34 * t,
+        0.28 * (1 - t) + 0.62 * t,
+        1.00
+      )
+      ui.drawRectFilled(vec2(lcdX, lcdY + b * bh), vec2(lcdX + lcdW, lcdY + (b + 1) * bh + 0.5), col, 0)
+    end
+
+    local pad = UTIL.sc(5)
+    local ix, iy = lcdX + pad, lcdY + pad
+    local iw, ih = lcdW - pad * 2, lcdH - pad * 2
+
+    -- Top Status Icons: 5 signal bars + GPRS badge on left, 3-bar green battery on right
+    for b = 1, 5 do
+      local sh = UTIL.sc(2 + b * 1.3)
+      ui.drawRectFilled(vec2(ix + (b - 1) * UTIL.sc(2.8), iy + UTIL.sc(9) - sh), vec2(ix + (b - 1) * UTIL.sc(2.8) + UTIL.sc(1.8), iy + UTIL.sc(9)), pal.lcdInk, 0)
+    end
+    UTIL.drawTxt(vec2(ix + UTIL.sc(17), iy - 1), "G", pal.accent, 10)
+
+    local batW, batH = UTIL.sc(14), UTIL.sc(7.5)
+    local batX = ix + iw - batW - UTIL.sc(1)
+    ui.drawRect(vec2(batX, iy + UTIL.sc(1.5)), vec2(batX + batW, iy + UTIL.sc(1.5) + batH), pal.lcdInk, 1, 1.0)
+    ui.drawRectFilled(vec2(batX + batW, iy + UTIL.sc(3.5)), vec2(batX + batW + UTIL.sc(1.5), iy + UTIL.sc(7)), pal.lcdInk, 0)
+    ui.drawRectFilled(vec2(batX + 1.5, iy + UTIL.sc(3)), vec2(batX + batW - 1.5, iy + UTIL.sc(7.5)), rgbm(0.24, 0.92, 0.42, 1.00), 0)
+
+    -- Bottom Motorola Soft-Key Bar (Left Label | Center Menu Icon | Right Label)
+    local softH = UTIL.sc(17)
+    local softY = lcdY + lcdH - softH
+    ui.drawRectFilled(vec2(lcdX, softY), vec2(lcdX + lcdW, lcdY + lcdH), rgbm(0.02, 0.06, 0.14, 0.88), 0)
+    ui.drawLine(vec2(lcdX, softY), vec2(lcdX + lcdW, softY), pal.accent, 1.0)
+
+    local lLbl = (STATE.screen == "IDLE") and "Messages" or "Select"
+    local lHov, lClk = UTIL.zoneHit(lcdX, softY, UTIL.sc(60), softH)
+    UTIL.drawTxt(vec2(lcdX + UTIL.sc(4), softY + 2), lLbl, lHov and pal.accent or pal.lcdInk, 10)
+    if lClk then
+      if STATE.screen == "IDLE" then STATE.screen = "SMS"; STATE.subIdx = 1; UTIL.playChirp() else SKELETON.dispatch("SOFTKEY_L") end
+    end
+
+    -- Center 3-line menu glyph
+    local mCx, mCy = lcdX + lcdW * 0.5, softY + softH * 0.5
+    local mHov, mClk = UTIL.zoneHit(mCx - UTIL.sc(12), softY, UTIL.sc(24), softH)
+    for ln = -1, 1 do
+      ui.drawLine(vec2(mCx - UTIL.sc(5), mCy + ln * UTIL.sc(2.6)), vec2(mCx + UTIL.sc(5), mCy + ln * UTIL.sc(2.6)), mHov and pal.accent or pal.lcdInk, 1.2)
+    end
+    if mClk then SKELETON.dispatch("HOME") end
+
+    local rLbl = (STATE.screen == "IDLE") and "Contacts" or "Back"
+    local rM = UTIL.measure(rLbl, 10)
+    local rHov, rClk = UTIL.zoneHit(lcdX + lcdW - UTIL.sc(60), softY, UTIL.sc(60), softH)
+    UTIL.drawTxt(vec2(lcdX + lcdW - rM.x - UTIL.sc(4), softY + 2), rLbl, rHov and pal.accent or pal.lcdInk, 10)
+    if rClk then
+      if STATE.screen == "IDLE" then STATE.screen = "PHONE"; STATE.subIdx = 1; UTIL.playChirp() else STATE.screen = "IDLE"; UTIL.playChirp() end
+    end
+
+    if STATE.screen == "IDLE" then
+      local cM = UTIL.measure("MOTOROLA", 12)
+      UTIL.drawTxt(vec2(ix + (iw - cM.x) * 0.5, iy + UTIL.sc(18)), "MOTOROLA", pal.lcdInk, 12)
+      local tM = UTIL.measure("9:16 pm", 15)
+      UTIL.drawTxt(vec2(ix + (iw - tM.x) * 0.5, iy + ih * 0.44), "9:16 pm", pal.lcdInk, 15)
+      local dM = UTIL.measure("Fri 11 Dec", 11)
+      UTIL.drawTxt(vec2(ix + (iw - dM.x) * 0.5, iy + ih * 0.44 + tM.y + UTIL.sc(2)), "Fri 11 Dec", pal.lcdInkDim, 11)
+    else
+      -- Active 3x3 Motorola Synergy Icon Grid
+      local activeApp = CFG.MENU_APPS[STATE.menuIdx] or CFG.MENU_APPS[1]
+      local tM = UTIL.measure(activeApp.label, 12)
+      UTIL.drawTxt(vec2(ix + (iw - tM.x) * 0.5, iy + UTIL.sc(12)), activeApp.label, pal.accent, 12)
+
+      local gridY = iy + UTIL.sc(28)
+      local gridH = ih - UTIL.sc(28) - softH
+      local gap = UTIL.sc(4)
+      local cw = (iw - gap * 2) / 3
+      local ch = (gridH - gap * 2) / 3
+      local tiles = {
+        { tag = "TEL", app = 1 },   { tag = "SMS", app = 2 },   { tag = "WEB", app = nil },
+        { tag = "CFG", app = 3 },   { tag = "GAM", app = 4 },   { tag = "CAM", app = nil },
+        { tag = "ORG", app = nil }, { tag = "MP3", app = nil }, { tag = "BT",  app = nil }
+      }
+      for idx, t in ipairs(tiles) do
+        local c = (idx - 1) % 3
+        local r = math.floor((idx - 1) / 3)
+        local tx = ix + c * (cw + gap)
+        local ty = gridY + r * (ch + gap)
+        local hov, clk = UTIL.zoneHit(tx, ty, cw, ch)
+        if hov and t.app then STATE.menuIdx = t.app end
+        local sel = (t.app ~= nil and STATE.menuIdx == t.app)
+        if sel then
+          ui.drawRectFilled(vec2(tx, ty), vec2(tx + cw, ty + ch), rgbm(0.12, 0.82, 1.00, 0.28), UTIL.sc(4))
+          ui.drawRect(vec2(tx, ty), vec2(tx + cw, ty + ch), pal.accent, UTIL.sc(4), 1.3)
+        end
+        local m = UTIL.measure(t.tag, 10)
+        UTIL.drawTxt(vec2(tx + (cw - m.x) * 0.5, ty + (ch - m.y) * 0.5), t.tag, sel and pal.lcdInk or pal.lcdInkDim, 10)
+        if clk then
+          if t.app then SKELETON.dispatch("SOFTKEY_L") else UTIL.playChirp() end
+        end
+      end
+    end
+  end,
   drawKeypad = function(x0, y0, w, keyY, keyH, pal, navOnly)
-    local pad = UTIL.sc(12)
-    local innerW = w - pad * 2
-    local etCol = pal.accent
+    local midX = x0 + w * 0.5
+    local deckL = x0 + UTIL.sc(12)
+    local deckR = x0 + w - UTIL.sc(12)
+    local deckW = deckR - deckL
+    local aluBtn = rgbm(0.78, 0.81, 0.86, 1.00)
+    local aluHov = rgbm(0.90, 0.93, 0.97, 1.00)
+    local elCyan = pal.accent
+    local darkInk = rgbm(0.10, 0.12, 0.16, 1.00)
 
-    local topH = UTIL.sc(42)
-    local sW = UTIL.sc(44)
-    if UTIL.drawKeyBtn(vec2(x0 + pad, keyY), vec2(sW, UTIL.sc(18)), "SOFT L", pal, 10) then SKELETON.dispatch("SOFTKEY_L") end
-    if UTIL.drawKeyBtn(vec2(x0 + pad, keyY + UTIL.sc(21)), vec2(sW, UTIL.sc(18)), "SEND", pal, 10) then SKELETON.dispatch("CALL") end
+    -- 1. RAZR V3 NAVIGATION & CALL HEADER (Soft Keys, Send/End, Circular 4-Way Ring + Cyan Center Menu)
+    local navH = UTIL.sc(52)
+    local sideW = UTIL.sc(50)
+    local rowH = UTIL.sc(23)
 
-    local rx = x0 + w - pad - sW
-    if UTIL.drawKeyBtn(vec2(rx, keyY), vec2(sW, UTIL.sc(18)), "SOFT R", pal, 10) then SKELETON.dispatch("SOFTKEY_R") end
-    if UTIL.drawKeyBtn(vec2(rx, keyY + UTIL.sc(21)), vec2(sW, UTIL.sc(18)), "END", pal, 10) then SKELETON.dispatch("END") end
+    -- Left Soft Key + Green Send Key
+    local l1Hov, l1Clk = UTIL.zoneHit(deckL, keyY, sideW, rowH)
+    ui.drawRectFilled(vec2(deckL, keyY), vec2(deckL + sideW, keyY + rowH), l1Hov and aluHov or aluBtn, UTIL.sc(4))
+    ui.drawRect(vec2(deckL, keyY), vec2(deckL + sideW, keyY + rowH), elCyan, UTIL.sc(4), 1.0)
+    ui.drawLine(vec2(deckL + UTIL.sc(16), keyY + rowH * 0.5), vec2(deckL + sideW - UTIL.sc(16), keyY + rowH * 0.5), elCyan, 1.6)
+    if l1Clk then SKELETON.dispatch("SOFTKEY_L") end
 
-    local midW = innerW - sW * 2 - UTIL.sc(10)
-    local mx = x0 + pad + sW + UTIL.sc(5)
-    if UTIL.drawKeyBtn(vec2(mx, keyY + UTIL.sc(2)), vec2(midW, UTIL.sc(36)), "[ OK ]", pal, 11) then SKELETON.dispatch("DPAD_OK") end
+    local l2Y = keyY + rowH + UTIL.sc(4)
+    local l2Hov, l2Clk = UTIL.zoneHit(deckL, l2Y, sideW, rowH)
+    ui.drawRectFilled(vec2(deckL, l2Y), vec2(deckL + sideW, l2Y + rowH), l2Hov and aluHov or aluBtn, UTIL.sc(4))
+    ui.drawRect(vec2(deckL, l2Y), vec2(deckL + sideW, l2Y + rowH), elCyan, UTIL.sc(4), 1.0)
+    local grn = rgbm(0.12, 0.78, 0.30, 1.00)
+    ui.drawLine(vec2(deckL + UTIL.sc(18), l2Y + rowH * 0.5 + 1.5), vec2(deckL + sideW - UTIL.sc(18), l2Y + rowH * 0.5 - 1.5), grn, 2.2)
+    if l2Clk then SKELETON.dispatch("CALL") end
+
+    -- Right Soft Key + Red End/Power Key
+    local rX = deckR - sideW
+    local r1Hov, r1Clk = UTIL.zoneHit(rX, keyY, sideW, rowH)
+    ui.drawRectFilled(vec2(rX, keyY), vec2(rX + sideW, keyY + rowH), r1Hov and aluHov or aluBtn, UTIL.sc(4))
+    ui.drawRect(vec2(rX, keyY), vec2(rX + sideW, keyY + rowH), elCyan, UTIL.sc(4), 1.0)
+    ui.drawLine(vec2(rX + UTIL.sc(16), keyY + rowH * 0.5), vec2(rX + sideW - UTIL.sc(16), keyY + rowH * 0.5), elCyan, 1.6)
+    if r1Clk then SKELETON.dispatch("SOFTKEY_R") end
+
+    local r2Hov, r2Clk = UTIL.zoneHit(rX, l2Y, sideW, rowH)
+    ui.drawRectFilled(vec2(rX, l2Y), vec2(rX + sideW, l2Y + rowH), r2Hov and aluHov or aluBtn, UTIL.sc(4))
+    ui.drawRect(vec2(rX, l2Y), vec2(rX + sideW, l2Y + rowH), elCyan, UTIL.sc(4), 1.0)
+    local red = rgbm(0.88, 0.18, 0.20, 1.00)
+    ui.drawLine(vec2(rX + UTIL.sc(18), l2Y + rowH * 0.5 - 1.5), vec2(rX + sideW - UTIL.sc(18), l2Y + rowH * 0.5 + 1.5), red, 2.2)
+    if r2Clk then SKELETON.dispatch("END") end
+
+    -- Center Circular 4-Way Directional Ring + Glowing Cyan Center Button
+    local dCy = keyY + navH * 0.48
+    local dR = UTIL.sc(24)
+    ui.drawCircleFilled(vec2(midX, dCy), dR, aluBtn, 26)
+    ui.drawCircle(vec2(midX, dCy), dR, elCyan, 26, 1.3)
+    local _, clkU = UTIL.zoneHit(midX - UTIL.sc(10), dCy - dR, UTIL.sc(20), UTIL.sc(14))
+    local _, clkD = UTIL.zoneHit(midX - UTIL.sc(10), dCy + dR - UTIL.sc(14), UTIL.sc(20), UTIL.sc(14))
+    local _, clkL = UTIL.zoneHit(midX - dR, dCy - UTIL.sc(10), UTIL.sc(14), UTIL.sc(20))
+    local _, clkR = UTIL.zoneHit(midX + dR - UTIL.sc(14), dCy - UTIL.sc(10), UTIL.sc(14), UTIL.sc(20))
+    if clkU then SKELETON.dispatch("DPAD_UP")
+    elseif clkD then SKELETON.dispatch("DPAD_DOWN")
+    elseif clkL then SKELETON.dispatch("DPAD_LEFT")
+    elseif clkR then SKELETON.dispatch("DPAD_RIGHT") end
+
+    local cHov, cClk = UTIL.zoneHit(midX - UTIL.sc(9), dCy - UTIL.sc(9), UTIL.sc(18), UTIL.sc(18))
+    ui.drawCircleFilled(vec2(midX, dCy), UTIL.sc(9), cHov and rgbm(0.45, 0.92, 1.00, 1.00) or elCyan, 18)
+    ui.drawCircle(vec2(midX, dCy), UTIL.sc(9), darkInk, 18, 1.1)
+    if cClk then SKELETON.dispatch("DPAD_OK") end
 
     if navOnly then return end
-    local gridY = keyY + topH + UTIL.sc(4)
-    local gridH = keyH - topH - UTIL.sc(4)
-    local cw = innerW / 3
+
+    -- 2. LASER-ETCHED FLAT METAL 3x4 KEYPAD (Electroluminescent Cyan Groove Lines)
+    local gridY = keyY + navH + UTIL.sc(5)
+    local gridH = keyH - navH - UTIL.sc(12)
+    local cw = deckW / 3
     local ch = gridH / 4
     local keys = {
-      { "1 .@", "2 ABC", "3 DEF" },
-      { "4 GHI", "5 JKL", "6 MNO" },
-      { "7 PQRS", "8 TUV", "9 WXYZ" },
-      { "* #", "0 +", "MENU" }
+      { num = "1", sub = ".@"   }, { num = "2", sub = "ABC"  }, { num = "3", sub = "DEF"  },
+      { num = "4", sub = "GHI"  }, { num = "5", sub = "JKL"  }, { num = "6", sub = "MNO"  },
+      { num = "7", sub = "PQRS" }, { num = "8", sub = "TUV"  }, { num = "9", sub = "WXYZ" },
+      { num = "*", sub = "#"    }, { num = "0", sub = "+"    }, { num = "#", sub = "M"    }
     }
+    ui.drawRectFilled(vec2(deckL, gridY), vec2(deckR, gridY + gridH), aluBtn, UTIL.sc(6))
     for r = 1, 4 do
-      local ry = gridY + (r - 1) * ch
-      ui.drawLine(vec2(x0 + pad, ry), vec2(x0 + w - pad, ry), etCol, 1.0)
       for c = 1, 3 do
-        local bx = x0 + pad + (c - 1) * cw
-        local hov, clk = UTIL.zoneHit(bx, ry, cw, ch)
+        local idx = (r - 1) * 3 + c
+        local k = keys[idx]
+        local bx = deckL + (c - 1) * cw
+        local by = gridY + (r - 1) * ch
+        local hov, clk = UTIL.zoneHit(bx, by, cw, ch)
         if hov then
-          ui.drawRectFilled(vec2(bx + 1, ry + 1), vec2(bx + cw - 1, ry + ch - 1), rgbm(0.12, 0.76, 0.98, 0.25), 0)
+          ui.drawRectFilled(vec2(bx + 1, by + 1), vec2(bx + cw - 1, by + ch - 1), rgbm(0.12, 0.82, 1.00, 0.25), 0)
         end
-        local m = UTIL.measure(keys[r][c], 10)
-        UTIL.drawTxt(vec2(bx + (cw - m.x) * 0.5, ry + (ch - m.y) * 0.5), keys[r][c], hov and pal.lcdInk or pal.titleText, 10)
+        UTIL.drawTxt(vec2(bx + UTIL.sc(7), by + (ch - UTIL.measure(k.num, 12).y) * 0.5), k.num, darkInk, 12)
+        UTIL.drawTxt(vec2(bx + UTIL.sc(20), by + (ch - UTIL.measure(k.sub, 10).y) * 0.5 + 1), k.sub, rgbm(0.05, 0.42, 0.62, 1.00), 10)
         if clk then
           if r == 1 and c == 2 then SKELETON.dispatch("DPAD_UP")
           elseif r == 3 and c == 2 then SKELETON.dispatch("DPAD_DOWN")
           elseif r == 2 and c == 1 then SKELETON.dispatch("DPAD_LEFT")
           elseif r == 2 and c == 3 then SKELETON.dispatch("DPAD_RIGHT")
-          elseif r == 4 and c == 3 then SKELETON.dispatch("HOME")
+          elseif r == 2 and c == 2 then SKELETON.dispatch("DPAD_OK")
           else UTIL.playChirp() end
         end
       end
     end
+
+    -- Glowing Electroluminescent Cyan Etched Divider Grooves
+    for r = 1, 3 do
+      local ly = gridY + r * ch
+      ui.drawLine(vec2(deckL + 2, ly), vec2(deckR - 2, ly), elCyan, 1.2)
+    end
+    for c = 1, 2 do
+      local lx = deckL + c * cw
+      ui.drawLine(vec2(lx, gridY + 2), vec2(lx, gridY + gridH - 2), elCyan, 1.0)
+    end
+    ui.drawRect(vec2(deckL, gridY), vec2(deckR, gridY + gridH), elCyan, UTIL.sc(6), 1.2)
   end
 }
+
 
 -- === 06. LIFECYCLE & STANDALONE EXPORTS =====================================
 local API = {}
