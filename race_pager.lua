@@ -683,6 +683,11 @@ SKINS.nokia_3320 = {
     UTIL.drawTxt(vec2(cX + (cW - lblM.x) * 0.5, cardY + UTIL.sc(12)), app.label, pal.lcdInk, 14)
     local subFit = UTIL.fitText(app.sub, cW - UTIL.sc(8), 10)
     UTIL.drawTxt(vec2(cX + (cW - UTIL.measure(subFit, 10).x) * 0.5, cardY + UTIL.sc(34)), subFit, pal.lcdInkDim, 10)
+    local dots = ""
+    for d = 1, #CFG.MENU_APPS do
+      dots = dots .. (d == STATE.menuIdx and "[*]" or " . ")
+    end
+    UTIL.drawTxt(vec2(cX + (cW - UTIL.measure(dots, 10).x) * 0.5, cardY + cardH - UTIL.sc(14)), dots, pal.lcdInk, 10)
     if cClk then SKELETON.dispatch("SOFTKEY_L") end
 
     local softY = iy + ih - UTIL.sc(16)
@@ -816,9 +821,9 @@ SKINS.se_k800i = {
     local cw = (iw - gap * 2) / 3
     local ch = (gridH - gap * 2) / 3
     local tiles = {
-      { tag = "[TEL]", app = 1 }, { tag = "[SMS]", app = 2 }, { tag = "[WEB]", app = nil },
-      { tag = "[CAM]", app = nil }, { tag = "[GAM]", app = 4 }, { tag = "[ORG]", app = nil },
-      { tag = "[CFG]", app = 3 }, { tag = "[MP3]", app = nil }, { tag = "[IR]",  app = nil }
+      { tag = "PHONE",   app = 1 }, { tag = "SMS",     app = 2 }, { tag = "WEB",  app = nil },
+      { tag = "CAM",     app = nil }, { tag = "GAMES", app = 4 }, { tag = "CALC", app = nil },
+      { tag = "OPTIONS", app = 3 }, { tag = "MEDIA",   app = nil }, { tag = "IR",   app = nil }
     }
 
     for idx, t in ipairs(tiles) do
