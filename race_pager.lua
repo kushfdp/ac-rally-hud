@@ -1157,11 +1157,14 @@ function SKELETON.dispatch(action)
     return
   end
   STATE.seIdleTimer = 0
-  if STORE.skinId == "legacy_stock" and (STATE.oemIdleTimer or 0) > 16.0 and action ~= "TOGGLE_EXPAND" then
+    if STORE.skinId == "legacy_stock" and (STATE.oemIdleTimer or 0) > 16.0 and action ~= "TOGGLE_EXPAND" then
     STATE.oemIdleTimer = 0
     return
   end
   STATE.oemIdleTimer = 0
+  if STORE.skinId == "legacy_stock" and action == "SOFTKEY_R" and STATE.screen ~= "IDLE" and STATE.screen ~= "HOME" and not STATE.smsThread then
+    STATE.oemWaitTimer = 0.2 + math.random() * 0.8
+  end
   if STORE.skinId == "nokia_3320" and (STATE.nokiaIdleTimer or 0) > 20.0 and action ~= "TOGGLE_EXPAND" then
     STATE.nokiaIdleTimer = 0
     return
