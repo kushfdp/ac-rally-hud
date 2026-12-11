@@ -1156,6 +1156,270 @@ SKINS.nokia_3320 = {
 }
 
 
+local function seDrawChassis(x0, y0, w, h, pal)
+  local midX = x0 + w * 0.5
+  local rimDark = rgbm(0.02, 0.022, 0.028, 0.99)
+  local silvTop = rgbm(0.84, 0.87, 0.91, 1.00)
+  local silvMid = rgbm(0.62, 0.65, 0.70, 1.00)
+  local bezChar = rgbm(0.13, 0.14, 0.16, 1.00)
+  local bezEdge = rgbm(0.24, 0.26, 0.30, 1.00)
+
+  if not STATE.expanded then
+    ui.drawRectFilled(vec2(x0 - 1.5, y0 - 1.5), vec2(x0 + w + 1.5, y0 + h + 1.5), rimDark, UTIL.sc(8))
+    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + w, y0 + h), pal.chassisBg, UTIL.sc(7))
+    ui.drawRectFilled(vec2(x0 + 2, y0), vec2(x0 + w - 2, y0 + UTIL.sc(3)), silvMid, UTIL.sc(2))
+    UTIL.drawTxt(vec2(x0 + UTIL.sc(14), y0 + UTIL.sc(6)), "Sony Ericsson", pal.titleText, 11)
+  else
+    local rMon = UTIL.sc(8)
+    ui.drawRectFilled(vec2(x0 - 1.5, y0 - 1.5), vec2(x0 + w + 1.5, y0 + h + 1.5), rimDark, rMon + 1)
+    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + w, y0 + h), pal.chassisBg, rMon)
+    ui.drawRectFilled(vec2(x0 + UTIL.sc(4), y0), vec2(x0 + w - UTIL.sc(4), y0 + UTIL.sc(3.2)), silvTop, UTIL.sc(1.5))
+    ui.drawRectFilled(vec2(x0 + UTIL.sc(4), y0 + h - UTIL.sc(3.2)), vec2(x0 + w - UTIL.sc(4), y0 + h), silvMid, UTIL.sc(1.5))
+    ui.drawRectFilled(vec2(x0 + UTIL.sc(1.5), y0 + UTIL.sc(5)), vec2(x0 + UTIL.sc(3.2), y0 + h - UTIL.sc(5)), silvMid, 0)
+    ui.drawRectFilled(vec2(x0 + w - UTIL.sc(3.2), y0 + UTIL.sc(5)), vec2(x0 + w - UTIL.sc(1.5), y0 + h - UTIL.sc(5)), silvMid, 0)
+
+    local barW, barH = UTIL.sc(88), UTIL.sc(14)
+    local barX, barY = midX - barW * 0.5, y0 + UTIL.sc(11)
+    local senW, senH = UTIL.sc(12), UTIL.sc(3)
+    local senY = barY + (barH - senH) * 0.5
+    ui.drawRectFilled(vec2(barX - senW - UTIL.sc(8), senY), vec2(barX - UTIL.sc(8), senY + senH), silvMid, UTIL.sc(1.5))
+    ui.drawRectFilled(vec2(barX + barW + UTIL.sc(8), senY), vec2(barX + barW + UTIL.sc(8) + senW, senY + senH), silvMid, UTIL.sc(1.5))
+    ui.drawRectFilled(vec2(barX, barY), vec2(barX + barW, barY + barH), bezChar, barH * 0.5)
+    ui.drawRect(vec2(barX, barY), vec2(barX + barW, barY + barH), silvMid, barH * 0.5, 1.0)
+    for r = 0, 1 do
+      for c = 0, 7 do
+        ui.drawCircleFilled(vec2(barX + UTIL.sc(10) + c * UTIL.sc(5.4), barY + UTIL.sc(4.8) + r * UTIL.sc(4.4)), UTIL.sc(1.0), rimDark, 6)
+      end
+    end
+    local camX, camY = barX + barW - UTIL.sc(13), barY + barH * 0.5
+    ui.drawCircleFilled(vec2(camX, camY), UTIL.sc(5.2), rimDark, 14)
+    ui.drawCircleFilled(vec2(camX, camY), UTIL.sc(2.5), rgbm(0.12, 0.26, 0.48, 1.00), 12)
+    ui.drawCircleFilled(vec2(camX - 0.8, camY - 0.8), UTIL.sc(0.9), silvTop, 8)
+
+    local bL, bR = x0 + UTIL.sc(10), x0 + w - UTIL.sc(10)
+    local bT, bB = y0 + UTIL.sc(34), y0 + UTIL.sc(272)
+    ui.drawRectFilled(vec2(bL, bT), vec2(bR, bB), bezChar, UTIL.sc(6))
+    ui.drawRect(vec2(bL, bT), vec2(bR, bB), bezEdge, UTIL.sc(6), 1.0)
+    UTIL.drawTxt(vec2(midX - UTIL.measure("Sony Ericsson", 11).x * 0.5, bT + UTIL.sc(5)), "Sony Ericsson", silvMid, 11)
+    UTIL.drawTxt(vec2(midX - UTIL.measure("Cyber-shot", 10).x * 0.5, bB - UTIL.sc(15)), "Cyber-shot", silvMid, 10)
+    ui.drawRectFilled(vec2(x0 + UTIL.sc(23.5), y0 + UTIL.sc(56.5)), vec2(x0 + UTIL.sc(192.5), y0 + UTIL.sc(253.5)), rimDark, 0)
+  end
+
+  local eHov, eClk = UTIL.zoneHit(x0 + w - UTIL.sc(42), y0 + UTIL.sc(7), UTIL.sc(15), UTIL.sc(14))
+  ui.drawRectFilled(vec2(x0 + w - UTIL.sc(42), y0 + UTIL.sc(7)), vec2(x0 + w - UTIL.sc(27), y0 + UTIL.sc(21)), eHov and silvMid or rimDark, UTIL.sc(3))
+  UTIL.drawTxt(vec2(x0 + w - UTIL.sc(37), y0 + UTIL.sc(6)), STATE.expanded and "_" or "+", eHov and rimDark or pal.titleText, 10)
+  if eClk then SKELETON.dispatch("TOGGLE_EXPAND") end
+
+  local cHov, cClk = UTIL.zoneHit(x0 + w - UTIL.sc(24), y0 + UTIL.sc(7), UTIL.sc(15), UTIL.sc(14))
+  ui.drawRectFilled(vec2(x0 + w - UTIL.sc(24), y0 + UTIL.sc(7)), vec2(x0 + w - UTIL.sc(9), y0 + UTIL.sc(21)), cHov and rgbm(0.85, 0.25, 0.25, 1.0) or rimDark, UTIL.sc(3))
+  UTIL.drawTxt(vec2(x0 + w - UTIL.sc(19), y0 + UTIL.sc(7)), "X", pal.titleText, 10)
+  if cClk then STATE.open = false return false end
+
+  local g = UTIL.sc(8)
+  ui.drawTriangleFilled(vec2(x0 + w - 5, y0 + h - 5), vec2(x0 + w - 5 - g, y0 + h - 5), vec2(x0 + w - 5, y0 + h - 5 - g), silvMid)
+  return true
+end
+local function seDrawScreen(lcdX, lcdY, lcdW, lcdH, pal)
+  if not STATE.expanded or (STATE.screen ~= "HOME" and STATE.screen ~= "IDLE") then
+    SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal)
+    return
+  end
+  local pad = UTIL.sc(5)
+  local ix, iy = lcdX + pad, lcdY + pad
+  local iw, ih = lcdW - pad * 2, lcdH - pad * 2
+
+  if STATE.screen == "IDLE" then
+    STATE.seIdleTimer = (STATE.seIdleTimer or 0) + 0.016
+    if STATE.seIdleTimer > 8.0 then STATE.seAsleep = true end
+    local _, scrClk = UTIL.zoneHit(lcdX, lcdY, lcdW, lcdH)
+    if scrClk and STATE.seAsleep then STATE.seAsleep = false; STATE.seIdleTimer = 0 end
+
+    local bh = lcdH / 10
+    for b = 0, 9 do
+      local t = b / 9
+      ui.drawRectFilled(vec2(lcdX, lcdY + b * bh), vec2(lcdX + lcdW, lcdY + (b + 1) * bh + 0.5), rgbm(0.14 * (1 - t) + 0.03 * t, 0.66 * (1 - t) + 0.22 * t, 0.92 * (1 - t) + 0.56 * t, 1.0), 0)
+    end
+    local b1 = vec2(lcdX + lcdW * 0.24, lcdY + lcdH * 0.24)
+    ui.drawCircleFilled(b1, UTIL.sc(15), rgbm(0.75, 0.95, 1.00, 0.22), 20)
+    ui.drawCircle(b1, UTIL.sc(15), rgbm(0.90, 0.98, 1.00, 0.42), 20, 1.0)
+    ui.drawRectFilled(vec2(ix, iy + UTIL.sc(10)), vec2(ix + UTIL.sc(16), iy + UTIL.sc(12)), rgbm(0.08, 0.34, 0.72, 1.00), 0)
+    for s = 1, 5 do
+      local sh = UTIL.sc(2 + s * 1.4)
+      ui.drawRectFilled(vec2(ix + (s - 1) * UTIL.sc(3.2), iy + UTIL.sc(9.5) - sh), vec2(ix + (s - 1) * UTIL.sc(3.2) + UTIL.sc(2.2), iy + UTIL.sc(9.5)), pal.lcdInk, 0)
+    end
+    local batW, batH = UTIL.sc(16), UTIL.sc(8)
+    local batX = ix + iw - batW - UTIL.sc(2)
+    ui.drawRect(vec2(batX, iy + UTIL.sc(2)), vec2(batX + batW, iy + UTIL.sc(2) + batH), pal.lcdInk, 1, 1.1)
+    ui.drawRectFilled(vec2(batX + 1.5, iy + UTIL.sc(3.5)), vec2(batX + batW - 1.5, iy + UTIL.sc(8.5)), rgbm(0.22, 0.90, 0.36, 1.00), 0)
+
+    local shd = rgbm(0.02, 0.06, 0.14, 0.85)
+    local c1M = UTIL.measure("NL KPN", 13)
+    UTIL.drawTxt(vec2(ix + (iw - c1M.x) * 0.5 + 1, iy + UTIL.sc(27)), "NL KPN", shd, 13)
+    UTIL.drawTxt(vec2(ix + (iw - c1M.x) * 0.5, iy + UTIL.sc(26)), "NL KPN", pal.lcdInk, 13)
+    UTIL.drawTxt(vec2(ix + (iw - UTIL.measure("EE", 11).x) * 0.5, iy + UTIL.sc(43)), "EE", pal.lcdInk, 11)
+
+    if ui.Font.Main then ui.pushFont(ui.Font.Main) end
+    local tM = ui.measureText("9:16 pm")
+    local tX, tY = ix + iw - tM.x - UTIL.sc(6), iy + ih - UTIL.sc(56)
+    ui.setCursor(vec2(tX + 1.5, tY + 1.5)); ui.textColored("9:16 pm", shd)
+    ui.setCursor(vec2(tX, tY)); ui.textColored("9:16 pm", pal.lcdInk)
+    if ui.Font.Main then ui.popFont() end
+
+    UTIL.drawTxt(vec2(ix + iw - UTIL.measure("11-Dec-2026", 11).x - UTIL.sc(6), tY + tM.y + UTIL.sc(3)), "11-Dec-2026", pal.lcdInk, 11)
+
+    local tabW, tabH = UTIL.sc(54), UTIL.sc(17)
+    local tabY = lcdY + lcdH - tabH - UTIL.sc(3)
+    local lHov, lClk = UTIL.zoneHit(lcdX + UTIL.sc(4), tabY, tabW, tabH)
+    ui.drawRectFilled(vec2(lcdX + UTIL.sc(4), tabY), vec2(lcdX + UTIL.sc(4) + tabW, tabY + tabH), rgbm(1, 1, 1, lHov and 0.92 or 0.78), UTIL.sc(3))
+    UTIL.drawTxt(vec2(lcdX + UTIL.sc(16), tabY + 2), "Calls", rgbm(0.14, 0.18, 0.24, 1.0), 11)
+    if lClk and not STATE.seAsleep then STATE.screen = "PHONE"; STATE.subIdx = 1; UTIL.playChirp() end
+
+    local rTabX = lcdX + lcdW - tabW - UTIL.sc(4)
+    local rHov, rClk = UTIL.zoneHit(rTabX, tabY, tabW, tabH)
+    ui.drawRectFilled(vec2(rTabX, tabY), vec2(rTabX + tabW, tabY + tabH), rgbm(1, 1, 1, rHov and 0.92 or 0.78), UTIL.sc(3))
+    UTIL.drawTxt(vec2(rTabX + UTIL.sc(12), tabY + 2), "Menu", rgbm(0.14, 0.18, 0.24, 1.0), 11)
+    if rClk and not STATE.seAsleep then SKELETON.dispatch("HOME") end
+
+    if STATE.seAsleep then
+      ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), rgbm(0.01, 0.02, 0.04, 0.80), 0)
+      local slpY = lcdY + lcdH * 0.44
+      ui.drawRectFilled(vec2(lcdX + 4, slpY), vec2(lcdX + lcdW - 4, slpY + UTIL.sc(18)), rgbm(0.75, 0.82, 0.88, 0.16), 2)
+      local slpM = UTIL.measure("9:16 pm  [KEY TO WAKE]", 10)
+      UTIL.drawTxt(vec2(lcdX + (lcdW - slpM.x) * 0.5, slpY + UTIL.sc(3)), "9:16 pm  [KEY TO WAKE]", rgbm(0.85, 0.92, 0.98, 0.52), 10)
+    end
+    return
+  end
+
+  local bgCol = (STATE.flashTimer > 0) and pal.lcdFlash or pal.lcdBg
+  ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), bgCol, 0)
+  for b = 1, 5 do
+    local bh = UTIL.sc(2 + b * 1.4)
+    ui.drawRectFilled(vec2(ix + (b - 1) * UTIL.sc(3), iy + UTIL.sc(10) - bh), vec2(ix + (b - 1) * UTIL.sc(3) + UTIL.sc(2), iy + UTIL.sc(10)), pal.lcdInk, 0)
+  end
+  local batW, batH = UTIL.sc(14), UTIL.sc(7.5)
+  local batX = ix + iw - batW - UTIL.sc(1)
+  ui.drawRect(vec2(batX, iy + UTIL.sc(2)), vec2(batX + batW, iy + UTIL.sc(2) + batH), pal.lcdInk, 1, 1.0)
+  ui.drawRectFilled(vec2(batX + 1.5, iy + UTIL.sc(3.5)), vec2(batX + batW - 1.5, iy + UTIL.sc(8)), rgbm(0.24, 0.90, 0.38, 1.00), 0)
+  UTIL.drawTxt(vec2(batX - UTIL.measure("9:16 pm", 10).x - UTIL.sc(5), iy), "9:16 pm", pal.lcdInkDim, 10)
+
+  local menuLabels = { [1] = "Phone", [2] = "Messaging", [3] = "Settings", [4] = "Games" }
+  local titleStr = menuLabels[STATE.menuIdx] or "Menu"
+  UTIL.drawTxt(vec2(ix + (iw - UTIL.measure(titleStr, 13).x) * 0.5, iy + UTIL.sc(14)), titleStr, pal.lcdInk, 13)
+
+  local gridY, softH = iy + UTIL.sc(33), UTIL.sc(16)
+  local cw = (iw - UTIL.sc(8)) / 3
+  local ch = (ih - UTIL.sc(35) - softH - UTIL.sc(8)) / 3
+  local tiles = {
+    { kind = "phone", app = 1 }, { kind = "sms", app = 2 }, { kind = "web" },
+    { kind = "settings", app = 3 }, { kind = "games", app = 4 }, { kind = "camera" },
+    { kind = "contacts" }, { kind = "calendar" }, { kind = "music" }
+  }
+  for idx, t in ipairs(tiles) do
+    local tx = ix + ((idx - 1) % 3) * (cw + UTIL.sc(4))
+    local ty = gridY + math.floor((idx - 1) / 3) * (ch + UTIL.sc(4))
+    local hov, clk = UTIL.zoneHit(tx, ty, cw, ch)
+    if hov and t.app then STATE.menuIdx = t.app end
+    local sel = (t.app ~= nil and STATE.menuIdx == t.app)
+    if sel then
+      ui.drawRectFilled(vec2(tx, ty), vec2(tx + cw, ty + ch), rgbm(0.24, 0.56, 0.90, 0.32), UTIL.sc(5))
+      ui.drawRect(vec2(tx, ty), vec2(tx + cw, ty + ch), rgbm(0.55, 0.86, 1.00, 0.85), UTIL.sc(5), 1.3)
+    end
+    local baseR = math.min(cw, ch) * 0.28
+    UTIL.drawAppGlyph(t.kind, tx + cw * 0.5, ty + ch * 0.5, sel and (baseR * 1.40) or baseR, bgCol)
+    if clk then if t.app then SKELETON.dispatch("SOFTKEY_L") else UTIL.playChirp() end end
+  end
+
+  local softY = iy + ih - softH
+  local lHov, lClk = UTIL.zoneHit(ix, softY, UTIL.sc(52), softH)
+  UTIL.drawTxt(vec2(ix + 2, softY + 1), "Select", lHov and pal.accent or pal.lcdInk, 11)
+  if lClk then SKELETON.dispatch("SOFTKEY_L") end
+  local rHov, rClk = UTIL.zoneHit(ix + iw - UTIL.sc(52), softY, UTIL.sc(52), softH)
+  UTIL.drawTxt(vec2(ix + iw - UTIL.measure("Back", 11).x - 2, softY + 1), "Back", rHov and pal.accent or pal.lcdInk, 11)
+  if rClk then SKELETON.dispatch("HOME") end
+end
+local function seDrawKeypad(x0, y0, w, keyY, keyH, pal, navOnly)
+  local deckL, deckR = x0 + UTIL.sc(10), x0 + w - UTIL.sc(10)
+  local deckW = deckR - deckL
+  local gunBtn, gunHov = rgbm(0.12, 0.13, 0.15, 1.00), rgbm(0.20, 0.22, 0.26, 1.00)
+  local silvRing, silvInk, seamCol = rgbm(0.76, 0.79, 0.84, 1.00), rgbm(0.86, 0.89, 0.94, 1.00), rgbm(0.26, 0.28, 0.33, 1.00)
+
+  local function cell(x, y, cw, ch, lbl, px)
+    local hov, clk = UTIL.zoneHit(x, y, cw, ch)
+    ui.drawRectFilled(vec2(x, y), vec2(x + cw, y + ch), hov and gunHov or gunBtn, 0)
+    ui.drawRect(vec2(x, y), vec2(x + cw, y + ch), seamCol, 0, 1.0)
+    if lbl ~= "" then
+      local m = UTIL.measure(lbl, px or 10)
+      UTIL.drawTxt(vec2(x + (cw - m.x) * 0.5, y + (ch - m.y) * 0.5), lbl, silvInk, px or 10)
+    end
+    return clk
+  end
+
+  local nH, outW, circW = UTIL.sc(54), UTIL.sc(22), UTIL.sc(62)
+  local inW, halfH = (deckW - outW * 2 - circW) * 0.5, nH * 0.5
+  if cell(deckL, keyY, outW, nH, "", 10) then UTIL.playChirp() end
+  ui.drawCircle(vec2(deckL + outW * 0.5, keyY + halfH), UTIL.sc(5.5), silvInk, 14, 1.1)
+
+  local ilX = deckL + outW
+  if cell(ilX, keyY, inW, halfH, "-", 12) then
+    if STATE.screen == "IDLE" then STATE.screen = "PHONE"; STATE.subIdx = 1; UTIL.playChirp() else SKELETON.dispatch("SOFTKEY_L") end
+  end
+  if cell(ilX, keyY + halfH, inW, halfH, "<-", 10) then
+    if STATE.screen == "HOME" then SKELETON.dispatch("HOME") else SKELETON.dispatch("SOFTKEY_R") end
+  end
+
+  local cX = ilX + inW
+  ui.drawRectFilled(vec2(cX, keyY), vec2(cX + circW, keyY + nH), gunBtn, 0)
+  ui.drawRect(vec2(cX, keyY), vec2(cX + circW, keyY + nH), seamCol, 0, 1.0)
+  local dCx, dCy, dR = cX + circW * 0.5, keyY + halfH, UTIL.sc(23)
+  ui.drawRectFilled(vec2(cX + UTIL.sc(2), dCy - 1), vec2(cX + UTIL.sc(6), dCy + 1), silvRing, 0)
+  ui.drawRectFilled(vec2(cX + circW - UTIL.sc(6), dCy - 1), vec2(cX + circW - UTIL.sc(2), dCy + 1), silvRing, 0)
+  ui.drawCircleFilled(vec2(dCx, dCy), dR, silvRing, 24)
+  ui.drawCircle(vec2(dCx, dCy), dR, rgbm(0.18, 0.20, 0.24, 1.0), 24, 1.2)
+  local _, cU = UTIL.zoneHit(dCx - UTIL.sc(10), dCy - dR, UTIL.sc(20), UTIL.sc(14))
+  local _, cD = UTIL.zoneHit(dCx - UTIL.sc(10), dCy + dR - UTIL.sc(14), UTIL.sc(20), UTIL.sc(14))
+  local _, cL = UTIL.zoneHit(dCx - dR, dCy - UTIL.sc(10), UTIL.sc(14), UTIL.sc(20))
+  local _, cR = UTIL.zoneHit(dCx + dR - UTIL.sc(14), dCy - UTIL.sc(10), UTIL.sc(14), UTIL.sc(20))
+  if cU then SKELETON.dispatch("DPAD_UP") elseif cD then SKELETON.dispatch("DPAD_DOWN") elseif cL then SKELETON.dispatch("DPAD_LEFT") elseif cR then SKELETON.dispatch("DPAD_RIGHT") end
+  local jHov, jClk = UTIL.zoneHit(dCx - UTIL.sc(9), dCy - UTIL.sc(9), UTIL.sc(18), UTIL.sc(18))
+  ui.drawCircleFilled(vec2(dCx, dCy), UTIL.sc(9), jHov and rgbm(0.92, 0.95, 0.99, 1.0) or rgbm(0.86, 0.89, 0.94, 1.0), 18)
+  ui.drawCircle(vec2(dCx, dCy), UTIL.sc(9), rgbm(0.10, 0.12, 0.15, 1.0), 18, 1.2)
+  if jClk then if STATE.screen == "IDLE" then SKELETON.dispatch("HOME") else SKELETON.dispatch("DPAD_OK") end end
+
+  local irX = cX + circW
+  if cell(irX, keyY, inW, halfH, "-", 12) then
+    if STATE.screen == "IDLE" then SKELETON.dispatch("HOME") else SKELETON.dispatch("SOFTKEY_R") end
+  end
+  if cell(irX, keyY + halfH, inW, halfH, "C", 11) then
+    if STATE.screen == "IDLE" then STATE.seAsleep = true; UTIL.playChirp() else SKELETON.dispatch("END") end
+  end
+  local actX = irX + inW
+  if cell(actX, keyY, outW, nH, "", 10) then SKELETON.dispatch("HOME") end
+  ui.drawRect(vec2(actX + outW * 0.5 - UTIL.sc(3), keyY + halfH - UTIL.sc(3)), vec2(actX + outW * 0.5 + UTIL.sc(3), keyY + halfH + UTIL.sc(3)), silvInk, 0, 1.1)
+
+  if navOnly then return end
+  local gY, gH = keyY + nH + UTIL.sc(5), keyH - nH - UTIL.sc(12)
+  local cw, ch = deckW / 3, gH / 4
+  local keys = { "1", "o_o", "2", "ABC", "3", "DEF", "4", "GHI", "5", "JKL", "6", "MNO", "7", "PQRS", "8", "TUV", "9", "WXYZ", "*", "a/A", "0", "+", "#", "_ -" }
+  for r = 1, 4 do
+    for c = 1, 3 do
+      local ki = ((r - 1) * 3 + c - 1) * 2 + 1
+      local bx, by = deckL + (c - 1) * cw, gY + (r - 1) * ch
+      local hov, clk = UTIL.zoneHit(bx, by, cw, ch)
+      ui.drawRectFilled(vec2(bx, by), vec2(bx + cw, by + ch), hov and gunHov or rgbm(0.10, 0.105, 0.12, 1.0), 0)
+      UTIL.drawTxt(vec2(bx + UTIL.sc(8), by + (ch - UTIL.measure(keys[ki], 12).y) * 0.5), keys[ki], pal.titleText, 12)
+      UTIL.drawTxt(vec2(bx + UTIL.sc(21), by + (ch - UTIL.measure(keys[ki + 1], 10).y) * 0.5 + 1), keys[ki + 1], silvInk, 10)
+      if clk then
+        if r == 1 and c == 2 then SKELETON.dispatch("DPAD_UP") elseif r == 3 and c == 2 then SKELETON.dispatch("DPAD_DOWN") elseif r == 2 and c == 1 then SKELETON.dispatch("DPAD_LEFT") elseif r == 2 and c == 3 then SKELETON.dispatch("DPAD_RIGHT") elseif r == 2 and c == 2 then SKELETON.dispatch("DPAD_OK") else UTIL.playChirp() end
+      end
+    end
+  end
+  for c = 1, 2 do ui.drawLine(vec2(deckL + c * cw, gY), vec2(deckL + c * cw, gY + gH), seamCol, 1.0) end
+  for r = 1, 3 do ui.drawLine(vec2(deckL, gY + r * ch), vec2(deckR, gY + r * ch), seamCol, 1.0) end
+  ui.drawCircleFilled(vec2(deckL + cw, gY + ch * 1.5), UTIL.sc(1.6), silvInk, 10)
+  ui.drawCircleFilled(vec2(deckL + cw * 2, gY + ch * 1.5), UTIL.sc(1.6), silvInk, 10)
+  ui.drawRect(vec2(deckL, gY), vec2(deckR, gY + gH), seamCol, UTIL.sc(8), 1.2)
+end
+
 SKINS.se_k800i = {
   name = "Sony Ericsson K800i",
   palette = {
@@ -1170,475 +1434,274 @@ SKINS.se_k800i = {
     lcdInkDim     = rgbm(0.66, 0.84, 0.98, 0.94)
   },
   metrics = {
-    miniW   = 236,
-    miniH   = 74,
-    miniLcd = { x = 14, y = 26, w = 208, h = 40 },
-    fullW   = 216,
-    fullH   = 468,
-    fullLcd = { x = 25, y = 58, w = 166, h = 194 },
-    keypadY = 274,
-    navH    = 58,
-    keypadH = 182
+    miniW = 236, miniH = 74, miniLcd = { x = 14, y = 26, w = 208, h = 40 },
+    fullW = 216, fullH = 468, fullLcd = { x = 25, y = 58, w = 166, h = 194 },
+    keypadY = 274, navH = 58, keypadH = 182
   },
+  drawChassis = seDrawChassis,
+  drawScreen  = seDrawScreen,
+  drawKeypad  = seDrawKeypad
+}
+local function razrDrawChassis(x0, y0, w, h, pal)
+  local midX = x0 + w * 0.5
+  local rimDark = rgbm(0.08, 0.10, 0.13, 0.99)
+  local aluTop  = rgbm(0.93, 0.95, 0.98, 1.00)
+  local aluMid  = rgbm(0.80, 0.83, 0.88, 1.00)
+  local aluShd  = rgbm(0.56, 0.60, 0.67, 1.00)
 
-  drawChassis = function(x0, y0, w, h, pal)
-    local midX = x0 + w * 0.5
-    local rimDark = rgbm(0.02, 0.022, 0.028, 0.99)
-    local silvTop = rgbm(0.84, 0.87, 0.91, 1.00)
-    local silvMid = rgbm(0.62, 0.65, 0.70, 1.00)
-    local bezChar = rgbm(0.13, 0.14, 0.16, 1.00)
-    local bezEdge = rgbm(0.24, 0.26, 0.30, 1.00)
+  if not STATE.expanded then
+    ui.drawRectFilled(vec2(x0 - 1.5, y0 - 1.5), vec2(x0 + w + 1.5, y0 + h + 1.5), rimDark, UTIL.sc(16))
+    ui.drawRectFilled(vec2(x0, y0), vec2(x0 + w, y0 + h), aluMid, UTIL.sc(15))
+    UTIL.drawTxt(vec2(x0 + UTIL.sc(14), y0 + UTIL.sc(6)), "MOTOROLA  V3", pal.titleText, 11)
+  else
+    local hingeY, hingeH, lidIn = y0 + UTIL.sc(230), UTIL.sc(13), UTIL.sc(5)
+    local lidL, lidR, archH = x0 + lidIn, x0 + w - lidIn, UTIL.sc(14)
 
-    if not STATE.expanded then
-      ui.drawRectFilled(vec2(x0 - 1.5, y0 - 1.5), vec2(x0 + w + 1.5, y0 + h + 1.5), rimDark, UTIL.sc(8))
-      ui.drawRectFilled(vec2(x0, y0), vec2(x0 + w, y0 + h), pal.chassisBg, UTIL.sc(7))
-      ui.drawRectFilled(vec2(x0 + 2, y0), vec2(x0 + w - 2, y0 + UTIL.sc(3)), silvMid, UTIL.sc(2))
-      UTIL.drawTxt(vec2(x0 + UTIL.sc(14), y0 + UTIL.sc(6)), "Sony Ericsson", pal.titleText, 11)
+    for pad = 1.5, 0.0, -1.5 do
+      ui.pathClear()
+      for i = 0, 24 do
+        local u = i / 24
+        ui.pathLineTo(vec2((lidL - pad) + ((lidR - lidL) + pad * 2) * u, (y0 + archH - pad) - math.sin(u * math.pi) * archH))
+      end
+      ui.pathLineTo(vec2(lidR + pad, hingeY + 2))
+      ui.pathLineTo(vec2(lidL - pad, hingeY + 2))
+      ui.pathFillConvex((pad > 0) and rimDark or aluMid)
+    end
+
+    local mY, mR = y0 + UTIL.sc(13), UTIL.sc(6.5)
+    ui.drawLine(vec2(midX - UTIL.sc(34), mY + UTIL.sc(3)), vec2(midX - mR - UTIL.sc(3), mY - UTIL.sc(1)), rimDark, 1.8)
+    ui.drawLine(vec2(midX + mR + UTIL.sc(3), mY - UTIL.sc(1)), vec2(midX + UTIL.sc(34), mY + UTIL.sc(3)), rimDark, 1.8)
+    ui.drawCircleFilled(vec2(midX, mY), mR, rgbm(0.12, 0.40, 0.78, 1.00), 16)
+    ui.drawCircle(vec2(midX, mY), mR, aluTop, 16, 1.1)
+
+    local gL, gR, gT, gB = lidL + UTIL.sc(11), lidR - UTIL.sc(11), y0 + UTIL.sc(24), hingeY - UTIL.sc(5)
+    ui.drawRectFilled(vec2(gL, gT), vec2(gR, gB), rgbm(0.05, 0.06, 0.08, 1.00), UTIL.sc(8))
+    ui.drawRect(vec2(gL, gT), vec2(gR, gB), aluShd, UTIL.sc(8), 1.0)
+    UTIL.drawTxt(vec2(midX - UTIL.measure("MOTOROLA", 10).x * 0.5, gT + UTIL.sc(7)), "MOTOROLA", aluTop, 10)
+
+    ui.drawRectFilled(vec2(x0 - 1.5, hingeY - 1.5), vec2(x0 + w + 1.5, hingeY + hingeH + 1.5), rimDark, UTIL.sc(6))
+    ui.drawRectFilled(vec2(x0, hingeY), vec2(x0 + w, hingeY + hingeH), aluMid, UTIL.sc(5))
+    ui.drawRectFilled(vec2(x0 + 2, hingeY + UTIL.sc(3)), vec2(x0 + w - 2, hingeY + UTIL.sc(7)), aluTop, UTIL.sc(2))
+
+    local lowY = hingeY + hingeH - 2
+    ui.drawRectFilled(vec2(lidL - 1.5, lowY), vec2(lidR + 1.5, y0 + h + 1.5), rimDark, UTIL.sc(15))
+    ui.drawRectFilled(vec2(lidL, lowY), vec2(lidR, y0 + h), aluMid, UTIL.sc(14))
+    local chinTop = y0 + h - UTIL.sc(25)
+    ui.drawRectFilled(vec2(lidL + UTIL.sc(4), y0 + h - UTIL.sc(7)), vec2(lidR - UTIL.sc(4), y0 + h - 1), rgbm(0.32, 0.35, 0.40, 1.00), UTIL.sc(6))
+    for s = 0, 7 do
+      ui.drawRectFilled(vec2(midX - UTIL.sc(14) + s * UTIL.sc(3.8), chinTop + UTIL.sc(4.5)), vec2(midX - UTIL.sc(14) + s * UTIL.sc(3.8) + UTIL.sc(1.6), chinTop + UTIL.sc(9.5)), rimDark, 0.5)
+    end
+  end
+
+  local eHov, eClk = UTIL.zoneHit(x0 + w - UTIL.sc(42), y0 + UTIL.sc(8), UTIL.sc(15), UTIL.sc(13))
+  ui.drawRectFilled(vec2(x0 + w - UTIL.sc(42), y0 + UTIL.sc(8)), vec2(x0 + w - UTIL.sc(27), y0 + UTIL.sc(21)), eHov and pal.accent or aluShd, UTIL.sc(3))
+  UTIL.drawTxt(vec2(x0 + w - UTIL.sc(37), y0 + UTIL.sc(7)), STATE.expanded and "_" or "+", pal.titleText, 10)
+  if eClk then SKELETON.dispatch("TOGGLE_EXPAND") end
+
+  local cHov, cClk = UTIL.zoneHit(x0 + w - UTIL.sc(24), y0 + UTIL.sc(8), UTIL.sc(15), UTIL.sc(13))
+  ui.drawRectFilled(vec2(x0 + w - UTIL.sc(24), y0 + UTIL.sc(8)), vec2(x0 + w - UTIL.sc(9), y0 + UTIL.sc(21)), cHov and rgbm(0.85, 0.25, 0.25, 1.0) or aluShd, UTIL.sc(3))
+  UTIL.drawTxt(vec2(x0 + w - UTIL.sc(19), y0 + UTIL.sc(8)), "X", pal.titleText, 10)
+  if cClk then STATE.open = false return false end
+
+  local g = UTIL.sc(8)
+  local gx = x0 + w - (STATE.expanded and UTIL.sc(9) or 4)
+  ui.drawTriangleFilled(vec2(gx, y0 + h - 4), vec2(gx - g, y0 + h - 4), vec2(gx, y0 + h - 4 - g), pal.accent)
+  return true
+end
+
+local function razrDrawScreen(lcdX, lcdY, lcdW, lcdH, pal)
+  if not STATE.expanded or (STATE.screen ~= "HOME" and STATE.screen ~= "IDLE") then
+    SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal)
+    return
+  end
+  local bh = lcdH / 8
+  for b = 0, 7 do
+    local t = b / 7
+    ui.drawRectFilled(vec2(lcdX, lcdY + b * bh), vec2(lcdX + lcdW, lcdY + (b + 1) * bh + 0.5), rgbm(0.04 * (1 - t) + 0.08 * t, 0.14 * (1 - t) + 0.38 * t, 0.32 * (1 - t) + 0.68 * t, 1.0), 0)
+  end
+  local pad = UTIL.sc(5)
+  local ix, iy = lcdX + pad, lcdY + pad
+  local iw, ih = lcdW - pad * 2, lcdH - pad * 2
+
+  for b = 1, 5 do
+    local sh = UTIL.sc(2 + b * 1.3)
+    ui.drawRectFilled(vec2(ix + (b - 1) * UTIL.sc(2.8), iy + UTIL.sc(9) - sh), vec2(ix + (b - 1) * UTIL.sc(2.8) + UTIL.sc(1.8), iy + UTIL.sc(9)), rgbm(0.24, 0.78, 1.0, 1.0), 0)
+  end
+  local batW, batH = UTIL.sc(14), UTIL.sc(7.5)
+  local batX = ix + iw - batW - UTIL.sc(1)
+  ui.drawRect(vec2(batX, iy + UTIL.sc(1.5)), vec2(batX + batW, iy + UTIL.sc(1.5) + batH), pal.lcdInk, 1, 1.0)
+  ui.drawRectFilled(vec2(batX + 1.5, iy + UTIL.sc(3)), vec2(batX + batW - 1.5, iy + UTIL.sc(7.5)), rgbm(0.24, 0.92, 0.42, 1.0), 0)
+  UTIL.drawTxt(vec2(batX - UTIL.measure("9:16 pm", 10).x - UTIL.sc(5), iy - 1), "9:16 pm", pal.lcdInkDim, 10)
+
+  local softH = UTIL.sc(16)
+  local softY = lcdY + lcdH - softH
+  ui.drawRectFilled(vec2(lcdX, softY), vec2(lcdX + lcdW, lcdY + lcdH), rgbm(0.02, 0.06, 0.14, 0.88), 0)
+  ui.drawLine(vec2(lcdX, softY), vec2(lcdX + lcdW, softY), pal.accent, 1.0)
+
+  local lLbl = (STATE.screen == "IDLE") and "Contacts" or "Select"
+  local lHov, lClk = UTIL.zoneHit(lcdX, softY, UTIL.sc(58), softH)
+  UTIL.drawTxt(vec2(lcdX + UTIL.sc(4), softY + 1.5), lLbl, lHov and pal.accent or pal.lcdInk, 10)
+  if lClk then if STATE.screen == "IDLE" then STATE.screen = "PHONE"; STATE.subIdx = 1; UTIL.playChirp() else SKELETON.dispatch("SOFTKEY_L") end end
+
+  local rLbl = (STATE.screen == "IDLE") and "Menu" or "Back"
+  local rHov, rClk = UTIL.zoneHit(lcdX + lcdW - UTIL.sc(58), softY, UTIL.sc(58), softH)
+  UTIL.drawTxt(vec2(lcdX + lcdW - UTIL.measure(rLbl, 10).x - UTIL.sc(4), softY + 1.5), rLbl, rHov and pal.accent or pal.lcdInk, 10)
+  if rClk then if STATE.screen == "IDLE" then SKELETON.dispatch("HOME") else STATE.screen = "IDLE"; UTIL.playChirp() end end
+
+  if STATE.screen == "IDLE" then
+    UTIL.drawTxt(vec2(ix + (iw - UTIL.measure("CINGULAR", 11).x) * 0.5, iy + UTIL.sc(16)), "CINGULAR", pal.lcdInkDim, 11)
+    UTIL.drawTxt(vec2(ix + (iw - UTIL.measure("9:16 pm", 15).x) * 0.5, iy + ih * 0.42), "9:16 pm", pal.lcdInk, 15)
+    UTIL.drawTxt(vec2(ix + (iw - UTIL.measure("11-Dec-26", 11).x) * 0.5, iy + ih * 0.60), "11-Dec-26", pal.lcdInkDim, 11)
+    return
+  end
+
+  local menuNames = { [1] = "Phonebook", [2] = "Messages", [3] = "Settings", [4] = "Games & Apps" }
+  local tStr = menuNames[STATE.menuIdx] or "Menu"
+  UTIL.drawTxt(vec2(ix + (iw - UTIL.measure(tStr, 12).x) * 0.5, iy + UTIL.sc(11)), tStr, pal.lcdInk, 12)
+
+  local gridY = iy + UTIL.sc(27)
+  local cw = (iw - UTIL.sc(8)) / 3
+  local ch = (ih - UTIL.sc(27) - softH - UTIL.sc(8)) / 3
+  local tiles = {
+    { kind = "phone", app = 1 }, { kind = "sms", app = 2 }, { kind = "web" },
+    { kind = "settings", app = 3 }, { kind = "games", app = 4 }, { kind = "camera" },
+    { kind = "contacts" }, { kind = "music" }, { kind = "bt" }
+  }
+  for idx, t in ipairs(tiles) do
+    local tx = ix + ((idx - 1) % 3) * (cw + UTIL.sc(4))
+    local ty = gridY + math.floor((idx - 1) / 3) * (ch + UTIL.sc(4))
+    local hov, clk = UTIL.zoneHit(tx, ty, cw, ch)
+    if hov and t.app then STATE.menuIdx = t.app end
+    local sel = (t.app ~= nil and STATE.menuIdx == t.app)
+    if sel then
+      ui.drawRectFilled(vec2(tx, ty), vec2(tx + cw, ty + ch), rgbm(0.08, 0.66, 1.00, 0.34), UTIL.sc(5))
+      ui.drawRect(vec2(tx, ty), vec2(tx + cw, ty + ch), pal.accent, UTIL.sc(5), 1.3)
+    end
+    local baseR = math.min(cw, ch) * 0.30
+    UTIL.drawAppGlyph(t.kind, tx + cw * 0.5, ty + ch * 0.5, sel and (baseR * 1.28) or baseR, pal.lcdBg)
+    if clk then if t.app then SKELETON.dispatch("SOFTKEY_L") else UTIL.playChirp() end end
+  end
+end
+
+local function razrDrawKeypad(x0, y0, w, keyY, keyH, pal, navOnly)
+  if STATE.flashTimer > 0.18 then STATE.razrElTimer = 3.5 end
+  STATE.razrElTimer = math.max(0, (STATE.razrElTimer or 0) - 0.016)
+  local g = math.min(1.0, STATE.razrElTimer / 1.2)
+  local midX, dL, dR = x0 + w * 0.5, x0 + UTIL.sc(12), x0 + w - UTIL.sc(12)
+  local dW, navH = dR - dL, UTIL.sc(64)
+  local el = rgbm(0.92 * (1 - g) + 0.08 * g, 0.94 * (1 - g) + 0.72 * g, 0.98 * (1 - g) + 1.00 * g, 0.95)
+  local strk = rgbm(0.16 * (1 - g) + 0.12 * g, 0.48 * (1 - g) + 0.76 * g, 0.86 * (1 - g) + 1.00 * g, 0.95)
+
+  ui.drawRectFilled(vec2(dL, keyY), vec2(dR, keyY + navH), rgbm(0.22, 0.24, 0.28, 1.0), UTIL.sc(8))
+  ui.drawRect(vec2(dL, keyY), vec2(dR, keyY + navH), strk, UTIL.sc(8), 1.1)
+
+  local mW, mH = UTIL.sc(36), UTIL.sc(12)
+  local mX, mY = midX - mW * 0.5, keyY + 1
+  local mHov, mClk = UTIL.zoneHit(mX, mY, mW, mH)
+  ui.drawRectFilled(vec2(mX, mY), vec2(mX + mW, mY + mH), mHov and rgbm(0.12, 0.66, 1, 0.35) or rgbm(0.30, 0.33, 0.38, 1.0), UTIL.sc(4))
+  ui.drawRect(vec2(mX, mY), vec2(mX + mW, mY + mH), strk, UTIL.sc(4), 1.1)
+  ui.drawLine(vec2(midX - UTIL.sc(6), mY + mH * 0.5), vec2(midX + UTIL.sc(6), mY + mH * 0.5), el, 1.5)
+  if mClk then SKELETON.dispatch("HOME") end
+
+  local rH, wW = navH / 3, UTIL.sc(55)
+  for r = 0, 2 do
+    local ry = keyY + r * rH
+    local _, lClk = UTIL.zoneHit(dL, ry, wW, rH)
+    local _, rClk = UTIL.zoneHit(dR - wW, ry, wW, rH)
+    if r > 0 then
+      ui.drawLine(vec2(dL + 2, ry), vec2(midX - UTIL.sc(28), ry), strk, 1.1)
+      ui.drawLine(vec2(midX + UTIL.sc(28), ry), vec2(dR - 2, ry), strk, 1.1)
+    end
+    local lCx, rCx, cy = dL + wW * 0.44, dR - wW * 0.44, ry + rH * 0.5
+    if r == 0 then
+      ui.drawLine(vec2(lCx - UTIL.sc(7), cy), vec2(lCx + UTIL.sc(7), cy), el, 1.6)
+      ui.drawLine(vec2(rCx - UTIL.sc(7), cy), vec2(rCx + UTIL.sc(7), cy), el, 1.6)
+      if lClk then SKELETON.dispatch("SOFTKEY_L") end
+      if rClk then SKELETON.dispatch("SOFTKEY_R") end
+    elseif r == 1 then
+      ui.drawCircle(vec2(lCx, cy), UTIL.sc(4.8), el, 12, 1.1)
+      ui.drawRect(vec2(rCx - UTIL.sc(5.5), cy - UTIL.sc(3.8)), vec2(rCx + UTIL.sc(5.5), cy + UTIL.sc(3.8)), el, 1, 1.1)
+      if lClk then UTIL.playChirp() end
+      if rClk then STATE.screen = "SMS"; STATE.subIdx = 1; UTIL.playChirp() end
     else
-      local rMon = UTIL.sc(8)
-      -- 1. Monolithic dark gunmetal/obsidian body
-      ui.drawRectFilled(vec2(x0 - 1.5, y0 - 1.5), vec2(x0 + w + 1.5, y0 + h + 1.5), rimDark, rMon + 1)
-      ui.drawRectFilled(vec2(x0, y0), vec2(x0 + w, y0 + h), pal.chassisBg, rMon)
-
-      -- 2. Brushed silver top/bottom caps & slender vertical side pinstripes
-      ui.drawRectFilled(vec2(x0 + UTIL.sc(4), y0), vec2(x0 + w - UTIL.sc(4), y0 + UTIL.sc(3.2)), silvTop, UTIL.sc(1.5))
-      ui.drawRectFilled(vec2(x0 + UTIL.sc(4), y0 + h - UTIL.sc(3.2)), vec2(x0 + w - UTIL.sc(4), y0 + h), silvMid, UTIL.sc(1.5))
-      ui.drawRectFilled(vec2(x0 + UTIL.sc(1.5), y0 + UTIL.sc(5)), vec2(x0 + UTIL.sc(3.2), y0 + h - UTIL.sc(5)), silvMid, 0)
-      ui.drawRectFilled(vec2(x0 + w - UTIL.sc(3.2), y0 + UTIL.sc(5)), vec2(x0 + w - UTIL.sc(1.5), y0 + h - UTIL.sc(5)), silvMid, 0)
-
-      -- 3. Top Earpiece/Camera Stadium Bar + Two Flanking Horizontal Silver Sensor Slots
-      local barW, barH = UTIL.sc(88), UTIL.sc(14)
-      local barX, barY = midX - barW * 0.5, y0 + UTIL.sc(11)
-      local senW, senH = UTIL.sc(12), UTIL.sc(3)
-      local senY = barY + (barH - senH) * 0.5
-      ui.drawRectFilled(vec2(barX - senW - UTIL.sc(8), senY), vec2(barX - UTIL.sc(8), senY + senH), silvMid, UTIL.sc(1.5))
-      ui.drawRectFilled(vec2(barX + barW + UTIL.sc(8), senY), vec2(barX + barW + UTIL.sc(8) + senW, senY + senH), silvMid, UTIL.sc(1.5))
-
-      ui.drawRectFilled(vec2(barX, barY), vec2(barX + barW, barY + barH), bezChar, barH * 0.5)
-      ui.drawRect(vec2(barX, barY), vec2(barX + barW, barY + barH), silvMid, barH * 0.5, 1.0)
-      for r = 0, 1 do
-        for c = 0, 7 do
-          local dx = barX + UTIL.sc(10) + c * UTIL.sc(5.4)
-          local dy = barY + UTIL.sc(4.8) + r * UTIL.sc(4.4)
-          ui.drawCircleFilled(vec2(dx, dy), UTIL.sc(1.0), rimDark, 6)
-        end
-      end
-      local camX = barX + barW - UTIL.sc(13)
-      local camY = barY + barH * 0.5
-      ui.drawCircleFilled(vec2(camX, camY), UTIL.sc(5.2), rimDark, 14)
-      ui.drawCircleFilled(vec2(camX, camY), UTIL.sc(2.5), rgbm(0.12, 0.26, 0.48, 1.00), 12)
-      ui.drawCircleFilled(vec2(camX - 0.8, camY - 0.8), UTIL.sc(0.9), silvTop, 8)
-
-      -- 4. Dark Charcoal/Black Screen Surround Bezel
-      local bL, bR = x0 + UTIL.sc(10), x0 + w - UTIL.sc(10)
-      local bT, bB = y0 + UTIL.sc(34), y0 + UTIL.sc(272)
-      ui.drawRectFilled(vec2(bL, bT), vec2(bR, bB), bezChar, UTIL.sc(6))
-      ui.drawRect(vec2(bL, bT), vec2(bR, bB), bezEdge, UTIL.sc(6), 1.0)
-
-      local seM = UTIL.measure("Sony Ericsson", 11)
-      UTIL.drawTxt(vec2(midX - seM.x * 0.5, bT + UTIL.sc(5)), "Sony Ericsson", silvMid, 11)
-
-      local csM = UTIL.measure("Cyber-shot", 10)
-      UTIL.drawTxt(vec2(midX - csM.x * 0.5, bB - UTIL.sc(15)), "Cyber-shot", silvMid, 10)
-
-      local lx, ly = x0 + UTIL.sc(25), y0 + UTIL.sc(58)
-      local lw, lh = UTIL.sc(166), UTIL.sc(194)
-      ui.drawRectFilled(vec2(lx - 1.5, ly - 1.5), vec2(lx + lw + 1.5, ly + lh + 1.5), rimDark, 0)
+      ui.drawLine(vec2(lCx - UTIL.sc(6), cy), vec2(lCx + UTIL.sc(6), cy), rgbm(0.14, 0.90, 0.36, 1.0), 2.2)
+      ui.drawLine(vec2(rCx - UTIL.sc(6), cy), vec2(rCx + UTIL.sc(6), cy), rgbm(0.94, 0.22, 0.24, 1.0), 2.2)
+      if lClk then SKELETON.dispatch("CALL") end
+      if rClk then SKELETON.dispatch("END") end
     end
+  end
 
-    local expLbl = STATE.expanded and "_" or "+"
-    local eHov, eClk = UTIL.zoneHit(x0 + w - UTIL.sc(42), y0 + UTIL.sc(7), UTIL.sc(15), UTIL.sc(14))
-    ui.drawRectFilled(vec2(x0 + w - UTIL.sc(42), y0 + UTIL.sc(7)), vec2(x0 + w - UTIL.sc(27), y0 + UTIL.sc(21)), eHov and silvMid or rimDark, UTIL.sc(3))
-    UTIL.drawTxt(vec2(x0 + w - UTIL.sc(37), y0 + UTIL.sc(6)), expLbl, eHov and rimDark or pal.titleText, 10)
-    if eClk then SKELETON.dispatch("TOGGLE_EXPAND") end
+  local dCy, dR = keyY + navH * 0.56, UTIL.sc(26)
+  ui.drawCircleFilled(vec2(midX, dCy), dR, rgbm(0.84, 0.87, 0.92, 1.0), 28)
+  ui.drawCircle(vec2(midX, dCy), dR, strk, 28, 1.5)
+  local _, cU = UTIL.zoneHit(midX - UTIL.sc(11), dCy - dR, UTIL.sc(22), UTIL.sc(14))
+  local _, cD = UTIL.zoneHit(midX - UTIL.sc(11), dCy + dR - UTIL.sc(14), UTIL.sc(22), UTIL.sc(14))
+  local _, cL = UTIL.zoneHit(midX - dR, dCy - UTIL.sc(11), UTIL.sc(14), UTIL.sc(22))
+  local _, cR = UTIL.zoneHit(midX + dR - UTIL.sc(14), dCy - UTIL.sc(11), UTIL.sc(14), UTIL.sc(22))
+  if cU then SKELETON.dispatch("DPAD_UP")
+  elseif cD then SKELETON.dispatch("DPAD_DOWN")
+  elseif cL then SKELETON.dispatch("DPAD_LEFT")
+  elseif cR then SKELETON.dispatch("DPAD_RIGHT") end
 
-    local cHov, cClk = UTIL.zoneHit(x0 + w - UTIL.sc(24), y0 + UTIL.sc(7), UTIL.sc(15), UTIL.sc(14))
-    ui.drawRectFilled(vec2(x0 + w - UTIL.sc(24), y0 + UTIL.sc(7)), vec2(x0 + w - UTIL.sc(9), y0 + UTIL.sc(21)), cHov and rgbm(0.85, 0.25, 0.25, 1.0) or rimDark, UTIL.sc(3))
-    UTIL.drawTxt(vec2(x0 + w - UTIL.sc(19), y0 + UTIL.sc(7)), "X", pal.titleText, 10)
-    if cClk then STATE.open = false return false end
+  local selR = UTIL.sc(10.5)
+  local _, cClk = UTIL.zoneHit(midX - selR, dCy - selR, selR * 2, selR * 2)
+  ui.drawCircleFilled(vec2(midX, dCy), selR, rgbm(0.07, 0.11, 0.18, 1.0), 20)
+  ui.drawCircle(vec2(midX, dCy), selR, strk, 20, 1.3)
+  ui.drawCircleFilled(vec2(midX, dCy), UTIL.sc(2.5), pal.accent, 10)
+  if cClk then SKELETON.dispatch("DPAD_OK") end
+  if navOnly then return end
+  local gY, gH = keyY + navH + UTIL.sc(6), keyH - navH - UTIL.sc(14)
+  local cw, ch = dW / 3, gH / 4
+  ui.drawRectFilled(vec2(dL, gY), vec2(dR, gY + gH), rgbm(0.22, 0.24, 0.28, 1.0), UTIL.sc(9))
+  ui.pushClipRect(vec2(dL + 1, gY + 1), vec2(dR - 1, gY + gH - 1), true)
+  ui.drawCircleFilled(vec2(midX, gY + gH * 0.48), dW * 0.42, rgbm(0.30, 0.33, 0.38, 1.0), 24)
+  ui.drawCircleFilled(vec2(midX, gY + gH * 0.48), dW * 0.24, rgbm(0.39, 0.42, 0.48, 0.55), 20)
+  ui.popClipRect()
+  ui.drawRect(vec2(dL, gY), vec2(dR, gY + gH), el, UTIL.sc(9), 1.3)
 
-    local g = UTIL.sc(8)
-    ui.drawTriangleFilled(
-      vec2(x0 + w - 5, y0 + h - 5),
-      vec2(x0 + w - 5 - g, y0 + h - 5),
-      vec2(x0 + w - 5, y0 + h - 5 - g),
-      silvMid
-    )
-    return true
-  end,
-    drawScreen = function(lcdX, lcdY, lcdW, lcdH, pal)
-    if not STATE.expanded or (STATE.screen ~= "HOME" and STATE.screen ~= "IDLE") then
-      SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal)
-      return
-    end
-
-    local shd = rgbm(0.02, 0.06, 0.14, 0.85)
-    local function drawOutlinedTxt(pos, str, col, basePx, forceMain)
-      local f = forceMain and ui.Font.Main or UTIL.pickFont(basePx)
-      if f then ui.pushFont(f) end
-      for _, off in ipairs({ vec2(-1, 0), vec2(1, 0), vec2(0, -1), vec2(0, 1), vec2(1.2, 1.2) }) do
-        ui.setCursor(pos + off)
-        ui.textColored(str, shd)
-      end
-      ui.setCursor(pos)
-      ui.textColored(str, col)
-      if f then ui.popFont() end
-    end
-
-    if STATE.screen == "IDLE" then
-      STATE.seIdleTimer = (STATE.seIdleTimer or 0) + 0.016
-      if STATE.seIdleTimer > 8.0 then STATE.seAsleep = true end
-
-      local _, scrClk = UTIL.zoneHit(lcdX, lcdY, lcdW, lcdH)
-      if scrClk and STATE.seAsleep then
-        STATE.seAsleep = false
-        STATE.seIdleTimer = 0
-      end
-
-      -- Classic Sony Ericsson Cyan-to-Deep-Blue Water Wallpaper Gradient
-      local bands = 10
-      local bh = lcdH / bands
-      for b = 0, bands - 1 do
-        local t = b / (bands - 1)
-        local col = rgbm(
-          0.14 * (1 - t) + 0.03 * t,
-          0.66 * (1 - t) + 0.22 * t,
-          0.92 * (1 - t) + 0.56 * t,
-          1.00
-        )
-        ui.drawRectFilled(vec2(lcdX, lcdY + b * bh), vec2(lcdX + lcdW, lcdY + (b + 1) * bh + 0.5), col, 0)
-      end
-
-      local b1 = vec2(lcdX + lcdW * 0.24, lcdY + lcdH * 0.24)
-      ui.drawCircleFilled(b1, UTIL.sc(15), rgbm(0.75, 0.95, 1.00, 0.22), 20)
-      ui.drawCircle(b1, UTIL.sc(15), rgbm(0.90, 0.98, 1.00, 0.42), 20, 1.0)
-      ui.drawCircleFilled(b1 - vec2(UTIL.sc(5), UTIL.sc(5)), UTIL.sc(3), rgbm(1, 1, 1, 0.55), 10)
-      local b2 = vec2(lcdX + lcdW * 0.40, lcdY + lcdH * 0.16)
-      ui.drawCircleFilled(b2, UTIL.sc(7), rgbm(0.75, 0.95, 1.00, 0.20), 14)
-
-      local pad = UTIL.sc(6)
-      local ix, iy = lcdX + pad, lcdY + pad
-      local iw, ih = lcdW - pad * 2, lcdH - pad * 2
-
-      ui.drawRectFilled(vec2(ix, iy + UTIL.sc(10)), vec2(ix + UTIL.sc(16), iy + UTIL.sc(12)), rgbm(0.08, 0.34, 0.72, 1.00), 0)
-      for s = 1, 5 do
-        local sh = UTIL.sc(2 + s * 1.4)
-        local sx = ix + (s - 1) * UTIL.sc(3.2)
-        ui.drawRectFilled(vec2(sx, iy + UTIL.sc(9.5) - sh), vec2(sx + UTIL.sc(2.2), iy + UTIL.sc(9.5)), pal.lcdInk, 0)
-      end
-
-      local batW, batH = UTIL.sc(16), UTIL.sc(8)
-      local batX = ix + iw - batW - UTIL.sc(2)
-      ui.drawRect(vec2(batX, iy + UTIL.sc(2)), vec2(batX + batW, iy + UTIL.sc(2) + batH), pal.lcdInk, 1, 1.1)
-      ui.drawRectFilled(vec2(batX + batW, iy + UTIL.sc(4)), vec2(batX + batW + UTIL.sc(2), iy + UTIL.sc(8)), pal.lcdInk, 0)
-      ui.drawRectFilled(vec2(batX + 1.5, iy + UTIL.sc(3.5)), vec2(batX + batW - 1.5, iy + UTIL.sc(8.5)), rgbm(0.22, 0.90, 0.36, 1.00), 0)
-
-      local c1M = UTIL.measure("NL KPN", 13)
-      local c1X = ix + (iw - c1M.x) * 0.5
-      local c1Y = iy + UTIL.sc(26)
-      drawOutlinedTxt(vec2(c1X, c1Y), "NL KPN", pal.lcdInk, 13, false)
-
-      local c2M = UTIL.measure("EE", 11)
-      local c2X = ix + (iw - c2M.x) * 0.5
-      local c2Y = c1Y + c1M.y + UTIL.sc(2)
-      drawOutlinedTxt(vec2(c2X, c2Y), "EE", pal.lcdInk, 11, false)
-
-      -- Scaled-up Outlined Standby Clock (9:16 pm) & Date (11-Dec-2026)
-      local tStr = "9:16 pm"
-      if ui.Font.Main then ui.pushFont(ui.Font.Main) end
-      local tM = ui.measureText(tStr)
-      if ui.Font.Main then ui.popFont() end
-      local tX = ix + iw - tM.x - UTIL.sc(6)
-      local tY = iy + ih - UTIL.sc(56)
-      drawOutlinedTxt(vec2(tX, tY), tStr, pal.lcdInk, 15, true)
-
-      local dStr = "11-Dec-2026"
-      local dM = UTIL.measure(dStr, 11)
-      local dX = ix + iw - dM.x - UTIL.sc(6)
-      local dY = tY + tM.y + UTIL.sc(3)
-      drawOutlinedTxt(vec2(dX, dY), dStr, pal.lcdInk, 11, false)
-
-      local tabW, tabH = UTIL.sc(54), UTIL.sc(17)
-      local tabY = lcdY + lcdH - tabH - UTIL.sc(3)
-      local darkTabTxt = rgbm(0.14, 0.18, 0.24, 1.00)
-
-      local lTabX = lcdX + UTIL.sc(4)
-      local lHov, lClk = UTIL.zoneHit(lTabX, tabY, tabW, tabH)
-      ui.drawRectFilled(vec2(lTabX, tabY), vec2(lTabX + tabW, tabY + tabH), rgbm(1, 1, 1, lHov and 0.92 or 0.78), UTIL.sc(3))
-      local cLblM = UTIL.measure("Calls", 11)
-      UTIL.drawTxt(vec2(lTabX + (tabW - cLblM.x) * 0.5, tabY + (tabH - cLblM.y) * 0.5), "Calls", darkTabTxt, 11)
-      if lClk and not STATE.seAsleep then
-        STATE.screen = "PHONE"; STATE.subIdx = 1; UTIL.playChirp()
-      end
-
-      local rTabX = lcdX + lcdW - tabW - UTIL.sc(4)
-      local rHov, rClk = UTIL.zoneHit(rTabX, tabY, tabW, tabH)
-      ui.drawRectFilled(vec2(rTabX, tabY), vec2(rTabX + tabW, tabY + tabH), rgbm(1, 1, 1, rHov and 0.92 or 0.78), UTIL.sc(3))
-      local mLblM = UTIL.measure("Menu", 11)
-      UTIL.drawTxt(vec2(rTabX + (tabW - mLblM.x) * 0.5, tabY + (tabH - mLblM.y) * 0.5), "Menu", darkTabTxt, 11)
-      if rClk and not STATE.seAsleep then
-        SKELETON.dispatch("HOME")
-      end
-
-      if STATE.seAsleep then
-        ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), rgbm(0.01, 0.02, 0.04, 0.80), 0)
-        local slpY = lcdY + lcdH * 0.44
-        ui.drawRectFilled(vec2(lcdX + 4, slpY), vec2(lcdX + lcdW - 4, slpY + UTIL.sc(18)), rgbm(0.75, 0.82, 0.88, 0.16), 2)
-        local slpM = UTIL.measure("9:16 pm  [KEY TO WAKE]", 10)
-        UTIL.drawTxt(vec2(lcdX + (lcdW - slpM.x) * 0.5, slpY + UTIL.sc(3)), "9:16 pm  [KEY TO WAKE]", rgbm(0.85, 0.92, 0.98, 0.52), 10)
-      end
-      return
-    end
-    -- Active Sony Ericsson 3x3 Main Menu (Clean centered white title, scaled selected icon + glow box, 9 vector silhouettes)
-    local bgCol = (STATE.flashTimer > 0) and pal.lcdFlash or pal.lcdBg
-    ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), bgCol, 0)
-
-    local pad = UTIL.sc(5)
-    local ix, iy = lcdX + pad, lcdY + pad
-    local iw, ih = lcdW - pad * 2, lcdH - pad * 2
-
-    -- Top Status Row: Left signal bars + Right mini clock beside green battery
-    for b = 1, 5 do
-      local bh = UTIL.sc(2 + b * 1.4)
-      ui.drawRectFilled(vec2(ix + (b - 1) * UTIL.sc(3), iy + UTIL.sc(10) - bh), vec2(ix + (b - 1) * UTIL.sc(3) + UTIL.sc(2), iy + UTIL.sc(10)), pal.lcdInk, 0)
-    end
-    local batW, batH = UTIL.sc(14), UTIL.sc(7.5)
-    local batX = ix + iw - batW - UTIL.sc(1)
-    ui.drawRect(vec2(batX, iy + UTIL.sc(2)), vec2(batX + batW, iy + UTIL.sc(2) + batH), pal.lcdInk, 1, 1.0)
-    ui.drawRectFilled(vec2(batX + batW, iy + UTIL.sc(4)), vec2(batX + batW + UTIL.sc(1.5), iy + UTIL.sc(7.5)), pal.lcdInk, 0)
-    ui.drawRectFilled(vec2(batX + 1.5, iy + UTIL.sc(3.5)), vec2(batX + batW - 1.5, iy + UTIL.sc(8)), rgbm(0.24, 0.90, 0.38, 1.00), 0)
-
-    local miniClk = "9:16 pm"
-    local mcM = UTIL.measure(miniClk, 10)
-    UTIL.drawTxt(vec2(batX - mcM.x - UTIL.sc(5), iy), miniClk, pal.lcdInkDim, 10)
-
-      -- Active Selection Title (clean centered white text, 1:1 with active vector icon)
-    local menuLabels = {
-      [1] = "Phone", [2] = "Messaging", [3] = "Settings", [4] = "Games"
-    }
-    local titleStr = menuLabels[STATE.menuIdx] or "Menu"
-    local tm = UTIL.measure(titleStr, 13)
-    UTIL.drawTxt(vec2(ix + (iw - tm.x) * 0.5, iy + UTIL.sc(14)), titleStr, pal.lcdInk, 13)
-
-    -- 3x3 Sony Ericsson Geometric Vector Icon Matrix (4 active apps clustered in top-left 2x2 for D-pad reach)
-    local gridY = iy + UTIL.sc(33)
-    local softH = UTIL.sc(16)
-    local gridH = ih - UTIL.sc(35) - softH
-    local gap = UTIL.sc(4)
-    local cw = (iw - gap * 2) / 3
-    local ch = (gridH - gap * 2) / 3
-
-    local tiles = {
-      { kind = "phone",    app = 1 },   { kind = "sms",      app = 2 },   { kind = "web",      app = nil },
-      { kind = "settings", app = 3 },   { kind = "games",    app = 4 },   { kind = "camera",   app = nil },
-      { kind = "contacts", app = nil }, { kind = "calendar", app = nil }, { kind = "music",    app = nil }
-    }
-
-    for idx, t in ipairs(tiles) do
-      local c = (idx - 1) % 3
-      local r = math.floor((idx - 1) / 3)
-      local tx = ix + c * (cw + gap)
-      local ty = gridY + r * (ch + gap)
-      local hov, clk = UTIL.zoneHit(tx, ty, cw, ch)
-      if hov and t.app then STATE.menuIdx = t.app end
-      local sel = (t.app ~= nil and STATE.menuIdx == t.app)
-
-      if sel then
-        ui.drawRectFilled(vec2(tx, ty), vec2(tx + cw, ty + ch), rgbm(0.24, 0.56, 0.90, 0.32), UTIL.sc(5))
-        ui.drawRect(vec2(tx, ty), vec2(tx + cw, ty + ch), rgbm(0.55, 0.86, 1.00, 0.85), UTIL.sc(5), 1.3)
-      end
-      local baseR = math.min(cw, ch) * 0.28
-      UTIL.drawAppGlyph(t.kind, tx + cw * 0.5, ty + ch * 0.5, sel and (baseR * 1.40) or baseR, bgCol)
-      
-      if clk then
-        if t.app then SKELETON.dispatch("SOFTKEY_L") else UTIL.playChirp() end
-      end
-    end
-
-    -- Bottom Soft-Key Bar (Select on left, Back on right)
-    local softY = iy + ih - softH
-    local lHov, lClk = UTIL.zoneHit(ix, softY, UTIL.sc(52), softH)
-    UTIL.drawTxt(vec2(ix + 2, softY + 1), "Select", lHov and pal.accent or pal.lcdInk, 11)
-    if lClk then SKELETON.dispatch("SOFTKEY_L") end
-
-    local rM = UTIL.measure("Back", 11)
-    local rHov, rClk = UTIL.zoneHit(ix + iw - UTIL.sc(52), softY, UTIL.sc(52), softH)
-    UTIL.drawTxt(vec2(ix + iw - rM.x - 2, softY + 1), "Back", rHov and pal.accent or pal.lcdInk, 11)
-    if rClk then SKELETON.dispatch("HOME") end
-  end,
-  drawKeypad = function(x0, y0, w, keyY, keyH, pal, navOnly)
-    local deckL = x0 + UTIL.sc(10)
-    local deckR = x0 + w - UTIL.sc(10)
-    local deckW = deckR - deckL
-    local gunBtn  = rgbm(0.12, 0.13, 0.15, 1.00)
-    local gunHov  = rgbm(0.20, 0.22, 0.26, 1.00)
-    local silvRing = rgbm(0.76, 0.79, 0.84, 1.00)
-    local silvHov  = rgbm(0.90, 0.93, 0.97, 1.00)
-    local silvInk  = rgbm(0.86, 0.89, 0.94, 1.00)
-    local seamCol  = rgbm(0.26, 0.28, 0.33, 1.00)
-    local darkInk  = rgbm(0.10, 0.12, 0.15, 1.00)
-
-    local function drawDarkCell(x, y, cw, ch, lbl, basePx)
-      local hov, clk = UTIL.zoneHit(x, y, cw, ch)
-      ui.drawRectFilled(vec2(x, y), vec2(x + cw, y + ch), hov and gunHov or gunBtn, 0)
-      ui.drawRect(vec2(x, y), vec2(x + cw, y + ch), seamCol, 0, 1.0)
-      if lbl and lbl ~= "" then
-        local m = UTIL.measure(lbl, basePx or 10)
-        UTIL.drawTxt(vec2(x + (cw - m.x) * 0.5, y + (ch - m.y) * 0.5), lbl, silvInk, basePx or 10)
-      end
-      return clk
-    end
-
-    -- 1. NAVIGATION CLUSTER (Dark Metallic Gunmetal Keys + Brushed Silver Center 5-Way D-Pad)
-    local nH = UTIL.sc(54)
-    local outerStripW = UTIL.sc(22)
-    local circW = UTIL.sc(62)
-    local innerColW = (deckW - outerStripW * 2 - circW) * 0.5
-    local halfH = nH * 0.5
-
-    -- Outer Left Strip: Full-height vertical Internet / Globe key
-    local glX = deckL
-    if drawDarkCell(glX, keyY, outerStripW, nH, "", 10) then
-      if STATE.screen == "IDLE" then STATE.screen = "PHONE"; STATE.subIdx = 1; UTIL.playChirp() else UTIL.playChirp() end
-    end
-    local gCx, gCy = glX + outerStripW * 0.5, keyY + nH * 0.5
-    ui.drawCircle(vec2(gCx, gCy), UTIL.sc(5.5), silvInk, 14, 1.1)
-    ui.drawLine(vec2(gCx - UTIL.sc(5.5), gCy), vec2(gCx + UTIL.sc(5.5), gCy), silvInk, 1.0)
-    ui.drawLine(vec2(gCx, gCy - UTIL.sc(5.5)), vec2(gCx, gCy + UTIL.sc(5.5)), silvInk, 1.0)
-
-    -- Inner Left Column: Left Soft Key (—) + Return/Back Arrow (<-)
-    local ilX = glX + outerStripW
-    if drawDarkCell(ilX, keyY, innerColW, halfH, "-", 12) then
-      if STATE.screen == "IDLE" then STATE.screen = "PHONE"; STATE.subIdx = 1; UTIL.playChirp() else SKELETON.dispatch("SOFTKEY_L") end
-    end
-    if drawDarkCell(ilX, keyY + halfH, innerColW, halfH, "<-", 10) then
-      if STATE.screen == "HOME" then SKELETON.dispatch("HOME") else SKELETON.dispatch("SOFTKEY_R") end
-    end
-
-    -- Center Column: Brushed Silver Circular 5-Way D-Pad + Flanking Silver Accent Dashes
-    local cX = ilX + innerColW
-    ui.drawRectFilled(vec2(cX, keyY), vec2(cX + circW, keyY + nH), gunBtn, 0)
-    ui.drawRect(vec2(cX, keyY), vec2(cX + circW, keyY + nH), seamCol, 0, 1.0)
-    local dCx, dCy = cX + circW * 0.5, keyY + nH * 0.5
-    local dR = UTIL.sc(23)
-
-    -- Two tiny horizontal silver accent dashes flanking left and right of the silver ring
-    ui.drawRectFilled(vec2(cX + UTIL.sc(2), dCy - UTIL.sc(1)), vec2(cX + UTIL.sc(6), dCy + UTIL.sc(1)), silvRing, 0)
-    ui.drawRectFilled(vec2(cX + circW - UTIL.sc(6), dCy - UTIL.sc(1)), vec2(cX + circW - UTIL.sc(2), dCy + UTIL.sc(1)), silvRing, 0)
-
-    ui.drawCircleFilled(vec2(dCx, dCy), dR, silvRing, 24)
-    ui.drawCircle(vec2(dCx, dCy), dR, rgbm(0.18, 0.20, 0.24, 1.00), 24, 1.2)
-    local sIn, sOut = UTIL.sc(9), dR - 1
-    for _, ang in ipairs({ math.pi * 0.25, math.pi * 0.75, -math.pi * 0.25, -math.pi * 0.75 }) do
+  local amp = UTIL.sc(4.2)
+  for r = 1, 3 do
+    for s = 0, 27 do
+      local u1, u2 = s / 28, (s + 1) / 28
       ui.drawLine(
-        vec2(dCx + math.cos(ang) * sIn, dCy + math.sin(ang) * sIn),
-        vec2(dCx + math.cos(ang) * sOut, dCy + math.sin(ang) * sOut),
-        darkInk, 1.1
+        vec2(dL + 2 + (dW - 4) * u1, gY + r * ch - math.cos(u1 * math.pi * 2) * amp),
+        vec2(dL + 2 + (dW - 4) * u2, gY + r * ch - math.cos(u2 * math.pi * 2) * amp),
+        el, 1.2
       )
     end
-    local _, clkU = UTIL.zoneHit(dCx - UTIL.sc(10), dCy - dR, UTIL.sc(20), UTIL.sc(14))
-    local _, clkD = UTIL.zoneHit(dCx - UTIL.sc(10), dCy + dR - UTIL.sc(14), UTIL.sc(20), UTIL.sc(14))
-    local _, clkL = UTIL.zoneHit(dCx - dR, dCy - UTIL.sc(10), UTIL.sc(14), UTIL.sc(20))
-    local _, clkR = UTIL.zoneHit(dCx + dR - UTIL.sc(14), dCy - UTIL.sc(10), UTIL.sc(14), UTIL.sc(20))
-    if clkU then SKELETON.dispatch("DPAD_UP")
-    elseif clkD then SKELETON.dispatch("DPAD_DOWN")
-    elseif clkL then SKELETON.dispatch("DPAD_LEFT")
-    elseif clkR then SKELETON.dispatch("DPAD_RIGHT") end
+  end
 
-    local jHov, jClk = UTIL.zoneHit(dCx - UTIL.sc(9), dCy - UTIL.sc(9), UTIL.sc(18), UTIL.sc(18))
-    ui.drawCircleFilled(vec2(dCx, dCy), UTIL.sc(9), jHov and silvHov or rgbm(0.86, 0.89, 0.94, 1.00), 18)
-    ui.drawCircle(vec2(dCx, dCy), UTIL.sc(9), darkInk, 18, 1.2)
-    if jClk then
-      if STATE.screen == "IDLE" then SKELETON.dispatch("HOME") else SKELETON.dispatch("DPAD_OK") end
-    end
-
-    -- Inner Right Column: Right Soft Key (—) + Clear (C)
-    local irX = cX + circW
-    if drawDarkCell(irX, keyY, innerColW, halfH, "-", 12) then
-      if STATE.screen == "IDLE" then SKELETON.dispatch("HOME") else SKELETON.dispatch("SOFTKEY_R") end
-    end
-    if drawDarkCell(irX, keyY + halfH, innerColW, halfH, "C", 11) then
-      if STATE.screen == "IDLE" then STATE.seAsleep = true; UTIL.playChirp() else SKELETON.dispatch("END") end
-    end
-
-    -- Outer Right Strip: Activity Menu (overlapping window squares)
-    local actX = irX + innerColW
-    if drawDarkCell(actX, keyY, outerStripW, nH, "", 10) then SKELETON.dispatch("HOME") end
-    local aCx, aCy = actX + outerStripW * 0.5, keyY + nH * 0.5
-    ui.drawRect(vec2(aCx - UTIL.sc(4.5), aCy - UTIL.sc(4.5)), vec2(aCx + UTIL.sc(1.5), aCy + UTIL.sc(1.5)), silvInk, 0, 1.1)
-    ui.drawRectFilled(vec2(aCx - UTIL.sc(1.5), aCy - UTIL.sc(1.5)), vec2(aCx + UTIL.sc(4.5), aCy + UTIL.sc(4.5)), gunBtn, 0)
-    ui.drawRect(vec2(aCx - UTIL.sc(1.5), aCy - UTIL.sc(1.5)), vec2(aCx + UTIL.sc(4.5), aCy + UTIL.sc(4.5)), silvInk, 0, 1.1)
-
-    if navOnly then return end
-
-    -- 2. UNIFIED 3x4 MATTE-BLACK KEYPAD (Tactile Pips on 5/1/*, Voicemail Reels, Rounded Outer Block)
-    local gridY = keyY + nH + UTIL.sc(5)
-    local gridH = keyH - nH - UTIL.sc(12)
-    local cw = deckW / 3
-    local ch = gridH / 4
-    local keyBg  = rgbm(0.10, 0.105, 0.12, 1.00)
-    local keyHov = rgbm(0.18, 0.20, 0.24, 1.00)
-    local divCol = rgbm(0.42, 0.45, 0.51, 0.90)
-
-    local keys = {
-      { num = "1", sub = ""     }, { num = "2", sub = "ABC"  }, { num = "3", sub = "DEF"  },
-      { num = "4", sub = "GHI"  }, { num = "5", sub = "JKL"  }, { num = "6", sub = "MNO"  },
-      { num = "7", sub = "PQRS" }, { num = "8", sub = "TUV"  }, { num = "9", sub = "WXYZ" },
-      { num = "*", sub = "a/A"  }, { num = "0", sub = "+"    }, { num = "#", sub = "_ -"  }
-    }
-    for r = 1, 4 do
-      for c = 1, 3 do
-        local idx = (r - 1) * 3 + c
-        local k = keys[idx]
-        local bx = deckL + (c - 1) * cw
-        local by = gridY + (r - 1) * ch
-        local hov, clk = UTIL.zoneHit(bx, by, cw, ch)
-        ui.drawRectFilled(vec2(bx, by), vec2(bx + cw, by + ch), hov and keyHov or keyBg, 0)
-
-        UTIL.drawTxt(vec2(bx + UTIL.sc(8), by + (ch - UTIL.measure(k.num, 12).y) * 0.5), k.num, pal.titleText, 12)
-        if idx == 1 then
-          -- Voicemail tape icon (rectangle with two linked circles)
-          local vx, vy = bx + UTIL.sc(22), by + ch * 0.5
-          ui.drawCircle(vec2(vx, vy), UTIL.sc(2.3), silvInk, 10, 1.0)
-          ui.drawCircle(vec2(vx + UTIL.sc(6), vy), UTIL.sc(2.3), silvInk, 10, 1.0)
-          ui.drawLine(vec2(vx, vy + UTIL.sc(2.3)), vec2(vx + UTIL.sc(6), vy + UTIL.sc(2.3)), silvInk, 1.0)
-        else
-          UTIL.drawTxt(vec2(bx + UTIL.sc(21), by + (ch - UTIL.measure(k.sub, 10).y) * 0.5 + 1), k.sub, silvInk, 10)
-        end
-
-        -- Subtle tactile corner pips on key 1 and key *
-        if idx == 1 or idx == 10 then
-          ui.drawCircleFilled(vec2(bx + UTIL.sc(4), by + UTIL.sc(4)), UTIL.sc(1.1), silvRing, 8)
-        end
-
-        if clk then
-          if r == 1 and c == 2 then SKELETON.dispatch("DPAD_UP")
-          elseif r == 3 and c == 2 then SKELETON.dispatch("DPAD_DOWN")
-          elseif r == 2 and c == 1 then SKELETON.dispatch("DPAD_LEFT")
-          elseif r == 2 and c == 3 then SKELETON.dispatch("DPAD_RIGHT")
-          elseif r == 2 and c == 2 then SKELETON.dispatch("DPAD_OK")
-          else UTIL.playChirp() end
-        end
+  local keys = {
+    "1", ".@", "2", "ABC", "3", "DEF",
+    "4", "GHI", "5", "JKL", "6", "MNO",
+    "7", "PQRS", "8", "TUV", "9", "WXYZ",
+    "*", "a/A", "0", "+", "#", "_ -"
+  }
+  for r = 1, 4 do
+    for c = 1, 3 do
+      local ki = ((r - 1) * 3 + c - 1) * 2 + 1
+      local bx = dL + (c - 1) * cw
+      local by = gY + (r - 1) * ch + ((c == 2) and (-amp * 0.55) or (amp * 0.35))
+      local _, clk = UTIL.zoneHit(bx, gY + (r - 1) * ch, cw, ch)
+      local nM, sM = UTIL.measure(keys[ki], 13), UTIL.measure(keys[ki + 1], 10)
+      if c == 3 then
+        UTIL.drawTxt(vec2(bx + UTIL.sc(6), by + (ch - sM.y) * 0.5 + 1), keys[ki + 1], el, 10)
+        UTIL.drawTxt(vec2(bx + cw - nM.x - UTIL.sc(8), by + (ch - nM.y) * 0.5), keys[ki], el, 13)
+      else
+        UTIL.drawTxt(vec2(bx + UTIL.sc(8), by + (ch - nM.y) * 0.5), keys[ki], el, 13)
+        UTIL.drawTxt(vec2(bx + UTIL.sc(20), by + (ch - sM.y) * 0.5 + 1), keys[ki + 1], el, 10)
+      end
+      if clk then
+        if r == 1 and c == 2 then SKELETON.dispatch("DPAD_UP")
+        elseif r == 3 and c == 2 then SKELETON.dispatch("DPAD_DOWN")
+        elseif r == 2 and c == 1 then SKELETON.dispatch("DPAD_LEFT")
+        elseif r == 2 and c == 3 then SKELETON.dispatch("DPAD_RIGHT")
+        elseif r == 2 and c == 2 then SKELETON.dispatch("DPAD_OK")
+        else UTIL.playChirp() end
       end
     end
-
-    for c = 1, 2 do
-      local lx = deckL + c * cw
-      ui.drawLine(vec2(lx, gridY), vec2(lx, gridY + gridH), divCol, 1.0)
-    end
-    for r = 1, 3 do
-      local ly = gridY + r * ch
-      ui.drawLine(vec2(deckL, ly), vec2(deckR, ly), divCol, 1.0)
-    end
-    -- Two raised silver tactile homing pips flanking the 5 key along its vertical dividers
-    local k5MidY = gridY + ch * 1.5
-    ui.drawCircleFilled(vec2(deckL + cw, k5MidY), UTIL.sc(1.6), silvTop, 10)
-    ui.drawCircleFilled(vec2(deckL + cw * 2, k5MidY), UTIL.sc(1.6), silvTop, 10)
-
-    ui.drawRect(vec2(deckL, gridY), vec2(deckR, gridY + gridH), divCol, UTIL.sc(8), 1.2)
   end
-}
-
+end
 
 SKINS.moto_razr_v3 = {
   name = "Motorola RAZR V3",
@@ -1654,414 +1717,14 @@ SKINS.moto_razr_v3 = {
     lcdInkDim     = rgbm(0.48, 0.84, 1.00, 0.94)
   },
   metrics = {
-    miniW   = 224,
-    miniH   = 78,
-    miniLcd = { x = 16, y = 26, w = 192, h = 42 },
-    fullW   = 222,
-    fullH   = 492,
-    fullLcd = { x = 27, y = 52, w = 168, h = 154 },
-    keypadY = 248,
-    navH    = 68,
-    keypadH = 216
+    miniW = 224, miniH = 78, miniLcd = { x = 16, y = 26, w = 192, h = 42 },
+    fullW = 222, fullH = 492, fullLcd = { x = 27, y = 52, w = 168, h = 154 },
+    keypadY = 248, navH = 68, keypadH = 216
   },
-
-  drawChassis = function(x0, y0, w, h, pal)
-    local midX = x0 + w * 0.5
-    local rimDark = rgbm(0.08, 0.10, 0.13, 0.99)
-    local aluTop  = rgbm(0.93, 0.95, 0.98, 1.00)
-    local aluMid  = rgbm(0.80, 0.83, 0.88, 1.00)
-    local aluShd  = rgbm(0.56, 0.60, 0.67, 1.00)
-    local chinGun = rgbm(0.32, 0.35, 0.40, 1.00)
-    local motoBlu = rgbm(0.12, 0.40, 0.78, 1.00)
-    local lensBlk = rgbm(0.05, 0.06, 0.08, 1.00)
-
-    if not STATE.expanded then
-      ui.drawRectFilled(vec2(x0 - 1.5, y0 - 1.5), vec2(x0 + w + 1.5, y0 + h + 1.5), rimDark, UTIL.sc(16))
-      ui.drawRectFilled(vec2(x0, y0), vec2(x0 + w, y0 + h), aluMid, UTIL.sc(15))
-      ui.drawRectFilled(vec2(x0 + UTIL.sc(8), y0 + 2), vec2(x0 + w - UTIL.sc(8), y0 + UTIL.sc(4)), aluTop, 2)
-      UTIL.drawTxt(vec2(x0 + UTIL.sc(14), y0 + UTIL.sc(6)), "MOTOROLA  V3", pal.titleText, 11)
-    else
-      local hingeY = y0 + UTIL.sc(230)
-      local hingeH = UTIL.sc(13)
-      local lidIn  = UTIL.sc(5)
-      local lidL, lidR = x0 + lidIn, x0 + w - lidIn
-      local archH = UTIL.sc(14)
-
-      -- 1. Bright Anodized Silver Upper Flip Shell with Curved Top Crown Arch
-      for pad = 1.5, 0.0, -1.5 do
-        local col = (pad > 0) and rimDark or aluMid
-        ui.pathClear()
-        local segs = 24
-        for i = 0, segs do
-          local u = i / segs
-          local px = (lidL - pad) + ((lidR - lidL) + pad * 2) * u
-          local py = (y0 + archH - pad) - math.sin(u * math.pi) * archH
-          ui.pathLineTo(vec2(px, py))
-        end
-        ui.pathLineTo(vec2(lidR + pad, hingeY + 2))
-        ui.pathLineTo(vec2(lidL - pad, hingeY + 2))
-        ui.pathFillConvex(col)
-      end
-
-      -- Top Crown Metallic-Blue Motorola (M) Emblem + Slanted V-Wing Earpiece Slots
-      local mY = y0 + UTIL.sc(13)
-      local mR = UTIL.sc(6.5)
-      ui.drawLine(vec2(midX - UTIL.sc(34), mY + UTIL.sc(3)), vec2(midX - mR - UTIL.sc(3), mY - UTIL.sc(1)), rimDark, 1.8)
-      ui.drawLine(vec2(midX + mR + UTIL.sc(3), mY - UTIL.sc(1)), vec2(midX + UTIL.sc(34), mY + UTIL.sc(3)), rimDark, 1.8)
-      ui.drawCircleFilled(vec2(midX, mY), mR, motoBlu, 16)
-      ui.drawCircle(vec2(midX, mY), mR, aluTop, 16, 1.1)
-      ui.drawLine(vec2(midX - mR * 0.58, mY + mR * 0.40), vec2(midX - mR * 0.28, mY - mR * 0.48), aluTop, 1.3)
-      ui.drawLine(vec2(midX - mR * 0.28, mY - mR * 0.48), vec2(midX, mY + mR * 0.14), aluTop, 1.3)
-      ui.drawLine(vec2(midX, mY + mR * 0.14), vec2(midX + mR * 0.28, mY - mR * 0.48), aluTop, 1.3)
-      ui.drawLine(vec2(midX + mR * 0.28, mY - mR * 0.48), vec2(midX + mR * 0.58, mY + mR * 0.40), aluTop, 1.3)
-
-      -- Glossy Black Glass Screen Lens + Silver MOTOROLA Wordmark ABOVE the Screen
-      local gL, gR = lidL + UTIL.sc(11), lidR - UTIL.sc(11)
-      local gT, gB = y0 + UTIL.sc(24), hingeY - UTIL.sc(5)
-      ui.drawRectFilled(vec2(gL, gT), vec2(gR, gB), lensBlk, UTIL.sc(8))
-      ui.drawRect(vec2(gL, gT), vec2(gR, gB), aluShd, UTIL.sc(8), 1.0)
-      local motM = UTIL.measure("MOTOROLA", 10)
-      UTIL.drawTxt(vec2(midX - motM.x * 0.5, gT + UTIL.sc(7)), "MOTOROLA", aluTop, 10)
-
-      -- 2. Bright Metallic Silver Barrel Hinge with Top/Bottom Shading
-      ui.drawRectFilled(vec2(x0 - 1.5, hingeY - 1.5), vec2(x0 + w + 1.5, hingeY + hingeH + 1.5), rimDark, UTIL.sc(6))
-      ui.drawRectFilled(vec2(x0, hingeY), vec2(x0 + w, hingeY + hingeH), aluMid, UTIL.sc(5))
-      ui.drawRectFilled(vec2(x0 + 2, hingeY + UTIL.sc(1)), vec2(x0 + w - 2, hingeY + UTIL.sc(3)), aluShd, 1)
-      ui.drawRectFilled(vec2(x0 + 2, hingeY + UTIL.sc(3)), vec2(x0 + w - 2, hingeY + UTIL.sc(7)), aluTop, UTIL.sc(2))
-      ui.drawRectFilled(vec2(x0 + 2, hingeY + hingeH - UTIL.sc(3)), vec2(x0 + w - 2, hingeY + hingeH - 1), aluShd, 1)
-      ui.drawLine(vec2(x0 + UTIL.sc(22), hingeY), vec2(x0 + UTIL.sc(22), hingeY + hingeH), rimDark, 1.3)
-      ui.drawLine(vec2(x0 + w - UTIL.sc(22), hingeY), vec2(x0 + w - UTIL.sc(22), hingeY + hingeH), rimDark, 1.3)
-
-      -- 3. Bright Silver Lower Body + Sculpted 8-Slit Chin + Gunmetal Bottom Chamfer Lip
-      local lowY = hingeY + hingeH - 2
-      local chinH = UTIL.sc(25)
-      ui.drawRectFilled(vec2(lidL - 1.5, lowY), vec2(lidR + 1.5, y0 + h + 1.5), rimDark, UTIL.sc(15))
-      ui.drawRectFilled(vec2(lidL, lowY), vec2(lidR, y0 + h), aluMid, UTIL.sc(14))
-
-      local chinTop = y0 + h - chinH
-      ui.drawRectFilled(vec2(lidL + 1, chinTop), vec2(lidR - 1, y0 + h), aluMid, UTIL.sc(12))
-      ui.drawRectFilled(vec2(lidL + UTIL.sc(4), y0 + h - UTIL.sc(7)), vec2(lidR - UTIL.sc(4), y0 + h - 1), chinGun, UTIL.sc(6))
-      ui.drawRectFilled(vec2(lidL + UTIL.sc(10), chinTop), vec2(lidR - UTIL.sc(10), chinTop + UTIL.sc(2.5)), aluTop, 1)
-      for s = 0, 7 do
-        local sx = midX - UTIL.sc(14) + s * UTIL.sc(3.8)
-        ui.drawRectFilled(vec2(sx, chinTop + UTIL.sc(4.5)), vec2(sx + UTIL.sc(1.6), chinTop + UTIL.sc(9.5)), rimDark, 0.5)
-      end
-    end
-
-    local expLbl = STATE.expanded and "_" or "+"
-    local eHov, eClk = UTIL.zoneHit(x0 + w - UTIL.sc(42), y0 + UTIL.sc(8), UTIL.sc(15), UTIL.sc(13))
-    ui.drawRectFilled(vec2(x0 + w - UTIL.sc(42), y0 + UTIL.sc(8)), vec2(x0 + w - UTIL.sc(27), y0 + UTIL.sc(21)), eHov and pal.accent or aluShd, UTIL.sc(3))
-    UTIL.drawTxt(vec2(x0 + w - UTIL.sc(37), y0 + UTIL.sc(7)), expLbl, eHov and aluTop or pal.titleText, 10)
-    if eClk then SKELETON.dispatch("TOGGLE_EXPAND") end
-
-    local cHov, cClk = UTIL.zoneHit(x0 + w - UTIL.sc(24), y0 + UTIL.sc(8), UTIL.sc(15), UTIL.sc(13))
-    ui.drawRectFilled(vec2(x0 + w - UTIL.sc(24), y0 + UTIL.sc(8)), vec2(x0 + w - UTIL.sc(9), y0 + UTIL.sc(21)), cHov and rgbm(0.85, 0.25, 0.25, 1.0) or aluShd, UTIL.sc(3))
-    UTIL.drawTxt(vec2(x0 + w - UTIL.sc(19), y0 + UTIL.sc(8)), "X", cHov and aluTop or pal.titleText, 10)
-    if cClk then STATE.open = false return false end
-
-    local g = UTIL.sc(8)
-    local gx = x0 + w - (STATE.expanded and UTIL.sc(9) or 4)
-    ui.drawTriangleFilled(
-      vec2(gx, y0 + h - 4),
-      vec2(gx - g, y0 + h - 4),
-      vec2(gx, y0 + h - 4 - g),
-      pal.accent
-    )
-    return true
-  end,
-
-  drawScreen = function(lcdX, lcdY, lcdW, lcdH, pal)
-    if not STATE.expanded or (STATE.screen ~= "HOME" and STATE.screen ~= "IDLE") then
-      SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal)
-      return
-    end
-
-    local bands = 8
-    local bh = lcdH / bands
-    for b = 0, bands - 1 do
-      local t = b / (bands - 1)
-      local col = rgbm(
-        0.04 * (1 - t) + 0.08 * t,
-        0.14 * (1 - t) + 0.38 * t,
-        0.32 * (1 - t) + 0.68 * t,
-        1.00
-      )
-      ui.drawRectFilled(vec2(lcdX, lcdY + b * bh), vec2(lcdX + lcdW, lcdY + (b + 1) * bh + 0.5), col, 0)
-    end
-
-    local pad = UTIL.sc(5)
-    local ix, iy = lcdX + pad, lcdY + pad
-    local iw, ih = lcdW - pad * 2, lcdH - pad * 2
-
-    -- Top-Left Blue Signal Staircase + G Indicator
-    local sigBlu = rgbm(0.24, 0.78, 1.00, 1.00)
-    for b = 1, 5 do
-      local sh = UTIL.sc(2 + b * 1.3)
-      ui.drawRectFilled(vec2(ix + (b - 1) * UTIL.sc(2.8), iy + UTIL.sc(9) - sh), vec2(ix + (b - 1) * UTIL.sc(2.8) + UTIL.sc(1.8), iy + UTIL.sc(9)), sigBlu, 0)
-    end
-    UTIL.drawTxt(vec2(ix + UTIL.sc(17), iy - 1), "G", pal.lcdInk, 10)
-
-    -- Top-Right Green Battery + Compact Clock (9:16 pm)
-    local batW, batH = UTIL.sc(14), UTIL.sc(7.5)
-    local batX = ix + iw - batW - UTIL.sc(1)
-    ui.drawRect(vec2(batX, iy + UTIL.sc(1.5)), vec2(batX + batW, iy + UTIL.sc(1.5) + batH), pal.lcdInk, 1, 1.0)
-    ui.drawRectFilled(vec2(batX + batW, iy + UTIL.sc(3.5)), vec2(batX + batW + UTIL.sc(1.5), iy + UTIL.sc(7)), pal.lcdInk, 0)
-    ui.drawRectFilled(vec2(batX + 1.5, iy + UTIL.sc(3)), vec2(batX + batW - 1.5, iy + UTIL.sc(7.5)), rgbm(0.24, 0.92, 0.42, 1.00), 0)
-
-    local miniClk = "9:16 pm"
-    local mcM = UTIL.measure(miniClk, 10)
-    UTIL.drawTxt(vec2(batX - mcM.x - UTIL.sc(5), iy - 1), miniClk, pal.lcdInkDim, 10)
-
-    local softH = UTIL.sc(16)
-    local softY = lcdY + lcdH - softH
-    ui.drawRectFilled(vec2(lcdX, softY), vec2(lcdX + lcdW, lcdY + lcdH), rgbm(0.02, 0.06, 0.14, 0.88), 0)
-    ui.drawLine(vec2(lcdX, softY), vec2(lcdX + lcdW, softY), pal.accent, 1.0)
-
-    local lLbl = (STATE.screen == "IDLE") and "Contacts" or "Select"
-    local lHov, lClk = UTIL.zoneHit(lcdX, softY, UTIL.sc(58), softH)
-    UTIL.drawTxt(vec2(lcdX + UTIL.sc(4), softY + 1.5), lLbl, lHov and pal.accent or pal.lcdInk, 10)
-    if lClk then
-      if STATE.screen == "IDLE" then STATE.screen = "PHONE"; STATE.subIdx = 1; UTIL.playChirp() else SKELETON.dispatch("SOFTKEY_L") end
-    end
-
-    local mCx, mCy = lcdX + lcdW * 0.5, softY + softH * 0.5
-    local mHov, mClk = UTIL.zoneHit(mCx - UTIL.sc(12), softY, UTIL.sc(24), softH)
-    for ln = -1, 1 do
-      ui.drawLine(vec2(mCx - UTIL.sc(5), mCy + ln * UTIL.sc(2.5)), vec2(mCx + UTIL.sc(5), mCy + ln * UTIL.sc(2.5)), mHov and pal.accent or pal.lcdInk, 1.2)
-    end
-    if mClk then SKELETON.dispatch("HOME") end
-
-    local rLbl = (STATE.screen == "IDLE") and "Menu" or "Back"
-    local rM = UTIL.measure(rLbl, 10)
-    local rHov, rClk = UTIL.zoneHit(lcdX + lcdW - UTIL.sc(58), softY, UTIL.sc(58), softH)
-    UTIL.drawTxt(vec2(lcdX + lcdW - rM.x - UTIL.sc(4), softY + 1.5), rLbl, rHov and pal.accent or pal.lcdInk, 10)
-    if rClk then
-      if STATE.screen == "IDLE" then SKELETON.dispatch("HOME") else STATE.screen = "IDLE"; UTIL.playChirp() end
-    end
-
-    if STATE.screen == "IDLE" then
-      local cM = UTIL.measure("CINGULAR", 11)
-      UTIL.drawTxt(vec2(ix + (iw - cM.x) * 0.5, iy + UTIL.sc(16)), "CINGULAR", pal.lcdInkDim, 11)
-      local tM = UTIL.measure("9:16 pm", 15)
-      UTIL.drawTxt(vec2(ix + (iw - tM.x) * 0.5, iy + ih * 0.42), "9:16 pm", pal.lcdInk, 15)
-      local dM = UTIL.measure("11-Dec-26", 11)
-      UTIL.drawTxt(vec2(ix + (iw - dM.x) * 0.5, iy + ih * 0.42 + tM.y + UTIL.sc(2)), "11-Dec-26", pal.lcdInkDim, 11)
-    else
-      local menuNames = { [1] = "Phonebook", [2] = "Messages", [3] = "Settings", [4] = "Games & Apps" }
-      local tStr = menuNames[STATE.menuIdx] or "Menu"
-      local tM = UTIL.measure(tStr, 12)
-      UTIL.drawTxt(vec2(ix + (iw - tM.x) * 0.5, iy + UTIL.sc(11)), tStr, pal.lcdInk, 12)
-
-      local gridY = iy + UTIL.sc(27)
-      local gridH = ih - UTIL.sc(27) - softH
-      local gap = UTIL.sc(4)
-      local cw = (iw - gap * 2) / 3
-      local ch = (gridH - gap * 2) / 3
-      local tiles = {
-        { kind = "phone",    app = 1 },   { kind = "sms",      app = 2 },   { kind = "web",      app = nil },
-        { kind = "settings", app = 3 },   { kind = "games",    app = 4 },   { kind = "camera",   app = nil },
-        { kind = "contacts", app = nil }, { kind = "music",    app = nil }, { kind = "bt",       app = nil }
-      }
-
-      for idx, t in ipairs(tiles) do
-        local c = (idx - 1) % 3
-        local r = math.floor((idx - 1) / 3)
-        local tx = ix + c * (cw + gap)
-        local ty = gridY + r * (ch + gap)
-        local hov, clk = UTIL.zoneHit(tx, ty, cw, ch)
-        if hov and t.app then STATE.menuIdx = t.app end
-        local sel = (t.app ~= nil and STATE.menuIdx == t.app)
-        if sel then
-          ui.drawRectFilled(vec2(tx, ty), vec2(tx + cw, ty + ch), rgbm(0.08, 0.66, 1.00, 0.34), UTIL.sc(5))
-          ui.drawRect(vec2(tx, ty), vec2(tx + cw, ty + ch), pal.accent, UTIL.sc(5), 1.3)
-        end
-        local baseR = math.min(cw, ch) * 0.30
-        UTIL.drawAppGlyph(t.kind, tx + cw * 0.5, ty + ch * 0.5, sel and (baseR * 1.28) or baseR, pal.lcdBg)
-        if clk then
-          if t.app then SKELETON.dispatch("SOFTKEY_L") else UTIL.playChirp() end
-        end
-      end
-    end
-  end,
-
-   drawKeypad = function(x0, y0, w, keyY, keyH, pal, navOnly)
-    if STATE.flashTimer > 0.18 then STATE.razrElTimer = 3.5 end
-    STATE.razrElTimer = math.max(0, (STATE.razrElTimer or 0) - 0.016)
-    local g = math.min(1.0, STATE.razrElTimer / 1.2)
-    local st = {
-      midX = x0 + w * 0.5,
-      dL   = x0 + UTIL.sc(12),
-      dR   = x0 + w - UTIL.sc(12),
-      navH = UTIL.sc(64),
-      glow = g,
-      base = rgbm(0.22, 0.24, 0.28, 1.00),
-      mid  = rgbm(0.30, 0.33, 0.38, 1.00),
-      hi   = rgbm(0.39, 0.42, 0.48, 0.55),
-      ring = rgbm(0.84, 0.87, 0.92, 1.00),
-      core = rgbm(0.07, 0.11, 0.18, 1.00),
-      el   = rgbm(0.92 * (1 - g) + 0.08 * g, 0.94 * (1 - g) + 0.72 * g, 0.98 * (1 - g) + 1.00 * g, 0.92 + 0.08 * g),
-      strk = rgbm(0.16 * (1 - g) + 0.12 * g, 0.48 * (1 - g) + 0.76 * g, 0.86 * (1 - g) + 1.00 * g, 0.95),
-      aura = rgbm(0.12, 0.56, 1.00, 0.32 * g)
-    }
-    st.dW = st.dR - st.dL
-
-    local function elLine(p1, p2, tk)
-      if st.glow > 0.05 then ui.drawLine(p1, p2, st.aura, (tk or 1.2) + 2.2) end
-      ui.drawLine(p1, p2, st.el, tk or 1.2)
-    end
-
-    -- 1. Upper Navigation Cluster
-    local dCy = keyY + st.navH * 0.56
-    local dR  = UTIL.sc(26)
-    local wW  = UTIL.sc(55)
-    local rWX = st.dR - wW
-
-    ui.drawRectFilled(vec2(st.dL, keyY), vec2(st.dR, keyY + st.navH), st.base, UTIL.sc(8))
-    ui.drawRect(vec2(st.dL, keyY), vec2(st.dR, keyY + st.navH), st.strk, UTIL.sc(8), 1.1)
-
-    local mW, mH = UTIL.sc(36), UTIL.sc(12)
-    local mX, mY = st.midX - mW * 0.5, keyY + 1
-    local mHov, mClk = UTIL.zoneHit(mX, mY, mW, mH)
-    ui.pathClear()
-    ui.pathLineTo(vec2(mX, mY)); ui.pathLineTo(vec2(mX + mW, mY))
-    ui.pathLineTo(vec2(mX + mW - UTIL.sc(4), mY + mH)); ui.pathLineTo(vec2(mX + UTIL.sc(4), mY + mH))
-    ui.pathFillConvex(mHov and rgbm(0.12, 0.66, 1, 0.35) or st.mid)
-    ui.drawLine(vec2(mX, mY), vec2(mX + UTIL.sc(4), mY + mH), st.strk, 1.1)
-    ui.drawLine(vec2(mX + mW, mY), vec2(mX + mW - UTIL.sc(4), mY + mH), st.strk, 1.1)
-    ui.drawLine(vec2(mX + UTIL.sc(4), mY + mH), vec2(mX + mW - UTIL.sc(4), mY + mH), st.strk, 1.1)
-    elLine(vec2(st.midX - UTIL.sc(6), mY + mH * 0.5), vec2(st.midX + UTIL.sc(6), mY + mH * 0.5), 1.5)
-    if mClk then SKELETON.dispatch("HOME") end
-
-    local rH = st.navH / 3
-    for r = 0, 2 do
-      local ry = keyY + r * rH
-      local lHov, lClk = UTIL.zoneHit(st.dL, ry, wW, rH)
-      local rHov, rClk = UTIL.zoneHit(rWX, ry, wW, rH)
-      if lHov then ui.drawRectFilled(vec2(st.dL + 1, ry + 1), vec2(st.dL + wW, ry + rH - 1), rgbm(0.12, 0.66, 1, 0.28), 2) end
-      if rHov then ui.drawRectFilled(vec2(rWX, ry + 1), vec2(st.dR - 1, ry + rH - 1), rgbm(0.12, 0.66, 1, 0.28), 2) end
-      if r > 0 then
-        local off = (r == 1) and -UTIL.sc(2) or UTIL.sc(2)
-        ui.drawLine(vec2(st.dL + 2, ry + off), vec2(st.midX - dR - UTIL.sc(2), ry), st.strk, 1.1)
-        ui.drawLine(vec2(st.midX + dR + UTIL.sc(2), ry), vec2(st.dR - 2, ry + off), st.strk, 1.1)
-      end
-      local lCx, lCy = st.dL + wW * 0.44, ry + rH * 0.5
-      local rCx, rCy = rWX + wW * 0.56, ry + rH * 0.5
-      if r == 0 then
-        elLine(vec2(lCx - UTIL.sc(7), lCy), vec2(lCx + UTIL.sc(7), lCy), 1.6)
-        elLine(vec2(rCx - UTIL.sc(7), rCy), vec2(rCx + UTIL.sc(7), rCy), 1.6)
-        if lClk then SKELETON.dispatch("SOFTKEY_L") end
-        if rClk then SKELETON.dispatch("SOFTKEY_R") end
-      elseif r == 1 then
-        ui.drawCircle(vec2(lCx, lCy), UTIL.sc(4.8), st.el, 12, 1.1)
-        elLine(vec2(lCx - UTIL.sc(4.8), lCy), vec2(lCx + UTIL.sc(4.8), lCy), 1.0)
-        elLine(vec2(lCx, lCy - UTIL.sc(4.8)), vec2(lCx, lCy + UTIL.sc(4.8)), 1.0)
-        ui.drawRect(vec2(rCx - UTIL.sc(5.5), rCy - UTIL.sc(3.8)), vec2(rCx + UTIL.sc(5.5), rCy + UTIL.sc(3.8)), st.el, 1, 1.1)
-        elLine(vec2(rCx - UTIL.sc(5.5), rCy - UTIL.sc(3.5)), vec2(rCx, rCy + UTIL.sc(1)), 1.0)
-        elLine(vec2(rCx + UTIL.sc(5.5), rCy - UTIL.sc(3.5)), vec2(rCx, rCy + UTIL.sc(1)), 1.0)
-        if lClk then UTIL.playChirp() end
-        if rClk then STATE.screen = "SMS"; STATE.subIdx = 1; UTIL.playChirp() end
-      else
-        ui.drawLine(vec2(lCx - UTIL.sc(6), lCy - UTIL.sc(1.5)), vec2(lCx, lCy + UTIL.sc(2)), rgbm(0.14, 0.90, 0.36, 0.8 + 0.2 * st.glow), 2.1)
-        ui.drawLine(vec2(lCx, lCy + UTIL.sc(2)), vec2(lCx + UTIL.sc(6), lCy + UTIL.sc(2.5)), rgbm(0.14, 0.90, 0.36, 0.8 + 0.2 * st.glow), 2.1)
-        ui.drawLine(vec2(rCx - UTIL.sc(6), rCy + UTIL.sc(2.5)), vec2(rCx, rCy + UTIL.sc(1)), rgbm(0.94, 0.22, 0.24, 0.8 + 0.2 * st.glow), 2.1)
-        ui.drawLine(vec2(rCx, rCy + UTIL.sc(1)), vec2(rCx + UTIL.sc(6), rCy - UTIL.sc(1.5)), rgbm(0.94, 0.22, 0.24, 0.8 + 0.2 * st.glow), 2.1)
-        if lClk then SKELETON.dispatch("CALL") end
-        if rClk then SKELETON.dispatch("END") end
-      end
-    end
-
-    ui.drawCircleFilled(vec2(st.midX, dCy), dR, st.ring, 28)
-    if st.glow > 0.05 then ui.drawCircle(vec2(st.midX, dCy), dR + 1, st.aura, 28, 2.5) end
-    ui.drawCircle(vec2(st.midX, dCy), dR, st.strk, 28, 1.5)
-
-    local tOff, tSz = dR - UTIL.sc(6.5), UTIL.sc(3.0)
-    local aCol = (st.glow > 0.1) and st.el or st.core
-    ui.drawTriangleFilled(vec2(st.midX, dCy - tOff - tSz), vec2(st.midX - tSz, dCy - tOff + 1), vec2(st.midX + tSz, dCy - tOff + 1), aCol)
-    ui.drawTriangleFilled(vec2(st.midX, dCy + tOff + tSz), vec2(st.midX - tSz, dCy + tOff - 1), vec2(st.midX + tSz, dCy + tOff - 1), aCol)
-    ui.drawTriangleFilled(vec2(st.midX - tOff - tSz, dCy), vec2(st.midX - tOff + 1, dCy - tSz), vec2(st.midX - tOff + 1, dCy + tSz), aCol)
-    ui.drawTriangleFilled(vec2(st.midX + tOff + tSz, dCy), vec2(st.midX + tOff - 1, dCy - tSz), vec2(st.midX + tOff - 1, dCy + tSz), aCol)
-
-    local _, cU = UTIL.zoneHit(st.midX - UTIL.sc(11), dCy - dR, UTIL.sc(22), UTIL.sc(14))
-    local _, cD = UTIL.zoneHit(st.midX - UTIL.sc(11), dCy + dR - UTIL.sc(14), UTIL.sc(22), UTIL.sc(14))
-    local _, cL = UTIL.zoneHit(st.midX - dR, dCy - UTIL.sc(11), UTIL.sc(14), UTIL.sc(22))
-    local _, cR = UTIL.zoneHit(st.midX + dR - UTIL.sc(14), dCy - UTIL.sc(11), UTIL.sc(14), UTIL.sc(22))
-    if cU then SKELETON.dispatch("DPAD_UP")
-    elseif cD then SKELETON.dispatch("DPAD_DOWN")
-    elseif cL then SKELETON.dispatch("DPAD_LEFT")
-    elseif cR then SKELETON.dispatch("DPAD_RIGHT") end
-
-    local selR = UTIL.sc(10.5)
-    local cHov, cClk = UTIL.zoneHit(st.midX - selR, dCy - selR, selR * 2, selR * 2)
-    ui.drawCircleFilled(vec2(st.midX, dCy), selR, cHov and rgbm(0.14, 0.24, 0.42, 1.00) or st.core, 20)
-    ui.drawCircle(vec2(st.midX, dCy), selR, st.strk, 20, 1.3)
-    ui.drawCircleFilled(vec2(st.midX, dCy), UTIL.sc(2.5), pal.accent, 10)
-    if cClk then SKELETON.dispatch("DPAD_OK") end
-
-    if navOnly then return end
-
-    -- 2. Clipped Liquid-Chrome Pewter 3x4 Wavy EL Keypad
-    local gY = keyY + st.navH + UTIL.sc(6)
-    local gH = keyH - st.navH - UTIL.sc(14)
-    local cw, ch = st.dW / 3, gH / 4
-
-    ui.drawRectFilled(vec2(st.dL, gY), vec2(st.dR, gY + gH), st.base, UTIL.sc(9))
-    ui.pushClipRect(vec2(st.dL + 1, gY + 1), vec2(st.dR - 1, gY + gH - 1), true)
-    ui.drawCircleFilled(vec2(st.midX, gY + gH * 0.48), st.dW * 0.42, st.mid, 24)
-    ui.drawCircleFilled(vec2(st.midX, gY + gH * 0.48), st.dW * 0.24, st.hi, 20)
-    ui.popClipRect()
-
-    if st.glow > 0.05 then ui.drawRect(vec2(st.dL, gY), vec2(st.dR, gY + gH), st.aura, UTIL.sc(9), 2.8) end
-    ui.drawRect(vec2(st.dL, gY), vec2(st.dR, gY + gH), st.el, UTIL.sc(9), 1.3)
-
-    local amp = UTIL.sc(4.2)
-    for r = 1, 3 do
-      for s = 0, 27 do
-        local u1, u2 = s / 28, (s + 1) / 28
-        elLine(
-          vec2(st.dL + 2 + (st.dW - 4) * u1, gY + r * ch - math.cos(u1 * math.pi * 2) * amp),
-          vec2(st.dL + 2 + (st.dW - 4) * u2, gY + r * ch - math.cos(u2 * math.pi * 2) * amp),
-          1.2
-        )
-      end
-    end
-
-    local keys = {
-      "1", ".@", "2", "ABC", "3", "DEF",
-      "4", "GHI", "5", "JKL", "6", "MNO",
-      "7", "PQRS", "8", "TUV", "9", "WXYZ",
-      "*", "a/A", "0", "+", "#", "_ -"
-    }
-    for r = 1, 4 do
-      for c = 1, 3 do
-        local ki = ((r - 1) * 3 + c - 1) * 2 + 1
-        local bx = st.dL + (c - 1) * cw
-        local by = gY + (r - 1) * ch + ((c == 2) and (-amp * 0.55) or (amp * 0.35))
-        local hov, clk = UTIL.zoneHit(bx, gY + (r - 1) * ch, cw, ch)
-        if hov then
-          ui.drawRectFilled(vec2(bx + 2, gY + (r - 1) * ch + 2), vec2(bx + cw - 2, gY + r * ch - 2), rgbm(0.12, 0.66, 1.00, 0.24), 4)
-        end
-        local nM = UTIL.measure(keys[ki], 13)
-        local sM = UTIL.measure(keys[ki + 1], 10)
-        if c == 3 then
-          UTIL.drawTxt(vec2(bx + UTIL.sc(6), by + (ch - sM.y) * 0.5 + 1), keys[ki + 1], st.el, 10)
-          UTIL.drawTxt(vec2(bx + cw - nM.x - UTIL.sc(8), by + (ch - nM.y) * 0.5), keys[ki], st.el, 13)
-        else
-          UTIL.drawTxt(vec2(bx + UTIL.sc(8), by + (ch - nM.y) * 0.5), keys[ki], st.el, 13)
-          UTIL.drawTxt(vec2(bx + UTIL.sc(20), by + (ch - sM.y) * 0.5 + 1), keys[ki + 1], st.el, 10)
-        end
-        if clk then
-          if r == 1 and c == 2 then SKELETON.dispatch("DPAD_UP")
-          elseif r == 3 and c == 2 then SKELETON.dispatch("DPAD_DOWN")
-          elseif r == 2 and c == 1 then SKELETON.dispatch("DPAD_LEFT")
-          elseif r == 2 and c == 3 then SKELETON.dispatch("DPAD_RIGHT")
-          elseif r == 2 and c == 2 then SKELETON.dispatch("DPAD_OK")
-          else UTIL.playChirp() end
-        end
-      end
-    end
-  end
+  drawChassis = razrDrawChassis,
+  drawScreen  = razrDrawScreen,
+  drawKeypad  = razrDrawKeypad
 }
-
 
 
 -- === 06. LIFECYCLE & STANDALONE EXPORTS =====================================
