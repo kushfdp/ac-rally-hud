@@ -155,6 +155,67 @@ function UTIL.drawKeyBtn(pos, sz, lbl, pal, basePx)
   return clk
 end
 
+function UTIL.drawAppGlyph(kind, cx, cy, r, bgCol)
+  local wht = rgbm(0.96, 0.98, 1.00, 1.00)
+  local cyn = rgbm(0.20, 0.82, 1.00, 1.00)
+  local amb = rgbm(0.98, 0.70, 0.18, 1.00)
+  local grn = rgbm(0.26, 0.90, 0.44, 1.00)
+  local red = rgbm(0.94, 0.30, 0.36, 1.00)
+  if kind == "phone" then
+    ui.drawRectFilled(vec2(cx - r * 0.85, cy - r * 0.42), vec2(cx + r * 0.85, cy - r * 0.08), grn, 3)
+    ui.drawRectFilled(vec2(cx - r * 0.85, cy - r * 0.25), vec2(cx - r * 0.38, cy + r * 0.38), grn, 2)
+    ui.drawRectFilled(vec2(cx + r * 0.38, cy - r * 0.25), vec2(cx + r * 0.85, cy + r * 0.38), grn, 2)
+  elseif kind == "web" then
+    ui.drawCircleFilled(vec2(cx, cy), r * 0.85, rgbm(0.10, 0.44, 0.82, 1.00), 16)
+    ui.drawCircle(vec2(cx, cy), r * 0.85, cyn, 16, 1.3)
+    ui.drawLine(vec2(cx - r * 0.85, cy), vec2(cx + r * 0.85, cy), wht, 1.1)
+    ui.drawLine(vec2(cx, cy - r * 0.85), vec2(cx, cy + r * 0.85), wht, 1.1)
+  elseif kind == "games" then
+    ui.drawRectFilled(vec2(cx - r * 0.9, cy - r * 0.45), vec2(cx + r * 0.9, cy + r * 0.35), rgbm(0.48, 0.28, 0.82, 1.00), 3)
+    ui.drawCircleFilled(vec2(cx - r * 0.65, cy + r * 0.35), r * 0.36, rgbm(0.48, 0.28, 0.82, 1.00), 10)
+    ui.drawCircleFilled(vec2(cx + r * 0.65, cy + r * 0.35), r * 0.36, rgbm(0.48, 0.28, 0.82, 1.00), 10)
+    ui.drawLine(vec2(cx - r * 0.65, cy - r * 0.05), vec2(cx - r * 0.35, cy - r * 0.05), wht, 1.3)
+    ui.drawLine(vec2(cx - r * 0.50, cy - r * 0.20), vec2(cx - r * 0.50, cy + r * 0.10), wht, 1.3)
+    ui.drawCircleFilled(vec2(cx + r * 0.42, cy - r * 0.12), r * 0.12, amb, 8)
+    ui.drawCircleFilled(vec2(cx + r * 0.62, cy + r * 0.04), r * 0.12, grn, 8)
+  elseif kind == "camera" then
+    ui.drawRectFilled(vec2(cx - r * 0.35, cy - r * 0.75), vec2(cx + r * 0.35, cy - r * 0.45), wht, 1)
+    ui.drawRectFilled(vec2(cx - r * 0.92, cy - r * 0.48), vec2(cx + r * 0.92, cy + r * 0.58), rgbm(0.32, 0.36, 0.44, 1.00), 2)
+    ui.drawRect(vec2(cx - r * 0.92, cy - r * 0.48), vec2(cx + r * 0.92, cy + r * 0.58), wht, 2, 1.1)
+    ui.drawCircleFilled(vec2(cx, cy + r * 0.06), r * 0.42, rgbm(0.08, 0.14, 0.24, 1.00), 14)
+    ui.drawCircle(vec2(cx, cy + r * 0.06), r * 0.42, cyn, 14, 1.2)
+  elseif kind == "sms" then
+    ui.drawRectFilled(vec2(cx - r * 0.90, cy - r * 0.58), vec2(cx + r * 0.90, cy + r * 0.58), wht, 1.5)
+    ui.drawLine(vec2(cx - r * 0.88, cy - r * 0.55), vec2(cx, cy + r * 0.12), amb, 1.5)
+    ui.drawLine(vec2(cx + r * 0.88, cy - r * 0.55), vec2(cx, cy + r * 0.12), amb, 1.5)
+  elseif kind == "music" then
+    ui.drawRectFilled(vec2(cx - r * 0.32, cy - r * 0.75), vec2(cx + r * 0.65, cy - r * 0.50), amb, 0)
+    ui.drawLine(vec2(cx - r * 0.30, cy - r * 0.60), vec2(cx - r * 0.30, cy + r * 0.52), wht, 1.5)
+    ui.drawLine(vec2(cx + r * 0.62, cy - r * 0.68), vec2(cx + r * 0.62, cy + r * 0.42), wht, 1.5)
+    ui.drawCircleFilled(vec2(cx - r * 0.48, cy + r * 0.54), r * 0.24, amb, 10)
+    ui.drawCircleFilled(vec2(cx + r * 0.44, cy + r * 0.44), r * 0.24, amb, 10)
+  elseif kind == "contacts" then
+    ui.drawRectFilled(vec2(cx - r * 0.85, cy - r * 0.68), vec2(cx - r * 0.15, cy - r * 0.42), amb, 1)
+    ui.drawRectFilled(vec2(cx - r * 0.85, cy - r * 0.46), vec2(cx + r * 0.85, cy + r * 0.64), rgbm(0.92, 0.72, 0.24, 1.00), 2)
+  elseif kind == "calendar" then
+    ui.drawRectFilled(vec2(cx - r * 0.78, cy - r * 0.62), vec2(cx + r * 0.78, cy + r * 0.68), wht, 1.5)
+    ui.drawRectFilled(vec2(cx - r * 0.78, cy - r * 0.62), vec2(cx + r * 0.78, cy - r * 0.24), red, 1)
+    ui.drawLine(vec2(cx - r * 0.40, cy - r * 0.78), vec2(cx - r * 0.40, cy - r * 0.48), cyn, 1.5)
+    ui.drawLine(vec2(cx + r * 0.40, cy - r * 0.78), vec2(cx + r * 0.40, cy - r * 0.48), cyn, 1.5)
+  elseif kind == "bt" then
+    ui.drawLine(vec2(cx, cy - r * 0.75), vec2(cx, cy + r * 0.75), cyn, 1.5)
+    ui.drawLine(vec2(cx, cy - r * 0.75), vec2(cx + r * 0.45, cy - r * 0.35), cyn, 1.4)
+    ui.drawLine(vec2(cx + r * 0.45, cy - r * 0.35), vec2(cx - r * 0.40, cy + r * 0.35), cyn, 1.4)
+    ui.drawLine(vec2(cx, cy + r * 0.75), vec2(cx + r * 0.45, cy + r * 0.35), cyn, 1.4)
+    ui.drawLine(vec2(cx + r * 0.45, cy + r * 0.35), vec2(cx - r * 0.40, cy - r * 0.35), cyn, 1.4)
+  else
+    ui.drawLine(vec2(cx - r * 0.65, cy + r * 0.65), vec2(cx + r * 0.65, cy - r * 0.65), wht, 2.5)
+    ui.drawCircleFilled(vec2(cx - r * 0.62, cy + r * 0.62), r * 0.28, wht, 10)
+    ui.drawCircleFilled(vec2(cx + r * 0.62, cy - r * 0.62), r * 0.28, wht, 10)
+    if bgCol then ui.drawCircleFilled(vec2(cx + r * 0.74, cy - r * 0.74), r * 0.15, bgCol, 8) end
+  end
+end
+
 function UTIL.getPalette(skin)
   local sp = skin and skin.palette
   if sp then return sp end
@@ -1373,61 +1434,6 @@ SKINS.se_k800i = {
       { kind = "contacts", app = nil }, { kind = "calendar", app = nil }, { kind = "music",    app = nil }
     }
 
-    local function drawSeVectorIcon(kind, cx, cy, r, sel)
-      local wht = pal.lcdInk
-      local cyn = rgbm(0.22, 0.78, 0.98, 1.00)
-      local amb = rgbm(0.98, 0.68, 0.18, 1.00)
-      local grn = rgbm(0.28, 0.88, 0.46, 1.00)
-      local red = rgbm(0.94, 0.30, 0.36, 1.00)
-      if kind == "phone" then
-        ui.drawRectFilled(vec2(cx - r * 0.85, cy - r * 0.42), vec2(cx + r * 0.85, cy - r * 0.08), grn, 3)
-        ui.drawRectFilled(vec2(cx - r * 0.85, cy - r * 0.25), vec2(cx - r * 0.38, cy + r * 0.38), grn, 2)
-        ui.drawRectFilled(vec2(cx + r * 0.38, cy - r * 0.25), vec2(cx + r * 0.85, cy + r * 0.38), grn, 2)
-      elseif kind == "web" then
-        ui.drawCircleFilled(vec2(cx, cy), r * 0.85, rgbm(0.10, 0.42, 0.78, 1.00), 16)
-        ui.drawCircle(vec2(cx, cy), r * 0.85, cyn, 16, 1.3)
-        ui.drawLine(vec2(cx - r * 0.85, cy), vec2(cx + r * 0.85, cy), wht, 1.1)
-        ui.drawLine(vec2(cx, cy - r * 0.85), vec2(cx, cy + r * 0.85), wht, 1.1)
-      elseif kind == "games" then
-        ui.drawRectFilled(vec2(cx - r * 0.9, cy - r * 0.45), vec2(cx + r * 0.9, cy + r * 0.35), rgbm(0.46, 0.26, 0.78, 1.00), 3)
-        ui.drawCircleFilled(vec2(cx - r * 0.65, cy + r * 0.35), r * 0.36, rgbm(0.46, 0.26, 0.78, 1.00), 10)
-        ui.drawCircleFilled(vec2(cx + r * 0.65, cy + r * 0.35), r * 0.36, rgbm(0.46, 0.26, 0.78, 1.00), 10)
-        ui.drawLine(vec2(cx - r * 0.65, cy - r * 0.05), vec2(cx - r * 0.35, cy - r * 0.05), wht, 1.3)
-        ui.drawLine(vec2(cx - r * 0.50, cy - r * 0.20), vec2(cx - r * 0.50, cy + r * 0.10), wht, 1.3)
-        ui.drawCircleFilled(vec2(cx + r * 0.42, cy - r * 0.12), r * 0.12, amb, 8)
-        ui.drawCircleFilled(vec2(cx + r * 0.62, cy + r * 0.04), r * 0.12, grn, 8)
-      elseif kind == "camera" then
-        ui.drawRectFilled(vec2(cx - r * 0.35, cy - r * 0.75), vec2(cx + r * 0.35, cy - r * 0.45), wht, 1)
-        ui.drawRectFilled(vec2(cx - r * 0.92, cy - r * 0.48), vec2(cx + r * 0.92, cy + r * 0.58), rgbm(0.28, 0.32, 0.40, 1.00), 2)
-        ui.drawRect(vec2(cx - r * 0.92, cy - r * 0.48), vec2(cx + r * 0.92, cy + r * 0.58), wht, 2, 1.1)
-        ui.drawCircleFilled(vec2(cx, cy + r * 0.06), r * 0.42, rgbm(0.08, 0.14, 0.24, 1.00), 14)
-        ui.drawCircle(vec2(cx, cy + r * 0.06), r * 0.42, cyn, 14, 1.2)
-      elseif kind == "sms" then
-        ui.drawRectFilled(vec2(cx - r * 0.90, cy - r * 0.58), vec2(cx + r * 0.90, cy + r * 0.58), wht, 1.5)
-        ui.drawLine(vec2(cx - r * 0.88, cy - r * 0.55), vec2(cx, cy + r * 0.12), amb, 1.5)
-        ui.drawLine(vec2(cx + r * 0.88, cy - r * 0.55), vec2(cx, cy + r * 0.12), amb, 1.5)
-      elseif kind == "music" then
-        ui.drawRectFilled(vec2(cx - r * 0.32, cy - r * 0.75), vec2(cx + r * 0.65, cy - r * 0.50), amb, 0)
-        ui.drawLine(vec2(cx - r * 0.30, cy - r * 0.60), vec2(cx - r * 0.30, cy + r * 0.52), wht, 1.5)
-        ui.drawLine(vec2(cx + r * 0.62, cy - r * 0.68), vec2(cx + r * 0.62, cy + r * 0.42), wht, 1.5)
-        ui.drawCircleFilled(vec2(cx - r * 0.48, cy + r * 0.54), r * 0.24, amb, 10)
-        ui.drawCircleFilled(vec2(cx + r * 0.44, cy + r * 0.44), r * 0.24, amb, 10)
-      elseif kind == "contacts" then
-        ui.drawRectFilled(vec2(cx - r * 0.85, cy - r * 0.68), vec2(cx - r * 0.15, cy - r * 0.42), amb, 1)
-        ui.drawRectFilled(vec2(cx - r * 0.85, cy - r * 0.46), vec2(cx + r * 0.85, cy + r * 0.64), rgbm(0.92, 0.72, 0.24, 1.00), 2)
-      elseif kind == "calendar" then
-        ui.drawRectFilled(vec2(cx - r * 0.78, cy - r * 0.62), vec2(cx + r * 0.78, cy + r * 0.68), wht, 1.5)
-        ui.drawRectFilled(vec2(cx - r * 0.78, cy - r * 0.62), vec2(cx + r * 0.78, cy - r * 0.24), red, 1)
-        ui.drawLine(vec2(cx - r * 0.40, cy - r * 0.78), vec2(cx - r * 0.40, cy - r * 0.48), cyn, 1.5)
-        ui.drawLine(vec2(cx + r * 0.40, cy - r * 0.78), vec2(cx + r * 0.40, cy - r * 0.48), cyn, 1.5)
-      else
-        ui.drawLine(vec2(cx - r * 0.65, cy + r * 0.65), vec2(cx + r * 0.65, cy - r * 0.65), wht, 2.6)
-        ui.drawCircleFilled(vec2(cx - r * 0.62, cy + r * 0.62), r * 0.30, wht, 10)
-        ui.drawCircleFilled(vec2(cx + r * 0.62, cy - r * 0.62), r * 0.30, wht, 10)
-        ui.drawCircleFilled(vec2(cx + r * 0.74, cy - r * 0.74), r * 0.16, bgCol, 8)
-      end
-    end
-
     for idx, t in ipairs(tiles) do
       local c = (idx - 1) % 3
       local r = math.floor((idx - 1) / 3)
@@ -1442,7 +1448,8 @@ SKINS.se_k800i = {
         ui.drawRect(vec2(tx, ty), vec2(tx + cw, ty + ch), rgbm(0.55, 0.86, 1.00, 0.85), UTIL.sc(5), 1.3)
       end
       local baseR = math.min(cw, ch) * 0.28
-      drawSeVectorIcon(t.kind, tx + cw * 0.5, ty + ch * 0.5, sel and (baseR * 1.40) or baseR, sel)
+      UTIL.drawAppGlyph(t.kind, tx + cw * 0.5, ty + ch * 0.5, sel and (baseR * 1.40) or baseR, bgCol)
+      
       if clk then
         if t.app then SKELETON.dispatch("SOFTKEY_L") else UTIL.playChirp() end
       end
@@ -1856,54 +1863,6 @@ SKINS.moto_razr_v3 = {
         { kind = "contacts", app = nil }, { kind = "music",    app = nil }, { kind = "bt",       app = nil }
       }
 
-      local function drawMotoIcon(kind, cx, cy, r)
-        local wht = pal.lcdInk
-        local cyn = rgbm(0.18, 0.84, 1.00, 1.00)
-        local amb = rgbm(0.98, 0.72, 0.20, 1.00)
-        local grn = rgbm(0.26, 0.90, 0.44, 1.00)
-        if kind == "phone" then
-          ui.drawRectFilled(vec2(cx - r * 0.82, cy - r * 0.40), vec2(cx + r * 0.82, cy - r * 0.08), grn, 3)
-          ui.drawRectFilled(vec2(cx - r * 0.82, cy - r * 0.22), vec2(cx - r * 0.36, cy + r * 0.36), grn, 2)
-          ui.drawRectFilled(vec2(cx + r * 0.36, cy - r * 0.22), vec2(cx + r * 0.82, cy + r * 0.36), grn, 2)
-        elseif kind == "sms" then
-          ui.drawRectFilled(vec2(cx - r * 0.88, cy - r * 0.55), vec2(cx + r * 0.88, cy + r * 0.55), wht, 1.5)
-          ui.drawLine(vec2(cx - r * 0.85, cy - r * 0.52), vec2(cx, cy + r * 0.12), amb, 1.5)
-          ui.drawLine(vec2(cx + r * 0.85, cy - r * 0.52), vec2(cx, cy + r * 0.12), amb, 1.5)
-        elseif kind == "web" then
-          ui.drawCircleFilled(vec2(cx, cy), r * 0.82, rgbm(0.10, 0.48, 0.88, 1.00), 16)
-          ui.drawCircle(vec2(cx, cy), r * 0.82, cyn, 16, 1.3)
-          ui.drawLine(vec2(cx - r * 0.82, cy), vec2(cx + r * 0.82, cy), wht, 1.1)
-          ui.drawLine(vec2(cx, cy - r * 0.82), vec2(cx, cy + r * 0.82), wht, 1.1)
-        elseif kind == "settings" then
-          ui.drawLine(vec2(cx - r * 0.62, cy + r * 0.62), vec2(cx + r * 0.62, cy - r * 0.62), wht, 2.5)
-          ui.drawCircleFilled(vec2(cx - r * 0.58, cy + r * 0.58), r * 0.28, wht, 10)
-          ui.drawCircleFilled(vec2(cx + r * 0.58, cy - r * 0.58), r * 0.28, wht, 10)
-        elseif kind == "games" then
-          ui.drawRectFilled(vec2(cx - r * 0.86, cy - r * 0.42), vec2(cx + r * 0.86, cy + r * 0.32), rgbm(0.56, 0.30, 0.88, 1.00), 3)
-          ui.drawCircleFilled(vec2(cx - r * 0.60, cy + r * 0.32), r * 0.34, rgbm(0.56, 0.30, 0.88, 1.00), 10)
-          ui.drawCircleFilled(vec2(cx + r * 0.60, cy + r * 0.32), r * 0.34, rgbm(0.56, 0.30, 0.88, 1.00), 10)
-          ui.drawCircleFilled(vec2(cx + r * 0.42, cy - r * 0.08), r * 0.12, amb, 8)
-        elseif kind == "camera" then
-          ui.drawRectFilled(vec2(cx - r * 0.88, cy - r * 0.45), vec2(cx + r * 0.88, cy + r * 0.55), rgbm(0.42, 0.46, 0.54, 1.00), 2)
-          ui.drawCircle(vec2(cx, cy + r * 0.05), r * 0.38, cyn, 14, 1.3)
-        elseif kind == "contacts" then
-          ui.drawRectFilled(vec2(cx - r * 0.78, cy - r * 0.62), vec2(cx - r * 0.12, cy - r * 0.38), amb, 1)
-          ui.drawRectFilled(vec2(cx - r * 0.78, cy - r * 0.42), vec2(cx + r * 0.78, cy + r * 0.62), rgbm(0.94, 0.74, 0.26, 1.00), 2)
-        elseif kind == "music" then
-          ui.drawRectFilled(vec2(cx - r * 0.30, cy - r * 0.72), vec2(cx + r * 0.62, cy - r * 0.48), amb, 0)
-          ui.drawLine(vec2(cx - r * 0.28, cy - r * 0.58), vec2(cx - r * 0.28, cy + r * 0.50), wht, 1.4)
-          ui.drawLine(vec2(cx + r * 0.60, cy - r * 0.65), vec2(cx + r * 0.60, cy + r * 0.40), wht, 1.4)
-          ui.drawCircleFilled(vec2(cx - r * 0.44, cy + r * 0.52), r * 0.22, amb, 10)
-          ui.drawCircleFilled(vec2(cx + r * 0.42, cy + r * 0.42), r * 0.22, amb, 10)
-        else
-          ui.drawLine(vec2(cx, cy - r * 0.75), vec2(cx, cy + r * 0.75), cyn, 1.5)
-          ui.drawLine(vec2(cx, cy - r * 0.75), vec2(cx + r * 0.45, cy - r * 0.35), cyn, 1.4)
-          ui.drawLine(vec2(cx + r * 0.45, cy - r * 0.35), vec2(cx - r * 0.40, cy + r * 0.35), cyn, 1.4)
-          ui.drawLine(vec2(cx, cy + r * 0.75), vec2(cx + r * 0.45, cy + r * 0.35), cyn, 1.4)
-          ui.drawLine(vec2(cx + r * 0.45, cy + r * 0.35), vec2(cx - r * 0.40, cy - r * 0.35), cyn, 1.4)
-        end
-      end
-
       for idx, t in ipairs(tiles) do
         local c = (idx - 1) % 3
         local r = math.floor((idx - 1) / 3)
@@ -1917,7 +1876,7 @@ SKINS.moto_razr_v3 = {
           ui.drawRect(vec2(tx, ty), vec2(tx + cw, ty + ch), pal.accent, UTIL.sc(5), 1.3)
         end
         local baseR = math.min(cw, ch) * 0.30
-        drawMotoIcon(t.kind, tx + cw * 0.5, ty + ch * 0.5, sel and (baseR * 1.28) or baseR)
+        UTIL.drawAppGlyph(t.kind, tx + cw * 0.5, ty + ch * 0.5, sel and (baseR * 1.28) or baseR, pal.lcdBg)
         if clk then
           if t.app then SKELETON.dispatch("SOFTKEY_L") else UTIL.playChirp() end
         end
