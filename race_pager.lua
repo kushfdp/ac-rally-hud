@@ -2036,7 +2036,11 @@ local LCD3320 = {
   }
 }
 
-for i = 1, 84 * 48 do LCD3320.buf[i] = 0 end
+LCD3320.prev = {}
+for i = 1, 84 * 48 do
+  LCD3320.buf[i] = 0
+  LCD3320.prev[i] = 0
+end
 
 function LCD3320.clear(v)
   local val = v or 0
@@ -2249,16 +2253,36 @@ function LCD3320.composeSubmenu()
 end
 
 function LCD3320.render(gx, gy, px, ink)
+  local ghostCol = rgbm(ink.r, ink.g, ink.b, 0.20)
+  local bleedCol = rgbm(ink.r, ink.g, ink.b, 0.34)
+  local pad = px * 0.08
+  local shdOff = UTIL.sc(1.1)
+
   for y = 0, 47 do
     local rowOff = y * 84 + 1
     local py = gy + y * px
     local x = 0
     while x < 84 do
-      if LCD3320.buf[rowOff + x] == 1 then
+      local idx = rowOff + x
+      local cur = LCD3320.buf[idx]
+      local prv = LCD3320.prev[idx]
+      if cur == 1 then
         local s = x
-        while x < 84 and LCD3320.buf[rowOff + x] == 1 do x = x + 1 end
-        ui.drawRectFilled(vec2(gx + s * px, py), vec2(gx + x * px, py + px), ink, 0)
+        while x < 84 and LCD3320.buf[rowOff + x] == 1 do
+          LCD3320.prev[rowOff + x] = 1
+          x = x + 1
+        end
+        local x1, x2 = gx + s * px, gx + x * px
+        ui.drawRectFilled(vec2(x1 + shdOff, py + shdOff), vec2(x2 + shdOff, py + px + shdOff), ghostCol, UTIL.sc(0.6))
+        ui.drawRectFilled(vec2(x1 - pad, py - pad), vec2(x2 + pad, py + px + pad), bleedCol, UTIL.sc(0.8))
+        ui.drawRectFilled(vec2(x1 + pad, py + pad), vec2(x2 - pad, py + px - pad), ink, UTIL.sc(0.4))
       else
+        if prv > 0.04 then
+          ui.drawRectFilled(vec2(gx + x * px + pad, py + pad), vec2(gx + (x + 1) * px - pad, py + px - pad), rgbm(ink.r, ink.g, ink.b, prv * 0.24), UTIL.sc(0.4))
+          LCD3320.prev[idx] = prv * 0.78
+        else
+          LCD3320.prev[idx] = 0
+        end
         x = x + 1
       end
     end
