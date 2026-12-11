@@ -326,46 +326,36 @@ function BOOT.drawOem(lcdX, lcdY, lcdW, lcdH, pal, p)
   if p < 0.12 then return end
 
   if p < 0.62 then
-    local frames = {
-      {
-        "......##......", "....######....", "..##..##..##..", "##############",
-        "..##..##..##..", "....######....", "......##......"
-      },
-      {
-        "......##......", "....######....", "..###.##.###..", "##############",
-        "..###.##.###..", "....######....", "......##......"
-      },
-      {
-        "......##......", "....######....", "..####..####..", "##############",
-        "..####..####..", "....######....", "......##......"
-      },
-      {
-        "......##......", "....######....", "..##..##..##..", "##############",
-        "..##..##..##..", "....######....", "......##......"
-      },
-      {
-        "......##......", "....######....", "..#..####..#..", "##############",
-        "..#..####..#..", "....######....", "......##......"
-      },
-      {
-        "......##......", "....######....", "..#...##...#..", "##############",
-        "..#...##...#..", "....######....", "......##......"
-      }
+    local t = math.min(1.0, (p - 0.12) / 0.42)
+    local ease = 1.0 - (1.0 - t) * (1.0 - t)
+    local px = math.max(2, math.floor(UTIL.sc(2.3)))
+    local carX = lcdX + UTIL.sc(8) + ((midX - 10 * px) - (lcdX + UTIL.sc(8))) * ease
+    local carY = lcdY + UTIL.sc(30) + ((t < 0.95) and (math.floor(p * 40) % 2) or 0)
+    local art = {
+      ".......#............", "......###...........", ".....#####.....####.",
+      "....#######..######.", "...################.", "..########..#######.",
+      ".###################", "###..##########..###", "...##..........##..."
     }
-    local fIdx = (math.floor(((p - 0.12) / 0.50) * 18) % 6) + 1
-    local grid = frames[fIdx]
-    local px = math.max(2, math.floor(UTIL.sc(3.2)))
-    local gx = midX - 7 * px
-    local gy = lcdY + UTIL.sc(20)
-    for r, row in ipairs(grid) do
-      for c = 1, 14 do
+    for r, row in ipairs(art) do
+      for c = 1, 20 do
         if string.sub(row, c, c) == "#" then
-          ui.drawRectFilled(vec2(gx + (c - 1) * px, gy + (r - 1) * px), vec2(gx + c * px, gy + r * px), ink, 0)
+          ui.drawRectFilled(vec2(carX + (c - 1) * px, carY + (r - 1) * px), vec2(carX + c * px, carY + r * px), ink, 0)
         end
       end
     end
-    local bootM = UTIL.measure("INITIALIZING...", 9)
-    UTIL.drawTxt(vec2(midX - bootM.x * 0.5, gy + 7 * px + UTIL.sc(8)), "INITIALIZING...", ink, 9)
+    for d = 1, 3 do
+      local dx = carX - d * px * 2.5 - (math.floor(p * 30 + d) % 3) * px
+      if dx > lcdX + UTIL.sc(8) then
+        ui.drawRectFilled(vec2(dx, carY + 7 * px), vec2(dx + px, carY + 8 * px), ink, 0)
+      end
+    end
+    local roadY = carY + 9 * px + 1
+    for rx = 0, 14 do
+      if (rx + math.floor(p * 26)) % 2 == 0 then
+        local segX = lcdX + UTIL.sc(10) + rx * UTIL.sc(9.5)
+        ui.drawRectFilled(vec2(segX, roadY), vec2(segX + UTIL.sc(6), roadY + px), ink, 0)
+      end
+    end
   else
     local bM = UTIL.measure("DBWorks", 14)
     local boxW = bM.x + UTIL.sc(14)
