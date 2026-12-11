@@ -7,7 +7,7 @@
 local CFG = {
   BRAND         = "DBWorks",
   MODEL         = "DW-2001",
-  VERSION       = "v0.2.2-themes",
+  VERSION       = "v0.2.5-coherence",
   MIN_SCALE     = 0.65,
   MAX_SCALE     = 1.75,
 
