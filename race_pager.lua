@@ -1496,9 +1496,24 @@ SKINS.nokia_3320 = {
           lLbl = "MockRX"
           local cur = threadMap[STATE.smsThread]
           local msgs = cur and cur.msgs or {}
-          local msg = msgs[STATE.subIdx] or msgs[1] or { from = STATE.smsThread, time = "--:--", msg = "EMPTY" }
-          UTIL.drawTxt(vec2(cxL, listY), string.format("%s [%d/%d]", msg.from, STATE.subIdx, #msgs), ink, 10)
-          UTIL.drawTxt(vec2(cxL, listY + UTIL.sc(13)), UTIL.fitText(msg.msg, cw, 10), ink, 10)
+          local vis = math.min(#msgs, 3)
+          local startI = (STATE.subIdx > vis) and (STATE.subIdx - vis + 1) or 1
+          local rowH = listH / math.max(1, vis)
+          for k = 0, vis - 1 do
+            local idx = startI + k
+            local m = msgs[idx]
+            local ry = listY + k * rowH
+            local hov, clk = UTIL.zoneHit(cxL, ry, cw, rowH)
+            if hov then STATE.subIdx = idx end
+            local sel = (STATE.subIdx == idx)
+            if sel then ui.drawRectFilled(vec2(cxL, ry), vec2(cxR, ry + rowH - 2), ink, 0) end
+            UTIL.drawTxt(vec2(cxL + 2, ry + 1), m.time .. " " .. m.from, sel and bgCol or ink, 9)
+            UTIL.drawTxt(vec2(cxL + 2, ry + UTIL.sc(11)), UTIL.fitText(m.msg, cw - 4, 10), sel and bgCol or ink, 10)
+            if not sel and k < vis - 1 then
+              ui.drawLine(vec2(cxL, ry + rowH - 1), vec2(cxR, ry + rowH - 1), ink, 1.0)
+            end
+            if clk then SKELETON.dispatch("SOFTKEY_L") end
+          end
         end
       elseif STATE.screen == "GAMES" then
         lLbl = "Play"
@@ -2131,10 +2146,22 @@ SKINS.se_k800i = {
           lLbl = "MockRX"
           local cur = threadMap[STATE.smsThread]
           local msgs = cur and cur.msgs or {}
-          local msg = msgs[STATE.subIdx] or msgs[1] or { from = STATE.smsThread, time = "--:--", msg = "EMPTY" }
-          ui.drawRectFilled(vec2(ix, listY), vec2(ix + iw, listY + UTIL.sc(52)), rgbm(0.08, 0.20, 0.38, 0.85), UTIL.sc(4))
-          UTIL.drawTxt(vec2(ix + 5, listY + 3), string.format("%s [%d/%d] %s", msg.from, STATE.subIdx, #msgs, msg.time), pal.accent, 10)
-          UTIL.drawTxt(vec2(ix + 5, listY + UTIL.sc(18)), UTIL.fitText(msg.msg, iw - 10, 11), pal.lcdInk, 11)
+          local vis = math.min(#msgs, 3)
+          local startI = (STATE.subIdx > vis) and (STATE.subIdx - vis + 1) or 1
+          local cardH = UTIL.sc(31)
+          for k = 0, vis - 1 do
+            local idx = startI + k
+            local m = msgs[idx]
+            local ry = listY + k * (cardH + UTIL.sc(3))
+            local hov, clk = UTIL.zoneHit(ix, ry, iw, cardH)
+            if hov then STATE.subIdx = idx end
+            local sel = (STATE.subIdx == idx)
+            ui.drawRectFilled(vec2(ix, ry), vec2(ix + iw, ry + cardH), sel and rgbm(0.14, 0.44, 0.78, 0.85) or rgbm(0.06, 0.16, 0.32, 0.80), UTIL.sc(3))
+            if sel then ui.drawRect(vec2(ix, ry), vec2(ix + iw, ry + cardH), pal.accent, UTIL.sc(3), 1.0) end
+            UTIL.drawTxt(vec2(ix + 4, ry + 2), string.format("%s  %s", m.time, m.from), pal.accent, 9)
+            UTIL.drawTxt(vec2(ix + 4, ry + UTIL.sc(14)), UTIL.fitText(m.msg, iw - 8, 10), pal.lcdInk, 10)
+            if clk then SKELETON.dispatch("SOFTKEY_L") end
+          end
         end
       elseif STATE.screen == "GAMES" then
         lLbl = "Start"
@@ -2571,10 +2598,30 @@ local function razrDrawScreen(lcdX, lcdY, lcdW, lcdH, pal)
       else
         local cur = threadMap[STATE.smsThread]
         local msgs = cur and cur.msgs or {}
-        local msg = msgs[STATE.subIdx] or msgs[1] or { from = STATE.smsThread, time = "--:--", msg = "EMPTY" }
-        ui.drawRectFilled(vec2(ix, listY), vec2(iw + ix - UTIL.sc(6), listY + UTIL.sc(44)), rgbm(0.03, 0.10, 0.24, 0.82), UTIL.sc(4))
-        UTIL.drawTxt(vec2(ix + 4, listY + 2), string.format("%s [%d/%d]", msg.from, STATE.subIdx, #msgs), pal.accent, 10)
-        UTIL.drawTxt(vec2(ix + 4, listY + UTIL.sc(15)), UTIL.fitText(msg.msg, iw - UTIL.sc(14), 10), pal.lcdInk, 10)
+        local vis = math.min(#msgs, 3)
+        local startI = (STATE.subIdx > vis) and (STATE.subIdx - vis + 1) or 1
+        local bubW = iw - UTIL.sc(12)
+        local bubH = UTIL.sc(26)
+        local thumbH = math.max(UTIL.sc(10), listH / math.max(1, #msgs))
+        local thumbY = listY + ((STATE.subIdx - 1) / math.max(1, #msgs - 1)) * (listH - thumbH)
+        ui.drawRectFilled(vec2(sbX, thumbY), vec2(sbX + UTIL.sc(3), thumbY + thumbH), pal.accent, 1)
+
+        for k = 0, vis - 1 do
+          local idx = startI + k
+          local m = msgs[idx]
+          local ry = listY + k * (bubH + UTIL.sc(3))
+          local isOut = string.find(m.msg or "", "COPY THAT") ~= nil
+          local bx = isOut and (ix + UTIL.sc(5)) or ix
+          local hov, clk = UTIL.zoneHit(bx, ry, bubW, bubH)
+          if hov then STATE.subIdx = idx end
+          local sel = (STATE.subIdx == idx)
+          local fillCol = sel and pal.accent or (isOut and rgbm(0.08, 0.30, 0.58, 0.88) or rgbm(0.03, 0.12, 0.28, 0.88))
+          local txtCol = sel and rgbm(0.02, 0.06, 0.14, 1) or pal.lcdInk
+          ui.drawRectFilled(vec2(bx, ry), vec2(bx + bubW, ry + bubH), fillCol, UTIL.sc(5))
+          UTIL.drawTxt(vec2(bx + 4, ry + 1.5), m.time .. (isOut and " [SENT]" or ""), sel and txtCol or pal.accent, 9)
+          UTIL.drawTxt(vec2(bx + 4, ry + UTIL.sc(12)), UTIL.fitText(m.msg, bubW - 8, 10), txtCol, 10)
+          if clk then SKELETON.dispatch("SOFTKEY_L") end
+        end
       end
     elseif STATE.screen == "GAMES" then
       ui.drawRectFilled(vec2(ix, listY), vec2(iw + ix - UTIL.sc(6), listY + UTIL.sc(24)), pal.accent, UTIL.sc(4))
