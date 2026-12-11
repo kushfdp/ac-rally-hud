@@ -281,7 +281,7 @@ local BOOT = {}
 
 function BOOT.trigger(skinId)
   local id = skinId or STORE.skinId
-  STATE.bootDur = (id == "nokia_3320") and 3.4 or 2.4
+  STATE.bootDur = (id == "nokia_3320") and 3.4 or ((id == "legacy_stock") and 2.8 or 2.4)
   STATE.bootTimer = STATE.bootDur
   STATE.screen = "IDLE"
   STATE.smsThread = nil
@@ -310,7 +310,7 @@ function BOOT.drawNokiaHands(ix, iy, iw, ih, p, ink)
 end
 
 function BOOT.drawOem(lcdX, lcdY, lcdW, lcdH, pal, p)
-  local lit = (p >= 0.14)
+  local lit = (p >= 0.12)
   local bgCol = lit and pal.lcdBg or rgbm(0.54, 0.56, 0.47, 0.99)
   local glowCol = lit and rgbm(0.95, 0.72, 0.24, 1.00) or rgbm(0.58, 0.60, 0.51, 1.00)
   local shdCol = lit and rgbm(0.32, 0.22, 0.06, 0.85) or rgbm(0.36, 0.38, 0.31, 0.65)
@@ -323,32 +323,69 @@ function BOOT.drawOem(lcdX, lcdY, lcdW, lcdH, pal, p)
   ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + shdW), shdCol, 0)
   ui.drawRectFilled(vec2(lcdX, lcdY + shdW), vec2(lcdX + shdW, lcdY + lcdH), shdCol, 0)
   ui.drawRect(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), ink, 0, 1.0)
+  if p < 0.12 then return end
 
-  if p < 0.14 then return end
+  if p < 0.62 then
+    local frames = {
+      {
+        "......##......", "....######....", "..##..##..##..", "##############",
+        "..##..##..##..", "....######....", "......##......"
+      },
+      {
+        "......##......", "....######....", "..###.##.###..", "##############",
+        "..###.##.###..", "....######....", "......##......"
+      },
+      {
+        "......##......", "....######....", "..####..####..", "##############",
+        "..####..####..", "....######....", "......##......"
+      },
+      {
+        "......##......", "....######....", "..##..##..##..", "##############",
+        "..##..##..##..", "....######....", "......##......"
+      },
+      {
+        "......##......", "....######....", "..#..####..#..", "##############",
+        "..#..####..#..", "....######....", "......##......"
+      },
+      {
+        "......##......", "....######....", "..#...##...#..", "##############",
+        "..#...##...#..", "....######....", "......##......"
+      }
+    }
+    local fIdx = (math.floor(((p - 0.12) / 0.50) * 18) % 6) + 1
+    local grid = frames[fIdx]
+    local px = math.max(2, math.floor(UTIL.sc(3.2)))
+    local gx = midX - 7 * px
+    local gy = lcdY + UTIL.sc(20)
+    for r, row in ipairs(grid) do
+      for c = 1, 14 do
+        if string.sub(row, c, c) == "#" then
+          ui.drawRectFilled(vec2(gx + (c - 1) * px, gy + (r - 1) * px), vec2(gx + c * px, gy + r * px), ink, 0)
+        end
+      end
+    end
+    local bootM = UTIL.measure("INITIALIZING...", 9)
+    UTIL.drawTxt(vec2(midX - bootM.x * 0.5, gy + 7 * px + UTIL.sc(8)), "INITIALIZING...", ink, 9)
+  else
+    local bM = UTIL.measure("DBWorks", 14)
+    local boxW = bM.x + UTIL.sc(14)
+    local boxY = lcdY + UTIL.sc(16)
+    ui.drawRectFilled(vec2(midX - boxW * 0.5, boxY), vec2(midX + boxW * 0.5, boxY + UTIL.sc(19)), ink, 0)
+    UTIL.drawTxt(vec2(midX - bM.x * 0.5, boxY + UTIL.sc(2)), "DBWorks", glowCol, 14)
+    local sM = UTIL.measure("DW-2001 // READY", 10)
+    UTIL.drawTxt(vec2(midX - sM.x * 0.5, boxY + UTIL.sc(26)), "DW-2001 // READY", ink, 10)
 
-  local bM = UTIL.measure("DBWorks", 14)
-  local boxW = bM.x + UTIL.sc(14)
-  local boxY = lcdY + UTIL.sc(12)
-  ui.drawRectFilled(vec2(midX - boxW * 0.5, boxY), vec2(midX + boxW * 0.5, boxY + UTIL.sc(18)), ink, 0)
-  UTIL.drawTxt(vec2(midX - bM.x * 0.5, boxY + UTIL.sc(2)), "DBWorks", glowCol, 14)
-
-  local subM = UTIL.measure("MOBILE // DW-2001", 9)
-  UTIL.drawTxt(vec2(midX - subM.x * 0.5, boxY + UTIL.sc(21)), "MOBILE // DW-2001", ink, 9)
-
-  local barX, barW = lcdX + UTIL.sc(16), lcdW - UTIL.sc(32)
-  local barY, barH = lcdY + UTIL.sc(48), UTIL.sc(9)
-  ui.drawRect(vec2(barX, barY), vec2(barX + barW, barY + barH), ink, 0, 1.1)
-  local segs = 10
-  local filled = math.min(segs, math.floor(((p - 0.14) / 0.80) * segs) + 1)
-  local segW = (barW - UTIL.sc(4)) / segs
-  for s = 1, filled do
-    local sx = barX + UTIL.sc(2) + (s - 1) * segW
-    ui.drawRectFilled(vec2(sx + 0.5, barY + 2), vec2(sx + segW - 1.0, barY + barH - 2), ink, 0)
+    local wipe = math.min(1.0, (p - 0.62) / 0.24)
+    if wipe < 1.0 then
+      local strips = 8
+      local sh = (lcdH - UTIL.sc(12)) / strips
+      for s = 0, strips - 1 do
+        local sy = lcdY + UTIL.sc(6) + s * sh
+        local cover = sh * (1.0 - wipe)
+        ui.drawRectFilled(vec2(lcdX + UTIL.sc(6), sy), vec2(lcdX + lcdW - UTIL.sc(6), sy + cover), ink, 0)
+      end
+    end
   end
-
-  local st = (p < 0.45) and "CHECKING SIM..." or ((p < 0.78) and "NET SEARCH..." or "SYSTEM READY")
-  local stM = UTIL.measure(st, 10)
-  UTIL.drawTxt(vec2(midX - stM.x * 0.5, barY + UTIL.sc(13)), st, ink, 10)
 end
 
 function BOOT.draw(lcdX, lcdY, lcdW, lcdH, pal)
