@@ -762,7 +762,7 @@ BOOT.NOKIA_FRAMES[23] = {
   [31]="19.20#1.1#1.1#1.15#29.", [32]="84.", [33]="26.1#57."
 }
 
-function BOOT.drawRle84(
+function BOOT.drawRle84(sparseRows, x0, y0, px, ink)
 
   for r, line in pairs(sparseRows) do
     local col = 0
