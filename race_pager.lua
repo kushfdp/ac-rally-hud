@@ -241,6 +241,9 @@ function SKELETON.dispatch(action)
     return
   end
   STATE.nokiaIdleTimer = 0
+  if STORE.skinId == "moto_razr_v3" then
+    STATE.razrElTimer = 3.5
+  end
 
   if action == "TOGGLE_EXPAND" then
     STATE.expanded = not STATE.expanded
@@ -2278,10 +2281,13 @@ local function razrDrawChassis(x0, y0, w, h, pal)
 end
 
 local function razrDrawScreen(lcdX, lcdY, lcdW, lcdH, pal)
-  if not STATE.expanded or (STATE.screen ~= "HOME" and STATE.screen ~= "IDLE") then
+  if not STATE.expanded then
     SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal)
     return
   end
+
+  local _, scrClk = UTIL.zoneHit(lcdX, lcdY, lcdW, lcdH)
+  if scrClk then STATE.razrElTimer = 3.5 end
 
   local bands = 8
   local bh = lcdH / bands
@@ -2313,6 +2319,12 @@ local function razrDrawScreen(lcdX, lcdY, lcdW, lcdH, pal)
   ui.drawLine(vec2(lcdX, softY), vec2(lcdX + lcdW, softY), pal.accent, 1.0)
 
   local lLbl = (STATE.screen == "IDLE") and "Contacts" or "Select"
+  if STATE.screen == "PHONE" then lLbl = (STATE.callState == "IDLE") and "Call" or "End"
+  elseif STATE.screen == "SMS" then lLbl = "MockRX"
+  elseif STATE.screen == "OPTIONS" then lLbl = "Change"
+  elseif STATE.screen == "GAMES" then lLbl = "Start" end
+  local rLbl = (STATE.screen == "IDLE") and "Messages" or "Back"
+
   local lHov, lClk = UTIL.zoneHit(lcdX, softY, UTIL.sc(58), softH)
   UTIL.drawTxt(vec2(lcdX + UTIL.sc(4), softY + 1.5), lLbl, lHov and pal.accent or pal.lcdInk, 10)
   if lClk then
@@ -2326,12 +2338,13 @@ local function razrDrawScreen(lcdX, lcdY, lcdW, lcdH, pal)
   end
   if mClk then SKELETON.dispatch("HOME") end
 
-  local rLbl = (STATE.screen == "IDLE") and "Music" or "Back"
   local rM = UTIL.measure(rLbl, 10)
   local rHov, rClk = UTIL.zoneHit(lcdX + lcdW - UTIL.sc(58), softY, UTIL.sc(58), softH)
   UTIL.drawTxt(vec2(lcdX + lcdW - rM.x - UTIL.sc(4), softY + 1.5), rLbl, rHov and pal.accent or pal.lcdInk, 10)
   if rClk then
-    if STATE.screen == "IDLE" then SKELETON.dispatch("HOME") else STATE.screen = "IDLE"; UTIL.playChirp() end
+    if STATE.screen == "IDLE" then STATE.screen = "SMS"; STATE.subIdx = 1; UTIL.playChirp()
+    elseif STATE.screen == "HOME" then STATE.screen = "IDLE"; UTIL.playChirp()
+    else SKELETON.dispatch("SOFTKEY_R") end
   end
 
   if STATE.screen == "IDLE" then
@@ -2341,10 +2354,13 @@ local function razrDrawScreen(lcdX, lcdY, lcdW, lcdH, pal)
     UTIL.drawTxt(vec2(ix + (iw - tM.x) * 0.5, iy + ih * 0.42), "9:16 pm", pal.lcdInk, 15)
     local dM = UTIL.measure("11-Dec-26", 11)
     UTIL.drawTxt(vec2(ix + (iw - dM.x) * 0.5, iy + ih * 0.42 + tM.y + UTIL.sc(2)), "11-Dec-26", pal.lcdInkDim, 11)
-  else
+  elseif STATE.screen == "HOME" then
+    local hdrY, hdrH = iy + UTIL.sc(11), UTIL.sc(15)
+    ui.drawRectFilled(vec2(lcdX, hdrY), vec2(lcdX + lcdW, hdrY + hdrH), rgbm(0.02, 0.08, 0.22, 0.78), 0)
     local activeApp = CFG.MENU_APPS[STATE.menuIdx] or CFG.MENU_APPS[1]
-    local tM = UTIL.measure(activeApp.label, 12)
-    UTIL.drawTxt(vec2(ix + (iw - tM.x) * 0.5, iy + UTIL.sc(11)), activeApp.label, pal.accent, 12)
+    local hdrTxt = "Menu: " .. activeApp.label
+    local tM = UTIL.measure(hdrTxt, 11)
+    UTIL.drawTxt(vec2(ix + (iw - tM.x) * 0.5, hdrY + 1), hdrTxt, pal.lcdInk, 11)
 
     local gridY = iy + UTIL.sc(26)
     local gridH = ih - UTIL.sc(26) - softH
@@ -2373,6 +2389,55 @@ local function razrDrawScreen(lcdX, lcdY, lcdW, lcdH, pal)
       if clk then
         if t.app then SKELETON.dispatch("SOFTKEY_L") else UTIL.playChirp() end
       end
+    end
+  else
+    local hdrY, hdrH = iy + UTIL.sc(11), UTIL.sc(15)
+    ui.drawRectFilled(vec2(lcdX, hdrY), vec2(lcdX + lcdW, hdrY + hdrH), rgbm(0.02, 0.08, 0.22, 0.78), 0)
+    local subTitles = { PHONE = "Phonebook", SMS = "Messages", OPTIONS = "Settings", GAMES = "Games & Apps" }
+    local st = subTitles[STATE.screen] or STATE.screen
+    local tM = UTIL.measure(st, 11)
+    UTIL.drawTxt(vec2(ix + (iw - tM.x) * 0.5, hdrY + 1), st, pal.lcdInk, 11)
+
+    local listY = hdrY + hdrH + UTIL.sc(3)
+    local listH = softY - listY - UTIL.sc(3)
+    local sbX = ix + iw - UTIL.sc(4)
+    ui.drawRectFilled(vec2(sbX, listY), vec2(sbX + UTIL.sc(3), listY + listH), rgbm(0.02, 0.08, 0.20, 0.65), 1)
+
+    if STATE.screen == "PHONE" or STATE.screen == "OPTIONS" then
+      local skinNames = { legacy_stock = "DW-2001", nokia_3320 = "3320", se_k800i = "K800i", moto_razr_v3 = "RAZR V3" }
+      local rows = (STATE.screen == "PHONE") and { "PADDOCK RADIO", "DBWORKS [HOST]", "MARCO_RALLY" }
+        or { "Theme: " .. (skinNames[STORE.skinId] or "RAZR V3"), "Alert: " .. CFG.ALERT_MODES[STORE.alertIdx], "Keypad: " .. CFG.KEYPAD_MODES[STORE.keypadMode or 1], "Reset Scale 1.0x", "Test Ringtone" }
+      local rowH = UTIL.sc(18)
+      local thumbH = math.max(UTIL.sc(10), listH / #rows)
+      local thumbY = listY + ((STATE.subIdx - 1) / math.max(1, #rows - 1)) * (listH - thumbH)
+      ui.drawRectFilled(vec2(sbX, thumbY), vec2(sbX + UTIL.sc(3), thumbY + thumbH), pal.accent, 1)
+
+      for i, lbl in ipairs(rows) do
+        local ry = listY + (i - 1) * rowH
+        local hov, clk = UTIL.zoneHit(ix, ry, iw - UTIL.sc(6), rowH - 1)
+        if hov then
+          STATE.subIdx = i
+          if STATE.screen == "PHONE" then STATE.callTarget = lbl end
+        end
+        local sel = (STATE.subIdx == i)
+        if sel then
+          ui.drawRectFilled(vec2(ix, ry), vec2(iw + ix - UTIL.sc(6), ry + rowH - 2), pal.accent, UTIL.sc(4))
+        end
+        UTIL.drawTxt(vec2(ix + UTIL.sc(4), ry + 1.5), UTIL.fitText(lbl, iw - UTIL.sc(12), 10), sel and rgbm(0.02, 0.06, 0.14, 1) or pal.lcdInk, 10)
+        if clk then SKELETON.dispatch("SOFTKEY_L") end
+      end
+    elseif STATE.screen == "SMS" then
+      local msg = STATE.inbox[STATE.subIdx] or STATE.inbox[1]
+      ui.drawRectFilled(vec2(ix, listY), vec2(iw + ix - UTIL.sc(6), listY + UTIL.sc(46)), rgbm(0.03, 0.10, 0.24, 0.82), UTIL.sc(4))
+      UTIL.drawTxt(vec2(ix + 4, listY + 2), string.format("[%d/%d] %s", STATE.subIdx, #STATE.inbox, msg.from), pal.accent, 10)
+      UTIL.drawTxt(vec2(ix + 4, listY + UTIL.sc(15)), UTIL.fitText(msg.msg, iw - UTIL.sc(14), 10), pal.lcdInk, 10)
+      if STATE.replyTimer > 0 then
+        UTIL.drawTxt(vec2(ix + 4, listY + UTIL.sc(30)), string.format("D-Pad Reply: %.0fs", STATE.replyTimer), pal.lcdInkDim, 10)
+      end
+    elseif STATE.screen == "GAMES" then
+      ui.drawRectFilled(vec2(ix, listY), vec2(iw + ix - UTIL.sc(6), listY + UTIL.sc(24)), pal.accent, UTIL.sc(4))
+      UTIL.drawTxt(vec2(ix + 4, listY + 2), "SNAKE.JAR // J2ME", rgbm(0.02, 0.06, 0.14, 1), 10)
+      UTIL.drawTxt(vec2(ix + 4, listY + UTIL.sc(13)), "READY TO LAUNCH", rgbm(0.02, 0.06, 0.14, 1), 9)
     end
   end
 end
@@ -2434,8 +2499,14 @@ local function razrDrawKeypad(x0, y0, w, keyY, keyH, pal, navOnly)
     if r == 0 then
       ui.drawCircleFilled(vec2(lCx, lCy), UTIL.sc(2.2), elCol, 10)
       ui.drawCircleFilled(vec2(rCx, rCy), UTIL.sc(2.2), elCol, 10)
-      if lClk then SKELETON.dispatch("SOFTKEY_L") end
-      if rClk then SKELETON.dispatch("SOFTKEY_R") end
+      if lClk then
+        if STATE.screen == "IDLE" then STATE.screen = "PHONE"; STATE.subIdx = 1; UTIL.playChirp() else SKELETON.dispatch("SOFTKEY_L") end
+      end
+      if rClk then
+        if STATE.screen == "IDLE" then STATE.screen = "SMS"; STATE.subIdx = 1; UTIL.playChirp()
+        elseif STATE.screen == "HOME" then STATE.screen = "IDLE"; UTIL.playChirp()
+        else SKELETON.dispatch("SOFTKEY_R") end
+      end
     elseif r == 1 then
       ui.drawCircle(vec2(lCx, lCy), UTIL.sc(4.8), elCol, 12, 1.1)
       drawElLine(vec2(lCx - UTIL.sc(4.8), lCy), vec2(lCx + UTIL.sc(4.8), lCy), 1.0)
