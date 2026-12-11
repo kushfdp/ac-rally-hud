@@ -1205,14 +1205,26 @@ SKINS.se_k800i = {
     )
     return true
   end,
-  drawScreen = function(lcdX, lcdY, lcdW, lcdH, pal)
+    drawScreen = function(lcdX, lcdY, lcdW, lcdH, pal)
     if not STATE.expanded or (STATE.screen ~= "HOME" and STATE.screen ~= "IDLE") then
       SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal)
       return
     end
 
+    local shd = rgbm(0.02, 0.06, 0.14, 0.85)
+    local function drawOutlinedTxt(pos, str, col, basePx, forceMain)
+      local f = forceMain and ui.Font.Main or UTIL.pickFont(basePx)
+      if f then ui.pushFont(f) end
+      for _, off in ipairs({ vec2(-1, 0), vec2(1, 0), vec2(0, -1), vec2(0, 1), vec2(1.2, 1.2) }) do
+        ui.setCursor(pos + off)
+        ui.textColored(str, shd)
+      end
+      ui.setCursor(pos)
+      ui.textColored(str, col)
+      if f then ui.popFont() end
+    end
+
     if STATE.screen == "IDLE" then
-      -- Auto-dim backlight after 8s idle; click anywhere on screen or press any key to wake
       STATE.seIdleTimer = (STATE.seIdleTimer or 0) + 0.016
       if STATE.seIdleTimer > 8.0 then STATE.seAsleep = true end
 
@@ -1236,7 +1248,6 @@ SKINS.se_k800i = {
         ui.drawRectFilled(vec2(lcdX, lcdY + b * bh), vec2(lcdX + lcdW, lcdY + (b + 1) * bh + 0.5), col, 0)
       end
 
-      -- Translucent water droplet / bubble accents in upper-left quadrant
       local b1 = vec2(lcdX + lcdW * 0.24, lcdY + lcdH * 0.24)
       ui.drawCircleFilled(b1, UTIL.sc(15), rgbm(0.75, 0.95, 1.00, 0.22), 20)
       ui.drawCircle(b1, UTIL.sc(15), rgbm(0.90, 0.98, 1.00, 0.42), 20, 1.0)
@@ -1248,7 +1259,6 @@ SKINS.se_k800i = {
       local ix, iy = lcdX + pad, lcdY + pad
       local iw, ih = lcdW - pad * 2, lcdH - pad * 2
 
-      -- Top-Left: 5 vertical signal bars over tiny blue base block
       ui.drawRectFilled(vec2(ix, iy + UTIL.sc(10)), vec2(ix + UTIL.sc(16), iy + UTIL.sc(12)), rgbm(0.08, 0.34, 0.72, 1.00), 0)
       for s = 1, 5 do
         local sh = UTIL.sc(2 + s * 1.4)
@@ -1256,43 +1266,37 @@ SKINS.se_k800i = {
         ui.drawRectFilled(vec2(sx, iy + UTIL.sc(9.5) - sh), vec2(sx + UTIL.sc(2.2), iy + UTIL.sc(9.5)), pal.lcdInk, 0)
       end
 
-      -- Top-Right: Horizontal battery icon filled in bright green
       local batW, batH = UTIL.sc(16), UTIL.sc(8)
       local batX = ix + iw - batW - UTIL.sc(2)
       ui.drawRect(vec2(batX, iy + UTIL.sc(2)), vec2(batX + batW, iy + UTIL.sc(2) + batH), pal.lcdInk, 1, 1.1)
       ui.drawRectFilled(vec2(batX + batW, iy + UTIL.sc(4)), vec2(batX + batW + UTIL.sc(2), iy + UTIL.sc(8)), pal.lcdInk, 0)
       ui.drawRectFilled(vec2(batX + 1.5, iy + UTIL.sc(3.5)), vec2(batX + batW - 1.5, iy + UTIL.sc(8.5)), rgbm(0.22, 0.90, 0.36, 1.00), 0)
 
-      -- Upper-Center Carrier Text: NL KPN over EE
-      local shd = rgbm(0.02, 0.08, 0.18, 0.75)
       local c1M = UTIL.measure("NL KPN", 13)
       local c1X = ix + (iw - c1M.x) * 0.5
-      local c1Y = iy + UTIL.sc(28)
-      UTIL.drawTxt(vec2(c1X + 1, c1Y + 1), "NL KPN", shd, 13)
-      UTIL.drawTxt(vec2(c1X, c1Y), "NL KPN", pal.lcdInk, 13)
+      local c1Y = iy + UTIL.sc(26)
+      drawOutlinedTxt(vec2(c1X, c1Y), "NL KPN", pal.lcdInk, 13, false)
 
       local c2M = UTIL.measure("EE", 11)
       local c2X = ix + (iw - c2M.x) * 0.5
       local c2Y = c1Y + c1M.y + UTIL.sc(2)
-      UTIL.drawTxt(vec2(c2X + 1, c2Y + 1), "EE", shd, 11)
-      UTIL.drawTxt(vec2(c2X, c2Y), "EE", pal.lcdInk, 11)
+      drawOutlinedTxt(vec2(c2X, c2Y), "EE", pal.lcdInk, 11, false)
 
-      -- Lower-Right / Lower-Center Large Clock (9:16 pm) & Date (11-Dec-2026)
+      -- Scaled-up Outlined Standby Clock (9:16 pm) & Date (11-Dec-2026)
       local tStr = "9:16 pm"
-      local tM = UTIL.measure(tStr, 15)
-      local tX = ix + iw - tM.x - UTIL.sc(4)
-      local tY = iy + ih - UTIL.sc(52)
-      UTIL.drawTxt(vec2(tX + 1.2, tY + 1.2), tStr, shd, 15)
-      UTIL.drawTxt(vec2(tX, tY), tStr, pal.lcdInk, 15)
+      if ui.Font.Main then ui.pushFont(ui.Font.Main) end
+      local tM = ui.measureText(tStr)
+      if ui.Font.Main then ui.popFont() end
+      local tX = ix + iw - tM.x - UTIL.sc(6)
+      local tY = iy + ih - UTIL.sc(56)
+      drawOutlinedTxt(vec2(tX, tY), tStr, pal.lcdInk, 15, true)
 
       local dStr = "11-Dec-2026"
       local dM = UTIL.measure(dStr, 11)
-      local dX = ix + iw - dM.x - UTIL.sc(4)
-      local dY = tY + tM.y + UTIL.sc(2)
-      UTIL.drawTxt(vec2(dX + 1, dY + 1), dStr, shd, 11)
-      UTIL.drawTxt(vec2(dX, dY), dStr, pal.lcdInk, 11)
+      local dX = ix + iw - dM.x - UTIL.sc(6)
+      local dY = tY + tM.y + UTIL.sc(3)
+      drawOutlinedTxt(vec2(dX, dY), dStr, pal.lcdInk, 11, false)
 
-      -- Bottom Translucent White Soft-Key Tabs: Calls (left) and Menu (right)
       local tabW, tabH = UTIL.sc(54), UTIL.sc(17)
       local tabY = lcdY + lcdH - tabH - UTIL.sc(3)
       local darkTabTxt = rgbm(0.14, 0.18, 0.24, 1.00)
@@ -1315,7 +1319,6 @@ SKINS.se_k800i = {
         SKELETON.dispatch("HOME")
       end
 
-      -- Backlight Sleep Dimmer Overlay (80% dark mask + faint transflective clock bar)
       if STATE.seAsleep then
         ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), rgbm(0.01, 0.02, 0.04, 0.80), 0)
         local slpY = lcdY + lcdH * 0.44
@@ -1325,47 +1328,105 @@ SKINS.se_k800i = {
       end
       return
     end
-
-    -- Active 3x3 Sony Ericsson Main Menu Grid
+    -- Active Sony Ericsson 3x3 Main Menu (Clean centered white title, scaled selected icon + glow box, 9 vector silhouettes)
     local bgCol = (STATE.flashTimer > 0) and pal.lcdFlash or pal.lcdBg
     ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), bgCol, 0)
 
-    local pad = UTIL.sc(4)
+    local pad = UTIL.sc(5)
     local ix, iy = lcdX + pad, lcdY + pad
     local iw, ih = lcdW - pad * 2, lcdH - pad * 2
 
+    -- Top Status Row: Left signal bars + Right mini clock beside green battery
     for b = 1, 5 do
-      local bh = UTIL.sc(2 + b * 1.5)
+      local bh = UTIL.sc(2 + b * 1.4)
       ui.drawRectFilled(vec2(ix + (b - 1) * UTIL.sc(3), iy + UTIL.sc(10) - bh), vec2(ix + (b - 1) * UTIL.sc(3) + UTIL.sc(2), iy + UTIL.sc(10)), pal.lcdInk, 0)
     end
-    UTIL.drawTxt(vec2(ix + UTIL.sc(18), iy), "3G", pal.accent, 10)
-    local batX = ix + iw - UTIL.sc(15)
-    ui.drawRect(vec2(batX, iy + UTIL.sc(2)), vec2(batX + UTIL.sc(12), iy + UTIL.sc(9)), pal.lcdInk, 0, 1.0)
-    ui.drawRectFilled(vec2(batX + 2, iy + UTIL.sc(3.5)), vec2(batX + UTIL.sc(10), iy + UTIL.sc(7.5)), rgbm(0.25, 0.88, 0.42, 1.00), 0)
+    local batW, batH = UTIL.sc(14), UTIL.sc(7.5)
+    local batX = ix + iw - batW - UTIL.sc(1)
+    ui.drawRect(vec2(batX, iy + UTIL.sc(2)), vec2(batX + batW, iy + UTIL.sc(2) + batH), pal.lcdInk, 1, 1.0)
+    ui.drawRectFilled(vec2(batX + batW, iy + UTIL.sc(4)), vec2(batX + batW + UTIL.sc(1.5), iy + UTIL.sc(7.5)), pal.lcdInk, 0)
+    ui.drawRectFilled(vec2(batX + 1.5, iy + UTIL.sc(3.5)), vec2(batX + batW - 1.5, iy + UTIL.sc(8)), rgbm(0.24, 0.90, 0.38, 1.00), 0)
 
-    local activeApp = CFG.MENU_APPS[STATE.menuIdx] or CFG.MENU_APPS[1]
-    local hdrY = iy + UTIL.sc(13)
-    ui.drawRectFilled(vec2(ix, hdrY), vec2(ix + iw, hdrY + UTIL.sc(17)), pal.accent, UTIL.sc(2))
-    local tm = UTIL.measure(activeApp.label, 12)
-    UTIL.drawTxt(vec2(ix + (iw - tm.x) * 0.5, hdrY + 1), activeApp.label, pal.lcdInk, 12)
+    local miniClk = "9:16 pm"
+    local mcM = UTIL.measure(miniClk, 10)
+    UTIL.drawTxt(vec2(batX - mcM.x - UTIL.sc(5), iy), miniClk, pal.lcdInkDim, 10)
 
-    local gridY = hdrY + UTIL.sc(21)
+    -- Active Selection Title (clean centered white text, no banner box)
+    local menuLabels = {
+      [1] = "Phone", [2] = "Messaging", [3] = "Settings", [4] = "Games"
+    }
+    local titleStr = menuLabels[STATE.menuIdx] or "Menu"
+    local tm = UTIL.measure(titleStr, 13)
+    UTIL.drawTxt(vec2(ix + (iw - tm.x) * 0.5, iy + UTIL.sc(14)), titleStr, pal.lcdInk, 13)
+
+    -- 3x3 Sony Ericsson Geometric Vector Icon Matrix
+    local gridY = iy + UTIL.sc(33)
     local softH = UTIL.sc(16)
-    local gridH = ih - UTIL.sc(36) - softH
-    local gap = UTIL.sc(3)
+    local gridH = ih - UTIL.sc(35) - softH
+    local gap = UTIL.sc(4)
     local cw = (iw - gap * 2) / 3
     local ch = (gridH - gap * 2) / 3
+
     local tiles = {
-      { tag = "PHONE",   app = 1, col = rgbm(0.24, 0.78, 0.42, 1.0) },
-      { tag = "SMS",     app = 2, col = rgbm(0.95, 0.68, 0.18, 1.0) },
-      { tag = "WEB",     app = nil, col = rgbm(0.22, 0.66, 0.98, 1.0) },
-      { tag = "CAM",     app = nil, col = rgbm(0.88, 0.42, 0.10, 1.0) },
-      { tag = "GAMES",   app = 4, col = rgbm(0.76, 0.34, 0.92, 1.0) },
-      { tag = "ORG",     app = nil, col = rgbm(0.32, 0.82, 0.88, 1.0) },
-      { tag = "OPTIONS", app = 3, col = rgbm(0.68, 0.74, 0.84, 1.0) },
-      { tag = "MEDIA",   app = nil, col = rgbm(0.94, 0.30, 0.44, 1.0) },
-      { tag = "IR",      app = nil, col = rgbm(0.45, 0.86, 0.55, 1.0) }
+      { kind = "playnow",  app = 1 },   { kind = "web",      app = nil }, { kind = "games",    app = 4 },
+      { kind = "camera",   app = nil }, { kind = "sms",      app = 2 },   { kind = "music",    app = nil },
+      { kind = "contacts", app = nil }, { kind = "calendar", app = nil }, { kind = "settings", app = 3 }
     }
+
+    local function drawSeVectorIcon(kind, cx, cy, r, sel)
+      local wht = pal.lcdInk
+      local cyn = rgbm(0.22, 0.78, 0.98, 1.00)
+      local amb = rgbm(0.98, 0.68, 0.18, 1.00)
+      local grn = rgbm(0.28, 0.88, 0.46, 1.00)
+      local red = rgbm(0.94, 0.30, 0.36, 1.00)
+      if kind == "playnow" then
+        ui.drawRectFilled(vec2(cx - r, cy - r * 0.72), vec2(cx + r, cy + r * 0.72), rgbm(0.14, 0.36, 0.68, 1.00), 2)
+        ui.drawRect(vec2(cx - r, cy - r * 0.72), vec2(cx + r, cy + r * 0.72), wht, 2, 1.2)
+        ui.drawTriangleFilled(vec2(cx - r * 0.28, cy - r * 0.38), vec2(cx - r * 0.28, cy + r * 0.38), vec2(cx + r * 0.42, cy), amb)
+      elseif kind == "web" then
+        ui.drawCircleFilled(vec2(cx, cy), r * 0.85, rgbm(0.10, 0.42, 0.78, 1.00), 16)
+        ui.drawCircle(vec2(cx, cy), r * 0.85, cyn, 16, 1.3)
+        ui.drawLine(vec2(cx - r * 0.85, cy), vec2(cx + r * 0.85, cy), wht, 1.1)
+        ui.drawLine(vec2(cx, cy - r * 0.85), vec2(cx, cy + r * 0.85), wht, 1.1)
+      elseif kind == "games" then
+        ui.drawRectFilled(vec2(cx - r * 0.9, cy - r * 0.45), vec2(cx + r * 0.9, cy + r * 0.35), rgbm(0.46, 0.26, 0.78, 1.00), 3)
+        ui.drawCircleFilled(vec2(cx - r * 0.65, cy + r * 0.35), r * 0.36, rgbm(0.46, 0.26, 0.78, 1.00), 10)
+        ui.drawCircleFilled(vec2(cx + r * 0.65, cy + r * 0.35), r * 0.36, rgbm(0.46, 0.26, 0.78, 1.00), 10)
+        ui.drawLine(vec2(cx - r * 0.65, cy - r * 0.05), vec2(cx - r * 0.35, cy - r * 0.05), wht, 1.3)
+        ui.drawLine(vec2(cx - r * 0.50, cy - r * 0.20), vec2(cx - r * 0.50, cy + r * 0.10), wht, 1.3)
+        ui.drawCircleFilled(vec2(cx + r * 0.42, cy - r * 0.12), r * 0.12, amb, 8)
+        ui.drawCircleFilled(vec2(cx + r * 0.62, cy + r * 0.04), r * 0.12, grn, 8)
+      elseif kind == "camera" then
+        ui.drawRectFilled(vec2(cx - r * 0.35, cy - r * 0.75), vec2(cx + r * 0.35, cy - r * 0.45), wht, 1)
+        ui.drawRectFilled(vec2(cx - r * 0.92, cy - r * 0.48), vec2(cx + r * 0.92, cy + r * 0.58), rgbm(0.28, 0.32, 0.40, 1.00), 2)
+        ui.drawRect(vec2(cx - r * 0.92, cy - r * 0.48), vec2(cx + r * 0.92, cy + r * 0.58), wht, 2, 1.1)
+        ui.drawCircleFilled(vec2(cx, cy + r * 0.06), r * 0.42, rgbm(0.08, 0.14, 0.24, 1.00), 14)
+        ui.drawCircle(vec2(cx, cy + r * 0.06), r * 0.42, cyn, 14, 1.2)
+      elseif kind == "sms" then
+        ui.drawRectFilled(vec2(cx - r * 0.90, cy - r * 0.58), vec2(cx + r * 0.90, cy + r * 0.58), wht, 1.5)
+        ui.drawLine(vec2(cx - r * 0.88, cy - r * 0.55), vec2(cx, cy + r * 0.12), amb, 1.5)
+        ui.drawLine(vec2(cx + r * 0.88, cy - r * 0.55), vec2(cx, cy + r * 0.12), amb, 1.5)
+      elseif kind == "music" then
+        ui.drawRectFilled(vec2(cx - r * 0.32, cy - r * 0.75), vec2(cx + r * 0.65, cy - r * 0.50), amb, 0)
+        ui.drawLine(vec2(cx - r * 0.30, cy - r * 0.60), vec2(cx - r * 0.30, cy + r * 0.52), wht, 1.5)
+        ui.drawLine(vec2(cx + r * 0.62, cy - r * 0.68), vec2(cx + r * 0.62, cy + r * 0.42), wht, 1.5)
+        ui.drawCircleFilled(vec2(cx - r * 0.48, cy + r * 0.54), r * 0.24, amb, 10)
+        ui.drawCircleFilled(vec2(cx + r * 0.44, cy + r * 0.44), r * 0.24, amb, 10)
+      elseif kind == "contacts" then
+        ui.drawRectFilled(vec2(cx - r * 0.85, cy - r * 0.68), vec2(cx - r * 0.15, cy - r * 0.42), amb, 1)
+        ui.drawRectFilled(vec2(cx - r * 0.85, cy - r * 0.46), vec2(cx + r * 0.85, cy + r * 0.64), rgbm(0.92, 0.72, 0.24, 1.00), 2)
+      elseif kind == "calendar" then
+        ui.drawRectFilled(vec2(cx - r * 0.78, cy - r * 0.62), vec2(cx + r * 0.78, cy + r * 0.68), wht, 1.5)
+        ui.drawRectFilled(vec2(cx - r * 0.78, cy - r * 0.62), vec2(cx + r * 0.78, cy - r * 0.24), red, 1)
+        ui.drawLine(vec2(cx - r * 0.40, cy - r * 0.78), vec2(cx - r * 0.40, cy - r * 0.48), cyn, 1.5)
+        ui.drawLine(vec2(cx + r * 0.40, cy - r * 0.78), vec2(cx + r * 0.40, cy - r * 0.48), cyn, 1.5)
+      else
+        ui.drawLine(vec2(cx - r * 0.65, cy + r * 0.65), vec2(cx + r * 0.65, cy - r * 0.65), wht, 2.6)
+        ui.drawCircleFilled(vec2(cx - r * 0.62, cy + r * 0.62), r * 0.30, wht, 10)
+        ui.drawCircleFilled(vec2(cx + r * 0.62, cy - r * 0.62), r * 0.30, wht, 10)
+        ui.drawCircleFilled(vec2(cx + r * 0.74, cy - r * 0.74), r * 0.16, bgCol, 8)
+      end
+    end
 
     for idx, t in ipairs(tiles) do
       local c = (idx - 1) % 3
@@ -1376,28 +1437,26 @@ SKINS.se_k800i = {
       if hov and t.app then STATE.menuIdx = t.app end
       local sel = (t.app ~= nil and STATE.menuIdx == t.app)
 
-      ui.drawRectFilled(vec2(tx, ty), vec2(tx + cw, ty + ch), sel and rgbm(0.18, 0.38, 0.64, 0.96) or rgbm(0.08, 0.15, 0.28, 0.90), UTIL.sc(3))
       if sel then
-        ui.drawRect(vec2(tx, ty), vec2(tx + cw, ty + ch), pal.accent, UTIL.sc(3), 1.4)
+        ui.drawRectFilled(vec2(tx, ty), vec2(tx + cw, ty + ch), rgbm(0.24, 0.56, 0.90, 0.32), UTIL.sc(5))
+        ui.drawRect(vec2(tx, ty), vec2(tx + cw, ty + ch), rgbm(0.55, 0.86, 1.00, 0.85), UTIL.sc(5), 1.3)
       end
-      local icX, icY = tx + cw * 0.5, ty + ch * 0.36
-      ui.drawCircleFilled(vec2(icX, icY), UTIL.sc(6.5), sel and pal.accent or t.col, 14)
-      local m = UTIL.measure(t.tag, 10)
-      UTIL.drawTxt(vec2(tx + (cw - m.x) * 0.5, ty + ch - m.y - 2), t.tag, sel and pal.lcdInk or pal.lcdInkDim, 10)
+      local baseR = math.min(cw, ch) * 0.30
+      drawSeVectorIcon(t.kind, tx + cw * 0.5, ty + ch * 0.5, sel and (baseR * 1.24) or baseR, sel)
       if clk then
         if t.app then SKELETON.dispatch("SOFTKEY_L") else UTIL.playChirp() end
       end
     end
 
+    -- Bottom Soft-Key Bar (Select on left, Back on right)
     local softY = iy + ih - softH
-    ui.drawRectFilled(vec2(ix, softY), vec2(ix + iw, softY + softH), rgbm(0.04, 0.07, 0.13, 0.95), 0)
     local lHov, lClk = UTIL.zoneHit(ix, softY, UTIL.sc(52), softH)
-    UTIL.drawTxt(vec2(ix + 4, softY + 1), "Select", lHov and pal.accent or pal.lcdInk, 11)
+    UTIL.drawTxt(vec2(ix + 2, softY + 1), "Select", lHov and pal.accent or pal.lcdInk, 11)
     if lClk then SKELETON.dispatch("SOFTKEY_L") end
 
     local rM = UTIL.measure("Back", 11)
     local rHov, rClk = UTIL.zoneHit(ix + iw - UTIL.sc(52), softY, UTIL.sc(52), softH)
-    UTIL.drawTxt(vec2(ix + iw - rM.x - 4, softY + 1), "Back", rHov and pal.accent or pal.lcdInk, 11)
+    UTIL.drawTxt(vec2(ix + iw - rM.x - 2, softY + 1), "Back", rHov and pal.accent or pal.lcdInk, 11)
     if rClk then SKELETON.dispatch("HOME") end
   end,
   drawKeypad = function(x0, y0, w, keyY, keyH, pal, navOnly)
