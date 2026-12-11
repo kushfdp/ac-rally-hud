@@ -310,7 +310,9 @@ for i = 1, 84 * 48 do
 end
 
 -- === 03B. AUTHENTIC HANDSET BOOT SEQUENCES ==================================
+local LCDSL45
 local BOOT = {}
+
 
 function BOOT.trigger(skinId)
   local id = skinId or STORE.skinId
@@ -1630,7 +1632,7 @@ end
 local SKINS = {}
 
 -- === 04B. SIEMENS SL45 (DW-2001) 101x80 STN VIRTUAL LCD ====================
-local LCDSL45 = {
+LCDSL45 = {
   W = 101, H = 80,
   buf = {}, prev = {},
   ICONS = {
