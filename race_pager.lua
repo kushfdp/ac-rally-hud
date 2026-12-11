@@ -203,7 +203,14 @@ function SKELETON.dispatch(action)
   end
 
   if STATE.screen == "HOME" then
-    if action == "DPAD_LEFT" or action == "DPAD_RIGHT" then
+    if STORE.skinId == "nokia_3320" and (action == "DPAD_LEFT" or action == "DPAD_RIGHT") then
+      local n = #CFG.MENU_APPS
+      if action == "DPAD_RIGHT" then
+        STATE.menuIdx = (STATE.menuIdx % n) + 1
+      else
+        STATE.menuIdx = (STATE.menuIdx > 1) and (STATE.menuIdx - 1) or n
+      end
+    elseif action == "DPAD_LEFT" or action == "DPAD_RIGHT" then
       STATE.menuIdx = (STATE.menuIdx % 2 == 1) and (STATE.menuIdx + 1) or (STATE.menuIdx - 1)
     elseif action == "DPAD_UP" or action == "DPAD_DOWN" then
       STATE.menuIdx = (STATE.menuIdx <= 2) and (STATE.menuIdx + 2) or (STATE.menuIdx - 2)
