@@ -726,7 +726,7 @@ local function oemDrawChassis(x0, y0, w, h, pal)
 end
 
 local function oemDrawScreen(lcdX, lcdY, lcdW, lcdH, pal)
-  if not STATE.expanded or (STATE.screen ~= "HOME" and STATE.screen ~= "IDLE") then
+  if not STATE.expanded then
     SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal)
     return
   end
@@ -736,8 +736,6 @@ local function oemDrawScreen(lcdX, lcdY, lcdW, lcdH, pal)
   if scrClk then STATE.oemIdleTimer = 0 end
 
   local dimStage = (STATE.oemIdleTimer > 4.5)
-  local deepSleep = (STATE.oemIdleTimer > 16.0)
-
   local bgCol  = dimStage and rgbm(0.54, 0.56, 0.47, 0.99) or ((STATE.flashTimer > 0) and pal.lcdFlash or pal.lcdBg)
   local bgGlow = dimStage and rgbm(0.58, 0.60, 0.51, 1.00) or rgbm(0.95, 0.72, 0.24, 1.00)
   local shdCol = dimStage and rgbm(0.36, 0.38, 0.31, 0.65) or rgbm(0.32, 0.22, 0.06, 0.85)
@@ -745,13 +743,12 @@ local function oemDrawScreen(lcdX, lcdY, lcdW, lcdH, pal)
 
   ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), bgCol, 0)
   ui.drawRectFilled(vec2(lcdX + UTIL.sc(8), lcdY + UTIL.sc(7)), vec2(lcdX + lcdW - UTIL.sc(8), lcdY + lcdH - UTIL.sc(7)), bgGlow, UTIL.sc(3))
-
   local shdW = math.max(2, math.floor(UTIL.sc(2.8)))
   ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + shdW), shdCol, 0)
   ui.drawRectFilled(vec2(lcdX, lcdY + shdW), vec2(lcdX + shdW, lcdY + lcdH), shdCol, 0)
   ui.drawRect(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), ink, 0, 1.0)
 
-  if deepSleep then
+  if STATE.oemIdleTimer > 16.0 then
     if ui.Font.Main then ui.pushFont(ui.Font.Main) end
     local cM = ui.measureText("14:47")
     ui.setCursor(vec2(lcdX + (lcdW - cM.x) * 0.5, lcdY + (lcdH - cM.y) * 0.5 - UTIL.sc(4)))
@@ -767,9 +764,10 @@ local function oemDrawScreen(lcdX, lcdY, lcdW, lcdH, pal)
   local iw, ih = lcdW - pad * 2, lcdH - pad * 2
   local softH = UTIL.sc(14)
   local softY = iy + ih - softH
+  local lLbl, rLbl = "Back", "Select"
 
   if STATE.screen == "IDLE" then
-    -- Top signal bars (left) + DBWorks carrier (center) + battery icon (right)
+    lLbl, rLbl = "Menu", "Inbox"
     for b = 1, 4 do
       local bh = UTIL.sc(2 + b * 1.6)
       ui.drawRectFilled(vec2(ix + (b - 1) * UTIL.sc(2.6), iy + UTIL.sc(9) - bh), vec2(ix + (b - 1) * UTIL.sc(2.6) + UTIL.sc(1.8), iy + UTIL.sc(9)), ink, 0)
@@ -780,24 +778,16 @@ local function oemDrawScreen(lcdX, lcdY, lcdW, lcdH, pal)
     ui.drawRectFilled(vec2(ix + iw - UTIL.sc(2), iy + UTIL.sc(3.5)), vec2(ix + iw, iy + UTIL.sc(6.5)), ink, 0)
     ui.drawRectFilled(vec2(ix + iw - UTIL.sc(11), iy + UTIL.sc(3.5)), vec2(ix + iw - UTIL.sc(4), iy + UTIL.sc(6.5)), ink, 0)
 
-    -- 2001 Monochrome Pixel-Art WRC Rally Car & Stage Bitmap (20x10 coarse pixel grid)
     local p = math.max(2, math.floor(UTIL.sc(2.4)))
     local art = {
-      ".......#............",
-      "......###...........",
-      ".....#####.....####.",
-      "....#######..######.",
-      "...################.",
-      "..########..#######.",
-      ".###################",
-      "###..##########..###",
-      "...##..........##...",
+      ".......#............", "......###...........", ".....#####.....####.",
+      "....#######..######.", "...################.", "..########..#######.",
+      ".###################", "###..##########..###", "...##..........##...",
       "####################"
     }
-    local ax = ix + (iw - #art[1] * p) * 0.5
-    local ay = iy + UTIL.sc(15)
+    local ax, ay = ix + (iw - 20 * p) * 0.5, iy + UTIL.sc(15)
     for r, row in ipairs(art) do
-      for c = 1, #row do
+      for c = 1, 20 do
         if string.sub(row, c, c) == "#" then
           ui.drawRectFilled(vec2(ax + (c - 1) * p, ay + (r - 1) * p), vec2(ax + c * p, ay + r * p), ink, 0)
         end
@@ -805,81 +795,82 @@ local function oemDrawScreen(lcdX, lcdY, lcdW, lcdH, pal)
     end
     local tM = UTIL.measure("20:30  STAGE 1", 10)
     UTIL.drawTxt(vec2(ix + (iw - tM.x) * 0.5, ay + 10 * p + UTIL.sc(4)), "20:30  STAGE 1", ink, 10)
+  else
+    local hdrTitles = { HOME = "Main Menu", PHONE = "Phone Book", SMS = "Messages", OPTIONS = "Handset Cfg", GAMES = "Games" }
+    ui.drawRect(vec2(ix, iy + 1), vec2(ix + UTIL.sc(7), iy + UTIL.sc(9)), ink, 0, 1.0)
+    ui.drawLine(vec2(ix + 2, iy + UTIL.sc(4)), vec2(ix + UTIL.sc(5), iy + UTIL.sc(4)), ink, 1.0)
+    ui.drawLine(vec2(ix + 2, iy + UTIL.sc(6.5)), vec2(ix + UTIL.sc(5), iy + UTIL.sc(6.5)), ink, 1.0)
+    UTIL.drawTxt(vec2(ix + UTIL.sc(10), iy - 1), hdrTitles[STATE.screen] or STATE.screen, ink, 11)
+    ui.drawLine(vec2(ix, iy + UTIL.sc(12)), vec2(ix + iw, iy + UTIL.sc(12)), ink, 1.2)
 
-    -- Inverted SL45i Standby Softkeys: Menu (left) & Inbox (right)
-    local lW = UTIL.measure("Menu", 10).x + UTIL.sc(8)
-    local _, lClk = UTIL.zoneHit(ix, softY, lW, softH)
-    ui.drawRectFilled(vec2(ix, softY), vec2(ix + lW, softY + softH), ink, 0)
-    UTIL.drawTxt(vec2(ix + UTIL.sc(4), softY + 1), "Menu", bgGlow, 10)
-    if lClk then SKELETON.dispatch("HOME") end
-
-    local rW = UTIL.measure("Inbox", 10).x + UTIL.sc(8)
-    local rX = ix + iw - rW
-    local _, rClk = UTIL.zoneHit(rX, softY, rW, softH)
-    ui.drawRectFilled(vec2(rX, softY), vec2(ix + iw, softY + softH), ink, 0)
-    UTIL.drawTxt(vec2(rX + UTIL.sc(4), softY + 1), "Inbox", bgGlow, 10)
-    if rClk then STATE.screen = "SMS"; STATE.subIdx = 1; UTIL.playChirp() end
-    return
-  end
-
-  ui.drawRect(vec2(ix, iy + 1), vec2(ix + UTIL.sc(7), iy + UTIL.sc(9)), ink, 0, 1.0)
-  ui.drawLine(vec2(ix + 2, iy + UTIL.sc(4)), vec2(ix + UTIL.sc(5), iy + UTIL.sc(4)), ink, 1.0)
-  ui.drawLine(vec2(ix + 2, iy + UTIL.sc(6.5)), vec2(ix + UTIL.sc(5), iy + UTIL.sc(6.5)), ink, 1.0)
-  UTIL.drawTxt(vec2(ix + UTIL.sc(10), iy - 1), "Main Menu", ink, 11)
-  ui.drawLine(vec2(ix, iy + UTIL.sc(12)), vec2(ix + iw, iy + UTIL.sc(12)), ink, 1.2)
-
-  local rows = {
-    { label = "Phone Book", app = 1 },
-    { label = "Messages",   app = 2 },
-    { label = "Handset Cfg",app = 3 },
-    { label = "Games",      app = 4 }
-  }
-  local listY = iy + UTIL.sc(15)
-  local rowH  = (softY - listY - UTIL.sc(2)) / 4
-
-  for i, r in ipairs(rows) do
-    local ry = listY + (i - 1) * rowH
-    local hov, clk = UTIL.zoneHit(ix, ry, iw, rowH)
-    if hov then STATE.menuIdx = r.app end
-    local sel = (STATE.menuIdx == r.app)
-    local lblM = UTIL.measure(r.label, 11)
-
-    if sel then
-      local boxW = math.min(iw, lblM.x + UTIL.sc(19))
-      ui.drawRect(vec2(ix, ry), vec2(ix + boxW, ry + rowH - 1), ink, 0, 1.2)
-      local gx, gy = ix + UTIL.sc(3), ry + rowH * 0.5
-      if i == 2 then
-        ui.drawRect(vec2(gx, gy - UTIL.sc(3)), vec2(gx + UTIL.sc(8), gy + UTIL.sc(3)), ink, 0, 1.0)
-        ui.drawLine(vec2(gx, gy - UTIL.sc(3)), vec2(gx + UTIL.sc(4), gy + 1), ink, 1.0)
-        ui.drawLine(vec2(gx + UTIL.sc(8), gy - UTIL.sc(3)), vec2(gx + UTIL.sc(4), gy + 1), ink, 1.0)
-      else
-        ui.drawRect(vec2(gx + 1, gy - UTIL.sc(3)), vec2(gx + UTIL.sc(7), gy + UTIL.sc(3)), ink, 0, 1.1)
-        ui.drawLine(vec2(gx + 2.5, gy - 1), vec2(gx + UTIL.sc(5.5), gy - 1), ink, 1.0)
+    local listY = iy + UTIL.sc(15)
+    local listH = softY - listY - UTIL.sc(2)
+    if STATE.screen == "HOME" or STATE.screen == "PHONE" or STATE.screen == "OPTIONS" then
+      local skinNames = { legacy_stock = "DW-2001", nokia_3320 = "3320", se_k800i = "K800i", moto_razr_v3 = "RAZR V3" }
+      local rows = (STATE.screen == "HOME") and { "Phone Book", "Messages", "Handset Cfg", "Games" }
+        or ((STATE.screen == "PHONE") and { "PADDOCK RADIO", "DBWORKS [HOST]", "MARCO_RALLY" }
+        or { "THEME: " .. (skinNames[STORE.skinId] or "DW-2001"), "ALERT: " .. CFG.ALERT_MODES[STORE.alertIdx], "KEYS: " .. CFG.KEYPAD_MODES[STORE.keypadMode or 1], "RESET 1.0x", "AUDIO TEST" })
+      if STATE.screen == "PHONE" then rLbl = (STATE.callState == "IDLE") and "Dial" or "End" end
+      if STATE.screen == "OPTIONS" then rLbl = "Change" end
+      local rowH = listH / #rows
+      for i, txt in ipairs(rows) do
+        local ry = listY + (i - 1) * rowH
+        local hov, clk = UTIL.zoneHit(ix, ry, iw, rowH)
+        local isMenu = (STATE.screen == "HOME")
+        if hov then
+          if isMenu then STATE.menuIdx = i else STATE.subIdx = i end
+          if STATE.screen == "PHONE" then STATE.callTarget = txt end
+        end
+        local sel = isMenu and (STATE.menuIdx == i) or (STATE.subIdx == i)
+        local disp = UTIL.fitText(txt, iw - UTIL.sc(18), 10)
+        local lblM = UTIL.measure(disp, 10)
+        if sel then
+          ui.drawRect(vec2(ix, ry), vec2(ix + math.min(iw, lblM.x + UTIL.sc(17)), ry + rowH - 1), ink, 0, 1.2)
+          ui.drawRectFilled(vec2(ix + UTIL.sc(3), ry + rowH * 0.5 - UTIL.sc(2.5)), vec2(ix + UTIL.sc(8), ry + rowH * 0.5 + UTIL.sc(2.5)), ink, 0)
+          UTIL.drawTxt(vec2(ix + UTIL.sc(12), ry + (rowH - lblM.y) * 0.5 - 0.5), disp, ink, 10)
+        else
+          UTIL.drawTxt(vec2(ix + UTIL.sc(2), ry + (rowH - lblM.y) * 0.5 - 0.5), disp, ink, 10)
+        end
+        if clk then SKELETON.dispatch("SOFTKEY_L") end
       end
-      UTIL.drawTxt(vec2(ix + UTIL.sc(14), ry + (rowH - lblM.y) * 0.5 - 0.5), r.label, ink, 11)
-    else
-      UTIL.drawTxt(vec2(ix + UTIL.sc(2), ry + (rowH - lblM.y) * 0.5 - 0.5), r.label, ink, 11)
+    elseif STATE.screen == "SMS" then
+      rLbl = "MockRX"
+      local msg = STATE.inbox[STATE.subIdx] or STATE.inbox[1]
+      ui.drawRect(vec2(ix, listY), vec2(ix + iw, listY + UTIL.sc(32)), ink, 0, 1.1)
+      UTIL.drawTxt(vec2(ix + 3, listY + 2), string.format("[%d/%d] %s", STATE.subIdx, #STATE.inbox, msg.from), ink, 10)
+      UTIL.drawTxt(vec2(ix + 3, listY + UTIL.sc(15)), UTIL.fitText(msg.msg, iw - 6, 10), ink, 10)
+      if STATE.replyTimer > 0 then
+        UTIL.drawTxt(vec2(ix, listY + UTIL.sc(35)), string.format("REPLY: %.0fs (D-PAD)", STATE.replyTimer), ink, 10)
+      end
+    elseif STATE.screen == "GAMES" then
+      rLbl = "Play"
+      ui.drawRect(vec2(ix, listY + 2), vec2(ix + iw, listY + UTIL.sc(34)), ink, 0, 1.2)
+      UTIL.drawTxt(vec2(ix + 4, listY + 5), "SNAKE.SIS // v0.3", ink, 10)
+      UTIL.drawTxt(vec2(ix + 4, listY + UTIL.sc(18)), "CARTRIDGE READY", ink, 10)
     end
-    if clk then SKELETON.dispatch("SOFTKEY_L") end
   end
 
-  local lLbl = (STATE.screen == "IDLE") and "Menu" or "Back"
   local lW = UTIL.measure(lLbl, 10).x + UTIL.sc(8)
   local _, lClk = UTIL.zoneHit(ix, softY, lW, softH)
   ui.drawRectFilled(vec2(ix, softY), vec2(ix + lW, softY + softH), ink, 0)
   UTIL.drawTxt(vec2(ix + UTIL.sc(4), softY + 1), lLbl, bgGlow, 10)
   if lClk then
-    if STATE.screen == "IDLE" then SKELETON.dispatch("HOME") else STATE.screen = "IDLE"; UTIL.playChirp() end
+    if STATE.screen == "IDLE" then SKELETON.dispatch("HOME")
+    elseif STATE.screen == "HOME" then STATE.screen = "IDLE"; UTIL.playChirp()
+    else SKELETON.dispatch("SOFTKEY_R") end
   end
 
-  local rLbl = "Select"
   local rW = UTIL.measure(rLbl, 10).x + UTIL.sc(8)
   local rX = ix + iw - rW
   local _, rClk = UTIL.zoneHit(rX, softY, rW, softH)
   ui.drawRectFilled(vec2(rX, softY), vec2(ix + iw, softY + softH), ink, 0)
   UTIL.drawTxt(vec2(rX + UTIL.sc(4), softY + 1), rLbl, bgGlow, 10)
-  if rClk then SKELETON.dispatch("SOFTKEY_L") end
+  if rClk then
+    if STATE.screen == "IDLE" then STATE.screen = "SMS"; STATE.subIdx = 1; UTIL.playChirp()
+    else SKELETON.dispatch("SOFTKEY_L") end
+  end
 end
+
 
 
 
