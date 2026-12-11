@@ -1484,10 +1484,10 @@ local function razrDrawChassis(x0, y0, w, h, pal)
     ui.drawRectFilled(vec2(x0 + 2, hingeY + UTIL.sc(3)), vec2(x0 + w - 2, hingeY + UTIL.sc(7)), aluTop, UTIL.sc(2))
 
     local lowY = hingeY + hingeH - 2
-    ui.drawRectFilled(vec2(lidL - 1.5, lowY), vec2(lidR + 1.5, y0 + h + 1.5), rimDark, UTIL.sc(15))
-    ui.drawRectFilled(vec2(lidL, lowY), vec2(lidR, y0 + h), aluMid, UTIL.sc(14))
+    ui.drawRectFilled(vec2(lidL - 1.5, lowY), vec2(lidR + 1.5, y0 + h + 1.5), rimDark, UTIL.sc(14))
+    ui.drawRectFilled(vec2(lidL, lowY), vec2(lidR, y0 + h), aluMid, UTIL.sc(13))
     local chinTop = y0 + h - UTIL.sc(25)
-    ui.drawRectFilled(vec2(lidL + UTIL.sc(4), y0 + h - UTIL.sc(7)), vec2(lidR - UTIL.sc(4), y0 + h - 1), rgbm(0.32, 0.35, 0.40, 1.00), UTIL.sc(6))
+    ui.drawRectFilled(vec2(lidL + UTIL.sc(6), y0 + h - UTIL.sc(6)), vec2(lidR - UTIL.sc(6), y0 + h - 1), rgbm(0.32, 0.35, 0.40, 1.00), UTIL.sc(2))
     for s = 0, 7 do
       ui.drawRectFilled(vec2(midX - UTIL.sc(14) + s * UTIL.sc(3.8), chinTop + UTIL.sc(4.5)), vec2(midX - UTIL.sc(14) + s * UTIL.sc(3.8) + UTIL.sc(1.6), chinTop + UTIL.sc(9.5)), rimDark, 0.5)
     end
@@ -1650,14 +1650,15 @@ local function razrDrawKeypad(x0, y0, w, keyY, keyH, pal, navOnly)
   ui.drawCircleFilled(vec2(midX, dCy), UTIL.sc(2.5), pal.accent, 10)
   if cClk then SKELETON.dispatch("DPAD_OK") end
   if navOnly then return end
-  local gY, gH = keyY + navH + UTIL.sc(6), keyH - navH - UTIL.sc(14)
+  local gY, gH = keyY + navH + UTIL.sc(6), math.max(UTIL.sc(40), keyH - navH - UTIL.sc(14))
   local cw, ch = dW / 3, gH / 4
-  ui.drawRectFilled(vec2(dL, gY), vec2(dR, gY + gH), rgbm(0.22, 0.24, 0.28, 1.0), UTIL.sc(9))
+  local kRad = math.min(UTIL.sc(8), gH * 0.2)
+  ui.drawRectFilled(vec2(dL, gY), vec2(dR, gY + gH), rgbm(0.22, 0.24, 0.28, 1.0), kRad)
   ui.pushClipRect(vec2(dL + 1, gY + 1), vec2(dR - 1, gY + gH - 1), true)
   ui.drawCircleFilled(vec2(midX, gY + gH * 0.48), dW * 0.42, rgbm(0.30, 0.33, 0.38, 1.0), 24)
   ui.drawCircleFilled(vec2(midX, gY + gH * 0.48), dW * 0.24, rgbm(0.39, 0.42, 0.48, 0.55), 20)
   ui.popClipRect()
-  ui.drawRect(vec2(dL, gY), vec2(dR, gY + gH), el, UTIL.sc(9), 1.3)
+  ui.drawRect(vec2(dL, gY), vec2(dR, gY + gH), el, kRad, 1.3)
 
   local amp = UTIL.sc(4.2)
   for r = 1, 3 do
