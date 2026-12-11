@@ -1665,6 +1665,7 @@ SKINS.moto_razr_v3 = {
     local aluMid  = rgbm(0.80, 0.83, 0.88, 1.00)
     local aluShd  = rgbm(0.56, 0.60, 0.67, 1.00)
     local chinGun = rgbm(0.32, 0.35, 0.40, 1.00)
+    local motoBlu = rgbm(0.12, 0.40, 0.78, 1.00)
     local lensBlk = rgbm(0.05, 0.06, 0.08, 1.00)
 
     if not STATE.expanded then
@@ -1695,17 +1696,17 @@ SKINS.moto_razr_v3 = {
         ui.pathFillConvex(col)
       end
 
-      -- Top Crown Circular Motorola 'M' Emblem + Slanted V-Wing Earpiece Slots
+      -- Top Crown Metallic-Blue Motorola (M) Emblem + Slanted V-Wing Earpiece Slots
       local mY = y0 + UTIL.sc(13)
       local mR = UTIL.sc(6.5)
       ui.drawLine(vec2(midX - UTIL.sc(34), mY + UTIL.sc(3)), vec2(midX - mR - UTIL.sc(3), mY - UTIL.sc(1)), rimDark, 1.8)
       ui.drawLine(vec2(midX + mR + UTIL.sc(3), mY - UTIL.sc(1)), vec2(midX + UTIL.sc(34), mY + UTIL.sc(3)), rimDark, 1.8)
-      ui.drawCircleFilled(vec2(midX, mY), mR, aluTop, 16)
-      ui.drawCircle(vec2(midX, mY), mR, rimDark, 16, 1.1)
-      ui.drawLine(vec2(midX - mR * 0.6, mY + mR * 0.4), vec2(midX - mR * 0.28, mY - mR * 0.5), rimDark, 1.3)
-      ui.drawLine(vec2(midX - mR * 0.28, mY - mR * 0.5), vec2(midX, mY + mR * 0.15), rimDark, 1.3)
-      ui.drawLine(vec2(midX, mY + mR * 0.15), vec2(midX + mR * 0.28, mY - mR * 0.5), rimDark, 1.3)
-      ui.drawLine(vec2(midX + mR * 0.28, mY - mR * 0.5), vec2(midX + mR * 0.6, mY + mR * 0.4), rimDark, 1.3)
+      ui.drawCircleFilled(vec2(midX, mY), mR, motoBlu, 16)
+      ui.drawCircle(vec2(midX, mY), mR, aluTop, 16, 1.1)
+      ui.drawLine(vec2(midX - mR * 0.58, mY + mR * 0.40), vec2(midX - mR * 0.28, mY - mR * 0.48), aluTop, 1.3)
+      ui.drawLine(vec2(midX - mR * 0.28, mY - mR * 0.48), vec2(midX, mY + mR * 0.14), aluTop, 1.3)
+      ui.drawLine(vec2(midX, mY + mR * 0.14), vec2(midX + mR * 0.28, mY - mR * 0.48), aluTop, 1.3)
+      ui.drawLine(vec2(midX + mR * 0.28, mY - mR * 0.48), vec2(midX + mR * 0.58, mY + mR * 0.40), aluTop, 1.3)
 
       -- Glossy Black Glass Screen Lens + Silver MOTOROLA Wordmark ABOVE the Screen
       local gL, gR = lidL + UTIL.sc(11), lidR - UTIL.sc(11)
@@ -1732,10 +1733,8 @@ SKINS.moto_razr_v3 = {
 
       local chinTop = y0 + h - chinH
       ui.drawRectFilled(vec2(lidL + 1, chinTop), vec2(lidR - 1, y0 + h), aluMid, UTIL.sc(12))
-      -- Darker gunmetal chamfered lip along very bottom edge of chin
       ui.drawRectFilled(vec2(lidL + UTIL.sc(4), y0 + h - UTIL.sc(7)), vec2(lidR - UTIL.sc(4), y0 + h - 1), chinGun, UTIL.sc(6))
       ui.drawRectFilled(vec2(lidL + UTIL.sc(10), chinTop), vec2(lidR - UTIL.sc(10), chinTop + UTIL.sc(2.5)), aluTop, 1)
-      -- Row of 8 vertical microphone/speaker slits along top ridge of chin
       for s = 0, 7 do
         local sx = midX - UTIL.sc(14) + s * UTIL.sc(3.8)
         ui.drawRectFilled(vec2(sx, chinTop + UTIL.sc(4.5)), vec2(sx + UTIL.sc(1.6), chinTop + UTIL.sc(9.5)), rimDark, 0.5)
@@ -1763,6 +1762,7 @@ SKINS.moto_razr_v3 = {
     )
     return true
   end,
+
   drawScreen = function(lcdX, lcdY, lcdW, lcdH, pal)
     if not STATE.expanded or (STATE.screen ~= "HOME" and STATE.screen ~= "IDLE") then
       SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal)
@@ -1786,17 +1786,24 @@ SKINS.moto_razr_v3 = {
     local ix, iy = lcdX + pad, lcdY + pad
     local iw, ih = lcdW - pad * 2, lcdH - pad * 2
 
+    -- Top-Left Blue Signal Staircase + G Indicator
+    local sigBlu = rgbm(0.24, 0.78, 1.00, 1.00)
     for b = 1, 5 do
       local sh = UTIL.sc(2 + b * 1.3)
-      ui.drawRectFilled(vec2(ix + (b - 1) * UTIL.sc(2.8), iy + UTIL.sc(9) - sh), vec2(ix + (b - 1) * UTIL.sc(2.8) + UTIL.sc(1.8), iy + UTIL.sc(9)), pal.lcdInk, 0)
+      ui.drawRectFilled(vec2(ix + (b - 1) * UTIL.sc(2.8), iy + UTIL.sc(9) - sh), vec2(ix + (b - 1) * UTIL.sc(2.8) + UTIL.sc(1.8), iy + UTIL.sc(9)), sigBlu, 0)
     end
-    UTIL.drawTxt(vec2(ix + UTIL.sc(17), iy - 1), "G", pal.accent, 10)
+    UTIL.drawTxt(vec2(ix + UTIL.sc(17), iy - 1), "G", pal.lcdInk, 10)
 
+    -- Top-Right Green Battery + Compact Clock (9:16 pm)
     local batW, batH = UTIL.sc(14), UTIL.sc(7.5)
     local batX = ix + iw - batW - UTIL.sc(1)
     ui.drawRect(vec2(batX, iy + UTIL.sc(1.5)), vec2(batX + batW, iy + UTIL.sc(1.5) + batH), pal.lcdInk, 1, 1.0)
     ui.drawRectFilled(vec2(batX + batW, iy + UTIL.sc(3.5)), vec2(batX + batW + UTIL.sc(1.5), iy + UTIL.sc(7)), pal.lcdInk, 0)
     ui.drawRectFilled(vec2(batX + 1.5, iy + UTIL.sc(3)), vec2(batX + batW - 1.5, iy + UTIL.sc(7.5)), rgbm(0.24, 0.92, 0.42, 1.00), 0)
+
+    local miniClk = "9:16 pm"
+    local mcM = UTIL.measure(miniClk, 10)
+    UTIL.drawTxt(vec2(batX - mcM.x - UTIL.sc(5), iy - 1), miniClk, pal.lcdInkDim, 10)
 
     local softH = UTIL.sc(16)
     local softY = lcdY + lcdH - softH
@@ -1833,7 +1840,6 @@ SKINS.moto_razr_v3 = {
       local dM = UTIL.measure("11-Dec-26", 11)
       UTIL.drawTxt(vec2(ix + (iw - dM.x) * 0.5, iy + ih * 0.42 + tM.y + UTIL.sc(2)), "11-Dec-26", pal.lcdInkDim, 11)
     else
-      -- Classic Motorola 3x3 Glossy Vector Icon Grid
       local menuNames = { [1] = "Phonebook", [2] = "Messages", [3] = "Settings", [4] = "Games & Apps" }
       local tStr = menuNames[STATE.menuIdx] or "Menu"
       local tM = UTIL.measure(tStr, 12)
@@ -1918,16 +1924,16 @@ SKINS.moto_razr_v3 = {
       end
     end
   end,
+
   drawKeypad = function(x0, y0, w, keyY, keyH, pal, navOnly)
     local midX = x0 + w * 0.5
     local deckL = x0 + UTIL.sc(12)
     local deckR = x0 + w - UTIL.sc(12)
     local deckW = deckR - deckL
 
-    -- Liquid-Chrome / Pewter Metallic Plate + Brushed Silver Ring Palette
-    local pewterBase = rgbm(0.24, 0.26, 0.30, 1.00)
-    local pewterMid  = rgbm(0.32, 0.35, 0.40, 1.00)
-    local pewterHi   = rgbm(0.42, 0.45, 0.51, 0.65)
+    local pewterBase = rgbm(0.22, 0.24, 0.28, 1.00)
+    local pewterMid  = rgbm(0.30, 0.33, 0.38, 1.00)
+    local pewterHi   = rgbm(0.39, 0.42, 0.48, 0.55)
     local silvRing   = rgbm(0.84, 0.87, 0.92, 1.00)
     local navyCore   = rgbm(0.07, 0.11, 0.18, 1.00)
 
@@ -1941,28 +1947,42 @@ SKINS.moto_razr_v3 = {
       0.98 * (1 - elGlow) + 1.00 * elGlow,
       0.92 + 0.08 * elGlow
     )
+    local ringStroke = rgbm(
+      0.16 * (1 - elGlow) + 0.12 * elGlow,
+      0.48 * (1 - elGlow) + 0.76 * elGlow,
+      0.86 * (1 - elGlow) + 1.00 * elGlow,
+      0.95
+    )
     local elAura = rgbm(0.12, 0.56, 1.00, 0.32 * elGlow)
 
     local function drawElLine(p1, p2, thick)
-      if elGlow > 0.05 then ui.drawLine(p1, p2, elAura, (thick or 1.2) + 2.4) end
+      if elGlow > 0.05 then ui.drawLine(p1, p2, elAura, (thick or 1.2) + 2.2) end
       ui.drawLine(p1, p2, elCol, thick or 1.2)
     end
 
-    -- 1. UPPER NAVIGATION CLUSTER (Pewter Plate + Symmetric Wings + Brushed Silver Ring + Dark Navy Center Dot)
+    -- 1. UPPER NAVIGATION CLUSTER (3-Zone Curved Top Row + Flanking Wings + Royal-Blue Outlined D-Pad Ring)
     local navH = UTIL.sc(64)
-    local dCy = keyY + navH * 0.54
-    local dR = UTIL.sc(27)
-    local wingW = UTIL.sc(56)
+    local dCy = keyY + navH * 0.56
+    local dR = UTIL.sc(26)
+    local wingW = UTIL.sc(55)
     local rWingX = deckR - wingW
 
     ui.drawRectFilled(vec2(deckL, keyY), vec2(deckR, keyY + navH), pewterBase, UTIL.sc(8))
-    ui.drawRect(vec2(deckL, keyY), vec2(deckR, keyY + navH), elCol, UTIL.sc(8), 1.1)
+    ui.drawRect(vec2(deckL, keyY), vec2(deckR, keyY + navH), ringStroke, UTIL.sc(8), 1.1)
 
-    local mW, mH = UTIL.sc(34), UTIL.sc(11)
-    local mX, mY = midX - mW * 0.5, keyY
+    -- Center Top Rounded Trapezoid Menu Wedge directly above D-pad ring
+    local mW, mH = UTIL.sc(36), UTIL.sc(12)
+    local mX, mY = midX - mW * 0.5, keyY + 1
     local mHov, mClk = UTIL.zoneHit(mX, mY, mW, mH)
-    ui.drawRectFilled(vec2(mX, mY), vec2(mX + mW, mY + mH), mHov and rgbm(0.12, 0.66, 1, 0.35) or pewterMid, UTIL.sc(4))
-    ui.drawRect(vec2(mX, mY), vec2(mX + mW, mY + mH), elCol, UTIL.sc(4), 1.1)
+    ui.pathClear()
+    ui.pathLineTo(vec2(mX, mY))
+    ui.pathLineTo(vec2(mX + mW, mY))
+    ui.pathLineTo(vec2(mX + mW - UTIL.sc(4), mY + mH))
+    ui.pathLineTo(vec2(mX + UTIL.sc(4), mY + mH))
+    ui.pathFillConvex(mHov and rgbm(0.12, 0.66, 1, 0.35) or pewterMid)
+    ui.drawLine(vec2(mX, mY), vec2(mX + UTIL.sc(4), mY + mH), ringStroke, 1.1)
+    ui.drawLine(vec2(mX + mW, mY), vec2(mX + mW - UTIL.sc(4), mY + mH), ringStroke, 1.1)
+    ui.drawLine(vec2(mX + UTIL.sc(4), mY + mH), vec2(mX + mW - UTIL.sc(4), mY + mH), ringStroke, 1.1)
     drawElLine(vec2(midX - UTIL.sc(6), mY + mH * 0.5), vec2(midX + UTIL.sc(6), mY + mH * 0.5), 1.5)
     if mClk then SKELETON.dispatch("HOME") end
 
@@ -1975,15 +1995,18 @@ SKINS.moto_razr_v3 = {
       if rHov then ui.drawRectFilled(vec2(rWingX, ry + 1), vec2(deckR - 1, ry + rowH - 1), rgbm(0.12, 0.66, 1, 0.28), 2) end
 
       if r > 0 then
-        drawElLine(vec2(deckL + 2, ry), vec2(midX - dR - UTIL.sc(3), ry), 1.1)
-        drawElLine(vec2(midX + dR + UTIL.sc(3), ry), vec2(deckR - 2, ry), 1.1)
+        -- Curved royal-blue/cyan divider arcs hugging the D-pad ring
+        local arcOff = (r == 1) and -UTIL.sc(2) or UTIL.sc(2)
+        ui.drawLine(vec2(deckL + 2, ry + arcOff), vec2(midX - dR - UTIL.sc(2), ry), ringStroke, 1.1)
+        ui.drawLine(vec2(midX + dR + UTIL.sc(2), ry), vec2(deckR - 2, ry + arcOff), ringStroke, 1.1)
       end
 
       local lCx, lCy = deckL + wingW * 0.44, ry + rowH * 0.5
       local rCx, rCy = rWingX + wingW * 0.56, ry + rowH * 0.5
       if r == 0 then
-        ui.drawCircleFilled(vec2(lCx, lCy), UTIL.sc(2.2), elCol, 10)
-        ui.drawCircleFilled(vec2(rCx, rCy), UTIL.sc(2.2), elCol, 10)
+        -- Curved Left & Right Soft Key Wings marked with crisp horizontal dash (—)
+        drawElLine(vec2(lCx - UTIL.sc(7), lCy), vec2(lCx + UTIL.sc(7), lCy), 1.6)
+        drawElLine(vec2(rCx - UTIL.sc(7), rCy), vec2(rCx + UTIL.sc(7), rCy), 1.6)
         if lClk then SKELETON.dispatch("SOFTKEY_L") end
         if rClk then SKELETON.dispatch("SOFTKEY_R") end
       elseif r == 1 then
@@ -2007,10 +2030,10 @@ SKINS.moto_razr_v3 = {
       end
     end
 
-    -- Light Brushed-Silver Circular D-Pad Ring + Dark Navy Center Select Button with Glowing Blue Core Dot
+    -- Light Brushed-Silver Circular D-Pad Ring + Royal-Blue/Cyan Accent Outline + Dark Navy Core
     ui.drawCircleFilled(vec2(midX, dCy), dR, silvRing, 28)
-    if elGlow > 0.05 then ui.drawCircle(vec2(midX, dCy), dR + 1, elAura, 28, 2.4) end
-    ui.drawCircle(vec2(midX, dCy), dR, rgbm(0.22, 0.25, 0.30, 1.00), 28, 1.3)
+    if elGlow > 0.05 then ui.drawCircle(vec2(midX, dCy), dR + 1, elAura, 28, 2.5) end
+    ui.drawCircle(vec2(midX, dCy), dR, ringStroke, 28, 1.5)
 
     local tOff, tSz = dR - UTIL.sc(6.5), UTIL.sc(3.0)
     local ringArrowCol = (elGlow > 0.1) and elCol or navyCore
@@ -2028,26 +2051,29 @@ SKINS.moto_razr_v3 = {
     elseif clkL then SKELETON.dispatch("DPAD_LEFT")
     elseif clkR then SKELETON.dispatch("DPAD_RIGHT") end
 
-    local selR = UTIL.sc(11)
+    local selR = UTIL.sc(10.5)
     local cHov, cClk = UTIL.zoneHit(midX - selR, dCy - selR, selR * 2, selR * 2)
     ui.drawCircleFilled(vec2(midX, dCy), selR, cHov and rgbm(0.14, 0.24, 0.42, 1.00) or navyCore, 20)
-    ui.drawCircle(vec2(midX, dCy), selR, elCol, 20, 1.2)
-    ui.drawCircleFilled(vec2(midX, dCy), UTIL.sc(2.6), pal.accent, 10)
+    ui.drawCircle(vec2(midX, dCy), selR, ringStroke, 20, 1.3)
+    ui.drawCircleFilled(vec2(midX, dCy), UTIL.sc(2.5), pal.accent, 10)
     if cClk then SKELETON.dispatch("DPAD_OK") end
 
     if navOnly then return end
 
-    -- 2. LIQUID-CHROME PEWTER 3x4 WAVY EL KEYPAD (Radial Sheen + Royal-Blue/Cyan Glow + Mirrored Right Column)
+    -- 2. CLIPPED LIQUID-CHROME PEWTER 3x4 WAVY EL KEYPAD (Zero Overflow onto Chin or D-Pad)
     local gridY = keyY + navH + UTIL.sc(6)
     local gridH = keyH - navH - UTIL.sc(14)
     local cw = deckW / 3
     local ch = gridH / 4
 
     ui.drawRectFilled(vec2(deckL, gridY), vec2(deckR, gridY + gridH), pewterBase, UTIL.sc(9))
-    -- Liquid-chrome radial brushed-steel sheen behind center keys (5 & 8)
+
+    -- Strictly clip radial sheen inside the 12-key keypad shield
+    ui.pushClipRect(vec2(deckL + 1, gridY + 1), vec2(deckR - 1, gridY + gridH - 1), true)
     local sheenC = vec2(midX, gridY + gridH * 0.48)
-    ui.drawCircleFilled(sheenC, deckW * 0.44, pewterMid, 24)
-    ui.drawCircleFilled(sheenC, deckW * 0.26, pewterHi, 20)
+    ui.drawCircleFilled(sheenC, deckW * 0.42, pewterMid, 24)
+    ui.drawCircleFilled(sheenC, deckW * 0.24, pewterHi, 20)
+    ui.popClipRect()
 
     if elGlow > 0.05 then ui.drawRect(vec2(deckL, gridY), vec2(deckR, gridY + gridH), elAura, UTIL.sc(9), 2.8) end
     ui.drawRect(vec2(deckL, gridY), vec2(deckR, gridY + gridH), elCol, UTIL.sc(9), 1.3)
@@ -2088,26 +2114,24 @@ SKINS.moto_razr_v3 = {
         local sy = by + (ch - subM.y) * 0.5 + 1
 
         if c == 3 then
-          UTIL.drawTxt(vec2(bx + UTIL.sc(6), sy), k.sub, elCol, 10)
-          UTIL.drawTxt(vec2(bx + cw - numM.x - UTIL.sc(8), ny), k.num, elCol, 13)
-        else
-          UTIL.drawTxt(vec2(bx + UTIL.sc(8), ny), k.num, elCol, 13)
-          UTIL.drawTxt(vec2(bx + UTIL.sc(20), sy), k.sub, elCol, 10)
-        end
-
-        if clk then
-          if r == 1 and c == 2 then SKELETON.dispatch("DPAD_UP")
-          elseif r == 3 and c == 2 then SKELETON.dispatch("DPAD_DOWN")
-          elseif r == 2 and c == 1 then SKELETON.dispatch("DPAD_LEFT")
-          elseif r == 2 and c == 3 then SKELETON.dispatch("DPAD_RIGHT")
-          elseif r == 2 and c == 2 then SKELETON.dispatch("DPAD_OK")
-          else UTIL.playChirp() end
-        end
-      end
-    end
+        UTIL.drawTxt(vec2(bx + UTIL.sc(6), sy), k.sub, elCol, 10)
+        UTIL.drawTxt(vec2(bx + cw - numM.x - UTIL.sc(8), ny), k.num, elCol, 13)
+      else
+      UTIL.drawTxt(vec2(bx + UTIL.sc(8), ny), k.num, elCol, 13)
+      UTIL.drawTxt(vec2(bx + UTIL.sc(20), sy), k.sub, elCol, 10)
+     end
+      if clk then
+      if r == 1 and c == 2 then SKELETON.dispatch("DPAD_UP")
+     elseif r == 3 and c == 2 then SKELETON.dispatch("DPAD_DOWN")
+     elseif r == 2 and c == 1 then SKELETON.dispatch("DPAD_LEFT")
+     elseif r == 2 and c == 3 then SKELETON.dispatch("DPAD_RIGHT")
+     elseif r == 2 and c == 2 then SKELETON.dispatch("DPAD_OK")
+     else UTIL.playChirp() end
+     end
   end
+ end
+end
 }
-
 
 
 -- === 06. LIFECYCLE & STANDALONE EXPORTS =====================================
