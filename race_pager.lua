@@ -829,25 +829,25 @@ local function oemDrawKeypad(x0, y0, w, keyY, keyH, pal, navOnly)
   local darkInk = rgbm(0.12, 0.14, 0.17, 1.00)
   local mDown   = ui.mouseDown(ui.MouseButton.Left)
 
-  -- 1. MOULDED PARENTHESIS-WRAPPED NAVIGATION CLUSTER (zero black outlines + press depth)
   local navH = UTIL.sc(66)
   local dCy, dR = keyY + navH * 0.5, UTIL.sc(26)
   local wingW, wingH = UTIL.sc(38), UTIL.sc(20)
-  local topWY  = keyY + UTIL.sc(6)
-  local botWY  = keyY + navH - wingH - UTIL.sc(6)
-
-  local function drawMouldedWing(wx, wy, kind)
-    local hov, clk = UTIL.zoneHit(wx, wy, wingW, wingH)
-    local pressed  = hov and mDown
-    local rad      = math.min(wingW, wingH) * 0.44
-    ui.drawRectFilled(vec2(wx, wy), vec2(wx + wingW, wy + wingH), pressed and keyDown or (hov and keyHi or keyCap), rad)
-    ui.drawRect(vec2(wx, wy), vec2(wx + wingW, wy + wingH), groove, rad, 1.0)
-    local lipY = pressed and (wy + 1.5) or (wy + wingH - 2.0)
-    ui.drawLine(vec2(wx + rad * 0.7, lipY), vec2(wx + wingW - rad * 0.7, lipY), groove, 1.6)
-    local cx, cy = wx + wingW * 0.5, wy + wingH * 0.5 + (pressed and 0.8 or 0)
-    if kind == "dash" then
+  local wings = {
+    { x = midX - dR - wingW - UTIL.sc(2), y = keyY + UTIL.sc(6), act = "SOFTKEY_L", k = 1 },
+    { x = midX + dR + UTIL.sc(2),         y = keyY + UTIL.sc(6), act = "SOFTKEY_R", k = 1 },
+    { x = midX - dR - wingW - UTIL.sc(4), y = keyY + navH - wingH - UTIL.sc(6), act = "CALL", k = 2 },
+    { x = midX + dR + UTIL.sc(4),         y = keyY + navH - wingH - UTIL.sc(6), act = "END",  k = 3 }
+  }
+  for _, wg in ipairs(wings) do
+    local hov, clk = UTIL.zoneHit(wg.x, wg.y, wingW, wingH)
+    local pr = hov and mDown
+    local rad = math.min(wingW, wingH) * 0.44
+    ui.drawRectFilled(vec2(wg.x, wg.y), vec2(wg.x + wingW, wg.y + wingH), pr and keyDown or (hov and keyHi or keyCap), rad)
+    ui.drawRect(vec2(wg.x, wg.y), vec2(wg.x + wingW, wg.y + wingH), groove, rad, 1.0)
+    local cx, cy = wg.x + wingW * 0.5, wg.y + wingH * 0.5 + (pr and 0.8 or 0)
+    if wg.k == 1 then
       ui.drawLine(vec2(cx - UTIL.sc(5.5), cy), vec2(cx + UTIL.sc(5.5), cy), darkInk, 1.8)
-    elseif kind == "call" then
+    elseif wg.k == 2 then
       ui.drawLine(vec2(cx - UTIL.sc(5.5), cy - UTIL.sc(1.5)), vec2(cx, cy + UTIL.sc(2)), darkInk, 2.0)
       ui.drawLine(vec2(cx, cy + UTIL.sc(2)), vec2(cx + UTIL.sc(5.5), cy + UTIL.sc(2.5)), darkInk, 2.0)
     else
@@ -855,13 +855,8 @@ local function oemDrawKeypad(x0, y0, w, keyY, keyH, pal, navOnly)
       ui.drawLine(vec2(cx - UTIL.sc(1.5), cy + UTIL.sc(1)), vec2(cx + UTIL.sc(3), cy - UTIL.sc(1.5)), darkInk, 2.0)
       ui.drawCircle(vec2(cx + UTIL.sc(6.5), cy), UTIL.sc(2.4), darkInk, 10, 1.1)
     end
-    return clk
+    if clk then SKELETON.dispatch(wg.act) end
   end
-
-  if drawMouldedWing(midX - dR - wingW - UTIL.sc(2), topWY, "dash") then SKELETON.dispatch("SOFTKEY_L") end
-  if drawMouldedWing(midX + dR + UTIL.sc(2), topWY, "dash") then SKELETON.dispatch("SOFTKEY_R") end
-  if drawMouldedWing(midX - dR - wingW - UTIL.sc(4), botWY, "call") then SKELETON.dispatch("CALL") end
-  if drawMouldedWing(midX + dR + UTIL.sc(4), botWY, "end")  then SKELETON.dispatch("END") end
 
   local dHov = UTIL.zoneHit(midX - dR, dCy - dR, dR * 2, dR * 2)
   ui.drawCircleFilled(vec2(midX, dCy), dR, (dHov and mDown) and keyDown or keyCap, 28)
@@ -887,58 +882,37 @@ local function oemDrawKeypad(x0, y0, w, keyY, keyH, pal, navOnly)
 
   if navOnly then return end
 
-  -- 2. UNIFORM MOULDED 3x4 TAPERED KEYPAD (tone-on-tone brushed silver + soft grooves)
   local gridY = keyY + navH + UTIL.sc(8)
-  local gridH = keyH - navH - UTIL.sc(24)
+  local rowH  = (keyH - navH - UTIL.sc(34.5)) / 4
   local gap   = UTIL.sc(3.5)
-  local rowH  = (gridH - gap * 3) / 4
+  local keys  = { "1 oo", "2 ABC", "3 DEF", "4 GHI", "5 JKL", "6 MNO", "7 PQRS", "8 TUV", "9 WXYZ", "* bell", "0 +", "# d" }
 
-  local keys = {
-    { num = "1", sub = "oo"   }, { num = "2", sub = "ABC"  }, { num = "3", sub = "DEF"  },
-    { num = "4", sub = "GHI"  }, { num = "5", sub = "JKL"  }, { num = "6", sub = "MNO"  },
-    { num = "7", sub = "PQRS" }, { num = "8", sub = "TUV"  }, { num = "9", sub = "WXYZ" },
-    { num = "*", sub = ""     }, { num = "0", sub = "+"    }, { num = "#", sub = "d"    }
-  }
   for r = 1, 4 do
-    local taper = UTIL.sc((r - 1) * 4.2)
-    local rowW  = (w - UTIL.sc(56)) - taper * 2
-    local colW  = (rowW - gap * 2) / 3
-    local rowX  = midX - rowW * 0.5
-    local by    = gridY + (r - 1) * (rowH + gap)
+    local rowW = (w - UTIL.sc(56)) - UTIL.sc((r - 1) * 8.4)
+    local colW = (rowW - gap * 2) / 3
+    local by   = gridY + (r - 1) * (rowH + gap)
     for c = 1, 3 do
       local idx = (r - 1) * 3 + c
-      local k   = keys[idx]
-      local bx  = rowX + (c - 1) * (colW + gap)
+      local bx  = (midX - rowW * 0.5) + (c - 1) * (colW + gap)
       local rad = math.min(colW, rowH) * 0.34
       local hov, clk = UTIL.zoneHit(bx, by, colW, rowH)
-      local pressed  = hov and mDown
-
-      ui.drawRectFilled(vec2(bx, by), vec2(bx + colW, by + rowH), pressed and keyDown or (hov and keyHi or keyCap), rad)
+      local pr  = hov and mDown
+      ui.drawRectFilled(vec2(bx, by), vec2(bx + colW, by + rowH), pr and keyDown or (hov and keyHi or keyCap), rad)
       ui.drawRect(vec2(bx, by), vec2(bx + colW, by + rowH), groove, rad, 1.0)
-
-      local numM = UTIL.measure(k.num, 11)
-      local tyOff = pressed and 0.8 or 0
-      UTIL.drawTxt(vec2(bx + UTIL.sc(5), by + (rowH - numM.y) * 0.5 + tyOff), k.num, darkInk, 11)
-      if idx == 10 then
-        local blX, blY = bx + UTIL.sc(16), by + rowH * 0.5 + tyOff
-        ui.drawTriangleFilled(vec2(blX, blY - UTIL.sc(2.8)), vec2(blX - UTIL.sc(2.8), blY + UTIL.sc(1.8)), vec2(blX + UTIL.sc(2.8), blY + UTIL.sc(1.8)), groove)
-        ui.drawCircleFilled(vec2(blX, blY + UTIL.sc(2.8)), UTIL.sc(1.0), groove, 8)
-      else
-        local subM = UTIL.measure(k.sub, 9)
-        UTIL.drawTxt(vec2(bx + UTIL.sc(14), by + (rowH - subM.y) * 0.5 + 1 + tyOff), k.sub, groove, 9)
-      end
-
+      local lbl = keys[idx]
+      UTIL.drawTxt(vec2(bx + UTIL.sc(5), by + (rowH - UTIL.measure(lbl, 10).y) * 0.5 + (pr and 0.8 or 0)), lbl, darkInk, 10)
       if clk then
-        if r == 1 and c == 2 then SKELETON.dispatch("DPAD_UP")
-        elseif r == 3 and c == 2 then SKELETON.dispatch("DPAD_DOWN")
-        elseif r == 2 and c == 1 then SKELETON.dispatch("DPAD_LEFT")
-        elseif r == 2 and c == 3 then SKELETON.dispatch("DPAD_RIGHT")
-        elseif r == 2 and c == 2 then SKELETON.dispatch("DPAD_OK")
+        if idx == 2 then SKELETON.dispatch("DPAD_UP")
+        elseif idx == 8 then SKELETON.dispatch("DPAD_DOWN")
+        elseif idx == 4 then SKELETON.dispatch("DPAD_LEFT")
+        elseif idx == 6 then SKELETON.dispatch("DPAD_RIGHT")
+        elseif idx == 5 then SKELETON.dispatch("DPAD_OK")
         else UTIL.playChirp() end
       end
     end
   end
 end
+
 
 
 
