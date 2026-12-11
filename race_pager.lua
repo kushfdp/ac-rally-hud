@@ -990,8 +990,8 @@ function BOOT.drawRle84(sparseRows, x0, y0, px, ink)
     local py = y0 + (r - 1) * px
     for cntStr, ch in string.gmatch(line, "(%d+)([.#])") do
       local cnt = tonumber(cntStr) or 0
-      if ch == "#" and cnt > 0 then
-        ui.drawRectFilled(vec2(x0 + col * px, py), vec2(x0 + (col + cnt) * px, py + px), ink, 0)
+      if ch == "#" and cnt > 0 and col < 84 then
+        ui.drawRectFilled(vec2(x0 + col * px, py), vec2(x0 + math.min(84, col + cnt) * px, py + px), ink, 0)
       end
       col = col + cnt
     end
@@ -1097,7 +1097,7 @@ function BOOT.draw(lcdX, lcdY, lcdW, lcdH, pal)
     ui.pathLineTo(vec2(lcdX, lcdY + lcdH - UTIL.sc(2)))
     ui.pathFillConvex(pal.lcdBg)
 
-    local px = UTIL.sc(1.7)
+    local px = UTIL.sc(1.66)
     local gx = lcdX + (lcdW - 84 * px) * 0.5
     local gy = lcdY + (lcdH - 48 * px) * 0.5
     local elapsed = STATE.bootDur - STATE.bootTimer
