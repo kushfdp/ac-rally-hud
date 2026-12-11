@@ -237,7 +237,6 @@ function SKELETON.dispatch(action)
   end
   STATE.oemIdleTimer = 0
 
-
   if action == "TOGGLE_EXPAND" then
     STATE.expanded = not STATE.expanded
     return
@@ -661,19 +660,16 @@ local function oemDrawChassis(x0, y0, w, h, pal)
     local waistY  = y0 + UTIL.sc(222)
     local botIn   = UTIL.sc(11)
 
-    -- 1. Stubby Left-Shoulder Antenna (soft slate rim, zero stair-steps)
     local antX, antW = x0 + UTIL.sc(24), UTIL.sc(21)
     ui.drawRectFilled(vec2(antX - 1, y0 - 1), vec2(antX + antW + 1, bodyTop + UTIL.sc(16)), rimSlate, UTIL.sc(10))
     ui.drawRectFilled(vec2(antX, y0), vec2(antX + antW, bodyTop + UTIL.sc(14)), antDark, UTIL.sc(9))
     ui.drawRectFilled(vec2(antX + UTIL.sc(4), y0 + UTIL.sc(4)), vec2(antX + UTIL.sc(9), bodyTop + UTIL.sc(4)), antHi, UTIL.sc(2))
 
-    -- 2. Smooth Continuous Candybar Body (two clean rounded capsules, zero jagged slice loops)
     ui.drawRectFilled(vec2(x0 - 1, bodyTop - 1), vec2(x0 + w + 1, waistY + UTIL.sc(36)), rimSlate, UTIL.sc(40))
     ui.drawRectFilled(vec2(x0 + botIn - 1, waistY - UTIL.sc(28)), vec2(x0 + w - botIn + 1, y0 + h + 1), rimSlate, UTIL.sc(38))
     ui.drawRectFilled(vec2(x0, bodyTop), vec2(x0 + w, waistY + UTIL.sc(36)), silvMid, UTIL.sc(39))
     ui.drawRectFilled(vec2(x0 + botIn, waistY - UTIL.sc(28)), vec2(x0 + w - botIn, y0 + h), silvMid, UTIL.sc(37))
 
-    -- 3. Smooth Crescent Side Molding Rails & Collar Seam below DW-2001
     local mL, mR = x0 + UTIL.sc(10), x0 + w - UTIL.sc(10)
     ui.drawLine(vec2(mL, bodyTop + UTIL.sc(28)), vec2(mL + UTIL.sc(6), waistY - UTIL.sc(8)), silvShd, 1.2)
     ui.drawLine(vec2(mR, bodyTop + UTIL.sc(28)), vec2(mR - UTIL.sc(6), waistY - UTIL.sc(8)), silvShd, 1.2)
@@ -681,12 +677,10 @@ local function oemDrawChassis(x0, y0, w, h, pal)
     ui.drawLine(vec2(mR - UTIL.sc(6), waistY - UTIL.sc(8)), vec2(midX + UTIL.sc(34), waistY - UTIL.sc(2)), silvShd, 1.1)
     ui.drawLine(vec2(midX - UTIL.sc(34), waistY - UTIL.sc(2)), vec2(midX + UTIL.sc(34), waistY - UTIL.sc(2)), silvHi, 1.1)
 
-    -- 4. Smooth Flush Circular Crown Earpiece Medallion
     local epY, epR = bodyTop + UTIL.sc(20), UTIL.sc(13.5)
     ui.drawCircleFilled(vec2(midX, epY), epR, silvHi, 24)
     ui.drawCircle(vec2(midX, epY), epR, silvShd, 24, 1.2)
 
-    -- 5. DBWorks & DW-2001 Badges + Flush Razor-Thin LCD Bezel
     local dbM = UTIL.measure("DBWorks", 10)
     UTIL.drawTxt(vec2(midX - dbM.x * 0.5, bodyTop + UTIL.sc(38)), "DBWorks", darkInk, 10)
 
@@ -925,8 +919,6 @@ local function oemDrawKeypad(x0, y0, w, keyY, keyH, pal, navOnly)
     end
   end
 end
-
-
 
 SKINS.legacy_stock = {
   name = "DBWorks DW-2001 OEM",
