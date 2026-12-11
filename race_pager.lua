@@ -2009,6 +2009,164 @@ SKINS.legacy_stock = {
   drawKeypad  = oemDrawKeypad
 }
 
+-- === 05B. NOKIA 3320 EXPERIMENTAL 84x48 VIRTUAL LCD (PHASE 1) ===============
+local LCD3320 = {
+  W = 84, H = 48,
+  buf = {},
+  calMode = false,
+  ICONS = {
+    ant = "2.2#5.1#4.|1.3#4.3#3.|2.2#3.5#2.|2.2#5.1#4.|9.1#4.|9#5.",
+    bat = "10.3#3.|9.2#1.2#2.|1.10#1.2#2.|1.10#1.2#2.|1.3#5.2#1.2#2.|10.3#3.|16.",
+    sms = "1.12#2.|1.3#6.3#2.|1.1#2.2#2.2#2.1#2.|1.1#4.2#4.1#2.|1.1#10.1#2.|1.12#2.|15.",
+    tel = "19.|4.10#5.|2.14#3.|1.4#8.4#2.|1.4#8.4#2.|2.2#10.2#3.|19."
+  },
+  FONT4 = {
+    A="2#|#.#|###|#.#|#.#", B="##.|#.#|##.|#.#|##.", C=".##|#..|#..|#..|.##", D="##.|#.#|#.#|#.#|##.",
+    E="###|#..|##.|#..|###", F="###|#..|##.|#..|#..", G=".##|#..|#.#|#.#|.##", H="#.#|#.#|###|#.#|#.#",
+    I="###|.#.|.#.|.#.|###", J="..#|..#|..#|#.#|.#.", K="#.#|#.#|##.|#.#|#.#", L="#..|#..|#..|#..|###",
+    M="#.#|###|###|#.#|#.#", N="#.#|###|###|###|#.#", O=".#.|#.#|#.#|#.#|.#.", P="##.|#.#|##.|#..|#..",
+    Q=".#.|#.#|#.#|.##|..#", R="##.|#.#|##.|#.#|#.#", S=".##|#..|.#.|..#|##.", T="###|.#.|.#.|.#.|.#.",
+    U="#.#|#.#|#.#|#.#|###", V="#.#|#.#|#.#|.#.|.#.", W="#.#|#.#|###|###|#.#", X="#.#|.#.|.#.|.#.|#.#",
+    Y="#.#|.#.|.#.|.#.|.#.", Z="###|..#|.#.|#..|###", ["0"]=".#.|#.#|#.#|#.#|.#.", ["1"]=".#.|##.|.#.|.#.|###",
+    ["2"]="##.|..#|.#.|#..|###", ["3"]="##.|..#|.#.|..#|##.", ["4"]="#.#|#.#|###|..#|..#", ["5"]="###|#..|##.|..#|##.",
+    ["6"]=".##|#..|###|#.#|.#.", ["7"]="###|..#|.#.|.#.|.#.", ["8"]=".#.|#.#|.#.|#.#|.#.", ["9"]=".#.|#.#|.##|..#|##.",
+    [":"]="...|.#.|...|.#.|...", ["-"]="...|...|###|...|...", ["."]="...|...|...|...|.#.", [" "] ="...|...|...|...|..."
+  }
+}
+
+for i = 1, 84 * 48 do LCD3320.buf[i] = 0 end
+
+function LCD3320.clear(v)
+  local val = v or 0
+  for i = 1, 4032 do LCD3320.buf[i] = val end
+end
+
+function LCD3320.setPx(x, y, v)
+  if x >= 0 and x < 84 and y >= 0 and y < 48 then
+    LCD3320.buf[y * 84 + x + 1] = v or 1
+  end
+end
+
+function LCD3320.fillRect(x, y, w, h, v)
+  local x1 = math.max(0, x)
+  local y1 = math.max(0, y)
+  local x2 = math.min(83, x + w - 1)
+  local y2 = math.min(47, y + h - 1)
+  local val = v or 1
+  for py = y1, y2 do
+    local rowOff = py * 84 + 1
+    for px = x1, x2 do LCD3320.buf[rowOff + px] = val end
+  end
+end
+
+function LCD3320.invertRect(x, y, w, h)
+  local x1 = math.max(0, x)
+  local y1 = math.max(0, y)
+  local x2 = math.min(83, x + w - 1)
+  local y2 = math.min(47, y + h - 1)
+  for py = y1, y2 do
+    local rowOff = py * 84 + 1
+    for px = x1, x2 do
+      local idx = rowOff + px
+      LCD3320.buf[idx] = (LCD3320.buf[idx] == 0) and 1 or 0
+    end
+  end
+end
+
+function LCD3320.blitRle(rle, x0, y0, v)
+  local py = y0
+  local val = v or 1
+  for rowStr in string.gmatch(rle, "[^|]+") do
+    local px = x0
+    for cntStr, ch in string.gmatch(rowStr, "(%d+)([.#])") do
+      local cnt = tonumber(cntStr) or 0
+      if ch == "#" then
+        for k = 0, cnt - 1 do LCD3320.setPx(px + k, py, val) end
+      end
+      px = px + cnt
+    end
+    py = py + 1
+  end
+end
+
+function LCD3320.drawText(str, x0, y0, v)
+  local cx = x0
+  local up = string.upper(str or "")
+  for i = 1, #up do
+    local g = LCD3320.FONT4[string.sub(up, i, i)]
+    if g then
+      local py = y0
+      for rStr in string.gmatch(g, "[^|]+") do
+        for k = 1, #rStr do
+          if string.sub(rStr, k, k) == "#" then LCD3320.setPx(cx + k - 1, py, v or 1) end
+        end
+        py = py + 1
+      end
+    end
+    cx = cx + 4
+  end
+end
+
+function LCD3320.composeCal()
+  LCD3320.clear(0)
+  LCD3320.fillRect(0, 0, 84, 1, 1)
+  LCD3320.fillRect(0, 47, 84, 1, 1)
+  LCD3320.fillRect(0, 0, 1, 48, 1)
+  LCD3320.fillRect(83, 0, 1, 48, 1)
+  for y = 3, 18 do
+    for x = 3, 26 do
+      if (x + y) % 2 == 0 then LCD3320.setPx(x, y, 1) end
+    end
+  end
+  LCD3320.blitRle(LCD3320.ICONS.ant, 30, 3, 1)
+  LCD3320.blitRle(LCD3320.ICONS.bat, 48, 3, 1)
+  LCD3320.blitRle(LCD3320.ICONS.sms, 30, 12, 1)
+  LCD3320.blitRle(LCD3320.ICONS.tel, 48, 12, 1)
+  LCD3320.drawText("84X48 PCD8544 CAL", 6, 24, 1)
+  LCD3320.fillRect(5, 33, 74, 9, 1)
+  LCD3320.drawText("INVERSE ROW TEST", 9, 35, 0)
+end
+
+function LCD3320.composeStandby(deepSleep)
+  LCD3320.clear(0)
+  for b = 0, 3 do
+    local bw = 2 + (4 - b)
+    local by = 2 + b * 7
+    LCD3320.fillRect(1, by, bw, 5, 1)
+    LCD3320.fillRect(83 - bw, by, bw, 5, 1)
+  end
+  LCD3320.drawText("D", 8, 2, 1)
+  LCD3320.blitRle(LCD3320.ICONS.ant, 1, 31, 1)
+  LCD3320.blitRle(LCD3320.ICONS.bat, 67, 30, 1)
+  if deepSleep then
+    LCD3320.drawText("20:30", 32, 14, 1)
+    LCD3320.drawText("NOKIA 3320", 22, 23, 1)
+    LCD3320.drawText("UNLOCK", 1, 41, 1)
+  else
+    LCD3320.drawText("NOKIA", 32, 14, 1)
+    LCD3320.drawText("3320", 34, 22, 1)
+    LCD3320.drawText("MENU", 1, 41, 1)
+    LCD3320.drawText("NAMES", 63, 41, 1)
+  end
+end
+
+function LCD3320.render(gx, gy, px, ink)
+  for y = 0, 47 do
+    local rowOff = y * 84 + 1
+    local py = gy + y * px
+    local x = 0
+    while x < 84 do
+      if LCD3320.buf[rowOff + x] == 1 then
+        local s = x
+        while x < 84 and LCD3320.buf[rowOff + x] == 1 do x = x + 1 end
+        ui.drawRectFilled(vec2(gx + s * px, py), vec2(gx + x * px, py + px), ink, 0)
+      else
+        x = x + 1
+      end
+    end
+  end
+end
+
 SKINS.nokia_3320 = {
   name = "Nokia 3320 Brick",
   palette = {
@@ -2196,18 +2354,16 @@ SKINS.nokia_3320 = {
     end
     if (STATE.bootTimer or 0) > 0 then BOOT.draw(lcdX, lcdY, lcdW, lcdH, pal); return end
 
-    STATE.nokiaIdleTimer = (STATE.nokiaIdleTimer or 0) + 0.016
     local _, scrClk = UTIL.zoneHit(lcdX, lcdY, lcdW, lcdH)
     if scrClk then STATE.nokiaIdleTimer = 0 end
 
-    local lightOff = (STATE.nokiaIdleTimer > 6.5) and (STATE.flashTimer <= 0)
-    local deepSleep = (STATE.nokiaIdleTimer > 20.0) and (STATE.flashTimer <= 0)
+    local lightOff = ((STATE.nokiaIdleTimer or 0) > 6.5) and (STATE.flashTimer <= 0)
+    local deepSleep = ((STATE.nokiaIdleTimer or 0) > 20.0) and (STATE.flashTimer <= 0)
     local bgCol = (STATE.flashTimer > 0) and pal.lcdFlash or (lightOff and rgbm(0.41, 0.49, 0.34, 0.99) or pal.lcdBg)
     local ink = pal.lcdInk
     local midX = lcdX + lcdW * 0.5
     local bow = UTIL.sc(3.2)
 
-    -- Pillow-shaped green LCD viewport (gently bowed top & bottom edges, zero harsh black border)
     ui.pathClear()
     ui.pathLineTo(vec2(lcdX, lcdY + UTIL.sc(2)))
     ui.pathLineTo(vec2(lcdX + lcdW * 0.25, lcdY - bow * 0.6))
@@ -2220,6 +2376,24 @@ SKINS.nokia_3320 = {
     ui.pathLineTo(vec2(lcdX + lcdW * 0.25, lcdY + lcdH + bow * 0.6))
     ui.pathLineTo(vec2(lcdX, lcdY + lcdH - UTIL.sc(2)))
     ui.pathFillConvex(bgCol)
+
+    local _, calClk = UTIL.zoneHit(lcdX + lcdW - UTIL.sc(24), lcdY, UTIL.sc(24), UTIL.sc(20))
+    if calClk then LCD3320.calMode = not LCD3320.calMode; UTIL.playChirp() end
+
+    if LCD3320.calMode or STATE.screen == "IDLE" then
+      local px = UTIL.sc(1.66)
+      local gx = lcdX + (lcdW - 84 * px) * 0.5
+      local gy = lcdY + (lcdH - 48 * px) * 0.5
+      if LCD3320.calMode then LCD3320.composeCal() else LCD3320.composeStandby(deepSleep) end
+      LCD3320.render(gx, gy, px, ink)
+      local _, lClk = UTIL.zoneHit(lcdX, lcdY + lcdH - UTIL.sc(20), UTIL.sc(48), UTIL.sc(20))
+      if lClk then
+        if deepSleep then STATE.nokiaIdleTimer = 0; UTIL.playChirp() else SKELETON.dispatch("HOME") end
+      end
+      local _, rClk = UTIL.zoneHit(lcdX + lcdW - UTIL.sc(48), lcdY + lcdH - UTIL.sc(20), UTIL.sc(48), UTIL.sc(20))
+      if rClk and not deepSleep then STATE.screen = "PHONE"; STATE.subIdx = 1; UTIL.playChirp() end
+      return
+    end
 
     local pad = UTIL.sc(5)
     local ix, iy = lcdX + pad, lcdY + pad
@@ -3720,6 +3894,9 @@ function API.update(dt)
   STATE.clock = STATE.clock + d
   if STATE.bootTimer > 0 then STATE.bootTimer = math.max(0, STATE.bootTimer - d) end
   if STATE.flashTimer > 0 then STATE.flashTimer = math.max(0, STATE.flashTimer - d) end
+  if STORE.skinId == "nokia_3320" and (STATE.bootTimer or 0) <= 0 then
+    STATE.nokiaIdleTimer = (STATE.nokiaIdleTimer or 0) + d
+  end
   if STATE.replyTimer > 0 then STATE.replyTimer = math.max(0, STATE.replyTimer - d) end
 
   local pingNow = IPC.raceMobilePing or 0
