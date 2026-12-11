@@ -69,13 +69,16 @@ local STATE = {
   callTarget  = "PADDOCK RADIO",
   replyTimer  = 0,
   inbox       = {},
-
+  
   clock       = 0,
   flashTimer  = 0,
   beepCount   = 0,
   statusLine  = "READY // STANDALONE MODE",
-  player      = nil
+  player      = nil,
+  bootTimer   = 0,
+  bootDur     = 2.6
 }
+
 
 -- === 03. AUDIO BANK & SANDBOX UTILS =========================================
 local UTIL = {}
@@ -272,11 +275,94 @@ function UTIL.drawAppGlyph(kind, cx, cy, r, bgCol)
   end
 end
 
+
+-- === 03B. AUTHENTIC HANDSET BOOT SEQUENCES ==================================
+local BOOT = {}
+
+function BOOT.trigger(skinId)
+  local id = skinId or STORE.skinId
+  STATE.bootDur = (id == "nokia_3320") and 3.4 or 2.4
+  STATE.bootTimer = STATE.bootDur
+  STATE.screen = "IDLE"
+  STATE.smsThread = nil
+  if id == "moto_razr_v3" then STATE.razrElTimer = 3.8 end
+  if id == "se_k800i" then STATE.seAsleep = false; STATE.seIdleTimer = 0 end
+  if id == "nokia_3320" then STATE.nokiaIdleTimer = 0 end
+  if id == "legacy_stock" then STATE.oemIdleTimer = 0 end
+end
+
+function BOOT.drawNokiaHands(ix, iy, iw, ih, p, ink)
+  local midY = iy + ih * 0.46
+  local reach = math.min(1.0, p / 0.52)
+  local clasp = (p >= 0.52)
+  local gripOff = clasp and math.sin((p - 0.52) * 24.0) * UTIL.sc(1.5) or 0
+  local armW = iw * 0.44 * reach
+  local armH = UTIL.sc(7)
+  ui.drawRectFilled(vec2(ix, midY - armH * 0.5 + gripOff), vec2(ix + armW, midY + armH * 0.5 + gripOff), ink, 2)
+  ui.drawRectFilled(vec2(ix + iw - armW, midY - armH * 0.5 - gripOff), vec2(ix + iw, midY + armH * 0.5 - gripOff), ink, 2)
+  if clasp then
+    local cx = ix + iw * 0.5
+    ui.drawCircleFilled(vec2(cx, midY), UTIL.sc(7), ink, 14)
+    for f = -1, 1 do
+      ui.drawLine(vec2(cx - UTIL.sc(4), midY + f * UTIL.sc(2.2)), vec2(cx + UTIL.sc(4), midY + f * UTIL.sc(2.2)), rgbm(0.52, 0.64, 0.36, 1), 1.1)
+    end
+  end
+end
+
+function BOOT.draw(lcdX, lcdY, lcdW, lcdH, pal)
+  local p = 1.0 - (STATE.bootTimer / math.max(0.1, STATE.bootDur))
+  local id = STORE.skinId
+  local midX, midY = lcdX + lcdW * 0.5, lcdY + lcdH * 0.5
+
+  if id == "nokia_3320" then
+    ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), pal.lcdBg, UTIL.sc(4))
+    if p < 0.78 then
+      BOOT.drawNokiaHands(lcdX + UTIL.sc(6), lcdY + UTIL.sc(6), lcdW - UTIL.sc(12), lcdH - UTIL.sc(12), p, pal.lcdInk)
+    else
+      local m = UTIL.measure("NOKIA", 15)
+      UTIL.drawTxt(vec2(midX - m.x * 0.5, midY - m.y * 0.5), "NOKIA", pal.lcdInk, 15)
+    end
+  elseif id == "se_k800i" then
+    ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), rgbm(0.03, 0.09, 0.20, 1.0), 0)
+    local orbR = UTIL.sc(14 + math.sin(p * math.pi) * 6)
+    ui.drawCircleFilled(vec2(midX, midY - UTIL.sc(16)), orbR, rgbm(0.18, 0.78, 0.42, 0.85), 20)
+    ui.drawCircle(vec2(midX, midY - UTIL.sc(16)), orbR + UTIL.sc(3), pal.lcdInk, 20, 1.4)
+    local m = UTIL.measure("Sony Ericsson", 12)
+    UTIL.drawTxt(vec2(midX - m.x * 0.5, midY + UTIL.sc(8)), "Sony Ericsson", pal.lcdInk, 12)
+    local bw = (lcdW - UTIL.sc(36)) * math.min(1, p * 1.15)
+    ui.drawRect(vec2(lcdX + UTIL.sc(18), midY + UTIL.sc(28)), vec2(lcdX + lcdW - UTIL.sc(18), midY + UTIL.sc(34)), pal.accent, 2, 1.0)
+    ui.drawRectFilled(vec2(lcdX + UTIL.sc(19), midY + UTIL.sc(29)), vec2(lcdX + UTIL.sc(19) + bw, midY + UTIL.sc(33)), pal.accent, 1)
+  elseif id == "moto_razr_v3" then
+    ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), rgbm(0.02, 0.07, 0.18, 1.0), 0)
+    local r = UTIL.sc(16)
+    ui.drawCircle(vec2(midX, midY - UTIL.sc(14)), r, pal.accent, 20, 1.8)
+    ui.drawLine(vec2(midX - r * 0.55, midY - UTIL.sc(8)), vec2(midX - r * 0.25, midY - UTIL.sc(22)), pal.lcdInk, 1.6)
+    ui.drawLine(vec2(midX - r * 0.25, midY - UTIL.sc(22)), vec2(midX, midY - UTIL.sc(12)), pal.lcdInk, 1.6)
+    ui.drawLine(vec2(midX, midY - UTIL.sc(12)), vec2(midX + r * 0.25, midY - UTIL.sc(22)), pal.lcdInk, 1.6)
+    ui.drawLine(vec2(midX + r * 0.25, midY - UTIL.sc(22)), vec2(midX + r * 0.55, midY - UTIL.sc(8)), pal.lcdInk, 1.6)
+    local hm = UTIL.measure("HELLOMOTO", 12)
+    UTIL.drawTxt(vec2(midX - hm.x * 0.5, midY + UTIL.sc(10)), "HELLOMOTO", pal.accent, 12)
+  else
+    ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), pal.lcdBg, 0)
+    local m = UTIL.measure("DBWorks DW-2001", 11)
+    UTIL.drawTxt(vec2(midX - m.x * 0.5, lcdY + UTIL.sc(16)), "DBWorks DW-2001", pal.lcdInk, 11)
+    local bw = (lcdW - UTIL.sc(24)) * math.min(1, p * 1.1)
+    ui.drawRect(vec2(lcdX + UTIL.sc(12), midY), vec2(lcdX + lcdW - UTIL.sc(12), midY + UTIL.sc(9)), pal.lcdInk, 0, 1.1)
+    ui.drawRectFilled(vec2(lcdX + UTIL.sc(14), midY + 2), vec2(lcdX + UTIL.sc(14) + bw, midY + UTIL.sc(7)), pal.lcdInk, 0)
+    UTIL.drawTxt(vec2(lcdX + UTIL.sc(12), midY + UTIL.sc(15)), p > 0.5 and "SIM CARD OK" or "SELF TEST...", pal.lcdInk, 10)
+  end
+end
+
 -- === 04. LEGACY SKELETON BACKBONE (FALLBACK UI & INPUT ROUTER) ==============
 local SKELETON = {}
 
 function SKELETON.dispatch(action)
   UTIL.playChirp()
+
+  if (STATE.bootTimer or 0) > 0 and action ~= "TOGGLE_EXPAND" then
+    STATE.bootTimer = 0
+    return
+  end
 
   if STORE.skinId == "se_k800i" and STATE.screen == "IDLE" and STATE.seAsleep and action ~= "TOGGLE_EXPAND" then
     STATE.seAsleep = false
@@ -442,6 +528,7 @@ function SKELETON.dispatch(action)
         end
         STORE.skinId = CFG.SKIN_ORDER[(cur % #CFG.SKIN_ORDER) + 1]
         STATE.statusLine = "THEME: " .. string.upper(STORE.skinId)
+        BOOT.trigger(STORE.skinId)
       elseif STATE.subIdx == 2 then
         STORE.alertIdx = (STORE.alertIdx % #CFG.ALERT_MODES) + 1
       elseif STATE.subIdx == 3 then
@@ -831,6 +918,7 @@ local function oemDrawScreen(lcdX, lcdY, lcdW, lcdH, pal)
     SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal)
     return
   end
+  if (STATE.bootTimer or 0) > 0 then BOOT.draw(lcdX, lcdY, lcdW, lcdH, pal); return end
 
   STATE.oemIdleTimer = (STATE.oemIdleTimer or 0) + 0.016
   local _, scrClk = UTIL.zoneHit(lcdX, lcdY, lcdW, lcdH)
@@ -1325,6 +1413,7 @@ SKINS.nokia_3320 = {
       SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal)
       return
     end
+    if (STATE.bootTimer or 0) > 0 then BOOT.draw(lcdX, lcdY, lcdW, lcdH, pal); return end
 
     STATE.nokiaIdleTimer = (STATE.nokiaIdleTimer or 0) + 0.016
     local _, scrClk = UTIL.zoneHit(lcdX, lcdY, lcdW, lcdH)
@@ -1837,11 +1926,12 @@ SKINS.se_k800i = {
     )
     return true
   end,
-  drawScreen = function(lcdX, lcdY, lcdW, lcdH, pal)
+    drawScreen = function(lcdX, lcdY, lcdW, lcdH, pal)
     if not STATE.expanded then
       SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal)
       return
     end
+    if (STATE.bootTimer or 0) > 0 then BOOT.draw(lcdX, lcdY, lcdW, lcdH, pal); return end
 
     local shd = rgbm(0.02, 0.06, 0.14, 0.85)
     local function drawOutlinedTxt(pos, str, col, basePx, forceMain)
@@ -2440,6 +2530,7 @@ local function razrDrawScreen(lcdX, lcdY, lcdW, lcdH, pal)
     SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal)
     return
   end
+  if (STATE.bootTimer or 0) > 0 then BOOT.draw(lcdX, lcdY, lcdW, lcdH, pal); return end
 
   local _, scrClk = UTIL.zoneHit(lcdX, lcdY, lcdW, lcdH)
   if scrClk then STATE.razrElTimer = 3.5 end
@@ -2839,12 +2930,14 @@ SKINS.moto_razr_v3 = {
 
 -- === 06. LIFECYCLE & STANDALONE EXPORTS =====================================
 UTIL.loadSimSms()
+BOOT.trigger(STORE.skinId)
 
 local API = {}
 
 function API.update(dt)
   local d = dt or 0.016
   STATE.clock = STATE.clock + d
+  if STATE.bootTimer > 0 then STATE.bootTimer = math.max(0, STATE.bootTimer - d) end
   if STATE.flashTimer > 0 then STATE.flashTimer = math.max(0, STATE.flashTimer - d) end
   if STATE.replyTimer > 0 then STATE.replyTimer = math.max(0, STATE.replyTimer - d) end
 
