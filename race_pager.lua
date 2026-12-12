@@ -3488,77 +3488,79 @@ SKINS.se_k800i = {
       UTIL.drawK800TftGlass(lcdX, lcdY, lcdW, lcdH)
       return
     end
-    -- Active Sony Ericsson 3x3 Main Menu (Clean centered white title, scaled selected icon + glow box, 9 vector silhouettes)
+    -- Active Sony Ericsson DB2020 240x320 Layout (StatusRow 24px, Title 71px, SoftKeys 30px)
     local bgCol = (STATE.flashTimer > 0) and pal.lcdFlash or pal.lcdBg
     ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), bgCol, 0)
 
-    local pad = UTIL.sc(5)
-    local ix, iy = lcdX + pad, lcdY + pad
-    local iw, ih = lcdW - pad * 2, lcdH - pad * 2
+    local sx, sy = lcdW / 240.0, lcdH / 320.0
+    local statusH = 24 * sy
+    local titleFullH = 71 * sy
+    local softH = 30 * sy
+    local ix, iy = lcdX + 4 * sx, lcdY + statusH
+    local iw, ih = lcdW - 8 * sx, lcdH - statusH
 
-    -- Top Status Row: Left signal bars + Right mini clock beside green battery
+    -- StatusRow (y = 0..24): Left field 2 (x = 1..31), Right battery field 3 (x = 203..239)
+    local sigBaseY = lcdY + 20 * sy
     for b = 1, 5 do
-      local bh = UTIL.sc(2 + b * 1.4)
-      ui.drawRectFilled(vec2(ix + (b - 1) * UTIL.sc(3), iy + UTIL.sc(10) - bh), vec2(ix + (b - 1) * UTIL.sc(3) + UTIL.sc(2), iy + UTIL.sc(10)), pal.lcdInk, 0)
+      local bh = (4 + b * 2.6) * sy
+      ui.drawRectFilled(vec2(lcdX + (4 + (b - 1) * 5) * sx, sigBaseY - bh), vec2(lcdX + (7.5 + (b - 1) * 5) * sx, sigBaseY), pal.lcdInk, 0)
     end
-    local batW, batH = UTIL.sc(14), UTIL.sc(7.5)
-    local batX = ix + iw - batW - UTIL.sc(1)
-    ui.drawRect(vec2(batX, iy + UTIL.sc(2)), vec2(batX + batW, iy + UTIL.sc(2) + batH), pal.lcdInk, 1, 1.0)
-    ui.drawRectFilled(vec2(batX + batW, iy + UTIL.sc(4)), vec2(batX + batW + UTIL.sc(1.5), iy + UTIL.sc(7.5)), pal.lcdInk, 0)
-    ui.drawRectFilled(vec2(batX + 1.5, iy + UTIL.sc(3.5)), vec2(batX + batW - 1.5, iy + UTIL.sc(8)), rgbm(0.24, 0.90, 0.38, 1.00), 0)
+    local batX, batY = lcdX + 206 * sx, lcdY + 6 * sy
+    local batW, batH = 28 * sx, 12 * sy
+    ui.drawRect(vec2(batX, batY), vec2(batX + batW, batY + batH), pal.lcdInk, 1, 1.0)
+    ui.drawRectFilled(vec2(batX + batW, batY + 3 * sy), vec2(batX + batW + 3 * sx, batY + 9 * sy), pal.lcdInk, 0)
+    ui.drawRectFilled(vec2(batX + 2 * sx, batY + 2 * sy), vec2(batX + batW - 2 * sx, batY + batH - 2 * sy), rgbm(0.24, 0.90, 0.38, 1.00), 0)
 
     local miniClk = "9:16 pm"
     local mcM = UTIL.measure(miniClk, 10)
-    UTIL.drawTxt(vec2(batX - mcM.x - UTIL.sc(5), iy), miniClk, pal.lcdInkDim, 10)
+    UTIL.drawTxt(vec2(lcdX + 200 * sx - mcM.x, lcdY + (statusH - mcM.y) * 0.5), miniClk, pal.lcdInkDim, 10)
 
-    local softH = UTIL.sc(16)
     local lLbl, rLbl = "Select", "Back"
 
     if STATE.screen == "HOME" then
-      -- Active Selection Title (clean centered white text, 1:1 with active vector icon)
+      -- TitleLarge (y = 24..71, TopOffset = 10)
       local menuLabels = {
         [1] = "Phone", [2] = "Messaging", [3] = "Settings", [4] = "Games"
       }
       local titleStr = menuLabels[STATE.menuIdx] or "Menu"
       local tm = UTIL.measure(titleStr, 13)
-      UTIL.drawTxt(vec2(ix + (iw - tm.x) * 0.5, iy + UTIL.sc(14)), titleStr, pal.lcdInk, 13)
+      UTIL.drawTxt(vec2(lcdX + (lcdW - tm.x) * 0.5, lcdY + 34 * sy), titleStr, pal.lcdInk, 13)
 
-      -- 3x3 Sony Ericsson Geometric Vector Icon Matrix (4 active apps clustered in top-left 2x2 for D-pad reach)
-      local gridY = iy + UTIL.sc(33)
-      local gridH = ih - UTIL.sc(35) - softH
-    local gap = UTIL.sc(4)
-    local cw = (iw - gap * 2) / 3
-    local ch = (gridH - gap * 2) / 3
+      -- 3x3 Desktop Grid (y = 71..290, DESKTOP_HIGHLIGHT = 91x69)
+      local gridTop = lcdY + titleFullH
+      local gridH = (lcdY + lcdH - softH) - gridTop
+      local cellW = lcdW / 3.0
+      local cellH = gridH / 3.0
+      local hlW, hlH = 91 * sx, 69 * sy
 
-    local tiles = {
-      { kind = "phone",    app = 1 },   { kind = "sms",      app = 2 },   { kind = "web",      app = nil },
-      { kind = "settings", app = 3 },   { kind = "games",    app = 4 },   { kind = "camera",   app = nil },
-      { kind = "contacts", app = nil }, { kind = "calendar", app = nil }, { kind = "music",    app = nil }
-    }
+      local tiles = {
+        { kind = "phone",    app = 1 },   { kind = "sms",      app = 2 },   { kind = "web",      app = nil },
+        { kind = "settings", app = 3 },   { kind = "games",    app = 4 },   { kind = "camera",   app = nil },
+        { kind = "contacts", app = nil }, { kind = "calendar", app = nil }, { kind = "music",    app = nil }
+      }
 
-    for idx, t in ipairs(tiles) do
-      local c = (idx - 1) % 3
-      local r = math.floor((idx - 1) / 3)
-      local tx = ix + c * (cw + gap)
-      local ty = gridY + r * (ch + gap)
-      local hov, clk = UTIL.zoneHit(tx, ty, cw, ch)
-      if hov and t.app then STATE.menuIdx = t.app end
-      local sel = (t.app ~= nil and STATE.menuIdx == t.app)
+      for idx, t in ipairs(tiles) do
+        local c = (idx - 1) % 3
+        local r = math.floor((idx - 1) / 3)
+        local cx = lcdX + (c + 0.5) * cellW
+        local cy = gridTop + (r + 0.5) * cellH
+        local hov, clk = UTIL.zoneHit(cx - cellW * 0.5, cy - cellH * 0.5, cellW, cellH)
+        if hov and t.app then STATE.menuIdx = t.app end
+        local sel = (t.app ~= nil and STATE.menuIdx == t.app)
 
-      if sel then
-        UTIL.drawBakedSprite(K800_SPRITES.highlight_fill, tx, ty, cw / 48, ch / 36)
+        if sel then
+          UTIL.drawBakedSprite(K800_SPRITES.highlight_fill, cx - hlW * 0.5, cy - hlH * 0.5, hlW / 48, hlH / 36)
+        end
+        local spr = K800_SPRITES[t.kind]
+        if spr then
+          local basePx = (sel and 56 or 44) * math.min(sx, sy) / math.max(spr.w, spr.h)
+          local sw, sh = spr.w * basePx, spr.h * basePx
+          UTIL.drawBakedSprite(spr, cx - sw * 0.5, cy - sh * 0.5, basePx, basePx)
+        end
+        if clk then
+          if t.app then SKELETON.dispatch("SOFTKEY_L") else UTIL.playChirp() end
+        end
       end
-      local spr = K800_SPRITES[t.kind]
-      if spr then
-        local mult = sel and 1.24 or 0.94
-        local px = (math.min(cw, ch) * 0.76 * mult) / math.max(spr.w, spr.h)
-        local sw, sh = spr.w * px, spr.h * px
-        UTIL.drawBakedSprite(spr, tx + (cw - sw) * 0.5, ty + (ch - sh) * 0.5, px, px)
-      end
-      if clk then
-        if t.app then SKELETON.dispatch("SOFTKEY_L") else UTIL.playChirp() end
-      end
-    end
 
     else
       local tabSets = {
