@@ -213,14 +213,18 @@ end
 
 function UTIL.bakeSprite(spr)
   if not spr or spr.spans then return spr end
-  local spans, pal = {}, spr.pal
+  local spans, pal, bleedPal = {}, spr.pal, {}
+  for idx = 1, #pal do
+    local c = pal[idx]
+    if c then bleedPal[idx] = rgbm(c.r, c.g, c.b, c.a * 0.28) end
+  end
   for r, line in ipairs(spr.rle) do
     local col = 0
     for cntStr, hexDig in string.gmatch(line, "(%d+):([0-9A-F])") do
       local cnt = tonumber(cntStr) or 0
       local idx = tonumber(hexDig, 16) or 0
       if idx > 0 and cnt > 0 and pal[idx] then
-        spans[#spans + 1] = { r - 1, col, cnt, pal[idx] }
+        spans[#spans + 1] = { r - 1, col, cnt, pal[idx], bleedPal[idx] }
       end
       col = col + cnt
     end
@@ -235,11 +239,20 @@ function UTIL.drawBakedSprite(spr, x0, y0, sx, sy)
   if not spr.spans then UTIL.bakeSprite(spr) end
   local scaleX = sx or 1.0
   local scaleY = sy or scaleX
+  local bx, by = scaleX * 0.14, scaleY * 0.14
+  local cx, cy = scaleX * 0.03, scaleY * 0.03
+  local rSoft = math.min(scaleX, scaleY) * 0.28
   for i = 1, #spr.spans do
     local sp = spr.spans[i]
     local px = x0 + sp[2] * scaleX
     local py = y0 + sp[1] * scaleY
-    ui.drawRectFilled(vec2(px, py), vec2(px + sp[3] * scaleX, py + scaleY + 0.35), sp[4], 0)
+    ui.drawRectFilled(vec2(px - bx, py - by), vec2(px + sp[3] * scaleX + bx, py + scaleY + by), sp[5], rSoft)
+  end
+  for i = 1, #spr.spans do
+    local sp = spr.spans[i]
+    local px = x0 + sp[2] * scaleX
+    local py = y0 + sp[1] * scaleY
+    ui.drawRectFilled(vec2(px - cx, py - cy), vec2(px + sp[3] * scaleX + cx, py + scaleY + cy), sp[4], 0)
   end
 end
 
