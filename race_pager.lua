@@ -226,23 +226,41 @@ function UTIL.bakeSprite(spr)
       corePal[idx] = rgbm(c.r, c.g, c.b, a3)
     end
   end
-  local rowIdx = 0
-  for _, chunk in ipairs(spr.rle) do
-    for line in string.gmatch(chunk, "[^\r\n]+") do
-      rowIdx = rowIdx + 1
-      local col = 0
-      for cntStr, hexDig in string.gmatch(line, "(%d+):([0-9A-F])") do
-        local cnt = tonumber(cntStr) or 0
-        local idx = tonumber(hexDig, 16) or 0
-        if idx > 0 and cnt > 0 and pal[idx] then
-          spans[#spans + 1] = { rowIdx - 1, col, cnt, corePal[idx], midPal[idx], haloPal[idx] }
+  if spr.cmp then
+    local w, row, col = spr.w or 120, 0, 0
+    for cDig, nDig in string.gmatch(spr.cmp, "([0-9A-F])([0-9A-Z])") do
+      local idx = tonumber(cDig, 16) or 0
+      local rem = tonumber(nDig, 36) or 0
+      while rem > 0 do
+        local take = math.min(rem, w - col)
+        if idx > 0 and pal[idx] then
+          spans[#spans + 1] = { row, col, take, corePal[idx], midPal[idx], haloPal[idx] }
         end
-        col = col + cnt
+        col = col + take
+        rem = rem - take
+        if col >= w then col = 0; row = row + 1 end
       end
     end
+    spr.cmp = nil
+  else
+    local rowIdx = 0
+    for _, chunk in ipairs(spr.rle) do
+      for line in string.gmatch(chunk, "[^\r\n]+") do
+        rowIdx = rowIdx + 1
+        local col = 0
+        for cntStr, hexDig in string.gmatch(line, "(%d+):([0-9A-F])") do
+          local cnt = tonumber(cntStr) or 0
+          local idx = tonumber(hexDig, 16) or 0
+          if idx > 0 and cnt > 0 and pal[idx] then
+            spans[#spans + 1] = { rowIdx - 1, col, cnt, corePal[idx], midPal[idx], haloPal[idx] }
+          end
+          col = col + cnt
+        end
+      end
+    end
+    spr.rle = nil
   end
   spr.spans = spans
-  spr.rle = nil
   return spr
 end
 
