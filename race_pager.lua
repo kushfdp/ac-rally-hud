@@ -3557,6 +3557,7 @@ SKINS.se_k800i = {
       end
 
     else
+      -- DB2020 TabMenuBar (y = 0..71): unselected 33px (y = 38..71), selected 39px pop-up (y = 32..71) with 11px overlap
       local tabSets = {
         PHONE   = { "All", "Missed", "Contacts" },
         SMS     = { "Inbox", "Write", "Sent" },
@@ -3565,55 +3566,69 @@ SKINS.se_k800i = {
       }
       local tabs = tabSets[STATE.screen] or { "List", "Info", "More" }
       local curTab = STATE.seTab or 1
-      local tabY, tabH = iy + UTIL.sc(13), UTIL.sc(16)
-      local tabW = iw / 3
+      local tabBaseY = lcdY + titleFullH
+      local unselH, selH = 33 * sy, 39 * sy
+      local ovl = 11 * sx
+      local tabW = lcdW / 3.0
+      ui.drawRectFilled(vec2(lcdX, lcdY + statusH), vec2(lcdX + lcdW, tabBaseY), rgbm(0.04, 0.10, 0.22, 0.85), 0)
       for t = 1, 3 do
-        local tx = ix + (t - 1) * tabW
-        local tHov, tClk = UTIL.zoneHit(tx, tabY, tabW, tabH)
-        local act = (curTab == t)
-        ui.drawRectFilled(vec2(tx, tabY), vec2(tx + tabW - 1, tabY + tabH), act and pal.accent or rgbm(0.10, 0.22, 0.40, 0.90), UTIL.sc(2))
-        local tm = UTIL.measure(tabs[t], 10)
-        UTIL.drawTxt(vec2(tx + (tabW - tm.x) * 0.5, tabY + 2), tabs[t], act and rgbm(0.03, 0.08, 0.16, 1) or (tHov and pal.lcdInk or pal.lcdInkDim), 10)
-        if tClk then STATE.seTab = t; UTIL.playChirp() end
+        if curTab ~= t then
+          local tx = lcdX + (t - 1) * tabW
+          local ty = tabBaseY - unselH
+          local tHov, tClk = UTIL.zoneHit(tx, ty, tabW, unselH)
+          ui.drawRectFilled(vec2(tx + 1, ty), vec2(tx + tabW - 1, tabBaseY), rgbm(0.10, 0.22, 0.40, 0.90), UTIL.sc(2))
+          local tm = UTIL.measure(tabs[t], 10)
+          UTIL.drawTxt(vec2(tx + (tabW - tm.x) * 0.5, ty + (unselH - tm.y) * 0.5), tabs[t], tHov and pal.lcdInk or pal.lcdInkDim, 10)
+          if tClk then STATE.seTab = t; UTIL.playChirp() end
+        end
       end
+      local stX = math.max(lcdX + 2 * sx, lcdX + (curTab - 1) * tabW - ovl)
+      local stW = math.min(lcdW - 4 * sx, tabW + ovl * 2)
+      local stY = tabBaseY - selH
+      ui.drawRectFilled(vec2(stX, stY), vec2(stX + stW, tabBaseY), pal.accent, UTIL.sc(3))
+      local stm = UTIL.measure(tabs[curTab], 10)
+      UTIL.drawTxt(vec2(stX + (stW - stm.x) * 0.5, stY + (selH - stm.y) * 0.5), tabs[curTab], rgbm(0.03, 0.08, 0.16, 1), 10)
 
-      local listY = tabY + tabH + UTIL.sc(4)
-      local softY = iy + ih - softH
-      local listH = softY - listY - UTIL.sc(3)
+      -- HIHGLIGHT_FULL_SCREEN_LIST (231x38 -> 4.5px side inset, y = 75..286)
+      local listX = lcdX + 4.5 * sx
+      local listW = 231 * sx
+      local listY = tabBaseY + 4 * sy
+      local rowH = 38 * sy
       if STATE.screen == "PHONE" or STATE.screen == "OPTIONS" then
         local skinNames = { legacy_stock = "DW-2001", nokia_3320 = "3320", se_k800i = "K800i", moto_razr_v3 = "RAZR V3" }
         local rows = (STATE.screen == "PHONE") and { "PADDOCK RADIO", "DBWORKS [HOST]", "MARCO_RALLY" }
           or { "Theme: " .. (skinNames[STORE.skinId] or "K800i"), "Alert: " .. CFG.ALERT_MODES[STORE.alertIdx], "Keypad: " .. CFG.KEYPAD_MODES[STORE.keypadMode or 1], "Reset Scale 1.0x", "Test Ringtone" }
         lLbl = (STATE.screen == "PHONE") and ((STATE.callState == "IDLE") and "Call" or "End") or "Edit"
-        local rowH = UTIL.sc(21)
         for i, lbl in ipairs(rows) do
           local ry = listY + (i - 1) * rowH
-          local hov, clk = UTIL.zoneHit(ix, ry, iw, rowH - 1)
+          local hov, clk = UTIL.zoneHit(listX, ry, listW, rowH - 1)
           if hov then
             STATE.subIdx = i
             if STATE.screen == "PHONE" then STATE.callTarget = lbl end
           end
           local sel = (STATE.subIdx == i)
           if sel then
-            ui.drawRectFilled(vec2(ix, ry), vec2(ix + iw, ry + rowH - 2), rgbm(0.16, 0.58, 0.92, 0.72), UTIL.sc(3))
-            ui.drawRect(vec2(ix, ry), vec2(ix + iw, ry + rowH - 2), pal.accent, UTIL.sc(3), 1.0)
+            ui.drawRectFilled(vec2(listX, ry), vec2(listX + listW, ry + rowH - 1.5), rgbm(0.16, 0.58, 0.92, 0.72), UTIL.sc(3))
+            ui.drawRect(vec2(listX, ry), vec2(listX + listW, ry + rowH - 1.5), pal.accent, UTIL.sc(3), 1.0)
           end
-          UTIL.drawTxt(vec2(ix + UTIL.sc(5), ry + 3), UTIL.fitText(lbl, iw - UTIL.sc(10), 11), pal.lcdInk, 11)
+          local lm = UTIL.measure(lbl, 11)
+          UTIL.drawTxt(vec2(listX + 6 * sx, ry + (rowH - lm.y) * 0.5), UTIL.fitText(lbl, listW - 12 * sx, 11), pal.lcdInk, 11)
           if clk then SKELETON.dispatch("SOFTKEY_L") end
         end
       elseif STATE.screen == "SMS" then
         local threads, threadMap = UTIL.getSmsThreads()
         if not STATE.smsThread then
           lLbl = "Open"
-          local rowH = UTIL.sc(21)
-          for i = 1, math.min(4, #threads) do
+          for i = 1, math.min(5, #threads) do
             local th = threads[i]
             local ry = listY + (i - 1) * rowH
-            local hov, clk = UTIL.zoneHit(ix, ry, iw, rowH - 1)
+            local hov, clk = UTIL.zoneHit(listX, ry, listW, rowH - 1)
             if hov then STATE.subIdx = i end
             local sel = (STATE.subIdx == i)
-            if sel then ui.drawRectFilled(vec2(ix, ry), vec2(ix + iw, ry + rowH - 2), rgbm(0.16, 0.58, 0.92, 0.72), UTIL.sc(3)) end
-            UTIL.drawTxt(vec2(ix + 5, ry + 3), UTIL.fitText(string.format("%s (%d)", th.from, #th.msgs), iw - 10, 11), pal.lcdInk, 11)
+            if sel then ui.drawRectFilled(vec2(listX, ry), vec2(listX + listW, ry + rowH - 1.5), rgbm(0.16, 0.58, 0.92, 0.72), UTIL.sc(3)) end
+            local rowTxt = string.format("%s (%d)", th.from, #th.msgs)
+            local rm = UTIL.measure(rowTxt, 11)
+            UTIL.drawTxt(vec2(listX + 6 * sx, ry + (rowH - rm.y) * 0.5), UTIL.fitText(rowTxt, listW - 12 * sx, 11), pal.lcdInk, 11)
             if clk then SKELETON.dispatch("SOFTKEY_L") end
           end
         else
@@ -3622,38 +3637,41 @@ SKINS.se_k800i = {
           local msgs = cur and cur.msgs or {}
           local vis = math.min(#msgs, 3)
           local startI = (STATE.subIdx > vis) and (STATE.subIdx - vis + 1) or 1
-          local cardH = UTIL.sc(31)
+          local cardH = 65 * sy
           for k = 0, vis - 1 do
             local idx = startI + k
             local m = msgs[idx]
-            local ry = listY + k * (cardH + UTIL.sc(3))
-            local hov, clk = UTIL.zoneHit(ix, ry, iw, cardH)
+            local ry = listY + k * (cardH + 4 * sy)
+            local hov, clk = UTIL.zoneHit(listX, ry, listW, cardH)
             if hov then STATE.subIdx = idx end
             local sel = (STATE.subIdx == idx)
-            ui.drawRectFilled(vec2(ix, ry), vec2(ix + iw, ry + cardH), sel and rgbm(0.14, 0.44, 0.78, 0.85) or rgbm(0.06, 0.16, 0.32, 0.80), UTIL.sc(3))
-            if sel then ui.drawRect(vec2(ix, ry), vec2(ix + iw, ry + cardH), pal.accent, UTIL.sc(3), 1.0) end
-            UTIL.drawTxt(vec2(ix + 4, ry + 2), string.format("%s  %s", m.time, m.from), pal.accent, 9)
-            UTIL.drawTxt(vec2(ix + 4, ry + UTIL.sc(14)), UTIL.fitText(m.msg, iw - 8, 10), pal.lcdInk, 10)
+            ui.drawRectFilled(vec2(listX, ry), vec2(listX + listW, ry + cardH), sel and rgbm(0.14, 0.44, 0.78, 0.85) or rgbm(0.06, 0.16, 0.32, 0.80), UTIL.sc(3))
+            if sel then ui.drawRect(vec2(listX, ry), vec2(listX + listW, ry + cardH), pal.accent, UTIL.sc(3), 1.0) end
+            UTIL.drawTxt(vec2(listX + 6 * sx, ry + 3 * sy), string.format("%s  %s", m.time, m.from), pal.accent, 9)
+            UTIL.drawTxt(vec2(listX + 6 * sx, ry + 28 * sy), UTIL.fitText(m.msg, listW - 12 * sx, 10), pal.lcdInk, 10)
             if clk then SKELETON.dispatch("SOFTKEY_L") end
           end
         end
       elseif STATE.screen == "GAMES" then
         lLbl = "Start"
-        ui.drawRectFilled(vec2(ix, listY), vec2(ix + iw, listY + UTIL.sc(26)), rgbm(0.16, 0.58, 0.92, 0.72), UTIL.sc(3))
-        UTIL.drawTxt(vec2(ix + 5, listY + 2), "SNAKE.JAR (Java ME)", pal.lcdInk, 11)
-        UTIL.drawTxt(vec2(ix + 5, listY + UTIL.sc(14)), "MIDP 2.0 // READY", pal.lcdInkDim, 10)
+        local cardH = 69 * sy -- HIHGLIGHT_FULL_SCREEN_LIST_LARGE (231x69)
+        ui.drawRectFilled(vec2(listX, listY), vec2(listX + listW, listY + cardH), rgbm(0.16, 0.58, 0.92, 0.72), UTIL.sc(3))
+        UTIL.drawTxt(vec2(listX + 6 * sx, listY + 8 * sy), "SNAKE.JAR (Java ME)", pal.lcdInk, 11)
+        UTIL.drawTxt(vec2(listX + 6 * sx, listY + 36 * sy), "MIDP 2.0 // READY", pal.lcdInkDim, 10)
       end
     end
 
-    local softY = iy + ih - softH
-    ui.drawRectFilled(vec2(lcdX, softY - 2), vec2(lcdX + lcdW, lcdY + lcdH), rgbm(0.03, 0.08, 0.18, 0.92), 0)
-    local lHov, lClk = UTIL.zoneHit(ix, softY, UTIL.sc(54), softH)
-    UTIL.drawTxt(vec2(ix + 2, softY + 1), lLbl, lHov and pal.accent or pal.lcdInk, 11)
+    -- SoftKeys (y = 290..320, h = 30px, TopOffset = 2)
+    local softY = lcdY + lcdH - softH
+    ui.drawRectFilled(vec2(lcdX, softY), vec2(lcdX + lcdW, lcdY + lcdH), rgbm(0.03, 0.08, 0.18, 0.92), 0)
+    local lM = UTIL.measure(lLbl, 11)
+    local lHov, lClk = UTIL.zoneHit(lcdX, softY, 88 * sx, softH)
+    UTIL.drawTxt(vec2(lcdX + 8 * sx, softY + (softH - lM.y) * 0.5), lLbl, lHov and pal.accent or pal.lcdInk, 11)
     if lClk then SKELETON.dispatch("SOFTKEY_L") end
 
     local rM = UTIL.measure(rLbl, 11)
-    local rHov, rClk = UTIL.zoneHit(ix + iw - UTIL.sc(54), softY, UTIL.sc(54), softH)
-    UTIL.drawTxt(vec2(ix + iw - rM.x - 2, softY + 1), rLbl, rHov and pal.accent or pal.lcdInk, 11)
+    local rHov, rClk = UTIL.zoneHit(lcdX + lcdW - 88 * sx, softY, 88 * sx, softH)
+    UTIL.drawTxt(vec2(lcdX + lcdW - rM.x - 8 * sx, softY + (softH - rM.y) * 0.5), rLbl, rHov and pal.accent or pal.lcdInk, 11)
     if rClk then SKELETON.dispatch("HOME") end
     UTIL.drawK800TftGlass(lcdX, lcdY, lcdW, lcdH)
   end,
