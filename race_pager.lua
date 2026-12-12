@@ -213,11 +213,18 @@ end
 
 function UTIL.bakeSprite(spr)
   if not spr or spr.spans then return spr end
-  local spans, pal, bleedPal = {}, spr.pal, {}
-  local bAlpha = ((spr.w or 0) > 32) and 0.22 or 0.28
+  local spans, pal, haloPal, midPal, corePal = {}, spr.pal, {}, {}, {}
+  local isPill = ((spr.w or 0) > 32)
+  local a1 = isPill and 0.14 or 0.22
+  local a2 = isPill and 0.26 or 0.42
+  local a3 = isPill and 0.72 or 0.86
   for idx = 1, #pal do
     local c = pal[idx]
-    if c then bleedPal[idx] = rgbm(c.r, c.g, c.b, bAlpha) end
+    if c then
+      haloPal[idx] = rgbm(c.r, c.g, c.b, a1)
+      midPal[idx]  = rgbm(c.r, c.g, c.b, a2)
+      corePal[idx] = rgbm(c.r, c.g, c.b, a3)
+    end
   end
   for r, line in ipairs(spr.rle) do
     local col = 0
@@ -225,7 +232,7 @@ function UTIL.bakeSprite(spr)
       local cnt = tonumber(cntStr) or 0
       local idx = tonumber(hexDig, 16) or 0
       if idx > 0 and cnt > 0 and pal[idx] then
-        spans[#spans + 1] = { r - 1, col, cnt, pal[idx], bleedPal[idx] }
+        spans[#spans + 1] = { r - 1, col, cnt, corePal[idx], midPal[idx], haloPal[idx] }
       end
       col = col + cnt
     end
@@ -240,21 +247,72 @@ function UTIL.drawBakedSprite(spr, x0, y0, sx, sy)
   if not spr.spans then UTIL.bakeSprite(spr) end
   local scaleX = sx or 1.0
   local scaleY = sy or scaleX
-  local bx, by = scaleX * 0.14, scaleY * 0.14
-  local cx, cy = scaleX * 0.03, scaleY * 0.03
-  local rSoft = math.min(scaleX, scaleY) * 0.28
+  local hX, hY = scaleX * 0.42, scaleY * 0.42
+  local mX, mY = scaleX * 0.20, scaleY * 0.20
+  local cX, cY = scaleX * 0.04, scaleY * 0.04
+  local rHalo = math.min(scaleX, scaleY) * 0.55
+  local rMid  = math.min(scaleX, scaleY) * 0.32
   for i = 1, #spr.spans do
     local sp = spr.spans[i]
     local px = x0 + sp[2] * scaleX
     local py = y0 + sp[1] * scaleY
-    ui.drawRectFilled(vec2(px - bx, py - by), vec2(px + sp[3] * scaleX + bx, py + scaleY + by), sp[5], rSoft)
+    ui.drawRectFilled(vec2(px - hX, py - hY), vec2(px + sp[3] * scaleX + hX, py + scaleY + hY), sp[6], rHalo)
   end
   for i = 1, #spr.spans do
     local sp = spr.spans[i]
     local px = x0 + sp[2] * scaleX
     local py = y0 + sp[1] * scaleY
-    ui.drawRectFilled(vec2(px - cx, py - cy), vec2(px + sp[3] * scaleX + cx, py + scaleY + cy), sp[4], 0)
+    ui.drawRectFilled(vec2(px - mX, py - mY), vec2(px + sp[3] * scaleX + mX, py + scaleY + mY), sp[5], rMid)
   end
+  for i = 1, #spr.spans do
+    local sp = spr.spans[i]
+    local px = x0 + sp[2] * scaleX
+    local py = y0 + sp[1] * scaleY
+    ui.drawRectFilled(vec2(px - cX, py - cY), vec2(px + sp[3] * scaleX + cX, py + scaleY + cY), sp[4], 0)
+  end
+end
+
+local TFT_COL_SCAN = rgbm(0.03, 0.05, 0.08, 0.14)
+local TFT_ROW_SCAN = rgbm(0.04, 0.06, 0.10, 0.13)
+local TFT_SUB_R    = rgbm(1.00, 0.18, 0.18, 0.045)
+local TFT_SUB_G    = rgbm(0.18, 1.00, 0.28, 0.040)
+local TFT_SUB_B    = rgbm(0.22, 0.45, 1.00, 0.050)
+local TFT_HAZE_TOP = rgbm(0.86, 0.94, 1.00, 0.09)
+local TFT_HAZE_BTM = rgbm(0.72, 0.84, 0.96, 0.04)
+local TFT_VIGNETTE = rgbm(0.02, 0.04, 0.08, 0.22)
+local TFT_GLARE_HI = rgbm(1.00, 1.00, 1.00, 0.085)
+local TFT_GLARE_LO = rgbm(1.00, 1.00, 1.00, 0.0)
+
+function UTIL.drawK800TftGlass(lcdX, lcdY, lcdW, lcdH)
+  if lcdW <= 2 or lcdH <= 2 then return end
+  local p0 = vec2(lcdX, lcdY)
+  local p1 = vec2(lcdX + lcdW, lcdY + lcdH)
+  local pitchX = lcdW / 120.0
+  local pitchY = lcdH / 160.0
+  ui.drawRectFilledMultiColor(p0, p1, TFT_HAZE_TOP, TFT_HAZE_TOP, TFT_HAZE_BTM, TFT_HAZE_BTM)
+  local rowThick = math.max(0.75, pitchY * 0.26)
+  for r = 1, 159 do
+    local y = lcdY + r * pitchY
+    ui.drawRectFilled(vec2(lcdX, y), vec2(lcdX + lcdW, y + rowThick), TFT_ROW_SCAN, 0)
+  end
+  local colThick = math.max(0.70, pitchX * 0.24)
+  local subW = pitchX * 0.333
+  for c = 0, 119 do
+    local x = lcdX + c * pitchX
+    ui.drawRectFilled(vec2(x, lcdY), vec2(x + subW, lcdY + lcdH), TFT_SUB_R, 0)
+    ui.drawRectFilled(vec2(x + subW, lcdY), vec2(x + subW * 2.0, lcdY + lcdH), TFT_SUB_G, 0)
+    ui.drawRectFilled(vec2(x + subW * 2.0, lcdY), vec2(x + pitchX, lcdY + lcdH), TFT_SUB_B, 0)
+    if c > 0 then
+      ui.drawRectFilled(vec2(x, lcdY), vec2(x + colThick, lcdY + lcdH), TFT_COL_SCAN, 0)
+    end
+  end
+  local pad = math.max(2.0, math.min(lcdW, lcdH) * 0.03)
+  ui.drawRect(vec2(lcdX + 0.5, lcdY + 0.5), vec2(lcdX + lcdW - 0.5, lcdY + lcdH - 0.5), TFT_VIGNETTE, 0, pad)
+  ui.drawRectFilledMultiColor(
+    p0,
+    vec2(lcdX + lcdW, lcdY + lcdH * 0.34),
+    TFT_GLARE_HI, TFT_GLARE_LO, TFT_GLARE_LO, TFT_GLARE_LO
+  )
 end
 
 function UTIL.getPalette(skin)
@@ -3427,6 +3485,7 @@ SKINS.se_k800i = {
         local slpM = UTIL.measure("9:16 pm  [KEY TO WAKE]", 10)
         UTIL.drawTxt(vec2(lcdX + (lcdW - slpM.x) * 0.5, slpY + UTIL.sc(3)), "9:16 pm  [KEY TO WAKE]", rgbm(0.85, 0.92, 0.98, 0.52), 10)
       end
+      UTIL.drawK800TftGlass(lcdX, lcdY, lcdW, lcdH)
       return
     end
     -- Active Sony Ericsson 3x3 Main Menu (Clean centered white title, scaled selected icon + glow box, 9 vector silhouettes)
@@ -3600,6 +3659,7 @@ SKINS.se_k800i = {
     local rHov, rClk = UTIL.zoneHit(ix + iw - UTIL.sc(54), softY, UTIL.sc(54), softH)
     UTIL.drawTxt(vec2(ix + iw - rM.x - 2, softY + 1), rLbl, rHov and pal.accent or pal.lcdInk, 11)
     if rClk then SKELETON.dispatch("HOME") end
+    UTIL.drawK800TftGlass(lcdX, lcdY, lcdW, lcdH)
   end,
   drawKeypad = function(x0, y0, w, keyY, keyH, pal, navOnly)
     local deckL = x0 + UTIL.sc(10)
