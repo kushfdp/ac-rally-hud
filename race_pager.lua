@@ -253,7 +253,8 @@ function UTIL.drawBakedSprite(spr, x0, y0, sx, sy, cx1, cy1, cx2, cy2)
     local x1, y1 = math.max(minX, px1), math.max(minY, py1)
     local x2, y2 = math.min(maxX, px2), math.min(maxY, py2)
     if x2 > x1 and y2 > y1 then
-      ui.drawRectFilled(vec2(x1, y1), vec2(x2, y2), col, rad)
+      local r = (x1 > px1 or y1 > py1 or x2 < px2 or y2 < py2) and 0 or rad
+      ui.drawRectFilled(vec2(x1, y1), vec2(x2, y2), col, r)
     end
   end
   local hX, hY = scaleX * 0.42, scaleY * 0.42
@@ -3526,12 +3527,15 @@ SKINS.se_k800i = {
       local tm = UTIL.measure(titleStr, 13)
       UTIL.drawTxt(vec2(lcdX + (lcdW - tm.x) * 0.5, lcdY + 34 * sy), titleStr, pal.lcdInk, 13)
 
-      -- 3x3 Desktop Grid (y = 71..290, DESKTOP_HIGHLIGHT = 91x69)
-      local gridTop = lcdY + titleFullH
-      local gridH = (lcdY + lcdH - softH) - gridTop
-      local cellW = lcdW / 3.0
+      -- 3x3 Desktop Grid (inset 6px so 82x62 highlight pill & enlarged icon stay strictly inside LCD)
+      local gridPadX = 6 * sx
+      local gridX = lcdX + gridPadX
+      local gridW = lcdW - gridPadX * 2
+      local gridTop = lcdY + titleFullH + 2 * sy
+      local gridH = (lcdY + lcdH - softH - 2 * sy) - gridTop
+      local cellW = gridW / 3.0
       local cellH = gridH / 3.0
-      local hlW, hlH = 91 * sx, 69 * sy
+      local hlW, hlH = 82 * sx, 62 * sy
 
       local tiles = {
         { kind = "phone",    app = 1 },   { kind = "sms",      app = 2 },   { kind = "web",      app = nil },
@@ -3542,7 +3546,7 @@ SKINS.se_k800i = {
       for idx, t in ipairs(tiles) do
         local c = (idx - 1) % 3
         local r = math.floor((idx - 1) / 3)
-        local cx = lcdX + (c + 0.5) * cellW
+        local cx = gridX + (c + 0.5) * cellW
         local cy = gridTop + (r + 0.5) * cellH
         local hov, clk = UTIL.zoneHit(cx - cellW * 0.5, cy - cellH * 0.5, cellW, cellH)
         if hov and t.app then STATE.menuIdx = t.app end
@@ -3553,7 +3557,7 @@ SKINS.se_k800i = {
         end
         local spr = K800_SPRITES[t.kind]
         if spr then
-          local basePx = (sel and 56 or 44) * math.min(sx, sy) / math.max(spr.w, spr.h)
+          local basePx = (sel and 52 or 42) * math.min(sx, sy) / math.max(spr.w, spr.h)
           local sw, sh = spr.w * basePx, spr.h * basePx
           UTIL.drawBakedSprite(spr, cx - sw * 0.5, cy - sh * 0.5, basePx, basePx, lcdX, lcdY, lcdX + lcdW, lcdY + lcdH)
         end
