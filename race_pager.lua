@@ -3414,53 +3414,47 @@ SKINS.se_k800i = {
       local b2 = vec2(lcdX + lcdW * 0.40, lcdY + lcdH * 0.16)
       ui.drawCircleFilled(b2, UTIL.sc(7), rgbm(0.75, 0.95, 1.00, 0.20), 14)
 
-      local pad = UTIL.sc(6)
-      local ix, iy = lcdX + pad, lcdY + pad
-      local iw, ih = lcdW - pad * 2, lcdH - pad * 2
-
-      ui.drawRectFilled(vec2(ix, iy + UTIL.sc(10)), vec2(ix + UTIL.sc(16), iy + UTIL.sc(12)), rgbm(0.08, 0.34, 0.72, 1.00), 0)
+      -- DB2020 StatusIndication (240x320): StatusRow 0..24, Operator 34..80, Clock 210..234, Date 238..262, SoftKeys 290..320
+      local sx, sy = lcdW / 240.0, lcdH / 320.0
+      local sigBaseY = lcdY + 20 * sy
+      ui.drawRectFilled(vec2(lcdX + 4 * sx, sigBaseY + 1 * sy), vec2(lcdX + 27 * sx, sigBaseY + 3 * sy), rgbm(0.08, 0.34, 0.72, 1.00), 0)
       for s = 1, 5 do
-        local sh = UTIL.sc(2 + s * 1.4)
-        local sx = ix + (s - 1) * UTIL.sc(3.2)
-        ui.drawRectFilled(vec2(sx, iy + UTIL.sc(9.5) - sh), vec2(sx + UTIL.sc(2.2), iy + UTIL.sc(9.5)), pal.lcdInk, 0)
+        local sh = (4 + s * 2.6) * sy
+        local bx = lcdX + (4 + (s - 1) * 5) * sx
+        ui.drawRectFilled(vec2(bx, sigBaseY - sh), vec2(bx + 3.5 * sx, sigBaseY), pal.lcdInk, 0)
       end
 
-      local batW, batH = UTIL.sc(16), UTIL.sc(8)
-      local batX = ix + iw - batW - UTIL.sc(2)
-      ui.drawRect(vec2(batX, iy + UTIL.sc(2)), vec2(batX + batW, iy + UTIL.sc(2) + batH), pal.lcdInk, 1, 1.1)
-      ui.drawRectFilled(vec2(batX + batW, iy + UTIL.sc(4)), vec2(batX + batW + UTIL.sc(2), iy + UTIL.sc(8)), pal.lcdInk, 0)
-      ui.drawRectFilled(vec2(batX + 1.5, iy + UTIL.sc(3.5)), vec2(batX + batW - 1.5, iy + UTIL.sc(8.5)), rgbm(0.22, 0.90, 0.36, 1.00), 0)
+      local batX, batY = lcdX + 206 * sx, lcdY + 6 * sy
+      local batW, batH = 28 * sx, 12 * sy
+      ui.drawRect(vec2(batX, batY), vec2(batX + batW, batY + batH), pal.lcdInk, 1, 1.1)
+      ui.drawRectFilled(vec2(batX + batW, batY + 3 * sy), vec2(batX + batW + 3 * sx, batY + 9 * sy), pal.lcdInk, 0)
+      ui.drawRectFilled(vec2(batX + 2 * sx, batY + 2 * sy), vec2(batX + batW - 2 * sx, batY + batH - 2 * sy), rgbm(0.22, 0.90, 0.36, 1.00), 0)
 
+      -- Text fields 1 & 2 (y = 34..56 and y = 58..80)
       local c1M = UTIL.measure("NL KPN", 13)
-      local c1X = ix + (iw - c1M.x) * 0.5
-      local c1Y = iy + UTIL.sc(26)
-      drawOutlinedTxt(vec2(c1X, c1Y), "NL KPN", pal.lcdInk, 13, false)
+      drawOutlinedTxt(vec2(lcdX + (lcdW - c1M.x) * 0.5, lcdY + 34 * sy), "NL KPN", pal.lcdInk, 13, false)
 
       local c2M = UTIL.measure("EE", 11)
-      local c2X = ix + (iw - c2M.x) * 0.5
-      local c2Y = c1Y + c1M.y + UTIL.sc(2)
-      drawOutlinedTxt(vec2(c2X, c2Y), "EE", pal.lcdInk, 11, false)
+      drawOutlinedTxt(vec2(lcdX + (lcdW - c2M.x) * 0.5, lcdY + 58 * sy), "EE", pal.lcdInk, 11, false)
 
-      -- Scaled-up Outlined Standby Clock (9:16 pm) & Date (11-Dec-2026)
+      -- Text fields 11 & 12: Right-aligned to x2 = 236 at y = 210..234 and y = 238..262
+      local rightX2 = lcdX + 236 * sx
       local tStr = "9:16 pm"
       if ui.Font.Main then ui.pushFont(ui.Font.Main) end
       local tM = ui.measureText(tStr)
       if ui.Font.Main then ui.popFont() end
-      local tX = ix + iw - tM.x - UTIL.sc(6)
-      local tY = iy + ih - UTIL.sc(56)
-      drawOutlinedTxt(vec2(tX, tY), tStr, pal.lcdInk, 15, true)
+      drawOutlinedTxt(vec2(rightX2 - tM.x, lcdY + 210 * sy), tStr, pal.lcdInk, 15, true)
 
       local dStr = "11-Dec-2026"
       local dM = UTIL.measure(dStr, 11)
-      local dX = ix + iw - dM.x - UTIL.sc(6)
-      local dY = tY + tM.y + UTIL.sc(3)
-      drawOutlinedTxt(vec2(dX, dY), dStr, pal.lcdInk, 11, false)
+      drawOutlinedTxt(vec2(rightX2 - dM.x, lcdY + 238 * sy), dStr, pal.lcdInk, 11, false)
 
-      local tabW, tabH = UTIL.sc(54), UTIL.sc(17)
-      local tabY = lcdY + lcdH - tabH - UTIL.sc(3)
+      -- SoftKeys (y = 290..320, h = 30px)
+      local tabW, tabH = 78 * sx, 26 * sy
+      local tabY = lcdY + 292 * sy
       local darkTabTxt = rgbm(0.14, 0.18, 0.24, 1.00)
 
-      local lTabX = lcdX + UTIL.sc(4)
+      local lTabX = lcdX + 6 * sx
       local lHov, lClk = UTIL.zoneHit(lTabX, tabY, tabW, tabH)
       ui.drawRectFilled(vec2(lTabX, tabY), vec2(lTabX + tabW, tabY + tabH), rgbm(1, 1, 1, lHov and 0.92 or 0.78), UTIL.sc(3))
       local cLblM = UTIL.measure("Calls", 11)
@@ -3469,7 +3463,7 @@ SKINS.se_k800i = {
         STATE.screen = "PHONE"; STATE.subIdx = 1; UTIL.playChirp()
       end
 
-      local rTabX = lcdX + lcdW - tabW - UTIL.sc(4)
+      local rTabX = lcdX + lcdW - tabW - 6 * sx
       local rHov, rClk = UTIL.zoneHit(rTabX, tabY, tabW, tabH)
       ui.drawRectFilled(vec2(rTabX, tabY), vec2(rTabX + tabW, tabY + tabH), rgbm(1, 1, 1, rHov and 0.92 or 0.78), UTIL.sc(3))
       local mLblM = UTIL.measure("Menu", 11)
