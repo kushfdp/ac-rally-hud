@@ -3593,11 +3593,13 @@ SKINS.se_k800i = {
         end
       end
       local stX = math.max(lcdX + 2 * sx, lcdX + (curTab - 1) * tabW - ovl)
-      local stW = math.min(lcdW - 4 * sx, tabW + ovl * 2)
+      local stX2 = math.min(lcdX + lcdW - 2 * sx, lcdX + curTab * tabW + ovl)
+      local stW = stX2 - stX
       local stY = tabBaseY - selH
-      ui.drawRectFilled(vec2(stX, stY), vec2(stX + stW, tabBaseY), pal.accent, UTIL.sc(3))
+      ui.drawRectFilled(vec2(stX, stY), vec2(stX2, tabBaseY), pal.accent, UTIL.sc(3))
       local stm = UTIL.measure(tabs[curTab], 10)
       UTIL.drawTxt(vec2(stX + (stW - stm.x) * 0.5, stY + (selH - stm.y) * 0.5), tabs[curTab], rgbm(0.03, 0.08, 0.16, 1), 10)
+
 
       -- HIHGLIGHT_FULL_SCREEN_LIST (231x38 -> 4.5px side inset, y = 75..286)
       local listX = lcdX + 4.5 * sx
