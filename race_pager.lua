@@ -214,12 +214,10 @@ end
 function UTIL.bakeSprite(spr)
   if not spr or spr.spans then return spr end
   local spans, pal, bleedPal = {}, spr.pal, {}
+  local bAlpha = ((spr.w or 0) > 32) and 0.22 or 0.28
   for idx = 1, #pal do
     local c = pal[idx]
-    if c then
-      local a = tonumber(c.a) or tonumber(c.mult) or 1.0
-      bleedPal[idx] = rgbm(c.r, c.g, c.b, a * 0.28)
-    end
+    if c then bleedPal[idx] = rgbm(c.r, c.g, c.b, bAlpha) end
   end
   for r, line in ipairs(spr.rle) do
     local col = 0
