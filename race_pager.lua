@@ -242,11 +242,20 @@ function UTIL.bakeSprite(spr)
   return spr
 end
 
-function UTIL.drawBakedSprite(spr, x0, y0, sx, sy)
+function UTIL.drawBakedSprite(spr, x0, y0, sx, sy, cx1, cy1, cx2, cy2)
   if not spr then return end
   if not spr.spans then UTIL.bakeSprite(spr) end
   local scaleX = sx or 1.0
   local scaleY = sy or scaleX
+  local minX, minY = cx1 or -1e9, cy1 or -1e9
+  local maxX, maxY = cx2 or  1e9, cy2 or  1e9
+  local function drawClamped(px1, py1, px2, py2, col, rad)
+    local x1, y1 = math.max(minX, px1), math.max(minY, py1)
+    local x2, y2 = math.min(maxX, px2), math.min(maxY, py2)
+    if x2 > x1 and y2 > y1 then
+      ui.drawRectFilled(vec2(x1, y1), vec2(x2, y2), col, rad)
+    end
+  end
   local hX, hY = scaleX * 0.42, scaleY * 0.42
   local mX, mY = scaleX * 0.20, scaleY * 0.20
   local cX, cY = scaleX * 0.04, scaleY * 0.04
@@ -254,21 +263,18 @@ function UTIL.drawBakedSprite(spr, x0, y0, sx, sy)
   local rMid  = math.min(scaleX, scaleY) * 0.32
   for i = 1, #spr.spans do
     local sp = spr.spans[i]
-    local px = x0 + sp[2] * scaleX
-    local py = y0 + sp[1] * scaleY
-    ui.drawRectFilled(vec2(px - hX, py - hY), vec2(px + sp[3] * scaleX + hX, py + scaleY + hY), sp[6], rHalo)
+    local px, py = x0 + sp[2] * scaleX, y0 + sp[1] * scaleY
+    drawClamped(px - hX, py - hY, px + sp[3] * scaleX + hX, py + scaleY + hY, sp[6], rHalo)
   end
   for i = 1, #spr.spans do
     local sp = spr.spans[i]
-    local px = x0 + sp[2] * scaleX
-    local py = y0 + sp[1] * scaleY
-    ui.drawRectFilled(vec2(px - mX, py - mY), vec2(px + sp[3] * scaleX + mX, py + scaleY + mY), sp[5], rMid)
+    local px, py = x0 + sp[2] * scaleX, y0 + sp[1] * scaleY
+    drawClamped(px - mX, py - mY, px + sp[3] * scaleX + mX, py + scaleY + mY, sp[5], rMid)
   end
   for i = 1, #spr.spans do
     local sp = spr.spans[i]
-    local px = x0 + sp[2] * scaleX
-    local py = y0 + sp[1] * scaleY
-    ui.drawRectFilled(vec2(px - cX, py - cY), vec2(px + sp[3] * scaleX + cX, py + scaleY + cY), sp[4], 0)
+    local px, py = x0 + sp[2] * scaleX, y0 + sp[1] * scaleY
+    drawClamped(px - cX, py - cY, px + sp[3] * scaleX + cX, py + scaleY + cY, sp[4], 0)
   end
 end
 
@@ -3543,13 +3549,13 @@ SKINS.se_k800i = {
         local sel = (t.app ~= nil and STATE.menuIdx == t.app)
 
         if sel then
-          UTIL.drawBakedSprite(K800_SPRITES.highlight_fill, cx - hlW * 0.5, cy - hlH * 0.5, hlW / 48, hlH / 36)
+          UTIL.drawBakedSprite(K800_SPRITES.highlight_fill, cx - hlW * 0.5, cy - hlH * 0.5, hlW / 48, hlH / 36, lcdX, lcdY, lcdX + lcdW, lcdY + lcdH)
         end
         local spr = K800_SPRITES[t.kind]
         if spr then
           local basePx = (sel and 56 or 44) * math.min(sx, sy) / math.max(spr.w, spr.h)
           local sw, sh = spr.w * basePx, spr.h * basePx
-          UTIL.drawBakedSprite(spr, cx - sw * 0.5, cy - sh * 0.5, basePx, basePx)
+          UTIL.drawBakedSprite(spr, cx - sw * 0.5, cy - sh * 0.5, basePx, basePx, lcdX, lcdY, lcdX + lcdW, lcdY + lcdH)
         end
         if clk then
           if t.app then SKELETON.dispatch("SOFTKEY_L") else UTIL.playChirp() end
