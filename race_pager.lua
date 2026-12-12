@@ -1130,6 +1130,8 @@ BOOT.NOKIA_FRAMES[33] = {
   [43]="4.4#4.7#2.4#8.4#2.4#3.6#4.4#3.17#", [44]="4.4#5.6#3.14#3.4#5.7#1.4#2.5#9.5#"
 }
 
+BOOT.K800_FRAMES = {}
+
 function BOOT.drawRle84(sparseRows, x0, y0, px, ink)
   for r, line in pairs(sparseRows) do
     local col = 0
@@ -1227,15 +1229,23 @@ function BOOT.draw(lcdX, lcdY, lcdW, lcdH, pal)
     end
     LCD3320.render(gx, gy, px, pal.lcdInk)
   elseif id == "se_k800i" then
-    ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), rgbm(0.03, 0.09, 0.20, 1.0), 0)
-    local orbR = UTIL.sc(14 + math.sin(p * math.pi) * 6)
-    ui.drawCircleFilled(vec2(midX, midY - UTIL.sc(16)), orbR, rgbm(0.18, 0.78, 0.42, 0.85), 20)
-    ui.drawCircle(vec2(midX, midY - UTIL.sc(16)), orbR + UTIL.sc(3), pal.lcdInk, 20, 1.4)
-    local m = UTIL.measure("Sony Ericsson", 12)
-    UTIL.drawTxt(vec2(midX - m.x * 0.5, midY + UTIL.sc(8)), "Sony Ericsson", pal.lcdInk, 12)
-    local bw = (lcdW - UTIL.sc(36)) * math.min(1, p * 1.15)
-    ui.drawRect(vec2(lcdX + UTIL.sc(18), midY + UTIL.sc(28)), vec2(lcdX + lcdW - UTIL.sc(18), midY + UTIL.sc(34)), pal.accent, 2, 1.0)
-    ui.drawRectFilled(vec2(lcdX + UTIL.sc(19), midY + UTIL.sc(29)), vec2(lcdX + UTIL.sc(19) + bw, midY + UTIL.sc(33)), pal.accent, 1)
+    ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), rgbm(0.01, 0.02, 0.04, 1.0), 0)
+    local frames = BOOT.K800_FRAMES
+    if frames and #frames > 0 then
+      local fIdx = math.min(#frames, math.floor(p * #frames) + 1)
+      local fr = frames[fIdx] or frames[#frames]
+      if fr then
+        local fw, fh = fr.w or 120, fr.h or 160
+        UTIL.drawBakedSprite(fr, lcdX, lcdY, lcdW / fw, lcdH / fh, lcdX, lcdY, lcdX + lcdW, lcdY + lcdH)
+      end
+    else
+      local orbR = UTIL.sc(14 + math.sin(p * math.pi) * 6)
+      ui.drawCircleFilled(vec2(midX, midY - UTIL.sc(16)), orbR, rgbm(0.18, 0.78, 0.42, 0.85), 20)
+      ui.drawCircle(vec2(midX, midY - UTIL.sc(16)), orbR + UTIL.sc(3), pal.lcdInk, 20, 1.4)
+      local m = UTIL.measure("Sony Ericsson", 12)
+      UTIL.drawTxt(vec2(midX - m.x * 0.5, midY + UTIL.sc(8)), "Sony Ericsson", pal.lcdInk, 12)
+    end
+    UTIL.drawK800TftGlass(lcdX, lcdY, lcdW, lcdH)
   elseif id == "moto_razr_v3" then
     ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), rgbm(0.02, 0.07, 0.18, 1.0), 0)
     local r = UTIL.sc(16)
