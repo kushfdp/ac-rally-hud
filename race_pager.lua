@@ -3779,7 +3779,7 @@ function SKELETON.dispatch(action)
     end
 
   elseif STATE.screen == "OPTIONS" then
-    local maxOpts = (STORE.skinId == "se_k800i") and 6 or 5
+    local maxOpts = (STORE.skinId == "se_k800i" or STORE.skinId == "moto_razr_v3") and 6 or 5
     if action == "DPAD_UP" then
       STATE.subIdx = (STATE.subIdx > 1) and (STATE.subIdx - 1) or maxOpts
     elseif action == "DPAD_DOWN" then
@@ -3801,8 +3801,12 @@ function SKELETON.dispatch(action)
         STORE.uiScale = 1.00
       elseif STATE.subIdx == 5 then
         STATE.statusLine = "AUDIO CHIRP TEST #" .. tostring(STATE.beepCount)
-      elseif STATE.subIdx == 6 and STORE.skinId == "se_k800i" then
-        STATE.k800WallIdx = ((STATE.k800WallIdx or 1) % 2) + 1
+      elseif STATE.subIdx == 6 then
+        if STORE.skinId == "se_k800i" then
+          STATE.k800WallIdx = ((STATE.k800WallIdx or 1) % 2) + 1
+        elseif STORE.skinId == "moto_razr_v3" then
+          STATE.razrWallIdx = ((STATE.razrWallIdx or 1) % 3) + 1
+        end
       end
     elseif action == "SOFTKEY_R" then
       STATE.screen = "HOME"
@@ -12261,6 +12265,24 @@ local function razrDrawChassis(x0, y0, w, h, pal)
   local gx = x0 + w - (STATE.expanded and UTIL.sc(9) or 4)
   ui.drawTriangleFilled(vec2(gx, y0 + h - 4), vec2(gx - g, y0 + h - 4), vec2(gx, y0 + h - 4 - g), silvShd)
   return true
+end
+
+local function razrDrawWallpaper(lcdX, lcdY, lcdW, lcdH)
+  local wIdx = STATE.razrWallIdx or 1
+  local spr = nil
+  if wIdx == 1 then
+    -- Ping-pong hold loop across 4 keyframes: 1 -> 2 -> 3 -> 4 (hold) -> 3 -> 2 -> 1 (hold)
+    local seq = { 1, 2, 3, 4, 4, 3, 2, 1 }
+    local step = (math.floor(STATE.clock * 4.0) % #seq) + 1
+    spr = RAZR_SPRITES["wallpaper_moto_anim_" .. tostring(seq[step])]
+  elseif wIdx == 2 then
+    spr = RAZR_SPRITES.wallpaper_pacific
+  elseif wIdx == 3 then
+    spr = RAZR_SPRITES.wallpaper_luminescence
+  end
+  if spr then
+    UTIL.drawBakedSprite(spr, lcdX, lcdY, lcdW / spr.w, lcdH / spr.h, lcdX, lcdY, lcdX + lcdW, lcdY + lcdH)
+  end
 end
 
 local function razrDrawScreen(lcdX, lcdY, lcdW, lcdH, pal)
