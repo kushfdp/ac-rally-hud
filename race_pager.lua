@@ -7302,7 +7302,10 @@ SKINS.se_k800i = {
     if rClk then SKELETON.dispatch("HOME") end
     UTIL.drawK800TftGlass(lcdX, lcdY, lcdW, lcdH)
   end,
-  drawKeypad = function(x0, y0, w, keyY, keyH, pal, navOnly)
+  drawKeypad = nil
+}
+
+local function k800DrawKeypad(x0, y0, w, keyY, keyH, pal, navOnly)
     local deckL = x0 + UTIL.sc(10)
     local deckR = x0 + w - UTIL.sc(10)
     local deckW = deckR - deckL
@@ -7472,8 +7475,8 @@ SKINS.se_k800i = {
     ui.drawCircleFilled(vec2(deckL + cw * 2, k5MidY), UTIL.sc(1.6), silvTop, 10)
 
     ui.drawRect(vec2(deckL, gridY), vec2(deckR, gridY + gridH), divCol, UTIL.sc(8), 1.2)
-  end
-}
+end
+SKINS.se_k800i.drawKeypad = k800DrawKeypad
 
 
 local function razrDrawChassis(x0, y0, w, h, pal)
