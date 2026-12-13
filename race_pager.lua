@@ -7155,7 +7155,8 @@ SKINS.se_k800i = {
     local lLbl, rLbl = "Select", "Back"
 
     if STATE.screen == "HOME" then
-      -- TitleLarge (y = 24..71, TopOffset = 10)
+      local tbSpr = K800_SPRITES.k800_title_bar
+      if tbSpr then UTIL.drawBakedSprite(tbSpr, lcdX, lcdY + statusH, lcdW / tbSpr.w, (47 * sy) / tbSpr.h, lcdX, lcdY, lcdX + lcdW, lcdY + lcdH) end
       local menuLabels = {
         [1] = "Phone", [2] = "Messaging", [3] = "Settings", [4] = "Games"
       }
@@ -7189,7 +7190,8 @@ SKINS.se_k800i = {
         local sel = (t.app ~= nil and STATE.menuIdx == t.app)
 
         if sel then
-          UTIL.drawBakedSprite(K800_SPRITES.highlight_fill, cx - hlW * 0.5, cy - hlH * 0.5, hlW / 48, hlH / 36, lcdX, lcdY, lcdX + lcdW, lcdY + lcdH)
+          local hlSpr = K800_SPRITES.k800_desktop_highlight or K800_SPRITES.highlight_fill
+          UTIL.drawBakedSprite(hlSpr, cx - hlW * 0.5, cy - hlH * 0.5, hlW / hlSpr.w, hlH / hlSpr.h, lcdX, lcdY, lcdX + lcdW, lcdY + lcdH)
         end
         local spr = K800_SPRITES[t.kind]
         if spr then
@@ -7222,7 +7224,12 @@ SKINS.se_k800i = {
           local tx = lcdX + (t - 1) * tabW
           local ty = tabBaseY - unselH
           local tHov, tClk = UTIL.zoneHit(tx, ty, tabW, unselH)
-          ui.drawRectFilled(vec2(tx + 1, ty), vec2(tx + tabW - 1, tabBaseY), rgbm(0.10, 0.22, 0.40, 0.90), UTIL.sc(2))
+          local uTabSpr = K800_SPRITES.k800_tab_unselected
+          if uTabSpr then
+            UTIL.drawBakedSprite(uTabSpr, tx + 1, ty, (tabW - 2) / uTabSpr.w, unselH / uTabSpr.h, lcdX, lcdY, lcdX + lcdW, lcdY + lcdH)
+          else
+            ui.drawRectFilled(vec2(tx + 1, ty), vec2(tx + tabW - 1, tabBaseY), rgbm(0.10, 0.22, 0.40, 0.90), UTIL.sc(2))
+          end
           local tm = UTIL.measure(tabs[t], 10)
           UTIL.drawTxt(vec2(tx + (tabW - tm.x) * 0.5, ty + (unselH - tm.y) * 0.5), tabs[t], tHov and pal.lcdInk or pal.lcdInkDim, 10)
           if tClk then STATE.seTab = t; UTIL.playChirp() end
@@ -7232,9 +7239,16 @@ SKINS.se_k800i = {
       local stX2 = math.min(lcdX + lcdW - 2 * sx, lcdX + curTab * tabW + ovl)
       local stW = stX2 - stX
       local stY = tabBaseY - selH
-      ui.drawRectFilled(vec2(stX, stY), vec2(stX2, tabBaseY), pal.accent, UTIL.sc(3))
-      local stm = UTIL.measure(tabs[curTab], 10)
-      UTIL.drawTxt(vec2(stX + (stW - stm.x) * 0.5, stY + (selH - stm.y) * 0.5), tabs[curTab], rgbm(0.03, 0.08, 0.16, 1), 10)
+      local sTabSpr = K800_SPRITES.k800_tab_selected
+      if sTabSpr then
+        UTIL.drawBakedSprite(sTabSpr, stX, stY, stW / sTabSpr.w, selH / sTabSpr.h, lcdX, lcdY, lcdX + lcdW, lcdY + lcdH)
+        local stm = UTIL.measure(tabs[curTab], 10)
+        UTIL.drawTxt(vec2(stX + (stW - stm.x) * 0.5, stY + (selH - stm.y) * 0.5), tabs[curTab], pal.lcdInk, 10)
+      else
+        ui.drawRectFilled(vec2(stX, stY), vec2(stX2, tabBaseY), pal.accent, UTIL.sc(3))
+        local stm = UTIL.measure(tabs[curTab], 10)
+        UTIL.drawTxt(vec2(stX + (stW - stm.x) * 0.5, stY + (selH - stm.y) * 0.5), tabs[curTab], rgbm(0.03, 0.08, 0.16, 1), 10)
+      end
 
 
       -- HIHGLIGHT_FULL_SCREEN_LIST (231x38 -> 4.5px side inset, y = 75..286)
@@ -7256,8 +7270,12 @@ SKINS.se_k800i = {
           end
           local sel = (STATE.subIdx == i)
           if sel then
-            ui.drawRectFilled(vec2(listX, ry), vec2(listX + listW, ry + rowH - 1.5), rgbm(0.16, 0.58, 0.92, 0.72), UTIL.sc(3))
-            ui.drawRect(vec2(listX, ry), vec2(listX + listW, ry + rowH - 1.5), pal.accent, UTIL.sc(3), 1.0)
+            local lHiSpr = K800_SPRITES.k800_list_highlight
+            if lHiSpr then
+              UTIL.drawBakedSprite(lHiSpr, listX, ry, listW / lHiSpr.w, (rowH - 1.5) / lHiSpr.h, lcdX, lcdY, lcdX + lcdW, lcdY + lcdH)
+            else
+              ui.drawRectFilled(vec2(listX, ry), vec2(listX + listW, ry + rowH - 1.5), rgbm(0.16, 0.58, 0.92, 0.72), UTIL.sc(3))
+            end
           end
           local lm = UTIL.measure(lbl, 11)
           UTIL.drawTxt(vec2(listX + 6 * sx, ry + (rowH - lm.y) * 0.5), UTIL.fitText(lbl, listW - 12 * sx, 11), pal.lcdInk, 11)
