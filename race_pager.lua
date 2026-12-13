@@ -3533,10 +3533,13 @@ function BOOT.draw(lcdX, lcdY, lcdW, lcdH, pal)
     LCD3320.render(gx, gy, px, pal.lcdInk)
     elseif id == "se_k800i" then
     ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), rgbm(0.01, 0.02, 0.04, 1.0), 0)
-    local frames = BOOT.K800_FRAMES
-    if frames and #frames > 0 then
-      local elapsed = STATE.bootDur - STATE.bootTimer
-      local animT = math.min(1.0, elapsed / 1.2)
+    local elapsed = STATE.bootDur - STATE.bootTimer
+    if elapsed < 0.75 and K800_SPRITES.boot_k800_splash then
+      local sp = K800_SPRITES.boot_k800_splash
+      UTIL.drawBakedSprite(sp, lcdX, lcdY, lcdW / sp.w, lcdH / sp.h, lcdX, lcdY, lcdX + lcdW, lcdY + lcdH)
+    elseif BOOT.K800_FRAMES and #BOOT.K800_FRAMES > 0 then
+      local frames = BOOT.K800_FRAMES
+      local animT = math.min(1.0, math.max(0, elapsed - 0.75) / 1.2)
       local fIdx = math.min(#frames, math.floor(animT * (#frames - 1)) + 1)
       local fr = frames[fIdx] or frames[#frames]
       if fr then
@@ -3738,7 +3741,7 @@ function SKELETON.dispatch(action)
     end
 
   elseif STATE.screen == "OPTIONS" then
-    local maxOpts = 5
+    local maxOpts = (STORE.skinId == "se_k800i") and 6 or 5
     if action == "DPAD_UP" then
       STATE.subIdx = (STATE.subIdx > 1) and (STATE.subIdx - 1) or maxOpts
     elseif action == "DPAD_DOWN" then
@@ -3760,6 +3763,8 @@ function SKELETON.dispatch(action)
         STORE.uiScale = 1.00
       elseif STATE.subIdx == 5 then
         STATE.statusLine = "AUDIO CHIRP TEST #" .. tostring(STATE.beepCount)
+      elseif STATE.subIdx == 6 and STORE.skinId == "se_k800i" then
+        STATE.k800WallIdx = ((STATE.k800WallIdx or 1) % 3) + 1
       end
     elseif action == "SOFTKEY_R" then
       STATE.screen = "HOME"
@@ -7258,8 +7263,9 @@ SKINS.se_k800i = {
       local rowH = 38 * sy
       if STATE.screen == "PHONE" or STATE.screen == "OPTIONS" then
         local skinNames = { legacy_stock = "DW-2001", nokia_3320 = "3320", se_k800i = "K800i", moto_razr_v3 = "RAZR V3" }
+        local wallNames = { "Nightshot Anim", "Nightshot", "Water" }
         local rows = (STATE.screen == "PHONE") and { "PADDOCK RADIO", "DBWORKS [HOST]", "MARCO_RALLY" }
-          or { "Theme: " .. (skinNames[STORE.skinId] or "K800i"), "Alert: " .. CFG.ALERT_MODES[STORE.alertIdx], "Keypad: " .. CFG.KEYPAD_MODES[STORE.keypadMode or 1], "Reset Scale 1.0x", "Test Ringtone" }
+          or { "Theme: " .. (skinNames[STORE.skinId] or "K800i"), "Alert: " .. CFG.ALERT_MODES[STORE.alertIdx], "Keypad: " .. CFG.KEYPAD_MODES[STORE.keypadMode or 1], "Reset Scale 1.0x", "Test Ringtone", "Wall: " .. (wallNames[STATE.k800WallIdx or 1] or "Nightshot Anim") }
         lLbl = (STATE.screen == "PHONE") and ((STATE.callState == "IDLE") and "Call" or "End") or "Edit"
         for i, lbl in ipairs(rows) do
           local ry = listY + (i - 1) * rowH
