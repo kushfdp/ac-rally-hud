@@ -7117,6 +7117,9 @@ SKINS.se_k800i = {
     -- Active Sony Ericsson DB2020 240x320 Layout (StatusRow 24px, Title 71px, SoftKeys 30px)
     local bgCol = (STATE.flashTimer > 0) and pal.lcdFlash or pal.lcdBg
     ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), bgCol, 0)
+    if STATE.screen == "HOME" then
+      k800DrawWallpaper(lcdX, lcdY, lcdW, lcdH)
+    end
 
     local sx, sy = lcdW / 240.0, lcdH / 320.0
     local statusH = 24 * sy
