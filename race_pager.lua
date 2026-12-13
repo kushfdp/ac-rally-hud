@@ -8357,34 +8357,61 @@ SKINS.se_k800i = {
       local listW = 231 * sx
       local listY = tabBaseY + 4 * sy
       local rowH = 38 * sy
+      local sY = lcdY + lcdH - softH
       if STATE.screen == "PHONE" or STATE.screen == "OPTIONS" then
-        local skinNames = { legacy_stock = "DW-2001", nokia_3320 = "3320", se_k800i = "K800i", moto_razr_v3 = "RAZR V3" }
-        local wallNames = { "Nightshot Anim", "SE Lock Only" }
-        local rows = (STATE.screen == "PHONE") and { "PADDOCK RADIO", "DBWORKS [HOST]", "MARCO_RALLY" }
-          or { "Theme: " .. (skinNames[STORE.skinId] or "K800i"), "Alert: " .. CFG.ALERT_MODES[STORE.alertIdx], "Keypad: " .. CFG.KEYPAD_MODES[STORE.keypadMode or 1], "Reset Scale 1.0x", "Test Ringtone", "Wall: " .. (wallNames[STATE.k800WallIdx or 1] or "Nightshot Anim") }
-        lLbl = (STATE.screen == "PHONE") and ((STATE.callState == "IDLE") and "Call" or "End") or "Edit"
-        for i, lbl in ipairs(rows) do
-          local ry = listY + (i - 1) * rowH
-          local hov, clk = UTIL.zoneHit(listX, ry, listW, rowH - 1)
-          if hov then
-            STATE.subIdx = i
-            if STATE.screen == "PHONE" then STATE.callTarget = lbl end
+        if STATE.screen == "PHONE" and STATE.phoneMode == "ADD" then
+          lLbl = ((STATE.addContactStep or 1) == 1) and "Next" or "Save"
+          rLbl = "Back"
+          UTIL.drawAddContactModal(listX, listY, listW, 180 * sy, pal)
+        elseif STATE.screen == "OPTIONS" and STATE.editQuickIdx then
+          lLbl = "Save"
+          rLbl = "Back"
+          UTIL.drawQuickEditModal(listX, listY, listW, 180 * sy, pal)
+        else
+          local skinNames = { legacy_stock = "DW-2001", nokia_3320 = "3320", se_k800i = "K800i", moto_razr_v3 = "RAZR V3" }
+          local wallNames = { "Nightshot Anim", "SE Lock Only" }
+          local presets = UTIL.getQuickReplies()
+          local rows = {}
+          if STATE.screen == "PHONE" then
+            for _, e in ipairs(UTIL.getPhoneDirectory()) do table.insert(rows, e.label) end
+            lLbl = "Select"
+          else
+            rows = { "Theme: " .. (skinNames[STORE.skinId] or "K800i"), "Alert: " .. CFG.ALERT_MODES[STORE.alertIdx], "Keypad: " .. CFG.KEYPAD_MODES[STORE.keypadMode or 1], "Reset Scale 1.0x", "Test Ringtone", "Q1: " .. presets[1], "Q2: " .. presets[2], "Q3: " .. presets[3], "Wall: " .. (wallNames[STATE.k800WallIdx or 1] or "Nightshot Anim") }
+            lLbl = "Edit"
           end
-          local sel = (STATE.subIdx == i)
-          if sel then
-            local lHiSpr = K800_SPRITES.k800_list_highlight
-            if lHiSpr then
-              UTIL.drawBakedSprite(lHiSpr, listX, ry, listW / lHiSpr.w, (rowH - 1.5) / lHiSpr.h, lcdX, lcdY, lcdX + lcdW, lcdY + lcdH)
-            else
-              ui.drawRectFilled(vec2(listX, ry), vec2(listX + listW, ry + rowH - 1.5), rgbm(0.16, 0.58, 0.92, 0.72), UTIL.sc(3))
+          local vis = math.min(#rows, 5)
+          STATE.subIdx = math.max(1, math.min(STATE.subIdx or 1, math.max(1, #rows)))
+          local startI = (STATE.subIdx > vis) and (STATE.subIdx - vis + 1) or 1
+          for k = 0, vis - 1 do
+            local i = startI + k
+            local lbl = rows[i]
+            local ry = listY + k * rowH
+            local hov, clk = UTIL.zoneHit(listX, ry, listW, rowH - 1)
+            if hov then STATE.subIdx = i end
+            local sel = (STATE.subIdx == i)
+            if sel then
+              local lHiSpr = K800_SPRITES.k800_list_highlight
+              if lHiSpr then
+                UTIL.drawBakedSprite(lHiSpr, listX, ry, listW / lHiSpr.w, (rowH - 1.5) / lHiSpr.h, lcdX, lcdY, lcdX + lcdW, lcdY + lcdH)
+              else
+                ui.drawRectFilled(vec2(listX, ry), vec2(listX + listW, ry + rowH - 1.5), rgbm(0.16, 0.58, 0.92, 0.72), UTIL.sc(3))
+              end
             end
+            local lm = UTIL.measure(lbl, 11)
+            UTIL.drawTxt(vec2(listX + 6 * sx, ry + (rowH - lm.y) * 0.5), UTIL.fitText(lbl, listW - 12 * sx, 11), pal.lcdInk, 11)
+            if clk then SKELETON.dispatch("SOFTKEY_L") end
           end
-          local lm = UTIL.measure(lbl, 11)
-          UTIL.drawTxt(vec2(listX + 6 * sx, ry + (rowH - lm.y) * 0.5), UTIL.fitText(lbl, listW - 12 * sx, 11), pal.lcdInk, 11)
-          if clk then SKELETON.dispatch("SOFTKEY_L") end
+        end
+        if STATE.ackTimer > 0 and STATE.ackBanner ~= "" then
+          ui.drawRectFilled(vec2(listX, sY - 22 * sy), vec2(listX + listW, sY - 2 * sy), pal.accent, UTIL.sc(2))
+          UTIL.drawTxt(vec2(listX + 4 * sx, sY - 20 * sy), UTIL.fitText(STATE.ackBanner, listW - 8 * sx, 9), rgbm(0.02, 0.06, 0.14, 1), 9)
         end
       elseif STATE.screen == "SMS" then
-        if STATE.smsMode == "DIAL" or STATE.smsMode == "COMPOSE" then
+        if STATE.smsMode == "QUICKPICK" then
+          lLbl = "Send"
+          rLbl = "Back"
+          UTIL.drawQuickPickMenu(listX, listY, listW, 180 * sy, pal)
+        elseif STATE.smsMode == "DIAL" or STATE.smsMode == "COMPOSE" then
           lLbl = (STATE.smsMode == "DIAL") and "Next" or "Send"
           rLbl = "Back"
           UTIL.drawSmsComposeModal(listX, listY, listW, 180 * sy, pal)
@@ -8429,8 +8456,8 @@ SKINS.se_k800i = {
           end
         end
         if STATE.ackTimer > 0 and STATE.ackBanner ~= "" then
-          ui.drawRectFilled(vec2(listX, softY - 22 * sy), vec2(listX + listW, softY - 2 * sy), pal.accent, UTIL.sc(2))
-          UTIL.drawTxt(vec2(listX + 4 * sx, softY - 20 * sy), UTIL.fitText(STATE.ackBanner, listW - 8 * sx, 9), rgbm(0.02, 0.06, 0.14, 1), 9)
+          ui.drawRectFilled(vec2(listX, sY - 22 * sy), vec2(listX + listW, sY - 2 * sy), pal.accent, UTIL.sc(2))
+          UTIL.drawTxt(vec2(listX + 4 * sx, sY - 20 * sy), UTIL.fitText(STATE.ackBanner, listW - 8 * sx, 9), rgbm(0.02, 0.06, 0.14, 1), 9)
         end
       elseif STATE.screen == "GAMES" then
         lLbl = "Start"
@@ -13042,13 +13069,15 @@ local function razrDrawScreen(lcdX, lcdY, lcdW, lcdH, pal)
   end
 
   local lLbl = (STATE.screen == "IDLE") and "Contacts" or "Select"
-  if STATE.screen == "PHONE" then lLbl = (STATE.callState == "IDLE") and "Call" or "End"
+  if STATE.screen == "PHONE" then
+    if STATE.phoneMode == "ADD" then lLbl = ((STATE.addContactStep or 1) == 1) and "Next" or "Save"
+    else lLbl = "Select" end
   elseif STATE.screen == "SMS" then
     if STATE.smsMode == "DIAL" then lLbl = "Next"
-    elseif STATE.smsMode == "COMPOSE" then lLbl = "Send"
+    elseif STATE.smsMode == "COMPOSE" or STATE.smsMode == "QUICKPICK" then lLbl = "Send"
     elseif not STATE.smsThread then lLbl = "Open"
     else lLbl = "Reply" end
-  elseif STATE.screen == "OPTIONS" then lLbl = "Change"
+  elseif STATE.screen == "OPTIONS" then lLbl = STATE.editQuickIdx and "Save" or "Change"
   elseif STATE.screen == "GAMES" then lLbl = "Start" end
   local rLbl = (STATE.screen == "IDLE") and "Messages" or "Back"
 
@@ -13134,40 +13163,55 @@ local function razrDrawScreen(lcdX, lcdY, lcdW, lcdH, pal)
     ui.drawRectFilled(vec2(sbX, listY), vec2(sbX + UTIL.sc(3), listY + listH), rgbm(0.02, 0.08, 0.20, 0.65), 1)
 
     if STATE.screen == "PHONE" or STATE.screen == "OPTIONS" then
-      local skinNames = { legacy_stock = "DW-2001", nokia_3320 = "3320", se_k800i = "K800i", moto_razr_v3 = "RAZR V3" }
-      local wallNames = { "Moto (Anim)", "Pacific", "Luminescence" }
-      local rows = (STATE.screen == "PHONE") and { "PADDOCK RADIO", "DBWORKS [HOST]", "MARCO_RALLY" }
-        or { "Theme: " .. (skinNames[STORE.skinId] or "RAZR V3"), "Alert: " .. CFG.ALERT_MODES[STORE.alertIdx], "Keypad: " .. CFG.KEYPAD_MODES[STORE.keypadMode or 1], "Reset Scale 1.0x", "Test Ringtone", "Wall: " .. (wallNames[STATE.razrWallIdx or 1] or "Moto (Anim)") }
-      local rowH = 20 * sy
-      local vis = math.min(#rows, 5)
-      local startI = (STATE.subIdx > vis) and (STATE.subIdx - vis + 1) or 1
-      local thumbH = math.max(UTIL.sc(10), listH * (vis / #rows))
-      local thumbY = listY + ((STATE.subIdx - 1) / math.max(1, #rows - 1)) * (listH - thumbH)
-      ui.drawRectFilled(vec2(sbX, thumbY), vec2(sbX + UTIL.sc(3), thumbY + thumbH), pal.accent, 1)
+      if STATE.screen == "PHONE" and STATE.phoneMode == "ADD" then
+        UTIL.drawAddContactModal(ix, listY, iw - UTIL.sc(6), listH, pal)
+      elseif STATE.screen == "OPTIONS" and STATE.editQuickIdx then
+        UTIL.drawQuickEditModal(ix, listY, iw - UTIL.sc(6), listH, pal)
+      else
+        local skinNames = { legacy_stock = "DW-2001", nokia_3320 = "3320", se_k800i = "K800i", moto_razr_v3 = "RAZR V3" }
+        local wallNames = { "Moto (Anim)", "Pacific", "Luminescence" }
+        local presets = UTIL.getQuickReplies()
+        local rows = {}
+        if STATE.screen == "PHONE" then
+          for _, e in ipairs(UTIL.getPhoneDirectory()) do table.insert(rows, e.label) end
+        else
+          rows = { "Theme: " .. (skinNames[STORE.skinId] or "RAZR V3"), "Alert: " .. CFG.ALERT_MODES[STORE.alertIdx], "Keypad: " .. CFG.KEYPAD_MODES[STORE.keypadMode or 1], "Reset Scale 1.0x", "Test Ringtone", "Q1: " .. presets[1], "Q2: " .. presets[2], "Q3: " .. presets[3], "Wall: " .. (wallNames[STATE.razrWallIdx or 1] or "Moto (Anim)") }
+        end
+        local rowH = 20 * sy
+        local vis = math.min(#rows, 5)
+        STATE.subIdx = math.max(1, math.min(STATE.subIdx or 1, math.max(1, #rows)))
+        local startI = (STATE.subIdx > vis) and (STATE.subIdx - vis + 1) or 1
+        local thumbH = math.max(UTIL.sc(10), listH * (vis / math.max(1, #rows)))
+        local thumbY = listY + ((STATE.subIdx - 1) / math.max(1, #rows - 1)) * (listH - thumbH)
+        ui.drawRectFilled(vec2(sbX, thumbY), vec2(sbX + UTIL.sc(3), thumbY + thumbH), pal.accent, 1)
 
-      for k = 0, vis - 1 do
-        local i = startI + k
-        local lbl = rows[i]
-        local ry = listY + k * rowH
-        local hov, clk = UTIL.zoneHit(ix, ry, iw - UTIL.sc(6), rowH - 1)
-        if hov then
-          STATE.subIdx = i
-          if STATE.screen == "PHONE" then STATE.callTarget = lbl end
-        end
-        local sel = (STATE.subIdx == i)
-        if sel then
-          local lp = RAZR_SPRITES.list_pill_active
-          if lp then
-            UTIL.drawBakedSprite(lp, ix, ry, (iw - UTIL.sc(6)) / lp.w, (rowH - 1) / lp.h, lcdX, lcdY, lcdX + lcdW, lcdY + lcdH)
-          else
-            ui.drawRectFilled(vec2(ix, ry), vec2(iw + ix - UTIL.sc(6), ry + rowH - 2), pal.accent, UTIL.sc(4))
+        for k = 0, vis - 1 do
+          local i = startI + k
+          local lbl = rows[i]
+          local ry = listY + k * rowH
+          local hov, clk = UTIL.zoneHit(ix, ry, iw - UTIL.sc(6), rowH - 1)
+          if hov then STATE.subIdx = i end
+          local sel = (STATE.subIdx == i)
+          if sel then
+            local lp = RAZR_SPRITES.list_pill_active
+            if lp then
+              UTIL.drawBakedSprite(lp, ix, ry, (iw - UTIL.sc(6)) / lp.w, (rowH - 1) / lp.h, lcdX, lcdY, lcdX + lcdW, lcdY + lcdH)
+            else
+              ui.drawRectFilled(vec2(ix, ry), vec2(iw + ix - UTIL.sc(6), ry + rowH - 2), pal.accent, UTIL.sc(4))
+            end
           end
+          UTIL.drawTxt(vec2(ix + UTIL.sc(4), ry + 1.5), UTIL.fitText(lbl, iw - UTIL.sc(12), 10), pal.lcdInk, 10)
+          if clk then SKELETON.dispatch("SOFTKEY_L") end
         end
-        UTIL.drawTxt(vec2(ix + UTIL.sc(4), ry + 1.5), UTIL.fitText(lbl, iw - UTIL.sc(12), 10), pal.lcdInk, 10)
-        if clk then SKELETON.dispatch("SOFTKEY_L") end
+      end
+      if STATE.ackTimer > 0 and STATE.ackBanner ~= "" then
+        ui.drawRectFilled(vec2(ix, softY - UTIL.sc(14)), vec2(ix + iw - UTIL.sc(6), softY - 2), pal.accent, UTIL.sc(2))
+        UTIL.drawTxt(vec2(ix + 4, softY - UTIL.sc(14)), UTIL.fitText(STATE.ackBanner, iw - UTIL.sc(12), 9), rgbm(0.02, 0.06, 0.14, 1), 9)
       end
     elseif STATE.screen == "SMS" then
-      if STATE.smsMode == "DIAL" or STATE.smsMode == "COMPOSE" then
+      if STATE.smsMode == "QUICKPICK" then
+        UTIL.drawQuickPickMenu(ix, listY, iw - UTIL.sc(6), listH, pal)
+      elseif STATE.smsMode == "DIAL" or STATE.smsMode == "COMPOSE" then
         UTIL.drawSmsComposeModal(ix, listY, iw - UTIL.sc(6), listH, pal)
       else
         local threads, threadMap = UTIL.getSmsThreads()
@@ -13437,6 +13481,7 @@ SKINS.moto_razr_v3 = {
 
 -- === 06. LIFECYCLE & STANDALONE EXPORTS =====================================
 UTIL.loadSimSms()
+UTIL.loadContacts()
 UTIL.setMyNum(IPC.raceMobileMyNum)
 if STATE.myNum == "" and not STATE.myNumReqSent then
   STATE.myNumReqSent = true
@@ -13469,6 +13514,7 @@ function API.update(dt)
   if (STATE.oemWaitTimer or 0) > 0 then STATE.oemWaitTimer = math.max(0, STATE.oemWaitTimer - d) end
   if STATE.flashTimer > 0 then STATE.flashTimer = math.max(0, STATE.flashTimer - d) end
   if (STATE.ackTimer or 0) > 0 then STATE.ackTimer = math.max(0, STATE.ackTimer - d) end
+  if (STATE.txCooldown or 0) > 0 then STATE.txCooldown = math.max(0, STATE.txCooldown - d) end
   if STORE.skinId == "nokia_3320" and (STATE.bootTimer or 0) <= 0 then
     STATE.nokiaIdleTimer = (STATE.nokiaIdleTimer or 0) + d
   elseif STORE.skinId == "legacy_stock" and (STATE.bootTimer or 0) <= 0 then
@@ -13476,9 +13522,26 @@ function API.update(dt)
   end
   if STATE.replyTimer > 0 then STATE.replyTimer = math.max(0, STATE.replyTimer - d) end
 
+  if not STATE.open then
+    if STATE.phoneMode == "ADD" then STATE.phoneMode = "LIST" end
+    if STATE.editQuickIdx then STATE.editQuickIdx = nil end
+    if STATE.smsMode == "DIAL" or STATE.smsMode == "COMPOSE" then
+      STATE.smsMode = STATE.smsThread and "THREAD" or "LIST"
+    end
+  end
+
   local storedNum = IPC.raceMobileMyNum or ""
   if storedNum ~= "" and storedNum ~= STATE.myNum then
     UTIL.setMyNum(storedNum)
+  end
+
+  if STATE.myNum == "" and (STATE.myNumRetries or 0) < 3 then
+    STATE.myNumRetryTimer = (STATE.myNumRetryTimer or 8.0) - d
+    if STATE.myNumRetryTimer <= 0 then
+      STATE.myNumRetries = (STATE.myNumRetries or 0) + 1
+      STATE.myNumRetryTimer = 8.0
+      UTIL.sendUplinkCmd("!mynum")
+    end
   end
 
   local smsSeqNow = IPC.raceMobileSmsSeq or 0
