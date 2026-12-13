@@ -231,41 +231,34 @@ function UTIL.saveSimSms()
   STORE.smsRaw = table.concat(lines, "\n")
 end
 
-UTIL.SAKURAI_NUM = "000001"
-
 function UTIL.extractDiscordTag(s6, sName, body)
   local c6 = string.upper(UTIL.sanitizeAscii(s6, 20))
   local cNm = string.upper(UTIL.sanitizeAscii(sName, 20))
-  local bWork = string.gsub(body or "", "^00000?1?:%s*", "")
-  bWork = string.gsub(bWork, "^7074%-0%-0000[01]:%s*", "")
-  local isRelay = (c6 == "0000" or c6 == "00000" or c6 == "00001" or c6 == "000001" or c6 == "7074-0-00001" or c6 == "DISCORD" or string.sub(c6, 1, 1) == "@" or string.sub(c6, 1, 4) == "(DC)")
-  if not isRelay then return nil, bWork end
-  local function mkDcTag(raw)
-    local clean = string.gsub(raw, "^%(DC%)", "")
-    clean = string.gsub(clean, "^@", "")
-    clean = string.gsub(clean, "[^%w_%-]", "_")
-    clean = string.sub(clean, 1, 12)
-    return (#clean > 0) and ("(DC)" .. clean) or "(DC)DISCORD"
-  end
+  local bWork = string.gsub(body or "", "^00000?:%s*", "")
+  bWork = string.gsub(bWork, "^7074%-0%-00000:%s*", "")
+  local isZero = (c6 == "0000" or c6 == "00000" or c6 == "000000" or c6 == "7074-0-00000" or c6 == "DISCORD" or string.sub(c6, 1, 1) == "@")
+  if not isZero then return nil, bWork end
   if string.sub(c6, 1, 1) == "@" and #c6 > 1 then
-    return mkDcTag(c6), bWork
+    return "@" .. string.sub(string.gsub(string.sub(c6, 2), "[^%w_%-]", "_"), 1, 14), bWork
   end
-  if string.sub(c6, 1, 4) == "(DC)" and #c6 > 4 then
-    return mkDcTag(c6), bWork
+  if cNm == "RACE_CTRL" or cNm == "SYSTEM" or cNm == "SERVER" then
+    return "7074-0-00000", bWork
   end
-  local isGeneric = (cNm == "" or cNm == "0000" or cNm == "00000" or cNm == "00001" or cNm == "000001" or cNm == "DISCORD" or cNm == "DISCORD_BOT" or cNm == "MISTER_SAKURAI" or cNm == "MR SAKURAI")
+  local isGeneric = (cNm == "" or cNm == "0000" or cNm == "00000" or cNm == "000000" or cNm == "DISCORD" or cNm == "DISCORD_BOT" or cNm == "MISTER_SAKURAI")
   if not isGeneric then
-    return mkDcTag(cNm), bWork
+    return "@" .. string.sub(string.gsub(string.gsub(cNm, "^@", ""), "[^%w_%-]", "_"), 1, 14), bWork
   end
   local bUser, bRest = string.match(bWork, "^([%w%s_%-%.]+):%s*(.+)$")
   if bUser then
     local uClean = string.upper(UTIL.sanitizeAscii(bUser, 16))
-    if uClean ~= "" and uClean ~= "ME" and uClean ~= "RACE_CTRL" and uClean ~= "0000" and uClean ~= "00000" and uClean ~= "00001" and uClean ~= "000001" then
-      return mkDcTag(uClean), bRest
+    if uClean ~= "" and uClean ~= "ME" and uClean ~= "RACE_CTRL" and uClean ~= "0000" and uClean ~= "00000" then
+      return "@" .. string.sub(string.gsub(uClean, "[^%w_%-]", "_"), 1, 14), bRest
     end
   end
-  return "(DC)DISCORD", bWork
+  return "7074-0-00000", bWork
 end
+
+UTIL.SAKURAI_NUM = "000001"
 
 function UTIL.loadSimSms()
   STATE.inbox = {}
@@ -275,23 +268,21 @@ function UTIL.loadSimSms()
     local f, t, tokOrMsg, rest = string.match(line, "^([^|]+)|([^|]+)|([^|]+)|?(.*)$")
     if f then
       local rawMsg = UTIL.sanitizeAscii((rest ~= nil and rest ~= "") and rest or tokOrMsg, 180)
-      local dcTag, cleanBody = UTIL.extractDiscordTag(f, "", rawMsg)
+      local upF = string.upper(UTIL.sanitizeAscii(f, 20))
       local key
-      if dcTag then
-        key = dcTag
-        rawMsg = cleanBody
-        if key ~= f then migrated = true end
+      if upF == "0000" or upF == "00000" or upF == "DISCORD" or string.sub(upF, 1, 1) == "@" then
+        key = UTIL.formatPhone(UTIL.SAKURAI_NUM)
+        if string.sub(upF, 1, 1) == "@" and #upF > 1 and string.sub(rawMsg, 1, 4) ~= "ME: " then
+          rawMsg = string.sub(upF, 2) .. ": " .. rawMsg
+        end
+        migrated = true
       else
         key = UTIL.formatPhone(f)
         if key ~= f then migrated = true end
       end
       table.insert(STATE.inbox, { from = key, time = t, msg = rawMsg })
-      if string.sub(key, 1, 4) == "(DC)" then
-        STATE.replyTokens[key] = 1
-      end
     end
   end
-  STATE.replyTokens[UTIL.formatPhone(UTIL.SAKURAI_NUM)] = 1
   if #STATE.inbox == 0 then
     table.insert(STATE.inbox, { from = "7074-0-00000", time = "20:30", msg = "STAGE CLEAR // STAND BY" })
   elseif migrated then
@@ -314,15 +305,10 @@ function UTIL.pushSms(from, timeStr, msg)
 end
 
 function UTIL.normalizeTarget(raw)
-  local s = string.upper(UTIL.sanitizeAscii(raw, 20))
-  if string.sub(s, 1, 4) == "(DC)" then
-    local tag = string.gsub(string.sub(s, 5), "[^%w_%-]", "")
-    if #tag > 0 then return "(DC)" .. string.sub(tag, 1, 12) end
-    return nil
-  end
+  local s = UTIL.sanitizeAscii(raw, 20)
   if string.sub(s, 1, 1) == "@" then
     local tag = string.gsub(string.sub(s, 2), "[^%w_%-]", "")
-    if #tag > 0 then return "(DC)" .. string.sub(tag, 1, 12) end
+    if #tag > 0 then return "@" .. string.sub(tag, 1, 14) end
     return nil
   end
   local d = string.gsub(s, "%D", "")
@@ -335,14 +321,14 @@ end
 
 function UTIL.normalizeSixDigits(raw)
   local t = UTIL.normalizeTarget(raw)
-  if t and string.sub(t, 1, 4) ~= "(DC)" then return t end
+  if t and string.sub(t, 1, 1) ~= "@" then return t end
   return nil
 end
 
 function UTIL.formatPhone(raw)
   local t = UTIL.normalizeTarget(raw)
   if t then
-    if string.sub(t, 1, 4) == "(DC)" then return string.upper(t) end
+    if string.sub(t, 1, 1) == "@" then return string.upper(t) end
     return "7074-" .. string.sub(t, 1, 1) .. "-" .. string.sub(t, 2, 6)
   end
   local clean = string.upper(UTIL.sanitizeAscii(raw, 20))
@@ -351,7 +337,6 @@ end
 
 function UTIL.resolveCallerId(rawFrom)
   local fmt = UTIL.formatPhone(rawFrom)
-  if string.sub(fmt, 1, 4) == "(DC)" then return fmt end
   local d6 = UTIL.normalizeSixDigits(fmt)
   if d6 == UTIL.SAKURAI_NUM then return "MR SAKURAI" end
   if d6 then
@@ -396,21 +381,14 @@ function UTIL.ingestIncomingSms(payload)
   local cleanName = string.upper(UTIL.sanitizeAscii(sName, 16))
   local cleanBody = UTIL.sanitizeAscii(body, 160)
   if cleanBody == "" then return end
-
-  local dcTag, strippedBody = UTIL.extractDiscordTag(cleanS6, cleanName, cleanBody)
-  local fmtNum, msgText
-  if dcTag then
-    fmtNum = dcTag
-    msgText = strippedBody
-    STATE.replyTokens[fmtNum] = 1
-  else
-    fmtNum = UTIL.formatPhone(cleanS6)
-    local prefix = (#cleanName > 0 and cleanName ~= cleanS6 and cleanName ~= fmtNum) and (cleanName .. ": ") or ""
-    msgText = prefix .. cleanBody
+  if cleanS6 == "0000" or cleanS6 == "00000" then
+    cleanS6 = UTIL.SAKURAI_NUM
   end
+  local fmtNum = UTIL.formatPhone(cleanS6)
 
   local tNow = string.format("%02d:%02d", math.floor(STATE.clock / 60) % 24, math.floor(STATE.clock) % 60)
-  UTIL.pushSms(fmtNum, tNow, msgText)
+  local prefix = (#cleanName > 0 and cleanName ~= cleanS6 and cleanName ~= fmtNum) and (cleanName .. ": ") or ""
+  UTIL.pushSms(fmtNum, tNow, prefix .. cleanBody)
 
   if not (STATE.open and STATE.expanded and STATE.screen == "SMS" and STATE.smsThread == fmtNum) then
     STATE.unreadCount = math.min(99, (STATE.unreadCount or 0) + 1)
@@ -457,7 +435,7 @@ function UTIL.canReply(target)
     UTIL.showErrorBanner("SYSTEM MSG: NO REPLY")
     return false
   end
-  if (fmt == UTIL.formatPhone(UTIL.SAKURAI_NUM) or string.sub(fmt, 1, 4) == "(DC)") and (STATE.replyTokens[fmt] or 0) <= 0 then
+  if string.sub(fmt, 1, 1) == "@" and (STATE.replyTokens[fmt] or 0) <= 0 then
     UTIL.showErrorBanner("1 REPLY LIMIT // WAIT")
     return false
   end
@@ -470,7 +448,7 @@ function UTIL.canCall(target)
     UTIL.showErrorBanner("LINE BUSY")
     return false
   end
-  if fmt == "7074-0-00000" or string.sub(fmt, 1, 4) == "(DC)" then
+  if fmt == "7074-0-00000" or string.sub(fmt, 1, 1) == "@" then
     UTIL.showErrorBanner("CANNOT CALL TARGET")
     return false
   end
@@ -496,9 +474,7 @@ function UTIL.transmitSms(targetRaw, bodyRaw)
     UTIL.showErrorBanner("SYSTEM MSG: NO REPLY")
     return false
   end
-  local isDcTag = (string.sub(fmtNum, 1, 4) == "(DC)")
-  local isRelay = isDcTag or (fmtNum == UTIL.formatPhone(UTIL.SAKURAI_NUM))
-  if isRelay and (STATE.replyTokens[fmtNum] or 0) <= 0 then
+  if string.sub(fmtNum, 1, 1) == "@" and (STATE.replyTokens[fmtNum] or 0) <= 0 then
     UTIL.showErrorBanner("1 REPLY LIMIT // WAIT")
     return false
   end
@@ -507,11 +483,9 @@ function UTIL.transmitSms(targetRaw, bodyRaw)
     UTIL.showErrorBanner("EMPTY MESSAGE")
     return false
   end
-  local sendNum = isDcTag and UTIL.SAKURAI_NUM or wireTarget
-  local sendBody = (isDcTag and fmtNum ~= "(DC)DISCORD") and ("@" .. string.sub(fmtNum, 5) .. " " .. txt) or txt
-  UTIL.sendUplinkCmd("!sms|" .. sendNum .. "|" .. sendBody)
+  UTIL.sendUplinkCmd("!sms|" .. wireTarget .. "|" .. txt)
   STATE.txCooldown = 1.65
-  if isRelay then
+  if string.sub(fmtNum, 1, 1) == "@" then
     STATE.replyTokens[fmtNum] = 0
   end
   local tNow = string.format("%02d:%02d", math.floor(STATE.clock / 60) % 24, math.floor(STATE.clock) % 60)
@@ -942,12 +916,9 @@ local LCD3320 = {
     Y="#.#|.#.|.#.|.#.|.#.", Z="###|..#|.#.|#..|###", ["0"]=".#.|#.#|#.#|#.#|.#.", ["1"]=".#.|##.|.#.|.#.|###",
     ["2"]="##.|..#|.#.|#..|###", ["3"]="##.|..#|.#.|..#|##.", ["4"]="#.#|#.#|###|..#|..#", ["5"]="###|#..|##.|..#|##.",
     ["6"]=".##|#..|###|#.#|.#.", ["7"]="###|..#|.#.|.#.|.#.", ["8"]=".#.|#.#|.#.|#.#|.#.", ["9"]=".#.|#.#|.##|..#|##.",
-    [":"]="...|.#.|...|.#.|...", ["-"]="...|...|###|...|...", ["."]="...|...|...|...|.#.",
-    ["("]=".#.|#..|#..|#..|.#.", [")"]=".#.|..#|..#|..#|.#.", ["_"]="...|...|...|...|###",
-    ["/"]="..#|..#|.#.|#..|#..", ["+"]="...|.#.|###|.#.|...", [" "] ="...|...|...|...|..."
+    [":"]="...|.#.|...|.#.|...", ["-"]="...|...|###|...|...", ["."]="...|...|...|...|.#.", [" "] ="...|...|...|...|..."
   }
 }
-
 
 for i = 1, 84 * 48 do
   LCD3320.buf[i] = 0
@@ -1684,10 +1655,7 @@ BOOT.K800_PAL = {
 
 BOOT.K800_FRAMES = {}
 
-function BOOT.initK800Frames()
-  if BOOT.K800_FRAMES[1] then return end
-
-  BOOT.K800_FRAMES[1] = { w = 120, h = 160, rle = { [[
+BOOT.K800_FRAMES[1] = { w = 120, h = 160, rle = { [[
 20:7|2:2|1:6|45:7|44:2|1:6|7:7
 20:7|1:2|2:6|45:7|1:6|43:2|1:6|7:7
 20:7|3:6|45:7|2:6|40:2|1:6|1:2|1:6|7:7
@@ -3961,9 +3929,9 @@ BOOT.K800_FRAMES[14] = { w = 120, h = 160, rle = { [[
 
 -- [K800_FRAME_INSERT_ANCHOR]
 
-  for i = 1, #BOOT.K800_FRAMES do
-    if BOOT.K800_FRAMES[i] then BOOT.K800_FRAMES[i].pal = BOOT.K800_PAL end
-  end
+
+for i = 1, #BOOT.K800_FRAMES do
+  if BOOT.K800_FRAMES[i] then BOOT.K800_FRAMES[i].pal = BOOT.K800_PAL end
 end
 
 function BOOT.drawRle84(sparseRows, x0, y0, px, ink)
@@ -4062,9 +4030,7 @@ function BOOT.draw(lcdX, lcdY, lcdW, lcdH, pal)
       end
     end
     LCD3320.render(gx, gy, px, pal.lcdInk)
-      elseif id == "se_k800i" then
-    BOOT.initK800Frames()
-    UTIL.initK800Sprites()
+    elseif id == "se_k800i" then
     ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), rgbm(0.01, 0.02, 0.04, 1.0), 0)
     local elapsed = STATE.bootDur - STATE.bootTimer
     local spDur = STATE.k800SplashDur or 0.8
@@ -4094,7 +4060,6 @@ function BOOT.draw(lcdX, lcdY, lcdW, lcdH, pal)
     end
     UTIL.drawK800TftGlass(lcdX, lcdY, lcdW, lcdH)
   elseif id == "moto_razr_v3" then
-    UTIL.initRazrSprites()
     local blk = rgbm(0.01, 0.02, 0.04, 1.0)
     ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), blk, 0)
     local elapsed = STATE.bootDur - STATE.bootTimer
@@ -5737,12 +5702,11 @@ function LCD3320.composeSubmenu()
       LCD3320.drawText(string.sub(val, 21, 40), 2, 25, 1)
     else
       local threads, threadMap = UTIL.getSmsThreads()
-          if not STATE.smsThread then
+      if not STATE.smsThread then
         lLbl = "OPEN"
         local rows = { "+ NEW SMS" }
         for _, th in ipairs(threads) do
-          local label = UTIL.resolveCallerId(th.from)
-          table.insert(rows, string.format("%s(%d)", string.sub(label, 1, 16), #th.msgs))
+          table.insert(rows, string.format("%s(%d)", th.callerId or th.from, #th.msgs))
         end
         for i = 1, math.min(4, #rows) do
           local ry = 9 + (i - 1) * 7
@@ -6261,12 +6225,8 @@ SKINS.nokia_3320 = {
 }
 
 
-K800_SPRITES = {}
-
-function UTIL.initK800Sprites()
-  if K800_SPRITES.k800_desktop_highlight then return end
-  K800_SPRITES = {
-    k800_desktop_highlight = {
+K800_SPRITES = {
+  k800_desktop_highlight = {
     w = 48, h = 36,
     pal = {
     rgbm(0.8745, 0.8431, 0.9333, 1.00), -- 1
@@ -8180,10 +8140,7 @@ function UTIL.initK800Sprites()
 
 
 
-end
-
 local function k800DrawWallpaper(lcdX, lcdY, lcdW, lcdH, isLockScreen)
-  UTIL.initK800Sprites()
   local wIdx = STATE.k800WallIdx or 1
   local spr = nil
   if wIdx == 2 and isLockScreen then
@@ -8872,12 +8829,8 @@ end
 SKINS.se_k800i.drawKeypad = k800DrawKeypad
 
 
-RAZR_SPRITES = {}
-
-function UTIL.initRazrSprites()
-  if RAZR_SPRITES.phone then return end
-  RAZR_SPRITES = {
-    phone = {
+RAZR_SPRITES = {
+  phone = {
     w = 33, h = 33,
     pal = {
     rgbm(0.8235, 0.8706, 0.9333, 1.00), -- 1
@@ -13133,8 +13086,6 @@ function UTIL.initRazrSprites()
   },
 }
 
-end
-
 local function razrDrawChassis(x0, y0, w, h, pal)
   local midX = x0 + w * 0.5
   local rimDark = rgbm(0.16, 0.18, 0.22, 0.99)
@@ -13218,7 +13169,6 @@ local function razrDrawChassis(x0, y0, w, h, pal)
 end
 
 local function razrDrawWallpaper(lcdX, lcdY, lcdW, lcdH)
-  UTIL.initRazrSprites()
   local wIdx = STATE.razrWallIdx or 1
   local spr = nil
   if wIdx == 1 then
