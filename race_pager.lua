@@ -437,8 +437,9 @@ for i = 1, 84 * 48 do
 end
 
 -- === 03B. AUTHENTIC HANDSET BOOT SEQUENCES ==================================
-local LCDSL45
+local LCDSL45, K800_SPRITES
 local BOOT = {}
+
 
 
 function BOOT.trigger(skinId)
@@ -5357,7 +5358,7 @@ SKINS.nokia_3320 = {
 }
 
 
-local K800_SPRITES = {
+K800_SPRITES = {
   k800_desktop_highlight = {
     w = 48, h = 36,
     pal = {
