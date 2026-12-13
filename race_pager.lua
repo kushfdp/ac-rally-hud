@@ -7048,27 +7048,12 @@ SKINS.se_k800i = {
         STATE.seIdleTimer = 0
       end
 
-      -- Classic Sony Ericsson RGB565-Quantized Cyan-to-Deep-Blue TFT Wallpaper
-      local bands = 16
-      local bh = lcdH / bands
-      for b = 0, bands - 1 do
-        local t = b / (bands - 1)
-        local r5 = math.floor((0.14 * (1 - t) + 0.03 * t) * 31 + 0.5) / 31
-        local g6 = math.floor((0.66 * (1 - t) + 0.22 * t) * 63 + 0.5) / 63
-        local b5 = math.floor((0.92 * (1 - t) + 0.56 * t) * 31 + 0.5) / 31
-        ui.drawRectFilled(vec2(lcdX, lcdY + b * bh), vec2(lcdX + lcdW, lcdY + (b + 1) * bh + 0.5), rgbm(r5, g6, b5, 1.00), 0)
-      end
-
-
-      local b1 = vec2(lcdX + lcdW * 0.24, lcdY + lcdH * 0.24)
-      ui.drawCircleFilled(b1, UTIL.sc(15), rgbm(0.75, 0.95, 1.00, 0.22), 20)
-      ui.drawCircle(b1, UTIL.sc(15), rgbm(0.90, 0.98, 1.00, 0.42), 20, 1.0)
-      ui.drawCircleFilled(b1 - vec2(UTIL.sc(5), UTIL.sc(5)), UTIL.sc(3), rgbm(1, 1, 1, 0.55), 10)
-      local b2 = vec2(lcdX + lcdW * 0.40, lcdY + lcdH * 0.16)
-      ui.drawCircleFilled(b2, UTIL.sc(7), rgbm(0.75, 0.95, 1.00, 0.20), 14)
-
-      -- DB2020 StatusIndication (240x320): StatusRow 0..24, Operator 34..80, Clock 210..234, Date 238..262, SoftKeys 290..320
+      k800DrawWallpaper(lcdX, lcdY, lcdW, lcdH)
       local sx, sy = lcdW / 240.0, lcdH / 320.0
+      local stSpr = K800_SPRITES.k800_status_bar
+      if stSpr then UTIL.drawBakedSprite(stSpr, lcdX, lcdY, lcdW / stSpr.w, (24 * sy) / stSpr.h, lcdX, lcdY, lcdX + lcdW, lcdY + lcdH) end
+      local skSpr = K800_SPRITES.k800_softkey_bar
+      if skSpr then UTIL.drawBakedSprite(skSpr, lcdX, lcdY + 290 * sy, lcdW / skSpr.w, (30 * sy) / skSpr.h, lcdX, lcdY, lcdX + lcdW, lcdY + lcdH) end
       local sigBaseY = lcdY + 20 * sy
       ui.drawRectFilled(vec2(lcdX + 4 * sx, sigBaseY + 1 * sy), vec2(lcdX + 27 * sx, sigBaseY + 3 * sy), rgbm(0.08, 0.34, 0.72, 1.00), 0)
       for s = 1, 5 do
@@ -7109,18 +7094,23 @@ SKINS.se_k800i = {
 
       local lTabX = lcdX + 6 * sx
       local lHov, lClk = UTIL.zoneHit(lTabX, tabY, tabW, tabH)
-      ui.drawRectFilled(vec2(lTabX, tabY), vec2(lTabX + tabW, tabY + tabH), rgbm(1, 1, 1, lHov and 0.92 or 0.78), UTIL.sc(3))
+      if not K800_SPRITES.k800_softkey_bar then
+        ui.drawRectFilled(vec2(lTabX, tabY), vec2(lTabX + tabW, tabY + tabH), rgbm(1, 1, 1, lHov and 0.92 or 0.78), UTIL.sc(3))
+      end
       local cLblM = UTIL.measure("Calls", 11)
-      UTIL.drawTxt(vec2(lTabX + (tabW - cLblM.x) * 0.5, tabY + (tabH - cLblM.y) * 0.5), "Calls", darkTabTxt, 11)
+      UTIL.drawTxt(vec2(lTabX + (tabW - cLblM.x) * 0.5, tabY + (tabH - cLblM.y) * 0.5), "Calls", lHov and pal.accent or pal.lcdInk, 11)
       if lClk and not STATE.seAsleep then
         STATE.screen = "PHONE"; STATE.subIdx = 1; UTIL.playChirp()
       end
 
       local rTabX = lcdX + lcdW - tabW - 6 * sx
       local rHov, rClk = UTIL.zoneHit(rTabX, tabY, tabW, tabH)
-      ui.drawRectFilled(vec2(rTabX, tabY), vec2(rTabX + tabW, tabY + tabH), rgbm(1, 1, 1, rHov and 0.92 or 0.78), UTIL.sc(3))
+      if not K800_SPRITES.k800_softkey_bar then
+        ui.drawRectFilled(vec2(rTabX, tabY), vec2(rTabX + tabW, tabY + tabH), rgbm(1, 1, 1, rHov and 0.92 or 0.78), UTIL.sc(3))
+      end
       local mLblM = UTIL.measure("Menu", 11)
-      UTIL.drawTxt(vec2(rTabX + (tabW - mLblM.x) * 0.5, tabY + (tabH - mLblM.y) * 0.5), "Menu", darkTabTxt, 11)
+      UTIL.drawTxt(vec2(rTabX + (tabW - mLblM.x) * 0.5, tabY + (tabH - mLblM.y) * 0.5), "Menu", rHov and pal.accent or pal.lcdInk, 11)
+  
       if rClk and not STATE.seAsleep then
         SKELETON.dispatch("HOME")
       end
