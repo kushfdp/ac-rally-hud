@@ -231,34 +231,35 @@ function UTIL.saveSimSms()
   STORE.smsRaw = table.concat(lines, "\n")
 end
 
+UTIL.SAKURAI_NUM = "000001"
+
 function UTIL.extractDiscordTag(s6, sName, body)
   local c6 = string.upper(UTIL.sanitizeAscii(s6, 20))
   local cNm = string.upper(UTIL.sanitizeAscii(sName, 20))
-  local bWork = string.gsub(body or "", "^00000?:%s*", "")
-  bWork = string.gsub(bWork, "^7074%-0%-00000:%s*", "")
-  local isZero = (c6 == "0000" or c6 == "00000" or c6 == "000000" or c6 == "7074-0-00000" or c6 == "DISCORD" or string.sub(c6, 1, 1) == "@")
-  if not isZero then return nil, bWork end
+  local bWork = string.gsub(body or "", "^00000?1?:%s*", "")
+  bWork = string.gsub(bWork, "^7074%-0%-0000[01]:%s*", "")
+  local isRelay = (c6 == "0000" or c6 == "00000" or c6 == "00001" or c6 == "000001" or c6 == "7074-0-00001" or c6 == "DISCORD" or string.sub(c6, 1, 1) == "@")
+  if not isRelay then return nil, bWork end
+  local function mkTag(raw)
+    local clean = string.sub(string.gsub(string.gsub(raw, "^@", ""), "[^%w_%-]", "_"), 1, 14)
+    return (#clean > 0) and ("@" .. clean) or "@DISCORD"
+  end
   if string.sub(c6, 1, 1) == "@" and #c6 > 1 then
-    return "@" .. string.sub(string.gsub(string.sub(c6, 2), "[^%w_%-]", "_"), 1, 14), bWork
+    return mkTag(c6), bWork
   end
-  if cNm == "RACE_CTRL" or cNm == "SYSTEM" or cNm == "SERVER" then
-    return "7074-0-00000", bWork
-  end
-  local isGeneric = (cNm == "" or cNm == "0000" or cNm == "00000" or cNm == "000000" or cNm == "DISCORD" or cNm == "DISCORD_BOT" or cNm == "MISTER_SAKURAI")
+  local isGeneric = (cNm == "" or cNm == "0000" or cNm == "00000" or cNm == "00001" or cNm == "000001" or cNm == "DISCORD" or cNm == "DISCORD_BOT" or cNm == "MISTER_SAKURAI" or cNm == "MR SAKURAI")
   if not isGeneric then
-    return "@" .. string.sub(string.gsub(string.gsub(cNm, "^@", ""), "[^%w_%-]", "_"), 1, 14), bWork
+    return mkTag(cNm), bWork
   end
   local bUser, bRest = string.match(bWork, "^([%w%s_%-%.]+):%s*(.+)$")
   if bUser then
     local uClean = string.upper(UTIL.sanitizeAscii(bUser, 16))
-    if uClean ~= "" and uClean ~= "ME" and uClean ~= "RACE_CTRL" and uClean ~= "0000" and uClean ~= "00000" then
-      return "@" .. string.sub(string.gsub(uClean, "[^%w_%-]", "_"), 1, 14), bRest
+    if uClean ~= "" and uClean ~= "ME" and uClean ~= "RACE_CTRL" and uClean ~= "0000" and uClean ~= "00000" and uClean ~= "00001" and uClean ~= "000001" then
+      return mkTag(uClean), bRest
     end
   end
-  return "7074-0-00000", bWork
+  return "@DISCORD", bWork
 end
-
-UTIL.SAKURAI_NUM = "000001"
 
 function UTIL.loadSimSms()
   STATE.inbox = {}
@@ -268,21 +269,17 @@ function UTIL.loadSimSms()
     local f, t, tokOrMsg, rest = string.match(line, "^([^|]+)|([^|]+)|([^|]+)|?(.*)$")
     if f then
       local rawMsg = UTIL.sanitizeAscii((rest ~= nil and rest ~= "") and rest or tokOrMsg, 180)
-      local upF = string.upper(UTIL.sanitizeAscii(f, 20))
-      local key
-      if upF == "0000" or upF == "00000" or upF == "DISCORD" or string.sub(upF, 1, 1) == "@" then
-        key = UTIL.formatPhone(UTIL.SAKURAI_NUM)
-        if string.sub(upF, 1, 1) == "@" and #upF > 1 and string.sub(rawMsg, 1, 4) ~= "ME: " then
-          rawMsg = string.sub(upF, 2) .. ": " .. rawMsg
-        end
-        migrated = true
-      else
-        key = UTIL.formatPhone(f)
-        if key ~= f then migrated = true end
-      end
+      local dcTag, cleanBody = UTIL.extractDiscordTag(f, "", rawMsg)
+      local key = dcTag or UTIL.formatPhone(f)
+      if dcTag then rawMsg = cleanBody end
+      if key ~= f then migrated = true end
       table.insert(STATE.inbox, { from = key, time = t, msg = rawMsg })
+      if string.sub(key, 1, 1) == "@" then
+        STATE.replyTokens[key] = 1
+      end
     end
   end
+  STATE.replyTokens[UTIL.formatPhone(UTIL.SAKURAI_NUM)] = 1
   if #STATE.inbox == 0 then
     table.insert(STATE.inbox, { from = "7074-0-00000", time = "20:30", msg = "STAGE CLEAR // STAND BY" })
   elseif migrated then
@@ -381,14 +378,21 @@ function UTIL.ingestIncomingSms(payload)
   local cleanName = string.upper(UTIL.sanitizeAscii(sName, 16))
   local cleanBody = UTIL.sanitizeAscii(body, 160)
   if cleanBody == "" then return end
-  if cleanS6 == "0000" or cleanS6 == "00000" then
-    cleanS6 = UTIL.SAKURAI_NUM
+
+  local dcTag, strippedBody = UTIL.extractDiscordTag(cleanS6, cleanName, cleanBody)
+  local fmtNum, msgText
+  if dcTag then
+    fmtNum = dcTag
+    msgText = strippedBody
+    STATE.replyTokens[fmtNum] = 1
+  else
+    fmtNum = UTIL.formatPhone(cleanS6)
+    local prefix = (#cleanName > 0 and cleanName ~= cleanS6 and cleanName ~= fmtNum) and (cleanName .. ": ") or ""
+    msgText = prefix .. cleanBody
   end
-  local fmtNum = UTIL.formatPhone(cleanS6)
 
   local tNow = string.format("%02d:%02d", math.floor(STATE.clock / 60) % 24, math.floor(STATE.clock) % 60)
-  local prefix = (#cleanName > 0 and cleanName ~= cleanS6 and cleanName ~= fmtNum) and (cleanName .. ": ") or ""
-  UTIL.pushSms(fmtNum, tNow, prefix .. cleanBody)
+  UTIL.pushSms(fmtNum, tNow, msgText)
 
   if not (STATE.open and STATE.expanded and STATE.screen == "SMS" and STATE.smsThread == fmtNum) then
     STATE.unreadCount = math.min(99, (STATE.unreadCount or 0) + 1)
@@ -483,9 +487,12 @@ function UTIL.transmitSms(targetRaw, bodyRaw)
     UTIL.showErrorBanner("EMPTY MESSAGE")
     return false
   end
-  UTIL.sendUplinkCmd("!sms|" .. wireTarget .. "|" .. txt)
+  local isAtTag = (string.sub(fmtNum, 1, 1) == "@")
+  local sendNum = isAtTag and UTIL.SAKURAI_NUM or wireTarget
+  local sendBody = (isAtTag and fmtNum ~= "@DISCORD") and (fmtNum .. " " .. txt) or txt
+  UTIL.sendUplinkCmd("!sms|" .. sendNum .. "|" .. sendBody)
   STATE.txCooldown = 1.65
-  if string.sub(fmtNum, 1, 1) == "@" then
+  if isAtTag then
     STATE.replyTokens[fmtNum] = 0
   end
   local tNow = string.format("%02d:%02d", math.floor(STATE.clock / 60) % 24, math.floor(STATE.clock) % 60)
@@ -916,7 +923,10 @@ local LCD3320 = {
     Y="#.#|.#.|.#.|.#.|.#.", Z="###|..#|.#.|#..|###", ["0"]=".#.|#.#|#.#|#.#|.#.", ["1"]=".#.|##.|.#.|.#.|###",
     ["2"]="##.|..#|.#.|#..|###", ["3"]="##.|..#|.#.|..#|##.", ["4"]="#.#|#.#|###|..#|..#", ["5"]="###|#..|##.|..#|##.",
     ["6"]=".##|#..|###|#.#|.#.", ["7"]="###|..#|.#.|.#.|.#.", ["8"]=".#.|#.#|.#.|#.#|.#.", ["9"]=".#.|#.#|.##|..#|##.",
-    [":"]="...|.#.|...|.#.|...", ["-"]="...|...|###|...|...", ["."]="...|...|...|...|.#.", [" "] ="...|...|...|...|..."
+    [":"]="...|.#.|...|.#.|...", ["-"]="...|...|###|...|...", ["."]="...|...|...|...|.#.",
+    ["@"]=".##|#.#|###|#..|.##", ["("]=".#.|#..|#..|#..|.#.", [")"]=".#.|..#|..#|..#|.#.",
+    ["_"]="...|...|...|...|###", ["/"]="..#|..#|.#.|#..|#..", ["+"]="...|.#.|###|.#.|...",
+    [" "] ="...|...|...|...|..."
   }
 }
 
