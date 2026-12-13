@@ -241,17 +241,17 @@ function UTIL.extractDiscordTag(s6, sName, body)
   local isRelay = (c6 == "SMS" or c6 == "0000" or c6 == "00000" or c6 == "00001" or c6 == "000001" or c6 == "7074-0-00001" or c6 == "DISCORD" or string.sub(c6, 1, 1) == "@")
   if not isRelay then return nil, bWork end
   local function mkTag(raw)
-    local clean = string.sub(string.gsub(string.gsub(raw, "^@", ""), "[^%w_%-]", "_"), 1, 14)
+    local clean = string.sub(string.gsub(string.gsub(raw, "^@", ""), "[^%w_%-]", "_"), 1, 12)
     return (#clean > 0) and ("@" .. clean) or "@DISCORD"
   end
   if string.sub(c6, 1, 1) == "@" and #c6 > 1 then
     return mkTag(c6), bWork
   end
-  local isGeneric = (cNm == "" or cNm == "0000" or cNm == "00000" or cNm == "00001" or cNm == "000001" or cNm == "DISCORD" or cNm == "DISCORD_BOT" or cNm == "MISTER_SAKURAI" or cNm == "MR SAKURAI")
+  local isGeneric = (cNm == "" or cNm == "SMS" or cNm == "0000" or cNm == "00000" or cNm == "00001" or cNm == "000001" or cNm == "DISCORD" or cNm == "DISCORD_BOT" or cNm == "MISTER_SAKURAI" or cNm == "MR SAKURAI")
   if not isGeneric then
     return mkTag(cNm), bWork
   end
-  local bUser, bRest = string.match(bWork, "^([%w%s_%-%.]+):%s*(.+)$")
+  local bUser, bRest = string.match(bWork, "^([%w%s_%-%.]+)[:/]%s*(.+)$")
   if bUser then
     local uClean = string.upper(UTIL.sanitizeAscii(bUser, 16))
     if uClean ~= "" and uClean ~= "ME" and uClean ~= "RACE_CTRL" and uClean ~= "0000" and uClean ~= "00000" and uClean ~= "00001" and uClean ~= "000001" then
@@ -334,6 +334,9 @@ end
 
 function UTIL.resolveCallerId(rawFrom)
   local fmt = UTIL.formatPhone(rawFrom)
+  if string.sub(fmt, 1, 1) == "@" then
+    return "(DC)" .. string.sub(fmt, 2)
+  end
   local d6 = UTIL.normalizeSixDigits(fmt)
   if d6 == UTIL.SAKURAI_NUM then return "MR SAKURAI" end
   if d6 then
