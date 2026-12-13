@@ -270,9 +270,8 @@ function UTIL.loadSimSms()
       local rawMsg = UTIL.sanitizeAscii((rest ~= nil and rest ~= "") and rest or tokOrMsg, 180)
       local upF = string.upper(UTIL.sanitizeAscii(f, 20))
       local key
-      if upF == "SMS" or upF == "0000" or upF == "00000" or upF == "00001" or upF == "DISCORD" or string.sub(upF, 1, 1) == "@" then
+      if upF == "0000" or upF == "00000" or upF == "DISCORD" or string.sub(upF, 1, 1) == "@" then
         key = UTIL.formatPhone(UTIL.SAKURAI_NUM)
-        rawMsg = string.gsub(rawMsg, "^0000[01]?:%s*", "")
         if string.sub(upF, 1, 1) == "@" and #upF > 1 and string.sub(rawMsg, 1, 4) ~= "ME: " then
           rawMsg = string.sub(upF, 2) .. ": " .. rawMsg
         end
@@ -366,10 +365,10 @@ function UTIL.setMyNum(raw)
     if IPC.raceMobileMyNum ~= d then IPC.raceMobileMyNum = d end
   end
 end
+
 function UTIL.ingestIncomingSms(payload)
   local raw = tostring(payload or "")
   raw = string.gsub(raw, "^%[HUD%]SMS|", "")
-  raw = string.gsub(raw, "^SMS|", "")
   if raw == "" then return end
   if raw == STATE.lastSmsHash and (STATE.clock - (STATE.lastSmsAt or -10)) < 0.6 then
     return
@@ -383,7 +382,7 @@ function UTIL.ingestIncomingSms(payload)
   local cleanName = string.upper(UTIL.sanitizeAscii(sName, 16))
   local cleanBody = UTIL.sanitizeAscii(body, 160)
   if cleanBody == "" then return end
-  if cleanS6 == "0000" or cleanS6 == "00000" or cleanS6 == "00001" then
+  if cleanS6 == "0000" or cleanS6 == "00000" then
     cleanS6 = UTIL.SAKURAI_NUM
   end
   local fmtNum = UTIL.formatPhone(cleanS6)
