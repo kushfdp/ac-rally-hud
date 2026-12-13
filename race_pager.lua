@@ -8518,7 +8518,7 @@ SKINS.se_k800i = {
           ui.drawRectFilled(vec2(listX, sY - 22 * sy), vec2(listX + listW, sY - 2 * sy), pal.accent, UTIL.sc(2))
           UTIL.drawTxt(vec2(listX + 4 * sx, sY - 20 * sy), UTIL.fitText(STATE.ackBanner, listW - 8 * sx, 9), rgbm(0.02, 0.06, 0.14, 1), 9)
         end
-      elseif STATE.screen == "SMS" then
+       elseif STATE.screen == "SMS" then do
         if STATE.smsMode == "QUICKPICK" then
           lLbl = "Send"
           rLbl = "Back"
@@ -8587,6 +8587,7 @@ SKINS.se_k800i = {
           ui.drawRectFilled(vec2(listX, sY - 22 * sy), vec2(listX + listW, sY - 2 * sy), pal.accent, UTIL.sc(2))
           UTIL.drawTxt(vec2(listX + 4 * sx, sY - 20 * sy), UTIL.fitText(STATE.ackBanner, listW - 8 * sx, 9), rgbm(0.02, 0.06, 0.14, 1), 9)
         end
+      end
       elseif STATE.screen == "GAMES" then
         lLbl = "Start"
         local cardH = 69 * sy -- HIHGLIGHT_FULL_SCREEN_LIST_LARGE (231x69)
@@ -13336,7 +13337,7 @@ local function razrDrawScreen(lcdX, lcdY, lcdW, lcdH, pal)
         ui.drawRectFilled(vec2(ix, softY - UTIL.sc(14)), vec2(ix + iw - UTIL.sc(6), softY - 2), pal.accent, UTIL.sc(2))
         UTIL.drawTxt(vec2(ix + 4, softY - UTIL.sc(14)), UTIL.fitText(STATE.ackBanner, iw - UTIL.sc(12), 9), rgbm(0.02, 0.06, 0.14, 1), 9)
       end
-    elseif STATE.screen == "SMS" then
+    elseif STATE.screen == "SMS" then do
       if STATE.smsMode == "QUICKPICK" then
         UTIL.drawQuickPickMenu(ix, listY, iw - UTIL.sc(6), listH, pal)
       elseif STATE.smsMode == "DIAL" or STATE.smsMode == "COMPOSE" then
@@ -13405,6 +13406,7 @@ local function razrDrawScreen(lcdX, lcdY, lcdW, lcdH, pal)
         ui.drawRectFilled(vec2(ix, softY - UTIL.sc(14)), vec2(ix + iw - UTIL.sc(6), softY - 2), pal.accent, UTIL.sc(2))
         UTIL.drawTxt(vec2(ix + 4, softY - UTIL.sc(14)), UTIL.fitText(STATE.ackBanner, iw - UTIL.sc(12), 9), rgbm(0.02, 0.06, 0.14, 1), 9)
       end
+    end
     elseif STATE.screen == "GAMES" then
       ui.drawRectFilled(vec2(ix, listY), vec2(iw + ix - UTIL.sc(6), listY + UTIL.sc(24)), pal.accent, UTIL.sc(4))
       UTIL.drawTxt(vec2(ix + 4, listY + 2), "ASPHALT2.JAR // J2ME", rgbm(0.02, 0.06, 0.14, 1), 10)
