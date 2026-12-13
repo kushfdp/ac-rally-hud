@@ -283,6 +283,7 @@ function UTIL.loadSimSms()
       table.insert(STATE.inbox, { from = key, time = t, msg = rawMsg })
     end
   end
+  STATE.replyTokens[UTIL.formatPhone(UTIL.SAKURAI_NUM)] = 1
   if #STATE.inbox == 0 then
     table.insert(STATE.inbox, { from = "7074-0-00000", time = "20:30", msg = "STAGE CLEAR // STAND BY" })
   elseif migrated then
@@ -385,6 +386,9 @@ function UTIL.ingestIncomingSms(payload)
     cleanS6 = UTIL.SAKURAI_NUM
   end
   local fmtNum = UTIL.formatPhone(cleanS6)
+  if fmtNum == UTIL.formatPhone(UTIL.SAKURAI_NUM) then
+    STATE.replyTokens[fmtNum] = 1
+  end
 
   local tNow = string.format("%02d:%02d", math.floor(STATE.clock / 60) % 24, math.floor(STATE.clock) % 60)
   local prefix = (#cleanName > 0 and cleanName ~= cleanS6 and cleanName ~= fmtNum) and (cleanName .. ": ") or ""
@@ -435,7 +439,7 @@ function UTIL.canReply(target)
     UTIL.showErrorBanner("SYSTEM MSG: NO REPLY")
     return false
   end
-  if string.sub(fmt, 1, 1) == "@" and (STATE.replyTokens[fmt] or 0) <= 0 then
+  if (fmt == UTIL.formatPhone(UTIL.SAKURAI_NUM) or string.sub(fmt, 1, 1) == "@") and (STATE.replyTokens[fmt] or 0) <= 0 then
     UTIL.showErrorBanner("1 REPLY LIMIT // WAIT")
     return false
   end
@@ -474,7 +478,8 @@ function UTIL.transmitSms(targetRaw, bodyRaw)
     UTIL.showErrorBanner("SYSTEM MSG: NO REPLY")
     return false
   end
-  if string.sub(fmtNum, 1, 1) == "@" and (STATE.replyTokens[fmtNum] or 0) <= 0 then
+  local isRelay = (fmtNum == UTIL.formatPhone(UTIL.SAKURAI_NUM) or string.sub(fmtNum, 1, 1) == "@")
+  if isRelay and (STATE.replyTokens[fmtNum] or 0) <= 0 then
     UTIL.showErrorBanner("1 REPLY LIMIT // WAIT")
     return false
   end
@@ -485,7 +490,7 @@ function UTIL.transmitSms(targetRaw, bodyRaw)
   end
   UTIL.sendUplinkCmd("!sms|" .. wireTarget .. "|" .. txt)
   STATE.txCooldown = 1.65
-  if string.sub(fmtNum, 1, 1) == "@" then
+  if isRelay then
     STATE.replyTokens[fmtNum] = 0
   end
   local tNow = string.format("%02d:%02d", math.floor(STATE.clock / 60) % 24, math.floor(STATE.clock) % 60)
