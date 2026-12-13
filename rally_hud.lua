@@ -224,6 +224,36 @@ function pfpState.enqueue(pkt)
   pfpState.queueCmd(pkt, false)
 end
 
+pfpState.mobileStore = ac.storage({
+  raceMobileMyNum = "",
+  raceMobileSmsSeq = 0,
+  raceMobileLastSms = "",
+  raceMobileAckSeq = 0,
+  raceMobileLastAck = "",
+  raceMobileTxSeq = 0,
+  raceMobileTxCmd = ""
+})
+pfpState.lastSeenMobileTxSeq = pfpState.mobileStore.raceMobileTxSeq or 0
+
+function pfpState.queueMobileTx(rawCmd)
+  if type(rawCmd) ~= "string" then return end
+  local trimmed = string.gsub(rawCmd, "^%s*(.-)%s*$", "%1")
+  local low = string.lower(trimmed)
+  if low == "!mynum" or (string.sub(low, 1, 5) == "!sms|" and #trimmed <= 198) then
+    pfpState.queueCmd(trimmed, false)
+  end
+end
+
+if ac.onSharedEvent then
+  pcall(function()
+    ac.onSharedEvent("race.mobile.tx", function(data)
+      if type(data) == "table" and data.cmd then
+        pfpState.queueMobileTx(data.cmd)
+      end
+    end)
+  end)
+end
+
 local function pushMyProfileToServer(forceBoth)
   local av = sanitizeImgurUrl(getSavedCustomPfp()) or ""
   local qt = string.sub(string.gsub(getSavedCustomQuote(), "[;|%c]", ""), 1, 42)
@@ -1331,6 +1361,13 @@ local function updateHud(dt)
     pendingInspectMeta = q.meta
     pfpState.queueCmd("!stat|" .. q.key, true)
   end
+  if pfpState.mobileStore then
+    local curTxSeq = pfpState.mobileStore.raceMobileTxSeq or 0
+    if curTxSeq ~= (pfpState.lastSeenMobileTxSeq or 0) then
+      pfpState.lastSeenMobileTxSeq = curTxSeq
+      pfpState.queueMobileTx(pfpState.mobileStore.raceMobileTxCmd)
+    end
+  end
   if profCooldown > 0 then
     profCooldown = profCooldown - dt
   elseif pfpState.masterQueue and #pfpState.masterQueue > 0 then
@@ -1610,8 +1647,9 @@ local function onChatHud(message, sender)
     return true
   end
 
-  -- Swallow outgoing client-to-server silent protocol commands
-  if clean == "!arm" or clean == "!disarm" or clean == "!syncarm" or clean == "!lb"
+    -- Swallow outgoing client-to-server silent protocol commands
+  if clean == "!arm" or clean == "!disarm" or clean == "!syncarm" or clean == "!lb" or clean == "!mynum"
+     or string.sub(clean, 1, 5) == "!sms|"
      or string.sub(clean, 1, 5) == "!tel|" or string.sub(clean, 1, 6) == "!stat|"
      or string.sub(clean, 1, 6) == "!prof|" or string.sub(clean, 1, 9) == "!profchk|"
      or string.sub(clean, 1, 9) == "!setprof|" or string.sub(clean, 1, 8) == "!setpfp|"
@@ -1858,6 +1896,30 @@ local function onChatHud(message, sender)
       end
     elseif cmd == "ADMIN" then
       pfpState.isServerAdmin = (string.match(payload, "^ADMIN|(%d)$") == "1")
+    elseif cmd == "MYNUM" then
+      local num6 = string.match(payload, "^MYNUM|(%d%d%d%d%d%d)$")
+      if num6 and pfpState.mobileStore then
+        pfpState.mobileStore.raceMobileMyNum = num6
+        if ac.broadcastSharedEvent then
+          pcall(function() ac.broadcastSharedEvent("race.mobile.mynum", { num = num6 }) end)
+        end
+      end
+    elseif cmd == "SMS" then
+      if pfpState.mobileStore then
+        pfpState.mobileStore.raceMobileLastSms = payload
+        pfpState.mobileStore.raceMobileSmsSeq = (pfpState.mobileStore.raceMobileSmsSeq or 0) + 1
+        if ac.broadcastSharedEvent then
+          pcall(function() ac.broadcastSharedEvent("race.mobile.sms", { raw = payload }) end)
+        end
+      end
+    elseif cmd == "SMSACK" then
+      if pfpState.mobileStore then
+        pfpState.mobileStore.raceMobileLastAck = payload
+        pfpState.mobileStore.raceMobileAckSeq = (pfpState.mobileStore.raceMobileAckSeq or 0) + 1
+        if ac.broadcastSharedEvent then
+          pcall(function() ac.broadcastSharedEvent("race.mobile.smsack", { raw = payload }) end)
+        end
+      end
     end
     return true
   end
