@@ -255,6 +255,33 @@ function UTIL.extractDiscordTag(s6, sName, body)
   return "@DISCORD", body
 end
 
+function UTIL.extractDiscordTag(s6, sName, body)
+  local c6 = string.upper(UTIL.sanitizeAscii(s6, 20))
+  local cNm = string.upper(UTIL.sanitizeAscii(sName, 20))
+  local bWork = string.gsub(body or "", "^00000?:%s*", "")
+  bWork = string.gsub(bWork, "^7074%-0%-00000:%s*", "")
+  local isZero = (c6 == "0000" or c6 == "00000" or c6 == "000000" or c6 == "7074-0-00000" or c6 == "DISCORD" or string.sub(c6, 1, 1) == "@")
+  if not isZero then return nil, bWork end
+  if string.sub(c6, 1, 1) == "@" and #c6 > 1 then
+    return "@" .. string.sub(string.gsub(string.sub(c6, 2), "[^%w_%-]", "_"), 1, 14), bWork
+  end
+  if cNm == "RACE_CTRL" or cNm == "SYSTEM" or cNm == "SERVER" then
+    return "7074-0-00000", bWork
+  end
+  local isGeneric = (cNm == "" or cNm == "0000" or cNm == "00000" or cNm == "000000" or cNm == "DISCORD" or cNm == "DISCORD_BOT" or cNm == "MISTER_SAKURAI")
+  if not isGeneric then
+    return "@" .. string.sub(string.gsub(string.gsub(cNm, "^@", ""), "[^%w_%-]", "_"), 1, 14), bWork
+  end
+  local bUser, bRest = string.match(bWork, "^([%w%s_%-%.]+):%s*(.+)$")
+  if bUser then
+    local uClean = string.upper(UTIL.sanitizeAscii(bUser, 16))
+    if uClean ~= "" and uClean ~= "ME" and uClean ~= "RACE_CTRL" and uClean ~= "0000" and uClean ~= "00000" then
+      return "@" .. string.sub(string.gsub(uClean, "[^%w_%-]", "_"), 1, 14), bRest
+    end
+  end
+  return "7074-0-00000", bWork
+end
+
 function UTIL.loadSimSms()
   STATE.inbox = {}
   STATE.replyTokens = {}
@@ -265,12 +292,19 @@ function UTIL.loadSimSms()
       local rawMsg = UTIL.sanitizeAscii((rest ~= nil and rest ~= "") and rest or tokOrMsg, 180)
       local dTag, strippedMsg = UTIL.extractDiscordTag(f, "", rawMsg)
       local key = dTag or UTIL.formatPhone(f)
-      if dTag and key ~= f then migrated = true end
+      if key ~= f or strippedMsg ~= rawMsg then migrated = true end
       table.insert(STATE.inbox, { from = key, time = t, msg = strippedMsg })
       if string.sub(key, 1, 1) == "@" then
         STATE.replyTokens[key] = 0
       end
     end
+  end
+  if #STATE.inbox == 0 then
+    table.insert(STATE.inbox, { from = "7074-0-00000", time = "20:30", msg = "STAGE CLEAR // STAND BY" })
+  elseif migrated then
+    UTIL.saveSimSms()
+  end
+end
   end
   if #STATE.inbox == 0 then
     table.insert(STATE.inbox, { from = "7074-0-00000", time = "20:30", msg = "STAGE CLEAR // STAND BY" })
@@ -4380,7 +4414,7 @@ function SKELETON.dispatch(action)
         STATE.subIdx = (STATE.subIdx > 1) and (STATE.subIdx - 1) or #msgs
       elseif action == "DPAD_DOWN" and #msgs > 0 then
         STATE.subIdx = (STATE.subIdx < #msgs) and (STATE.subIdx + 1) or 1
-      elseif action == "DPAD_OK" and #msgs > 0 then
+      elseif (action == "DPAD_OK" or (STORE.skinId == "nokia_3320" and action == "SOFTKEY_L")) and #msgs > 0 then
         STATE.smsMode = "READ"
         STATE.readScroll = 1
       elseif action == "SOFTKEY_L" then
@@ -5190,6 +5224,7 @@ function LCDSL45.composeApp()
           if ln then LCDSL45.drawText(string.sub(ln, 1, 16), 3, 24 + k * 10, 1) end
         end
       else
+      else
         rLbl = "REPLY"
         local cur = threadMap[STATE.smsThread]
         local msgs = cur and cur.msgs or {}
@@ -5197,10 +5232,19 @@ function LCDSL45.composeApp()
         local lines = UTIL.wrapText(msg.msg, 16)
         local cid = UTIL.resolveCallerId(msg.from)
         local shortCid = (string.sub(cid, 1, 5) == "7074-") and string.sub(cid, 6, 12) or string.sub(cid, 1, 10)
-        LCDSL45.drawText(string.format("%s %d/%d", shortCid, STATE.subIdx, #msgs), 3, 14, 1)
-        LCDSL45.drawText(string.sub(lines[1] or "", 1, 16), 3, 25, 1)
-        LCDSL45.drawText(string.sub(lines[2] or "", 1, 16), 3, 35, 1)
-        if #lines > 2 then LCDSL45.drawText("[OK: READ MORE]", 3, 46, 1) end
+        LCDSL45.drawText(string.format("%s %d/%d", shortCid, STATE.subIdx, #msgs), 3, 13, 1)
+        local visLines = 4
+        local off = 1
+        if #lines > visLines then
+          local maxOff = #lines - visLines + 1
+          local cycle = maxOff + 2
+          local step = math.floor((STATE.clock or 0) * 1.1) % cycle
+          off = math.max(1, math.min(maxOff, step))
+        end
+        for k = 0, visLines - 1 do
+          local ln = lines[off + k]
+          if ln then LCDSL45.drawText(string.sub(ln, 1, 16), 3, 24 + k * 10, 1) end
+        end
       end
     end
     if STATE.ackTimer > 0 and STATE.ackBanner ~= "" then
@@ -5712,7 +5756,8 @@ function LCD3320.composeSubmenu()
           if ln then LCD3320.drawText(string.sub(ln, 1, 20), 2, 16 + k * 7, 1) end
         end
       else
-        lLbl = "REPLY"
+      else
+        lLbl = "OPEN"
         local cur = threadMap[STATE.smsThread]
         local msgs = cur and cur.msgs or {}
         local vis = math.min(#msgs, 2)
