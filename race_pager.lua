@@ -12202,7 +12202,8 @@ local function razrDrawChassis(x0, y0, w, h, pal)
     ui.drawRectFilled(vec2(x0, y0), vec2(x0 + w, y0 + h), silvMid, UTIL.sc(13))
     UTIL.drawTxt(vec2(x0 + UTIL.sc(14), y0 + UTIL.sc(6)), "MOTOROLA V3", darkInk, 11)
   else
-    local hingeY = y0 + UTIL.sc(230)
+    local scrOnly = ((STORE.keypadMode or 1) == 3)
+    local hingeY = scrOnly and (y0 + h - UTIL.sc(2)) or (y0 + UTIL.sc(230))
     local hingeH = UTIL.sc(13)
     local lidL, lidR = x0 + UTIL.sc(5), x0 + w - UTIL.sc(5)
 
@@ -12230,23 +12231,25 @@ local function razrDrawChassis(x0, y0, w, h, pal)
     local motM = UTIL.measure("MOTOROLA", 10)
     UTIL.drawTxt(vec2(midX - motM.x * 0.5, gT + UTIL.sc(7)), "MOTOROLA", silvHi, 10)
 
-    -- 2. Bright Metallic Silver Barrel Hinge with Shaded Edges
-    ui.drawRectFilled(vec2(x0 - 1.5, hingeY - 1.5), vec2(x0 + w + 1.5, hingeY + hingeH + 1.5), rimDark, UTIL.sc(5))
-    ui.drawRectFilled(vec2(x0, hingeY), vec2(x0 + w, hingeY + hingeH), silvShd, UTIL.sc(4))
-    ui.drawRectFilled(vec2(x0 + 1, hingeY + UTIL.sc(2)), vec2(x0 + w - 1, hingeY + hingeH - UTIL.sc(2)), silvHi, UTIL.sc(3))
-    ui.drawLine(vec2(x0 + UTIL.sc(22), hingeY), vec2(x0 + UTIL.sc(22), hingeY + hingeH), rimDark, 1.3)
-    ui.drawLine(vec2(x0 + w - UTIL.sc(22), hingeY), vec2(x0 + w - UTIL.sc(22), hingeY + hingeH), rimDark, 1.3)
+    if not scrOnly then
+      -- 2. Bright Metallic Silver Barrel Hinge with Shaded Edges
+      ui.drawRectFilled(vec2(x0 - 1.5, hingeY - 1.5), vec2(x0 + w + 1.5, hingeY + hingeH + 1.5), rimDark, UTIL.sc(5))
+      ui.drawRectFilled(vec2(x0, hingeY), vec2(x0 + w, hingeY + hingeH), silvShd, UTIL.sc(4))
+      ui.drawRectFilled(vec2(x0 + 1, hingeY + UTIL.sc(2)), vec2(x0 + w - 1, hingeY + hingeH - UTIL.sc(2)), silvHi, UTIL.sc(3))
+      ui.drawLine(vec2(x0 + UTIL.sc(22), hingeY), vec2(x0 + UTIL.sc(22), hingeY + hingeH), rimDark, 1.3)
+      ui.drawLine(vec2(x0 + w - UTIL.sc(22), hingeY), vec2(x0 + w - UTIL.sc(22), hingeY + hingeH), rimDark, 1.3)
 
-    -- 3. Bright Silver Lower Body + Sculpted Chin + Gunmetal Bottom Lip
-    local lowY = hingeY + hingeH - 2
-    local chinTop = y0 + h - UTIL.sc(25)
-    ui.drawRectFilled(vec2(lidL - 1.5, lowY), vec2(lidR + 1.5, y0 + h + 1.5), rimDark, UTIL.sc(13))
-    ui.drawRectFilled(vec2(lidL, lowY), vec2(lidR, y0 + h), silvMid, UTIL.sc(12))
-    ui.drawRectFilled(vec2(lidL + 2, y0 + h - UTIL.sc(6)), vec2(lidR - 2, y0 + h), rgbm(0.30, 0.33, 0.38, 1.00), UTIL.sc(4))
-    ui.drawRectFilled(vec2(lidL + 1, chinTop), vec2(lidR - 1, y0 + h - UTIL.sc(4)), silvHi, UTIL.sc(10))
-    for s = 0, 7 do
-      local sx = midX - UTIL.sc(14) + s * UTIL.sc(3.8)
-      ui.drawRectFilled(vec2(sx, chinTop + UTIL.sc(4.5)), vec2(sx + UTIL.sc(1.6), chinTop + UTIL.sc(9.5)), rimDark, 0.5)
+      -- 3. Bright Silver Lower Body + Sculpted Chin + Gunmetal Bottom Lip
+      local lowY = hingeY + hingeH - 2
+      local chinTop = y0 + h - UTIL.sc(25)
+      ui.drawRectFilled(vec2(lidL - 1.5, lowY), vec2(lidR + 1.5, y0 + h + 1.5), rimDark, UTIL.sc(13))
+      ui.drawRectFilled(vec2(lidL, lowY), vec2(lidR, y0 + h), silvMid, UTIL.sc(12))
+      ui.drawRectFilled(vec2(lidL + 2, y0 + h - UTIL.sc(6)), vec2(lidR - 2, y0 + h), rgbm(0.30, 0.33, 0.38, 1.00), UTIL.sc(4))
+      ui.drawRectFilled(vec2(lidL + 1, chinTop), vec2(lidR - 1, y0 + h - UTIL.sc(4)), silvHi, UTIL.sc(10))
+      for s = 0, 7 do
+        local sx = midX - UTIL.sc(14) + s * UTIL.sc(3.8)
+        ui.drawRectFilled(vec2(sx, chinTop + UTIL.sc(4.5)), vec2(sx + UTIL.sc(1.6), chinTop + UTIL.sc(9.5)), rimDark, 0.5)
+      end
     end
   end
 
