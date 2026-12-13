@@ -1684,7 +1684,10 @@ BOOT.K800_PAL = {
 
 BOOT.K800_FRAMES = {}
 
-BOOT.K800_FRAMES[1] = { w = 120, h = 160, rle = { [[
+function BOOT.initK800Frames()
+  if BOOT.K800_FRAMES[1] then return end
+
+  BOOT.K800_FRAMES[1] = { w = 120, h = 160, rle = { [[
 20:7|2:2|1:6|45:7|44:2|1:6|7:7
 20:7|1:2|2:6|45:7|1:6|43:2|1:6|7:7
 20:7|3:6|45:7|2:6|40:2|1:6|1:2|1:6|7:7
@@ -3958,9 +3961,9 @@ BOOT.K800_FRAMES[14] = { w = 120, h = 160, rle = { [[
 
 -- [K800_FRAME_INSERT_ANCHOR]
 
-
-for i = 1, #BOOT.K800_FRAMES do
-  if BOOT.K800_FRAMES[i] then BOOT.K800_FRAMES[i].pal = BOOT.K800_PAL end
+  for i = 1, #BOOT.K800_FRAMES do
+    if BOOT.K800_FRAMES[i] then BOOT.K800_FRAMES[i].pal = BOOT.K800_PAL end
+  end
 end
 
 function BOOT.drawRle84(sparseRows, x0, y0, px, ink)
@@ -4059,7 +4062,9 @@ function BOOT.draw(lcdX, lcdY, lcdW, lcdH, pal)
       end
     end
     LCD3320.render(gx, gy, px, pal.lcdInk)
-    elseif id == "se_k800i" then
+      elseif id == "se_k800i" then
+    BOOT.initK800Frames()
+    UTIL.initK800Sprites()
     ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), rgbm(0.01, 0.02, 0.04, 1.0), 0)
     local elapsed = STATE.bootDur - STATE.bootTimer
     local spDur = STATE.k800SplashDur or 0.8
@@ -4089,6 +4094,7 @@ function BOOT.draw(lcdX, lcdY, lcdW, lcdH, pal)
     end
     UTIL.drawK800TftGlass(lcdX, lcdY, lcdW, lcdH)
   elseif id == "moto_razr_v3" then
+    UTIL.initRazrSprites()
     local blk = rgbm(0.01, 0.02, 0.04, 1.0)
     ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), blk, 0)
     local elapsed = STATE.bootDur - STATE.bootTimer
@@ -6255,8 +6261,12 @@ SKINS.nokia_3320 = {
 }
 
 
-K800_SPRITES = {
-  k800_desktop_highlight = {
+K800_SPRITES = {}
+
+function UTIL.initK800Sprites()
+  if K800_SPRITES.k800_desktop_highlight then return end
+  K800_SPRITES = {
+    k800_desktop_highlight = {
     w = 48, h = 36,
     pal = {
     rgbm(0.8745, 0.8431, 0.9333, 1.00), -- 1
@@ -8170,7 +8180,10 @@ K800_SPRITES = {
 
 
 
+end
+
 local function k800DrawWallpaper(lcdX, lcdY, lcdW, lcdH, isLockScreen)
+  UTIL.initK800Sprites()
   local wIdx = STATE.k800WallIdx or 1
   local spr = nil
   if wIdx == 2 and isLockScreen then
@@ -8859,8 +8872,12 @@ end
 SKINS.se_k800i.drawKeypad = k800DrawKeypad
 
 
-RAZR_SPRITES = {
-  phone = {
+RAZR_SPRITES = {}
+
+function UTIL.initRazrSprites()
+  if RAZR_SPRITES.phone then return end
+  RAZR_SPRITES = {
+    phone = {
     w = 33, h = 33,
     pal = {
     rgbm(0.8235, 0.8706, 0.9333, 1.00), -- 1
@@ -13116,6 +13133,8 @@ RAZR_SPRITES = {
   },
 }
 
+end
+
 local function razrDrawChassis(x0, y0, w, h, pal)
   local midX = x0 + w * 0.5
   local rimDark = rgbm(0.16, 0.18, 0.22, 0.99)
@@ -13199,6 +13218,7 @@ local function razrDrawChassis(x0, y0, w, h, pal)
 end
 
 local function razrDrawWallpaper(lcdX, lcdY, lcdW, lcdH)
+  UTIL.initRazrSprites()
   local wIdx = STATE.razrWallIdx or 1
   local spr = nil
   if wIdx == 1 then
