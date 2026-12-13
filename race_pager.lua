@@ -64,6 +64,7 @@ local STATE = {
   screen      = "HOME",
   menuIdx     = 1,
   subIdx      = 1,
+  k800WallIdx = 1,
   smsThread   = nil,
   callState   = "IDLE",
   callTarget  = "PADDOCK RADIO",
@@ -6876,6 +6877,36 @@ local K800_SPRITES = {
 
 
 
+
+local function k800DrawWallpaper(lcdX, lcdY, lcdW, lcdH)
+  local wIdx = STATE.k800WallIdx or 1
+  local spr = nil
+  if wIdx == 1 then
+    local fIdx = (math.floor(STATE.clock * 4.5) % 6) + 1
+    spr = K800_SPRITES["wallpaper_k800_nightshot_anim_" .. tostring(fIdx)]
+  elseif wIdx == 2 then
+    spr = K800_SPRITES.wallpaper_k800_nightshot_bg
+  end
+  if spr then
+    UTIL.drawBakedSprite(spr, lcdX, lcdY, lcdW / spr.w, lcdH / spr.h, lcdX, lcdY, lcdX + lcdW, lcdY + lcdH)
+    return
+  end
+  local bands = 16
+  local bh = lcdH / bands
+  for b = 0, bands - 1 do
+    local t = b / (bands - 1)
+    local r5 = math.floor((0.14 * (1 - t) + 0.03 * t) * 31 + 0.5) / 31
+    local g6 = math.floor((0.66 * (1 - t) + 0.22 * t) * 63 + 0.5) / 63
+    local b5 = math.floor((0.92 * (1 - t) + 0.56 * t) * 31 + 0.5) / 31
+    ui.drawRectFilled(vec2(lcdX, lcdY + b * bh), vec2(lcdX + lcdW, lcdY + (b + 1) * bh + 0.5), rgbm(r5, g6, b5, 1.00), 0)
+  end
+  local b1 = vec2(lcdX + lcdW * 0.24, lcdY + lcdH * 0.24)
+  ui.drawCircleFilled(b1, UTIL.sc(15), rgbm(0.75, 0.95, 1.00, 0.22), 20)
+  ui.drawCircle(b1, UTIL.sc(15), rgbm(0.90, 0.98, 1.00, 0.42), 20, 1.0)
+  ui.drawCircleFilled(b1 - vec2(UTIL.sc(5), UTIL.sc(5)), UTIL.sc(3), rgbm(1, 1, 1, 0.55), 10)
+  local b2 = vec2(lcdX + lcdW * 0.40, lcdY + lcdH * 0.16)
+  ui.drawCircleFilled(b2, UTIL.sc(7), rgbm(0.75, 0.95, 1.00, 0.20), 14)
+end
 
 SKINS.se_k800i = {
   name = "Sony Ericsson K800i",
