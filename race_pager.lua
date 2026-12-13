@@ -47,13 +47,17 @@ local IPC = ac.storage({
 })
 
 local STORE = ac.storage({
-  posX       = 564,
-  posY       = 180,
-  uiScale    = 1.00,
-  skinId     = "legacy_stock",
-  alertIdx   = 1,
-  keypadMode = 1,
-  smsRaw     = "7074-0-00000|20:30|STAGE CLEAR // STAND BY"
+  posX        = 564,
+  posY        = 180,
+  uiScale     = 1.00,
+  skinId      = "legacy_stock",
+  alertIdx    = 1,
+  keypadMode  = 1,
+  smsRaw      = "7074-0-00000|20:30|0|STAGE CLEAR // STAND BY",
+  contactsRaw = "",
+  quick1      = "COPY THAT // PUSHING FLAT OUT",
+  quick2      = "IN PITS // READY IN 2 MIN",
+  quick3      = "ON STAGE // STAND BY"
 })
 
 
@@ -77,16 +81,31 @@ local STATE = {
   subIdx       = 1,
   k800WallIdx  = 1,
   razrWallIdx  = 1,
-  smsThread    = nil,
-  smsMode      = "LIST",
-  dialDigits   = "",
-  composeText  = "",
-  ackBanner    = "",
-  ackTimer     = 0,
-  callState    = "IDLE",
-  callTarget   = "PADDOCK RADIO",
-  replyTimer   = 0,
-  inbox        = {},
+  smsThread       = nil,
+  smsMode         = "LIST",
+  dialDigits      = "",
+  composeText     = "",
+  ackBanner       = "",
+  ackTimer        = 0,
+  unreadCount     = 0,
+  txCooldown      = 0,
+  lastSmsHash     = "",
+  lastSmsAt       = -10,
+  myNumRetryTimer = 8.0,
+  myNumRetries    = 0,
+  replyTokens     = {},
+  lastBurstAt     = {},
+  contacts        = {},
+  phoneMode       = "LIST",
+  addContactStep  = 1,
+  addContactNum   = "",
+  addContactName  = "",
+  editQuickIdx    = nil,
+  editQuickText   = "",
+  callState       = "IDLE",
+  callTarget      = "PADDOCK RADIO",
+  replyTimer      = 0,
+  inbox           = {},
   
   clock        = 0,
   flashTimer   = 0,
@@ -165,28 +184,69 @@ function UTIL.fitText(str, maxW, basePx)
   return s
 end
 
+function UTIL.sanitizeAscii(str, maxLen)
+  local s = tostring(str or "")
+  s = string.gsub(s, "[^\032-\126]", "")
+  s = string.gsub(s, "|", "/")
+  s = string.match(s, "^%s*(.-)%s*$") or ""
+  if maxLen and #s > maxLen then s = string.sub(s, 1, maxLen) end
+  return s
+end
+
+function UTIL.showErrorBanner(msg)
+  STATE.ackBanner = UTIL.sanitizeAscii(msg, 28)
+  STATE.ackTimer = 3.2
+  STATE.statusLine = STATE.ackBanner
+end
+
+function UTIL.saveContacts()
+  local lines = {}
+  for i = 1, math.min(20, #STATE.contacts) do
+    local c = STATE.contacts[i]
+    table.insert(lines, UTIL.sanitizeAscii(c.name, 14) .. "|" .. (c.num or ""))
+  end
+  STORE.contactsRaw = table.concat(lines, "\n")
+end
+
+function UTIL.loadContacts()
+  STATE.contacts = {}
+  for line in string.gmatch(STORE.contactsRaw or "", "[^\r\n]+") do
+    local nm, num = string.match(line, "^([^|]+)|([^|]+)$")
+    local d6 = UTIL.normalizeSixDigits(num)
+    if nm and d6 then
+      table.insert(STATE.contacts, { name = UTIL.sanitizeAscii(nm, 14), num = d6 })
+    end
+  end
+end
+
 function UTIL.saveSimSms()
   local lines = {}
   for i = 1, math.min(20, #STATE.inbox) do
     local m = STATE.inbox[i]
-    local cleanFrom = string.gsub(m.from or "UNK", "[|\n\r]", "")
-    local cleanMsg  = string.gsub(m.msg or "", "[|\n\r]", " ")
-    table.insert(lines, cleanFrom .. "|" .. (m.time or "00:00") .. "|" .. cleanMsg)
+    local cleanFrom = UTIL.sanitizeAscii(m.from or "UNK", 20)
+    local tok = STATE.replyTokens[cleanFrom] or 0
+    local cleanMsg  = UTIL.sanitizeAscii(m.msg or "", 180)
+    table.insert(lines, cleanFrom .. "|" .. (m.time or "00:00") .. "|" .. tostring(tok) .. "|" .. cleanMsg)
   end
   STORE.smsRaw = table.concat(lines, "\n")
 end
 
 function UTIL.loadSimSms()
   STATE.inbox = {}
-  local raw = STORE.smsRaw or ""
-  for line in string.gmatch(raw, "[^\r\n]+") do
-    local f, t, msg = string.match(line, "^([^|]+)|([^|]+)|(.*)$")
-    if f and msg then
-      table.insert(STATE.inbox, { from = f, time = t, msg = msg })
+  STATE.replyTokens = {}
+  for line in string.gmatch(STORE.smsRaw or "", "[^\r\n]+") do
+    local f, t, tokOrMsg, rest = string.match(line, "^([^|]+)|([^|]+)|([^|]+)|?(.*)$")
+    if f then
+      local key = UTIL.formatPhone(f)
+      local msg = (rest ~= nil and rest ~= "") and rest or tokOrMsg
+      table.insert(STATE.inbox, { from = key, time = t, msg = UTIL.sanitizeAscii(msg, 180) })
+      if string.sub(key, 1, 1) == "@" then
+        STATE.replyTokens[key] = 0
+      end
     end
   end
   if #STATE.inbox == 0 then
-    table.insert(STATE.inbox, { from = "RACE_CTRL", time = "20:30", msg = "STAGE CLEAR // STAND BY" })
+    table.insert(STATE.inbox, { from = "7074-0-00000", time = "20:30", msg = "STAGE CLEAR // STAND BY" })
   end
 end
 
@@ -204,8 +264,14 @@ function UTIL.pushSms(from, timeStr, msg)
   UTIL.saveSimSms()
 end
 
-function UTIL.normalizeSixDigits(raw)
-  local d = string.gsub(tostring(raw or ""), "%D", "")
+function UTIL.normalizeTarget(raw)
+  local s = UTIL.sanitizeAscii(raw, 20)
+  if string.sub(s, 1, 1) == "@" then
+    local tag = string.gsub(string.sub(s, 2), "[^%w_%-]", "")
+    if #tag > 0 then return "@" .. string.sub(tag, 1, 14) end
+    return nil
+  end
+  local d = string.gsub(s, "%D", "")
   if #d == 10 and string.sub(d, 1, 4) == "7074" then
     d = string.sub(d, 5, 10)
   end
@@ -213,12 +279,19 @@ function UTIL.normalizeSixDigits(raw)
   return nil
 end
 
+function UTIL.normalizeSixDigits(raw)
+  local t = UTIL.normalizeTarget(raw)
+  if t and string.sub(t, 1, 1) ~= "@" then return t end
+  return nil
+end
+
 function UTIL.formatPhone(raw)
-  local d = UTIL.normalizeSixDigits(raw)
-  if d then
-    return "7074-" .. string.sub(d, 1, 1) .. "-" .. string.sub(d, 2, 6)
+  local t = UTIL.normalizeTarget(raw)
+  if t then
+    if string.sub(t, 1, 1) == "@" then return string.upper(t) end
+    return "7074-" .. string.sub(t, 1, 1) .. "-" .. string.sub(t, 2, 6)
   end
-  local clean = string.upper(string.gsub(tostring(raw or ""), "[|\n\r]", ""))
+  local clean = string.upper(UTIL.sanitizeAscii(raw, 20))
   return (#clean > 0) and clean or "7074-?-?????"
 end
 
@@ -243,17 +316,47 @@ end
 function UTIL.ingestIncomingSms(payload)
   local raw = tostring(payload or "")
   raw = string.gsub(raw, "^%[HUD%]SMS|", "")
+  if raw == "" then return end
+  if raw == STATE.lastSmsHash and (STATE.clock - (STATE.lastSmsAt or -10)) < 0.6 then
+    return
+  end
+  STATE.lastSmsHash = raw
+  STATE.lastSmsAt = STATE.clock
+
   local s6, sName, body = string.match(raw, "^([^|]+)|([^|]+)|(.*)$")
   if not s6 or not body then return end
   local fmtNum = UTIL.formatPhone(s6)
-  local cleanName = string.upper(string.gsub(sName or "", "[|\n\r]", ""))
+  local cleanName = string.upper(UTIL.sanitizeAscii(sName, 16))
+  local cleanBody = UTIL.sanitizeAscii(body, 160)
+  if cleanBody == "" then return end
+
+  if string.sub(fmtNum, 1, 1) == "@" then
+    local prevBurst = STATE.lastBurstAt[fmtNum] or -10
+    if (STATE.clock - prevBurst) > 1.5 then
+      STATE.replyTokens[fmtNum] = 1
+    end
+    STATE.lastBurstAt[fmtNum] = STATE.clock
+  end
+
   local tNow = string.format("%02d:%02d", math.floor(STATE.clock / 60) % 24, math.floor(STATE.clock) % 60)
-  local prefix = (#cleanName > 0 and cleanName ~= s6 and cleanName ~= fmtNum) and (cleanName .. ": ") or ""
-  UTIL.pushSms(fmtNum, tNow, prefix .. body)
-  STATE.flashTimer = 0.55
-  if (STORE.alertIdx or 1) ~= 4 then UTIL.playEvent("sms") end
-  if (STORE.alertIdx or 1) == 2 and not STATE.open then
+  local prefix = (#cleanName > 0 and cleanName ~= s6 and cleanName ~= fmtNum and string.sub(fmtNum, 1, 1) ~= "@") and (cleanName .. ": ") or ""
+  UTIL.pushSms(fmtNum, tNow, prefix .. cleanBody)
+
+  if not (STATE.open and STATE.expanded and STATE.screen == "SMS" and STATE.smsThread == fmtNum) then
+    STATE.unreadCount = math.min(99, (STATE.unreadCount or 0) + 1)
+  end
+
+  local mode = STORE.alertIdx or 1
+  if mode ~= 4 then
+    STATE.flashTimer = 0.55
+    UTIL.playEvent("sms")
+  end
+  if mode == 1 and not STATE.open then
     STATE.open = true
+    STATE.expanded = false
+  elseif mode == 2 then
+    STATE.open = true
+    STATE.expanded = true
   end
 end
 
@@ -278,32 +381,112 @@ function UTIL.ingestSmsAck(payload)
   STATE.statusLine = STATE.ackBanner
 end
 
-function UTIL.sendSmsFromComposer()
-  local d6 = UTIL.normalizeSixDigits(STATE.dialDigits)
-  if not d6 then
-    STATE.ackBanner = "ENTER 6 OR 10 DIGITS"
-    STATE.ackTimer = 3.0
+function UTIL.canReply(target)
+  local fmt = UTIL.formatPhone(target)
+  if fmt == "7074-0-00000" or fmt == "RACE_CTRL" then
+    UTIL.showErrorBanner("SYSTEM MSG: NO REPLY")
     return false
   end
-  local txt = string.gsub(STATE.composeText or "", "[|\r\n]", " ")
-  txt = string.match(txt, "^%s*(.-)%s*$") or ""
+  if string.sub(fmt, 1, 1) == "@" and (STATE.replyTokens[fmt] or 0) <= 0 then
+    UTIL.showErrorBanner("1 REPLY LIMIT // WAIT")
+    return false
+  end
+  return true
+end
+
+function UTIL.canCall(target)
+  local fmt = UTIL.formatPhone(target)
+  if STATE.callState ~= "IDLE" then
+    UTIL.showErrorBanner("LINE BUSY")
+    return false
+  end
+  if fmt == "7074-0-00000" or string.sub(fmt, 1, 1) == "@" then
+    UTIL.showErrorBanner("CANNOT CALL TARGET")
+    return false
+  end
+  return true
+end
+
+function UTIL.transmitSms(targetRaw, bodyRaw)
+  if (STATE.txCooldown or 0) > 0 then
+    UTIL.showErrorBanner(string.format("WAIT %.1fS...", STATE.txCooldown))
+    return false
+  end
+  if (STATE.myNum or "") == "" then
+    UTIL.showErrorBanner("SIM REGISTERING...")
+    return false
+  end
+  local wireTarget = UTIL.normalizeTarget(targetRaw)
+  if not wireTarget then
+    UTIL.showErrorBanner("INVALID NUMBER")
+    return false
+  end
+  local fmtNum = UTIL.formatPhone(wireTarget)
+  if fmtNum == "7074-0-00000" then
+    UTIL.showErrorBanner("SYSTEM MSG: NO REPLY")
+    return false
+  end
+  if string.sub(fmtNum, 1, 1) == "@" and (STATE.replyTokens[fmtNum] or 0) <= 0 then
+    UTIL.showErrorBanner("1 REPLY LIMIT // WAIT")
+    return false
+  end
+  local txt = UTIL.sanitizeAscii(bodyRaw, 160)
   if txt == "" then
-    STATE.ackBanner = "MESSAGE EMPTY"
-    STATE.ackTimer = 3.0
+    UTIL.showErrorBanner("EMPTY MESSAGE")
     return false
   end
-  if #txt > 160 then txt = string.sub(txt, 1, 160) end
-  UTIL.sendUplinkCmd("!sms|" .. d6 .. "|" .. txt)
-  local fmtNum = UTIL.formatPhone(d6)
+  UTIL.sendUplinkCmd("!sms|" .. wireTarget .. "|" .. txt)
+  STATE.txCooldown = 1.65
+  if string.sub(fmtNum, 1, 1) == "@" then
+    STATE.replyTokens[fmtNum] = 0
+  end
   local tNow = string.format("%02d:%02d", math.floor(STATE.clock / 60) % 24, math.floor(STATE.clock) % 60)
   UTIL.pushSms(fmtNum, tNow, "ME: " .. txt)
   STATE.smsThread = fmtNum
   STATE.smsMode = "THREAD"
   STATE.composeText = ""
   STATE.subIdx = 1
-  STATE.ackBanner = "SENDING TO " .. fmtNum
+  STATE.ackBanner = "SENDING > " .. fmtNum
   STATE.ackTimer = 3.0
   return true
+end
+
+function UTIL.sendSmsFromComposer()
+  return UTIL.transmitSms(STATE.dialDigits, STATE.composeText)
+end
+
+function UTIL.getQuickReplies()
+  return {
+    UTIL.sanitizeAscii(STORE.quick1 or "COPY THAT // PUSHING FLAT OUT", 140),
+    UTIL.sanitizeAscii(STORE.quick2 or "IN PITS // READY IN 2 MIN", 140),
+    UTIL.sanitizeAscii(STORE.quick3 or "ON STAGE // STAND BY", 140)
+  }
+end
+
+function UTIL.getPhoneDirectory()
+  local list = {
+    { kind = "SELF", label = "MY NUM: " .. UTIL.formatPhone(STATE.myNum), num = STATE.myNum },
+    { kind = "ADD",  label = "+ ADD CONTACT", num = "" }
+  }
+  for idx, c in ipairs(STATE.contacts) do
+    table.insert(list, { kind = "SAVED", label = c.name .. " [" .. UTIL.formatPhone(c.num) .. "]", name = c.name, num = c.num, contactIdx = idx })
+  end
+  local sim = ac.getSim and ac.getSim() or nil
+  local count = sim and (sim.carsCount or 0) or 0
+  for i = 1, math.min(48, count - 1) do
+    local car = ac.getCar(i)
+    if car and car.isConnected then
+      local drv = UTIL.sanitizeAscii(ac.getDriverName(i) or ("DRIVER_" .. i), 14)
+      if drv ~= "" then
+        local matchedNum = ""
+        for _, c in ipairs(STATE.contacts) do
+          if string.upper(c.name) == string.upper(drv) then matchedNum = c.num break end
+        end
+        table.insert(list, { kind = "LIVE", label = "[LIVE] " .. drv, name = drv, num = matchedNum })
+      end
+    end
+  end
+  return list
 end
 
 function UTIL.handleKeypadChar(ch)
@@ -352,11 +535,71 @@ function UTIL.drawSmsComposeModal(x, y, w, h, pal)
     local updated, changed = ui.inputText("##raceMobileSmsTxt", STATE.composeText or "", ui.InputTextFlags.None)
     ui.popItemWidth()
     if changed then
-      STATE.composeText = string.sub(string.gsub(updated or "", "[|\r\n]", " "), 1, 160)
+      STATE.composeText = UTIL.sanitizeAscii(updated, 160)
     end
     local cntStr = string.format("%d/160 CHARS", #(STATE.composeText or ""))
     UTIL.drawTxt(vec2(x + 4, boxY + boxH + UTIL.sc(3)), cntStr, pal.lcdInkDim, 9)
   end
+end
+
+function UTIL.drawQuickPickMenu(x, y, w, h, pal)
+  ui.drawRectFilled(vec2(x, y), vec2(x + w, y + h), pal.lcdBg, UTIL.sc(3))
+  ui.drawRect(vec2(x, y), vec2(x + w, y + h), pal.accent, UTIL.sc(3), 1.2)
+  UTIL.drawTxt(vec2(x + 4, y + 2), "QUICK REPLY", pal.accent, 10)
+  local presets = UTIL.getQuickReplies()
+  local rows = {
+    "1. " .. presets[1],
+    "2. " .. presets[2],
+    "3. " .. presets[3],
+    "4. [CUSTOM TEXT...]"
+  }
+  STATE.subIdx = math.max(1, math.min(STATE.subIdx or 1, 4))
+  local rowH = math.max(UTIL.sc(13), (h - UTIL.sc(16)) / 4)
+  for i = 1, 4 do
+    local ry = y + UTIL.sc(14) + (i - 1) * rowH
+    local hov, clk = UTIL.zoneHit(x + 2, ry, w - 4, rowH - 1)
+    if hov then STATE.subIdx = i end
+    local sel = (STATE.subIdx == i)
+    if sel then ui.drawRectFilled(vec2(x + 2, ry), vec2(x + w - 2, ry + rowH - 1), pal.accent, 2) end
+    UTIL.drawTxt(vec2(x + 4, ry + 1), UTIL.fitText(rows[i], w - 10, 9), sel and rgbm(0.02, 0.06, 0.14, 1) or pal.lcdInk, 9)
+    if clk then SKELETON.dispatch("SOFTKEY_L") end
+  end
+end
+
+function UTIL.drawAddContactModal(x, y, w, h, pal)
+  ui.drawRectFilled(vec2(x, y), vec2(x + w, y + h), pal.lcdBg, UTIL.sc(3))
+  ui.drawRect(vec2(x, y), vec2(x + w, y + h), pal.accent, UTIL.sc(3), 1.2)
+  local isStep1 = ((STATE.addContactStep or 1) == 1)
+  UTIL.drawTxt(vec2(x + 4, y + 2), isStep1 and "STEP 1: 7074-X-XXXXX" or "STEP 2: DRIVER NAME", pal.accent, 10)
+  local boxY = y + UTIL.sc(16)
+  local boxH = UTIL.sc(22)
+  ui.setCursor(vec2(x + 3, boxY))
+  ui.pushItemWidth(w - 6)
+  if isStep1 then
+    local up, ch = ui.inputText("##raceAddNum", STATE.addContactNum or "", ui.InputTextFlags.None)
+    ui.popItemWidth()
+    if ch then STATE.addContactNum = string.sub(string.gsub(up or "", "%D", ""), 1, 10) end
+    local prev = UTIL.normalizeSixDigits(STATE.addContactNum) and ("= " .. UTIL.formatPhone(STATE.addContactNum)) or "TYPE 6 OR 10 DIGITS"
+    UTIL.drawTxt(vec2(x + 4, boxY + boxH + UTIL.sc(3)), prev, pal.lcdInkDim, 9)
+  else
+    local up, ch = ui.inputText("##raceAddName", STATE.addContactName or "", ui.InputTextFlags.None)
+    ui.popItemWidth()
+    if ch then STATE.addContactName = UTIL.sanitizeAscii(up, 14) end
+    UTIL.drawTxt(vec2(x + 4, boxY + boxH + UTIL.sc(3)), string.format("%d/14 CHARS", #(STATE.addContactName or "")), pal.lcdInkDim, 9)
+  end
+end
+
+function UTIL.drawQuickEditModal(x, y, w, h, pal)
+  ui.drawRectFilled(vec2(x, y), vec2(x + w, y + h), pal.lcdBg, UTIL.sc(3))
+  ui.drawRect(vec2(x, y), vec2(x + w, y + h), pal.accent, UTIL.sc(3), 1.2)
+  UTIL.drawTxt(vec2(x + 4, y + 2), "EDIT QUICK #" .. tostring(STATE.editQuickIdx or 1), pal.accent, 10)
+  local boxY = y + UTIL.sc(16)
+  ui.setCursor(vec2(x + 3, boxY))
+  ui.pushItemWidth(w - 6)
+  local up, ch = ui.inputText("##raceEditQuick", STATE.editQuickText or "", ui.InputTextFlags.None)
+  ui.popItemWidth()
+  if ch then STATE.editQuickText = UTIL.sanitizeAscii(up, 140) end
+  UTIL.drawTxt(vec2(x + 4, boxY + UTIL.sc(24)), string.format("%d/140 CHARS", #(STATE.editQuickText or "")), pal.lcdInkDim, 9)
 end
 
 function UTIL.getSmsThreads()
@@ -3815,8 +4058,16 @@ function SKELETON.dispatch(action)
 
   if action == "TOGGLE_EXPAND" then
     STATE.expanded = not STATE.expanded
+    if not STATE.expanded then
+      STATE.smsMode = "LIST"
+      STATE.phoneMode = "LIST"
+      STATE.editQuickIdx = nil
+    end
     return
   elseif action == "HOME" then
+    STATE.smsMode = "LIST"
+    STATE.phoneMode = "LIST"
+    STATE.editQuickIdx = nil
     if (STORE.skinId == "nokia_3320" or STORE.skinId == "se_k800i" or STORE.skinId == "legacy_stock") and STATE.screen == "HOME" then
       STATE.screen = "IDLE"
       STATE.seAsleep = false
@@ -3829,6 +4080,7 @@ function SKELETON.dispatch(action)
     return
   elseif action == "CALL" then
     if STATE.callState == "IDLE" then
+      if not UTIL.canCall(STATE.callTarget) then return end
       STATE.callState = "RINGING"
       STATE.screen = "PHONE"
       STATE.statusLine = "DIALING " .. STATE.callTarget .. "..."
@@ -3838,6 +4090,9 @@ function SKELETON.dispatch(action)
     end
     return
   elseif action == "END" then
+    STATE.smsMode = "LIST"
+    STATE.phoneMode = "LIST"
+    STATE.editQuickIdx = nil
     if STATE.callState ~= "IDLE" then
       STATE.callState = "IDLE"
       STATE.statusLine = "CALL ENDED"
@@ -3900,37 +4155,106 @@ function SKELETON.dispatch(action)
     end
 
   elseif STATE.screen == "PHONE" then
-    local peers = { "PADDOCK RADIO", "DBWORKS [HOST]", "MARCO_RALLY" }
+    if STATE.phoneMode == "ADD" then
+      if action == "SOFTKEY_L" or action == "DPAD_OK" then
+        if (STATE.addContactStep or 1) == 1 then
+          if UTIL.normalizeSixDigits(STATE.addContactNum) then
+            STATE.addContactStep = 2
+          else
+            UTIL.showErrorBanner("INVALID NUMBER")
+          end
+        else
+          local nm = UTIL.sanitizeAscii(STATE.addContactName, 14)
+          local d6 = UTIL.normalizeSixDigits(STATE.addContactNum)
+          if nm ~= "" and d6 then
+            table.insert(STATE.contacts, 1, { name = nm, num = d6 })
+            UTIL.saveContacts()
+            STATE.phoneMode = "LIST"
+            UTIL.showErrorBanner("SAVED: " .. nm)
+          else
+            UTIL.showErrorBanner("ENTER DRIVER NAME")
+          end
+        end
+      elseif action == "SOFTKEY_R" then
+        STATE.phoneMode = "LIST"
+      end
+      return
+    end
+
+    local dir = UTIL.getPhoneDirectory()
+    local n = math.max(1, #dir)
+    STATE.subIdx = math.max(1, math.min(STATE.subIdx or 1, n))
     if action == "DPAD_UP" then
-      STATE.subIdx = (STATE.subIdx > 1) and (STATE.subIdx - 1) or #peers
-      STATE.callTarget = peers[STATE.subIdx]
+      STATE.subIdx = (STATE.subIdx > 1) and (STATE.subIdx - 1) or n
     elseif action == "DPAD_DOWN" then
-      STATE.subIdx = (STATE.subIdx < #peers) and (STATE.subIdx + 1) or 1
-      STATE.callTarget = peers[STATE.subIdx]
+      STATE.subIdx = (STATE.subIdx < n) and (STATE.subIdx + 1) or 1
     elseif action == "SOFTKEY_L" or action == "DPAD_OK" then
-      SKELETON.dispatch("CALL")
+      local entry = dir[STATE.subIdx]
+      if not entry then return end
+      if entry.kind == "SELF" then
+        UTIL.showErrorBanner("MY NUM: " .. UTIL.formatPhone(STATE.myNum))
+      elseif entry.kind == "ADD" then
+        STATE.phoneMode = "ADD"
+        STATE.addContactStep = 1
+        STATE.addContactNum = ""
+        STATE.addContactName = ""
+      elseif entry.num and entry.num ~= "" then
+        STATE.screen = "SMS"
+        STATE.dialDigits = entry.num
+        STATE.composeText = ""
+        STATE.smsMode = "COMPOSE"
+      else
+        STATE.phoneMode = "ADD"
+        STATE.addContactStep = 1
+        STATE.addContactNum = ""
+        STATE.addContactName = entry.name or ""
+        UTIL.showErrorBanner("ENTER THEIR 7074 NUM")
+      end
     elseif action == "SOFTKEY_R" then
       STATE.screen = "HOME"
+      STATE.subIdx = 1
     end
 
   elseif STATE.screen == "SMS" then
+    STATE.unreadCount = 0
     if STATE.smsMode == "DIAL" then
       if action == "SOFTKEY_L" or action == "DPAD_OK" then
-        if UTIL.normalizeSixDigits(STATE.dialDigits) then
+        local raw = STATE.dialDigits or ""
+        if string.sub(raw, 1, 1) == "@" then
+          UTIL.showErrorBanner("DISCORD: REPLY ONLY")
+        elseif UTIL.normalizeSixDigits(raw) then
           STATE.smsMode = "COMPOSE"
         else
-          STATE.ackBanner = "NEED 6 OR 10 DIGITS"
-          STATE.ackTimer = 2.5
+          UTIL.showErrorBanner("INVALID NUMBER")
         end
-      elseif action == "SOFTKEY_R" or action == "END" then
+      elseif action == "SOFTKEY_R" then
         STATE.smsMode = STATE.smsThread and "THREAD" or "LIST"
+      end
+      return
+    elseif STATE.smsMode == "QUICKPICK" then
+      STATE.subIdx = math.max(1, math.min(STATE.subIdx or 1, 4))
+      if action == "DPAD_UP" then
+        STATE.subIdx = (STATE.subIdx > 1) and (STATE.subIdx - 1) or 4
+      elseif action == "DPAD_DOWN" then
+        STATE.subIdx = (STATE.subIdx < 4) and (STATE.subIdx + 1) or 1
+      elseif action == "SOFTKEY_L" or action == "DPAD_OK" then
+        if STATE.subIdx <= 3 then
+          local presets = UTIL.getQuickReplies()
+          UTIL.transmitSms(STATE.dialDigits, presets[STATE.subIdx])
+        else
+          STATE.composeText = ""
+          STATE.smsMode = "COMPOSE"
+        end
+      elseif action == "SOFTKEY_R" then
+        STATE.smsMode = "THREAD"
+        STATE.subIdx = 1
       end
       return
     elseif STATE.smsMode == "COMPOSE" then
       if action == "SOFTKEY_L" or action == "DPAD_OK" then
         UTIL.sendSmsFromComposer()
-      elseif action == "SOFTKEY_R" or action == "END" then
-        STATE.smsMode = "DIAL"
+      elseif action == "SOFTKEY_R" then
+        STATE.smsMode = STATE.smsThread and "QUICKPICK" or "DIAL"
       end
       return
     end
@@ -3938,6 +4262,7 @@ function SKELETON.dispatch(action)
     local threads, threadMap = UTIL.getSmsThreads()
     if not STATE.smsThread then
       local n = #threads + 1
+      STATE.subIdx = math.max(1, math.min(STATE.subIdx or 1, n))
       if action == "DPAD_UP" then
         STATE.subIdx = (STATE.subIdx > 1) and (STATE.subIdx - 1) or n
       elseif action == "DPAD_DOWN" then
@@ -3962,14 +4287,17 @@ function SKELETON.dispatch(action)
     else
       local cur = threadMap[STATE.smsThread]
       local msgs = cur and cur.msgs or {}
+      STATE.subIdx = math.max(1, math.min(STATE.subIdx or 1, math.max(1, #msgs)))
       if action == "DPAD_UP" and #msgs > 0 then
         STATE.subIdx = (STATE.subIdx > 1) and (STATE.subIdx - 1) or #msgs
       elseif action == "DPAD_DOWN" and #msgs > 0 then
         STATE.subIdx = (STATE.subIdx < #msgs) and (STATE.subIdx + 1) or 1
       elseif action == "SOFTKEY_L" or action == "DPAD_OK" then
-        STATE.dialDigits = UTIL.normalizeSixDigits(STATE.smsThread) or ""
-        STATE.composeText = ""
-        STATE.smsMode = "COMPOSE"
+        if UTIL.canReply(STATE.smsThread) then
+          STATE.dialDigits = UTIL.normalizeTarget(STATE.smsThread) or ""
+          STATE.smsMode = "QUICKPICK"
+          STATE.subIdx = 1
+        end
       elseif action == "SOFTKEY_R" then
         STATE.smsThread = nil
         STATE.smsMode = "LIST"
@@ -3978,7 +4306,27 @@ function SKELETON.dispatch(action)
     end
 
   elseif STATE.screen == "OPTIONS" then
-    local maxOpts = (STORE.skinId == "se_k800i" or STORE.skinId == "moto_razr_v3") and 6 or 5
+    if STATE.editQuickIdx then
+      if action == "SOFTKEY_L" or action == "DPAD_OK" then
+        local txt = UTIL.sanitizeAscii(STATE.editQuickText, 140)
+        if txt ~= "" then
+          if STATE.editQuickIdx == 1 then STORE.quick1 = txt
+          elseif STATE.editQuickIdx == 2 then STORE.quick2 = txt
+          else STORE.quick3 = txt end
+          UTIL.showErrorBanner("QUICK #" .. STATE.editQuickIdx .. " SAVED")
+        else
+          UTIL.showErrorBanner("EMPTY PRESET")
+        end
+        STATE.editQuickIdx = nil
+      elseif action == "SOFTKEY_R" then
+        STATE.editQuickIdx = nil
+      end
+      return
+    end
+
+    local hasWall = (STORE.skinId == "se_k800i" or STORE.skinId == "moto_razr_v3")
+    local maxOpts = hasWall and 9 or 8
+    STATE.subIdx = math.max(1, math.min(STATE.subIdx or 1, maxOpts))
     if action == "DPAD_UP" then
       STATE.subIdx = (STATE.subIdx > 1) and (STATE.subIdx - 1) or maxOpts
     elseif action == "DPAD_DOWN" then
@@ -4000,7 +4348,12 @@ function SKELETON.dispatch(action)
         STORE.uiScale = 1.00
       elseif STATE.subIdx == 5 then
         STATE.statusLine = "AUDIO CHIRP TEST #" .. tostring(STATE.beepCount)
-      elseif STATE.subIdx == 6 then
+      elseif STATE.subIdx >= 6 and STATE.subIdx <= 8 then
+        local qIdx = STATE.subIdx - 5
+        local presets = UTIL.getQuickReplies()
+        STATE.editQuickIdx = qIdx
+        STATE.editQuickText = presets[qIdx] or ""
+      elseif STATE.subIdx == 9 then
         if STORE.skinId == "se_k800i" then
           STATE.k800WallIdx = ((STATE.k800WallIdx or 1) % 2) + 1
         elseif STORE.skinId == "moto_razr_v3" then
@@ -4009,6 +4362,7 @@ function SKELETON.dispatch(action)
       end
     elseif action == "SOFTKEY_R" then
       STATE.screen = "HOME"
+      STATE.subIdx = 1
     end
 
   elseif STATE.screen == "GAMES" then
@@ -4141,27 +4495,35 @@ function SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal)
     end
 
   elseif STATE.screen == "PHONE" then
-    softL, softR = (STATE.callState == "IDLE" and "DIAL" or "END"), "HOME"
-    local peers = { "PADDOCK RADIO", "DBWORKS [HOST]", "MARCO_RALLY" }
-    UTIL.drawTxt(vec2(innerX, bodyY), "STATUS: " .. STATE.callState, pal.lcdInk, 12)
-    for i, name in ipairs(peers) do
-      local ry = bodyY + UTIL.sc(16) + (i - 1) * UTIL.sc(17)
-      local rh = UTIL.sc(15)
-      local hov, clk = UTIL.zoneHit(innerX, ry - 1, innerW, rh)
-      if hov then
-        STATE.subIdx = i
-        STATE.callTarget = name
+    if STATE.phoneMode == "ADD" then
+      softL = ((STATE.addContactStep or 1) == 1) and "NEXT" or "SAVE"
+      softR = "BACK"
+      UTIL.drawAddContactModal(innerX, bodyY, innerW, bodyH, pal)
+    else
+      softL, softR = "SELECT", "HOME"
+      local dir = UTIL.getPhoneDirectory()
+      local vis = math.min(#dir, 4)
+      STATE.subIdx = math.max(1, math.min(STATE.subIdx or 1, #dir))
+      local startI = (STATE.subIdx > vis) and (STATE.subIdx - vis + 1) or 1
+      for k = 0, vis - 1 do
+        local i = startI + k
+        local entry = dir[i]
+        local ry = bodyY + k * UTIL.sc(16)
+        local rh = UTIL.sc(14)
+        local hov, clk = UTIL.zoneHit(innerX, ry - 1, innerW, rh)
+        if hov then STATE.subIdx = i end
+        local sel = (STATE.subIdx == i)
+        if sel then ui.drawRectFilled(vec2(innerX, ry - 1), vec2(innerX + innerW, ry - 1 + rh), pal.lcdInk, UTIL.sc(2)) end
+        UTIL.drawTxt(vec2(innerX + 3, ry), UTIL.fitText((sel and "> " or "  ") .. entry.label, innerW - 6, 10), sel and pal.lcdBg or pal.lcdInkDim, 10)
+        if clk then SKELETON.dispatch("SOFTKEY_L") end
       end
-      local sel = (STATE.subIdx == i)
-      if sel then
-        ui.drawRectFilled(vec2(innerX, ry - 1), vec2(innerX + innerW, ry - 1 + rh), pal.lcdInk, UTIL.sc(2))
-      end
-      UTIL.drawTxt(vec2(innerX + 3, ry), UTIL.fitText((sel and "> " or "  ") .. name, innerW - 6, 11), sel and pal.lcdBg or pal.lcdInkDim, 11)
-      if clk then SKELETON.dispatch(STATE.callState == "IDLE" and "CALL" or "END") end
     end
 
   elseif STATE.screen == "SMS" then
-    if STATE.smsMode == "DIAL" or STATE.smsMode == "COMPOSE" then
+    if STATE.smsMode == "QUICKPICK" then
+      softL, softR = "SEND", "BACK"
+      UTIL.drawQuickPickMenu(innerX, bodyY, innerW, bodyH, pal)
+    elseif STATE.smsMode == "DIAL" or STATE.smsMode == "COMPOSE" then
       softL = (STATE.smsMode == "DIAL") and "NEXT" or "SEND"
       softR = "BACK"
       UTIL.drawSmsComposeModal(innerX, bodyY, innerW, bodyH, pal)
@@ -4198,33 +4560,37 @@ function SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal)
     end
 
   elseif STATE.screen == "OPTIONS" then
-    softL, softR = "TOGGLE", "HOME"
-    local skinNames = {
-      legacy_stock = "DW-2001 OEM",
-      nokia_3320   = "NOKIA 3320",
-      se_k800i     = "SE K800i",
-      moto_razr_v3 = "RAZR V3"
-    }
-    
-    local items = {
-      "THEME: " .. (skinNames[STORE.skinId] or "DW-2001 OEM"),
-      "ALERT: " .. CFG.ALERT_MODES[STORE.alertIdx],
-      "KEYPAD: " .. (CFG.KEYPAD_MODES[STORE.keypadMode or 1] or "NAV ONLY"),
-      "RESET SCALE (1.0x)",
-      "TEST AUDIO CHIRP"
-    }
-    
-    for i, lbl in ipairs(items) do
-      local ry = bodyY + (i - 1) * UTIL.sc(17)
-      local rh = UTIL.sc(15)
-      local hov, clk = UTIL.zoneHit(innerX, ry - 1, innerW, rh)
-      if hov then STATE.subIdx = i end
-      local sel = (STATE.subIdx == i)
-      if sel then
-        ui.drawRectFilled(vec2(innerX, ry - 1), vec2(innerX + innerW, ry - 1 + rh), pal.lcdInk, UTIL.sc(2))
+    if STATE.editQuickIdx then
+      softL, softR = "SAVE", "BACK"
+      UTIL.drawQuickEditModal(innerX, bodyY, innerW, bodyH, pal)
+    else
+      softL, softR = "TOGGLE", "HOME"
+      local skinNames = { legacy_stock = "DW-2001 OEM", nokia_3320 = "NOKIA 3320", se_k800i = "SE K800i", moto_razr_v3 = "RAZR V3" }
+      local presets = UTIL.getQuickReplies()
+      local items = {
+        "THEME: " .. (skinNames[STORE.skinId] or "DW-2001 OEM"),
+        "ALERT: " .. CFG.ALERT_MODES[STORE.alertIdx],
+        "KEYPAD: " .. (CFG.KEYPAD_MODES[STORE.keypadMode or 1] or "NAV ONLY"),
+        "RESET SCALE (1.0x)",
+        "TEST AUDIO CHIRP",
+        "QUICK 1: " .. presets[1],
+        "QUICK 2: " .. presets[2],
+        "QUICK 3: " .. presets[3]
+      }
+      local vis = math.min(#items, 4)
+      STATE.subIdx = math.max(1, math.min(STATE.subIdx or 1, #items))
+      local startI = (STATE.subIdx > vis) and (STATE.subIdx - vis + 1) or 1
+      for k = 0, vis - 1 do
+        local i = startI + k
+        local ry = bodyY + k * UTIL.sc(16)
+        local rh = UTIL.sc(14)
+        local hov, clk = UTIL.zoneHit(innerX, ry - 1, innerW, rh)
+        if hov then STATE.subIdx = i end
+        local sel = (STATE.subIdx == i)
+        if sel then ui.drawRectFilled(vec2(innerX, ry - 1), vec2(innerX + innerW, ry - 1 + rh), pal.lcdInk, UTIL.sc(2)) end
+        UTIL.drawTxt(vec2(innerX + 3, ry), UTIL.fitText((sel and "> " or "  ") .. items[i], innerW - 6, 10), sel and pal.lcdBg or pal.lcdInkDim, 10)
+        if clk then SKELETON.dispatch("SOFTKEY_L") end
       end
-      UTIL.drawTxt(vec2(innerX + 3, ry), UTIL.fitText((sel and "> " or "  ") .. lbl, innerW - 6, 11), sel and pal.lcdBg or pal.lcdInkDim, 11)
-      if clk then SKELETON.dispatch("SOFTKEY_L") end
     end
 
   elseif STATE.screen == "GAMES" then
@@ -4588,7 +4954,10 @@ function LCDSL45.composeIdle()
   for b = 1, 5 do
     LCDSL45.fillRect(4 + b * 2, 9 - (b + 2), 1, b + 2, 1)
   end
-  if #STATE.inbox > 0 then LCDSL45.blitHalf(LCDSL45.ICONS.msg_new, 22, 0, 1) end
+  if (STATE.unreadCount or 0) > 0 then
+    LCDSL45.blitHalf(LCDSL45.ICONS.msg_new, 20, 0, 1)
+    LCDSL45.drawText(tostring(STATE.unreadCount), 36, 1, 1)
+  end
   if STORE.alertIdx == 4 then LCDSL45.blitHalf(LCDSL45.ICONS.s_beep, 40, 0, 1) end
   LCDSL45.blitHalf(LCDSL45.ICONS.s_iract, 58, 0, 1)
 
@@ -4630,12 +4999,34 @@ function LCDSL45.composeApp()
 
   local rLbl = "SELECT"
   if STATE.screen == "HOME" or STATE.screen == "PHONE" or STATE.screen == "OPTIONS" then
+    if STATE.screen == "PHONE" and STATE.phoneMode == "ADD" then
+      rLbl = ((STATE.addContactStep or 1) == 1) and "NEXT" or "SAVE"
+      local step1 = ((STATE.addContactStep or 1) == 1)
+      LCDSL45.drawText(step1 and "ENTER 7074 NUM" or "ENTER NAME", 3, 16, 1)
+      LCDSL45.drawText(string.sub(step1 and (STATE.addContactNum or "") or (STATE.addContactName or ""), 1, 16), 3, 28, 1)
+      LCDSL45.fillRect(1, 69, 99, 1, 1); LCDSL45.fillRect(50, 70, 1, 9, 1)
+      LCDSL45.drawText("BACK", 3, 71, 1); LCDSL45.drawText(rLbl, 98 - #rLbl * 6, 71, 1)
+      return
+    elseif STATE.screen == "OPTIONS" and STATE.editQuickIdx then
+      rLbl = "SAVE"
+      LCDSL45.drawText("EDIT QUICK #" .. tostring(STATE.editQuickIdx), 3, 16, 1)
+      LCDSL45.drawText(string.sub(STATE.editQuickText or "", 1, 16), 3, 28, 1)
+      LCDSL45.drawText(string.sub(STATE.editQuickText or "", 17, 32), 3, 38, 1)
+      LCDSL45.fillRect(1, 69, 99, 1, 1); LCDSL45.fillRect(50, 70, 1, 9, 1)
+      LCDSL45.drawText("BACK", 3, 71, 1); LCDSL45.drawText(rLbl, 98 - #rLbl * 6, 71, 1)
+      return
+    end
     local skinNames = { legacy_stock = "DW2001", nokia_3320 = "3320", se_k800i = "K800I", moto_razr_v3 = "RAZR" }
-    local rows = (STATE.screen == "HOME") and { "PHONE BOOK", "MESSAGES", "SETTINGS", "GAMES" }
-      or ((STATE.screen == "PHONE") and { "PADDOCK RADIO", "DBWORKS HOST", "MARCO RALLY" }
-      or { "THEME:" .. (skinNames[STORE.skinId] or "DW2001"), "ALERT:" .. CFG.ALERT_MODES[STORE.alertIdx], "KEYS:" .. CFG.KEYPAD_MODES[STORE.keypadMode or 1], "RESET 1.0X", "AUDIO TEST" })
-    if STATE.screen == "PHONE" then rLbl = (STATE.callState == "IDLE") and "DIAL" or "END" end
-    if STATE.screen == "OPTIONS" then rLbl = "CHANGE" end
+    local presets = UTIL.getQuickReplies()
+    local rows = { "PHONE BOOK", "MESSAGES", "SETTINGS", "GAMES" }
+    if STATE.screen == "PHONE" then
+      rows = {}
+      for _, e in ipairs(UTIL.getPhoneDirectory()) do table.insert(rows, e.label) end
+      rLbl = "SELECT"
+    elseif STATE.screen == "OPTIONS" then
+      rows = { "THEME:" .. (skinNames[STORE.skinId] or "DW2001"), "ALERT:" .. CFG.ALERT_MODES[STORE.alertIdx], "KEYS:" .. CFG.KEYPAD_MODES[STORE.keypadMode or 1], "RESET 1.0X", "AUDIO TEST", "Q1:" .. presets[1], "Q2:" .. presets[2], "Q3:" .. presets[3] }
+      rLbl = "CHANGE"
+    end
     local cur = (STATE.screen == "HOME") and STATE.menuIdx or STATE.subIdx
     local vis = math.min(#rows, 5)
     local startI = (cur > vis) and (cur - vis + 1) or 1
@@ -4647,7 +5038,18 @@ function LCDSL45.composeApp()
       LCDSL45.drawText(string.sub((sel and ">" or " ") .. rows[i], 1, 16), 3, ry + 1, sel and 0 or 1)
     end
   elseif STATE.screen == "SMS" then
-    if STATE.smsMode == "DIAL" or STATE.smsMode == "COMPOSE" then
+    if STATE.smsMode == "QUICKPICK" then
+      rLbl = "SEND"
+      local presets = UTIL.getQuickReplies()
+      local qRows = { "1." .. presets[1], "2." .. presets[2], "3." .. presets[3], "4.CUSTOM TEXT" }
+      STATE.subIdx = math.max(1, math.min(STATE.subIdx or 1, 4))
+      for i = 1, 4 do
+        local ry = 13 + (i - 1) * 11
+        local sel = (STATE.subIdx == i)
+        if sel then LCDSL45.fillRect(2, ry, 97, 9, 1) end
+        LCDSL45.drawText(string.sub(qRows[i], 1, 16), 3, ry + 1, sel and 0 or 1)
+      end
+    elseif STATE.smsMode == "DIAL" or STATE.smsMode == "COMPOSE" then
       rLbl = (STATE.smsMode == "DIAL") and "NEXT" or "SEND"
       local hdr = (STATE.smsMode == "DIAL") and "TO:7074-X-XXXXX" or string.sub(UTIL.formatPhone(STATE.dialDigits), 1, 16)
       local val = (STATE.smsMode == "DIAL") and (STATE.dialDigits or "") or (STATE.composeText or "")
@@ -5045,6 +5447,10 @@ function LCD3320.composeStandby(deepSleep)
     LCD3320.fillRect(83 - bw, by, bw, 5, 1)
   end
   LCD3320.drawText("D", 8, 2, 1)
+  if (STATE.unreadCount or 0) > 0 then
+    LCD3320.blitRle(LCD3320.ICONS.sms, 14, 1, 1)
+    LCD3320.drawText(tostring(STATE.unreadCount), 30, 2, 1)
+  end
   LCD3320.blitRle(LCD3320.ICONS.ant, 1, 31, 1)
   LCD3320.blitRle(LCD3320.ICONS.bat, 67, 30, 1)
   local simStr = UTIL.formatPhone(STATE.myNum)
@@ -5100,10 +5506,31 @@ function LCD3320.composeSubmenu()
 
   local lLbl = "SELECT"
   if STATE.screen == "PHONE" or STATE.screen == "OPTIONS" then
+    if STATE.screen == "PHONE" and STATE.phoneMode == "ADD" then
+      lLbl = ((STATE.addContactStep or 1) == 1) and "NEXT" or "SAVE"
+      local step1 = ((STATE.addContactStep or 1) == 1)
+      LCD3320.drawText(step1 and "ENTER 7074 NUM" or "ENTER NAME", 2, 10, 1)
+      LCD3320.drawText(string.sub(step1 and (STATE.addContactNum or "") or (STATE.addContactName or ""), 1, 20), 2, 19, 1)
+      LCD3320.drawText(lLbl, 1, 41, 1); LCD3320.drawText("BACK", 67, 41, 1)
+      return
+    elseif STATE.screen == "OPTIONS" and STATE.editQuickIdx then
+      lLbl = "SAVE"
+      LCD3320.drawText("EDIT QUICK #" .. tostring(STATE.editQuickIdx), 2, 10, 1)
+      LCD3320.drawText(string.sub(STATE.editQuickText or "", 1, 20), 2, 18, 1)
+      LCD3320.drawText(string.sub(STATE.editQuickText or "", 21, 40), 2, 25, 1)
+      LCD3320.drawText(lLbl, 1, 41, 1); LCD3320.drawText("BACK", 67, 41, 1)
+      return
+    end
     local skinNames = { legacy_stock = "DW2001", nokia_3320 = "3320", se_k800i = "K800I", moto_razr_v3 = "RAZR" }
-    local rows = (STATE.screen == "PHONE") and { "PADDOCK RADIO", "DBWORKS HOST", "MARCO RALLY" }
-      or { "THEME:" .. (skinNames[STORE.skinId] or "3320"), "ALERT:" .. CFG.ALERT_MODES[STORE.alertIdx], "KEYS:" .. CFG.KEYPAD_MODES[STORE.keypadMode or 1], "RESET 1.0X", "CHIRP TEST" }
-    lLbl = (STATE.screen == "PHONE") and ((STATE.callState == "IDLE") and "DIAL" or "END") or "CHANGE"
+    local presets = UTIL.getQuickReplies()
+    local rows = {}
+    if STATE.screen == "PHONE" then
+      for _, e in ipairs(UTIL.getPhoneDirectory()) do table.insert(rows, e.label) end
+      lLbl = "SELECT"
+    else
+      rows = { "THEME:" .. (skinNames[STORE.skinId] or "3320"), "ALERT:" .. CFG.ALERT_MODES[STORE.alertIdx], "KEYS:" .. CFG.KEYPAD_MODES[STORE.keypadMode or 1], "RESET 1.0X", "CHIRP TEST", "Q1:" .. presets[1], "Q2:" .. presets[2], "Q3:" .. presets[3] }
+      lLbl = "CHANGE"
+    end
     local vis = math.min(#rows, 4)
     local startI = (STATE.subIdx > vis) and (STATE.subIdx - vis + 1) or 1
     for k = 0, vis - 1 do
@@ -5117,7 +5544,18 @@ function LCD3320.composeSubmenu()
     local thumbY = 9 + math.floor(((STATE.subIdx - 1) / math.max(1, #rows - 1)) * 22)
     LCD3320.fillRect(81, thumbY, 3, 6, 1)
   elseif STATE.screen == "SMS" then
-    if STATE.smsMode == "DIAL" or STATE.smsMode == "COMPOSE" then
+    if STATE.smsMode == "QUICKPICK" then
+      lLbl = "SEND"
+      local presets = UTIL.getQuickReplies()
+      local qRows = { "1." .. presets[1], "2." .. presets[2], "3." .. presets[3], "4.CUSTOM TEXT" }
+      STATE.subIdx = math.max(1, math.min(STATE.subIdx or 1, 4))
+      for i = 1, 4 do
+        local ry = 9 + (i - 1) * 7
+        local sel = (STATE.subIdx == i)
+        if sel then LCD3320.fillRect(1, ry, 82, 7, 1) end
+        LCD3320.drawText(string.sub(qRows[i], 1, 20), 2, ry + 1, sel and 0 or 1)
+      end
+    elseif STATE.smsMode == "DIAL" or STATE.smsMode == "COMPOSE" then
       lLbl = (STATE.smsMode == "DIAL") and "NEXT" or "SEND"
       local hdr = (STATE.smsMode == "DIAL") and "TO:7074-X-XXXXX" or UTIL.formatPhone(STATE.dialDigits)
       local val = (STATE.smsMode == "DIAL") and (STATE.dialDigits or "") or (STATE.composeText or "")
