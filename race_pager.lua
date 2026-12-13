@@ -295,6 +295,17 @@ function UTIL.formatPhone(raw)
   return (#clean > 0) and clean or "7074-?-?????"
 end
 
+function UTIL.resolveCallerId(rawFrom)
+  local fmt = UTIL.formatPhone(rawFrom)
+  local d6 = UTIL.normalizeSixDigits(fmt)
+  if d6 then
+    for _, c in ipairs(STATE.contacts or {}) do
+      if c.num == d6 and c.name ~= "" then return string.upper(c.name) end
+    end
+  end
+  return fmt
+end
+
 function UTIL.sendUplinkCmd(cmd)
   if type(cmd) ~= "string" or cmd == "" then return end
   if #cmd > 198 then cmd = string.sub(cmd, 1, 198) end
@@ -325,8 +336,16 @@ function UTIL.ingestIncomingSms(payload)
 
   local s6, sName, body = string.match(raw, "^([^|]+)|([^|]+)|(.*)$")
   if not s6 or not body then return end
-  local fmtNum = UTIL.formatPhone(s6)
+  local cleanS6 = UTIL.sanitizeAscii(s6, 20)
   local cleanName = string.upper(UTIL.sanitizeAscii(sName, 16))
+  local isZeroId = (cleanS6 == "0000" or cleanS6 == "000000" or cleanS6 == "7074-0-00000" or string.sub(cleanS6, 1, 1) == "@")
+  local fmtNum
+  if isZeroId and cleanName ~= "" and cleanName ~= "RACE_CTRL" and cleanName ~= "SYSTEM" and cleanName ~= "SERVER" then
+    local tag = string.gsub(string.gsub(cleanName, "^@", ""), "[^%w_%-]", "_")
+    fmtNum = "@" .. string.sub(tag, 1, 14)
+  else
+    fmtNum = UTIL.formatPhone(cleanS6)
+  end
   local cleanBody = UTIL.sanitizeAscii(body, 160)
   if cleanBody == "" then return end
 
@@ -339,7 +358,7 @@ function UTIL.ingestIncomingSms(payload)
   end
 
   local tNow = string.format("%02d:%02d", math.floor(STATE.clock / 60) % 24, math.floor(STATE.clock) % 60)
-  local prefix = (#cleanName > 0 and cleanName ~= s6 and cleanName ~= fmtNum and string.sub(fmtNum, 1, 1) ~= "@") and (cleanName .. ": ") or ""
+  local prefix = (#cleanName > 0 and cleanName ~= cleanS6 and cleanName ~= fmtNum and string.sub(fmtNum, 1, 1) ~= "@") and (cleanName .. ": ") or ""
   UTIL.pushSms(fmtNum, tNow, prefix .. cleanBody)
 
   if not (STATE.open and STATE.expanded and STATE.screen == "SMS" and STATE.smsThread == fmtNum) then
@@ -602,13 +621,37 @@ function UTIL.drawQuickEditModal(x, y, w, h, pal)
   UTIL.drawTxt(vec2(x + 4, boxY + UTIL.sc(24)), string.format("%d/140 CHARS", #(STATE.editQuickText or "")), pal.lcdInkDim, 9)
 end
 
+function UTIL.wrapText(str, maxChars)
+  local s = UTIL.sanitizeAscii(str or "", 200)
+  local w = math.max(8, maxChars or 16)
+  if s == "" then return { "(EMPTY)" } end
+  local lines = {}
+  local pos = 1
+  while pos <= #s do
+    local chunk = string.sub(s, pos, pos + w - 1)
+    if (pos + w - 1) < #s then
+      local sp = string.match(chunk, "^(.*)%s+%S*$")
+      if sp and #sp >= math.floor(w * 0.45) then
+        chunk = sp
+        pos = pos + #sp + 1
+      else
+        pos = pos + w
+      end
+    else
+      pos = pos + w
+    end
+    table.insert(lines, chunk)
+  end
+  return (#lines > 0) and lines or { s }
+end
+
 function UTIL.getSmsThreads()
   local map, list = {}, {}
   for _, m in ipairs(STATE.inbox) do
     local key = UTIL.formatPhone(m.from)
     local th = map[key]
     if not th then
-      th = { from = key, lastTime = m.time, lastMsg = m.msg, msgs = {} }
+      th = { from = key, callerId = UTIL.resolveCallerId(key), lastTime = m.time, lastMsg = m.msg, msgs = {} }
       map[key] = th
       table.insert(list, th)
     end
@@ -4285,6 +4328,28 @@ function SKELETON.dispatch(action)
         STATE.subIdx = 1
       end
     else
+    elseif STATE.smsMode == "READ" then
+      local cur = threadMap[STATE.smsThread]
+      local msgs = cur and cur.msgs or {}
+      local msg = msgs[STATE.subIdx or 1] or msgs[1] or { msg = "" }
+      local lines = UTIL.wrapText(msg.msg, 18)
+      local maxScr = math.max(1, #lines)
+      STATE.readScroll = math.max(1, math.min(STATE.readScroll or 1, maxScr))
+      if action == "DPAD_UP" then
+        STATE.readScroll = math.max(1, STATE.readScroll - 1)
+      elseif action == "DPAD_DOWN" then
+        STATE.readScroll = math.min(maxScr, STATE.readScroll + 1)
+      elseif action == "SOFTKEY_L" or action == "DPAD_OK" then
+        if UTIL.canReply(STATE.smsThread) then
+          STATE.dialDigits = UTIL.normalizeTarget(STATE.smsThread) or ""
+          STATE.smsMode = "QUICKPICK"
+          STATE.subIdx = 1
+        end
+      elseif action == "SOFTKEY_R" then
+        STATE.smsMode = "THREAD"
+        STATE.readScroll = 1
+      end
+    else
       local cur = threadMap[STATE.smsThread]
       local msgs = cur and cur.msgs or {}
       STATE.subIdx = math.max(1, math.min(STATE.subIdx or 1, math.max(1, #msgs)))
@@ -4292,7 +4357,10 @@ function SKELETON.dispatch(action)
         STATE.subIdx = (STATE.subIdx > 1) and (STATE.subIdx - 1) or #msgs
       elseif action == "DPAD_DOWN" and #msgs > 0 then
         STATE.subIdx = (STATE.subIdx < #msgs) and (STATE.subIdx + 1) or 1
-      elseif action == "SOFTKEY_L" or action == "DPAD_OK" then
+      elseif action == "DPAD_OK" and #msgs > 0 then
+        STATE.smsMode = "READ"
+        STATE.readScroll = 1
+      elseif action == "SOFTKEY_L" then
         if UTIL.canReply(STATE.smsThread) then
           STATE.dialDigits = UTIL.normalizeTarget(STATE.smsThread) or ""
           STATE.smsMode = "QUICKPICK"
@@ -4533,7 +4601,7 @@ function SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal)
         softL, softR = "OPEN", "HOME"
         local rows = { "+ NEW SMS (" .. UTIL.formatPhone(STATE.myNum) .. ")" }
         for _, th in ipairs(threads) do
-          table.insert(rows, string.format("%s (%d): %s", th.from, #th.msgs, th.lastMsg))
+          table.insert(rows, string.format("%s (%d): %s", th.callerId or th.from, #th.msgs, th.lastMsg))
         end
         for i = 1, math.min(4, #rows) do
           local ry = bodyY + (i - 1) * UTIL.sc(16)
@@ -4545,13 +4613,27 @@ function SKELETON.drawScreen(lcdX, lcdY, lcdW, lcdH, pal)
           UTIL.drawTxt(vec2(innerX + 3, ry), UTIL.fitText((sel and "> " or "  ") .. rows[i], innerW - 6, 10), sel and pal.lcdBg or pal.lcdInkDim, 10)
           if clk then SKELETON.dispatch("SOFTKEY_L") end
         end
+      elseif STATE.smsMode == "READ" then
+        softL, softR = "REPLY", "BACK"
+        local cur = threadMap[STATE.smsThread]
+        local msgs = cur and cur.msgs or {}
+        local msg = msgs[STATE.subIdx] or msgs[1] or { from = STATE.smsThread, time = "--:--", msg = "EMPTY" }
+        local lines = UTIL.wrapText(msg.msg, 24)
+        local scr = math.max(1, math.min(STATE.readScroll or 1, #lines))
+        UTIL.drawTxt(vec2(innerX + 2, bodyY), UTIL.fitText(UTIL.resolveCallerId(msg.from) .. " " .. msg.time, innerW - 4, 10), pal.lcdInk, 10)
+        for k = 0, 2 do
+          local ln = lines[scr + k]
+          if ln then UTIL.drawTxt(vec2(innerX + 2, bodyY + UTIL.sc(13 + k * 12)), ln, pal.lcdInkDim, 10) end
+        end
       else
         softL, softR = "REPLY", "THREADS"
         local cur = threadMap[STATE.smsThread]
         local msgs = cur and cur.msgs or {}
         local msg = msgs[STATE.subIdx] or msgs[1] or { from = STATE.smsThread, time = "--:--", msg = "EMPTY" }
-        UTIL.drawTxt(vec2(innerX + 2, bodyY), string.format("%s [%d/%d] (%s)", msg.from, STATE.subIdx, #msgs, msg.time), pal.lcdInk, 10)
+        local _, mClk = UTIL.zoneHit(innerX, bodyY, innerW, UTIL.sc(32))
+        UTIL.drawTxt(vec2(innerX + 2, bodyY), UTIL.fitText(string.format("%s [%d/%d] (%s)", UTIL.resolveCallerId(msg.from), STATE.subIdx, #msgs, msg.time), innerW - 4, 10), pal.lcdInk, 10)
         UTIL.drawTxt(vec2(innerX + 2, bodyY + UTIL.sc(14)), UTIL.fitText(msg.msg, innerW - 4, 10), pal.lcdInkDim, 10)
+        if mClk then SKELETON.dispatch("DPAD_OK") end
       end
     end
     if STATE.ackTimer > 0 and STATE.ackBanner ~= "" then
@@ -5062,7 +5144,9 @@ function LCDSL45.composeApp()
         rLbl = "OPEN"
         local rows = { "+ NEW SMS" }
         for _, th in ipairs(threads) do
-          table.insert(rows, string.format("%s(%d)", string.sub(th.from, 6, 12), #th.msgs))
+          local cid = th.callerId or th.from
+          local shortCid = (string.sub(cid, 1, 5) == "7074-") and string.sub(cid, 6, 12) or string.sub(cid, 1, 11)
+          table.insert(rows, string.format("%s(%d)", shortCid, #th.msgs))
         end
         for i = 1, math.min(5, #rows) do
           local ry = 13 + (i - 1) * 11
@@ -5070,14 +5154,30 @@ function LCDSL45.composeApp()
           if sel then LCDSL45.fillRect(2, ry, 97, 9, 1) end
           LCDSL45.drawText(string.sub((sel and ">" or " ") .. rows[i], 1, 16), 3, ry + 1, sel and 0 or 1)
         end
+      elseif STATE.smsMode == "READ" then
+        rLbl = "REPLY"
+        local cur = threadMap[STATE.smsThread]
+        local msgs = cur and cur.msgs or {}
+        local msg = msgs[STATE.subIdx] or msgs[1] or { from = STATE.smsThread, time = "--:--", msg = "EMPTY" }
+        local lines = UTIL.wrapText(msg.msg, 16)
+        local scr = math.max(1, math.min(STATE.readScroll or 1, #lines))
+        LCDSL45.drawText(string.sub(UTIL.resolveCallerId(msg.from), 1, 16), 3, 13, 1)
+        for k = 0, 3 do
+          local ln = lines[scr + k]
+          if ln then LCDSL45.drawText(string.sub(ln, 1, 16), 3, 24 + k * 10, 1) end
+        end
       else
         rLbl = "REPLY"
         local cur = threadMap[STATE.smsThread]
         local msgs = cur and cur.msgs or {}
         local msg = msgs[STATE.subIdx] or msgs[1] or { from = STATE.smsThread, time = "--:--", msg = "EMPTY" }
-        LCDSL45.drawText(string.format("%s %d/%d", string.sub(msg.from, 6, 12), STATE.subIdx, #msgs), 3, 14, 1)
-        LCDSL45.drawText(string.sub(msg.msg, 1, 16), 3, 25, 1)
-        LCDSL45.drawText(string.sub(msg.msg, 17, 32), 3, 35, 1)
+        local lines = UTIL.wrapText(msg.msg, 16)
+        local cid = UTIL.resolveCallerId(msg.from)
+        local shortCid = (string.sub(cid, 1, 5) == "7074-") and string.sub(cid, 6, 12) or string.sub(cid, 1, 10)
+        LCDSL45.drawText(string.format("%s %d/%d", shortCid, STATE.subIdx, #msgs), 3, 14, 1)
+        LCDSL45.drawText(string.sub(lines[1] or "", 1, 16), 3, 25, 1)
+        LCDSL45.drawText(string.sub(lines[2] or "", 1, 16), 3, 35, 1)
+        if #lines > 2 then LCDSL45.drawText("[OK: READ MORE]", 3, 46, 1) end
       end
     end
     if STATE.ackTimer > 0 and STATE.ackBanner ~= "" then
@@ -5568,13 +5668,25 @@ function LCD3320.composeSubmenu()
         lLbl = "OPEN"
         local rows = { "+ NEW SMS" }
         for _, th in ipairs(threads) do
-          table.insert(rows, string.format("%s(%d)", th.from, #th.msgs))
+          table.insert(rows, string.format("%s(%d)", th.callerId or th.from, #th.msgs))
         end
         for i = 1, math.min(4, #rows) do
           local ry = 9 + (i - 1) * 7
           local sel = (STATE.subIdx == i)
           if sel then LCD3320.fillRect(1, ry, 82, 7, 1) end
           LCD3320.drawText(string.sub(rows[i], 1, 20), 2, ry + 1, sel and 0 or 1)
+        end
+      elseif STATE.smsMode == "READ" then
+        lLbl = "REPLY"
+        local cur = threadMap[STATE.smsThread]
+        local msgs = cur and cur.msgs or {}
+        local m = msgs[STATE.subIdx] or msgs[1] or { from = STATE.smsThread, time = "--:--", msg = "EMPTY" }
+        local lines = UTIL.wrapText(m.msg, 20)
+        local scr = math.max(1, math.min(STATE.readScroll or 1, #lines))
+        LCD3320.drawText(string.sub(UTIL.resolveCallerId(m.from), 1, 20), 2, 9, 1)
+        for k = 0, 2 do
+          local ln = lines[scr + k]
+          if ln then LCD3320.drawText(string.sub(ln, 1, 20), 2, 16 + k * 7, 1) end
         end
       else
         lLbl = "REPLY"
@@ -5588,7 +5700,7 @@ function LCD3320.composeSubmenu()
           local ry = 9 + k * 14
           local sel = (STATE.subIdx == idx)
           if sel then LCD3320.fillRect(1, ry, 82, 13, 1) end
-          LCD3320.drawText(string.sub(m.time .. " " .. m.from, 1, 20), 2, ry + 1, sel and 0 or 1)
+          LCD3320.drawText(string.sub(m.time .. " " .. UTIL.resolveCallerId(m.from), 1, 20), 2, ry + 1, sel and 0 or 1)
           LCD3320.drawText(string.sub(m.msg, 1, 20), 2, ry + 7, sel and 0 or 1)
         end
       end
@@ -8421,7 +8533,7 @@ SKINS.se_k800i = {
             lLbl = "Open"
             local rows = { "+ New SMS (" .. UTIL.formatPhone(STATE.myNum) .. ")" }
             for _, th in ipairs(threads) do
-              table.insert(rows, string.format("%s (%d)", th.from, #th.msgs))
+              table.insert(rows, string.format("%s (%d)", th.callerId or th.from, #th.msgs))
             end
             for i = 1, math.min(5, #rows) do
               local ry = listY + (i - 1) * rowH
@@ -8432,6 +8544,22 @@ SKINS.se_k800i = {
               local rm = UTIL.measure(rows[i], 11)
               UTIL.drawTxt(vec2(listX + 6 * sx, ry + (rowH - rm.y) * 0.5), UTIL.fitText(rows[i], listW - 12 * sx, 11), pal.lcdInk, 11)
               if clk then SKELETON.dispatch("SOFTKEY_L") end
+            end
+          elseif STATE.smsMode == "READ" then
+            lLbl = "Reply"
+            rLbl = "Back"
+            local cur = threadMap[STATE.smsThread]
+            local msgs = cur and cur.msgs or {}
+            local m = msgs[STATE.subIdx] or msgs[1] or { from = STATE.smsThread, time = "--:--", msg = "EMPTY" }
+            local boxH = 198 * sy
+            ui.drawRectFilled(vec2(listX, listY), vec2(listX + listW, listY + boxH), rgbm(0.05, 0.14, 0.28, 0.92), UTIL.sc(3))
+            ui.drawRect(vec2(listX, listY), vec2(listX + listW, listY + boxH), pal.accent, UTIL.sc(3), 1.0)
+            UTIL.drawTxt(vec2(listX + 6 * sx, listY + 4 * sy), UTIL.fitText(UTIL.resolveCallerId(m.from) .. "  " .. m.time, listW - 12 * sx, 9), pal.accent, 9)
+            local lines = UTIL.wrapText(m.msg, 24)
+            local scr = math.max(1, math.min(STATE.readScroll or 1, #lines))
+            for k = 0, 5 do
+              local ln = lines[scr + k]
+              if ln then UTIL.drawTxt(vec2(listX + 6 * sx, listY + (24 + k * 26) * sy), ln, pal.lcdInk, 10) end
             end
           else
             lLbl = "Reply"
@@ -8449,9 +8577,9 @@ SKINS.se_k800i = {
               local sel = (STATE.subIdx == idx)
               ui.drawRectFilled(vec2(listX, ry), vec2(listX + listW, ry + cardH), sel and rgbm(0.14, 0.44, 0.78, 0.85) or rgbm(0.06, 0.16, 0.32, 0.80), UTIL.sc(3))
               if sel then ui.drawRect(vec2(listX, ry), vec2(listX + listW, ry + cardH), pal.accent, UTIL.sc(3), 1.0) end
-              UTIL.drawTxt(vec2(listX + 6 * sx, ry + 3 * sy), string.format("%s  %s", m.time, m.from), pal.accent, 9)
+              UTIL.drawTxt(vec2(listX + 6 * sx, ry + 3 * sy), UTIL.fitText(string.format("%s  %s", m.time, UTIL.resolveCallerId(m.from)), listW - 12 * sx, 9), pal.accent, 9)
               UTIL.drawTxt(vec2(listX + 6 * sx, ry + 28 * sy), UTIL.fitText(m.msg, listW - 12 * sx, 10), pal.lcdInk, 10)
-              if clk then SKELETON.dispatch("SOFTKEY_L") end
+              if clk then SKELETON.dispatch("DPAD_OK") end
             end
           end
         end
@@ -13219,7 +13347,7 @@ local function razrDrawScreen(lcdX, lcdY, lcdW, lcdH, pal)
           local rowH = UTIL.sc(18)
           local rows = { "+ New SMS (" .. UTIL.formatPhone(STATE.myNum) .. ")" }
           for _, th in ipairs(threads) do
-            table.insert(rows, string.format("%s (%d)", th.from, #th.msgs))
+            table.insert(rows, string.format("%s (%d)", th.callerId or th.from, #th.msgs))
           end
           for i = 1, math.min(4, #rows) do
             local ry = listY + (i - 1) * rowH
@@ -13229,6 +13357,20 @@ local function razrDrawScreen(lcdX, lcdY, lcdW, lcdH, pal)
             if sel then ui.drawRectFilled(vec2(ix, ry), vec2(iw + ix - UTIL.sc(6), ry + rowH - 2), pal.accent, UTIL.sc(4)) end
             UTIL.drawTxt(vec2(ix + 4, ry + 1.5), UTIL.fitText(rows[i], iw - UTIL.sc(12), 10), sel and rgbm(0.02, 0.06, 0.14, 1) or pal.lcdInk, 10)
             if clk then SKELETON.dispatch("SOFTKEY_L") end
+          end
+        elseif STATE.smsMode == "READ" then
+          local cur = threadMap[STATE.smsThread]
+          local msgs = cur and cur.msgs or {}
+          local m = msgs[STATE.subIdx] or msgs[1] or { from = STATE.smsThread, time = "--:--", msg = "EMPTY" }
+          local boxW = iw - UTIL.sc(6)
+          ui.drawRectFilled(vec2(ix, listY), vec2(ix + boxW, listY + listH), rgbm(0.03, 0.12, 0.28, 0.92), UTIL.sc(4))
+          ui.drawRect(vec2(ix, listY), vec2(ix + boxW, listY + listH), pal.accent, UTIL.sc(4), 1.0)
+          UTIL.drawTxt(vec2(ix + 4, listY + 2), UTIL.fitText(UTIL.resolveCallerId(m.from) .. "  " .. m.time, boxW - 8, 9), pal.accent, 9)
+          local lines = UTIL.wrapText(m.msg, 22)
+          local scr = math.max(1, math.min(STATE.readScroll or 1, #lines))
+          for k = 0, 5 do
+            local ln = lines[scr + k]
+            if ln then UTIL.drawTxt(vec2(ix + 4, listY + UTIL.sc(14 + k * 12)), ln, pal.lcdInk, 10) end
           end
         else
           local cur = threadMap[STATE.smsThread]
@@ -13253,9 +13395,9 @@ local function razrDrawScreen(lcdX, lcdY, lcdW, lcdH, pal)
             local fillCol = sel and pal.accent or (isOut and rgbm(0.08, 0.30, 0.58, 0.88) or rgbm(0.03, 0.12, 0.28, 0.88))
             local txtCol = sel and rgbm(0.02, 0.06, 0.14, 1) or pal.lcdInk
             ui.drawRectFilled(vec2(bx, ry), vec2(bx + bubW, ry + bubH), fillCol, UTIL.sc(5))
-            UTIL.drawTxt(vec2(bx + 4, ry + 1.5), m.time .. (isOut and " [SENT]" or ""), sel and txtCol or pal.accent, 9)
+            UTIL.drawTxt(vec2(bx + 4, ry + 1.5), UTIL.fitText(UTIL.resolveCallerId(m.from) .. " " .. m.time .. (isOut and " [SENT]" or ""), bubW - 8, 9), sel and txtCol or pal.accent, 9)
             UTIL.drawTxt(vec2(bx + 4, ry + UTIL.sc(12)), UTIL.fitText(m.msg, bubW - 8, 10), txtCol, 10)
-            if clk then SKELETON.dispatch("SOFTKEY_L") end
+            if clk then SKELETON.dispatch("DPAD_OK") end
           end
         end
       end
