@@ -4327,7 +4327,6 @@ function SKELETON.dispatch(action)
         STATE.screen = "HOME"
         STATE.subIdx = 1
       end
-    else
     elseif STATE.smsMode == "READ" then
       local cur = threadMap[STATE.smsThread]
       local msgs = cur and cur.msgs or {}
