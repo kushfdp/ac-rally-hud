@@ -3533,13 +3533,10 @@ function BOOT.draw(lcdX, lcdY, lcdW, lcdH, pal)
     LCD3320.render(gx, gy, px, pal.lcdInk)
     elseif id == "se_k800i" then
     ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), rgbm(0.01, 0.02, 0.04, 1.0), 0)
-    local elapsed = STATE.bootDur - STATE.bootTimer
-    if elapsed < 0.75 and K800_SPRITES.boot_k800_splash then
-      local sp = K800_SPRITES.boot_k800_splash
-      UTIL.drawBakedSprite(sp, lcdX, lcdY, lcdW / sp.w, lcdH / sp.h, lcdX, lcdY, lcdX + lcdW, lcdY + lcdH)
-    elseif BOOT.K800_FRAMES and #BOOT.K800_FRAMES > 0 then
-      local frames = BOOT.K800_FRAMES
-      local animT = math.min(1.0, math.max(0, elapsed - 0.75) / 1.2)
+    local frames = BOOT.K800_FRAMES
+    if frames and #frames > 0 then
+      local elapsed = STATE.bootDur - STATE.bootTimer
+      local animT = math.min(1.0, elapsed / 1.2)
       local fIdx = math.min(#frames, math.floor(animT * (#frames - 1)) + 1)
       local fr = frames[fIdx] or frames[#frames]
       if fr then
@@ -6887,31 +6884,18 @@ local function k800DrawWallpaper(lcdX, lcdY, lcdW, lcdH)
   local wIdx = STATE.k800WallIdx or 1
   local spr = nil
   if wIdx == 1 then
+    spr = K800_SPRITES.boot_k800_splash
+  elseif wIdx == 2 then
     local fIdx = (math.floor(STATE.clock * 4.5) % 6) + 1
     spr = K800_SPRITES["wallpaper_k800_nightshot_anim_" .. tostring(fIdx)]
-  elseif wIdx == 2 then
+  elseif wIdx == 3 then
     spr = K800_SPRITES.wallpaper_k800_nightshot_bg
   end
   if spr then
     UTIL.drawBakedSprite(spr, lcdX, lcdY, lcdW / spr.w, lcdH / spr.h, lcdX, lcdY, lcdX + lcdW, lcdY + lcdH)
-    return
   end
-  local bands = 16
-  local bh = lcdH / bands
-  for b = 0, bands - 1 do
-    local t = b / (bands - 1)
-    local r5 = math.floor((0.14 * (1 - t) + 0.03 * t) * 31 + 0.5) / 31
-    local g6 = math.floor((0.66 * (1 - t) + 0.22 * t) * 63 + 0.5) / 63
-    local b5 = math.floor((0.92 * (1 - t) + 0.56 * t) * 31 + 0.5) / 31
-    ui.drawRectFilled(vec2(lcdX, lcdY + b * bh), vec2(lcdX + lcdW, lcdY + (b + 1) * bh + 0.5), rgbm(r5, g6, b5, 1.00), 0)
-  end
-  local b1 = vec2(lcdX + lcdW * 0.24, lcdY + lcdH * 0.24)
-  ui.drawCircleFilled(b1, UTIL.sc(15), rgbm(0.75, 0.95, 1.00, 0.22), 20)
-  ui.drawCircle(b1, UTIL.sc(15), rgbm(0.90, 0.98, 1.00, 0.42), 20, 1.0)
-  ui.drawCircleFilled(b1 - vec2(UTIL.sc(5), UTIL.sc(5)), UTIL.sc(3), rgbm(1, 1, 1, 0.55), 10)
-  local b2 = vec2(lcdX + lcdW * 0.40, lcdY + lcdH * 0.16)
-  ui.drawCircleFilled(b2, UTIL.sc(7), rgbm(0.75, 0.95, 1.00, 0.20), 14)
 end
+
 
 SKINS.se_k800i = {
   name = "Sony Ericsson K800i",
@@ -7263,9 +7247,9 @@ SKINS.se_k800i = {
       local rowH = 38 * sy
       if STATE.screen == "PHONE" or STATE.screen == "OPTIONS" then
         local skinNames = { legacy_stock = "DW-2001", nokia_3320 = "3320", se_k800i = "K800i", moto_razr_v3 = "RAZR V3" }
-        local wallNames = { "Nightshot Anim", "Nightshot", "Water" }
+        local wallNames = { "Sony Ericsson", "Nightshot Anim", "Nightshot BG" }
         local rows = (STATE.screen == "PHONE") and { "PADDOCK RADIO", "DBWORKS [HOST]", "MARCO_RALLY" }
-          or { "Theme: " .. (skinNames[STORE.skinId] or "K800i"), "Alert: " .. CFG.ALERT_MODES[STORE.alertIdx], "Keypad: " .. CFG.KEYPAD_MODES[STORE.keypadMode or 1], "Reset Scale 1.0x", "Test Ringtone", "Wall: " .. (wallNames[STATE.k800WallIdx or 1] or "Nightshot Anim") }
+          or { "Theme: " .. (skinNames[STORE.skinId] or "K800i"), "Alert: " .. CFG.ALERT_MODES[STORE.alertIdx], "Keypad: " .. CFG.KEYPAD_MODES[STORE.keypadMode or 1], "Reset Scale 1.0x", "Test Ringtone", "Wall: " .. (wallNames[STATE.k800WallIdx or 1] or "Sony Ericsson") }
         lLbl = (STATE.screen == "PHONE") and ((STATE.callState == "IDLE") and "Call" or "End") or "Edit"
         for i, lbl in ipairs(rows) do
           local ry = listY + (i - 1) * rowH
