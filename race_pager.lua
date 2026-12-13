@@ -334,7 +334,7 @@ function UTIL.drawTftGlass(lcdX, lcdY, lcdW, lcdH, cols, rows, prof)
 end
 
 function UTIL.drawK800TftGlass(lcdX, lcdY, lcdW, lcdH)
-  UTIL.drawTftGlass(lcdX, lcdY, lcdW, lcdH, 120, 160, SKINS.se_k800i and SKINS.se_k800i.tftProfile)
+  UTIL.drawTftGlass(lcdX, lcdY, lcdW, lcdH, 120, 160, UTIL.k800TftProfile)
 end
 
 function UTIL.getPalette(skin)
