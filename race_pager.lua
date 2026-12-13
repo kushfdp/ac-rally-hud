@@ -234,30 +234,6 @@ end
 function UTIL.extractDiscordTag(s6, sName, body)
   local c6 = string.upper(UTIL.sanitizeAscii(s6, 20))
   local cNm = string.upper(UTIL.sanitizeAscii(sName, 20))
-  local isZero = (c6 == "0000" or c6 == "000000" or c6 == "7074-0-00000" or c6 == "DISCORD" or string.sub(c6, 1, 1) == "@")
-  if not isZero then return nil, body end
-  if string.sub(c6, 1, 1) == "@" and #c6 > 1 then
-    return "@" .. string.sub(string.gsub(string.sub(c6, 2), "[^%w_%-]", "_"), 1, 14), body
-  end
-  local isSys = (cNm == "RACE_CTRL" or cNm == "SYSTEM" or cNm == "SERVER")
-  if isSys then return nil, body end
-  local isGeneric = (cNm == "" or cNm == "0000" or cNm == "000000" or cNm == "DISCORD" or cNm == "DISCORD_BOT" or cNm == "MISTER_SAKURAI")
-  if not isGeneric then
-    return "@" .. string.sub(string.gsub(string.gsub(cNm, "^@", ""), "[^%w_%-]", "_"), 1, 14), body
-  end
-  local bUser, bRest = string.match(body or "", "^([%w%s_%-%.]+):%s*(.+)$")
-  if bUser then
-    local uClean = string.upper(UTIL.sanitizeAscii(bUser, 16))
-    if uClean ~= "" and uClean ~= "ME" and uClean ~= "RACE_CTRL" then
-      return "@" .. string.sub(string.gsub(uClean, "[^%w_%-]", "_"), 1, 14), bRest
-    end
-  end
-  return "@DISCORD", body
-end
-
-function UTIL.extractDiscordTag(s6, sName, body)
-  local c6 = string.upper(UTIL.sanitizeAscii(s6, 20))
-  local cNm = string.upper(UTIL.sanitizeAscii(sName, 20))
   local bWork = string.gsub(body or "", "^00000?:%s*", "")
   bWork = string.gsub(bWork, "^7074%-0%-00000:%s*", "")
   local isZero = (c6 == "0000" or c6 == "00000" or c6 == "000000" or c6 == "7074-0-00000" or c6 == "DISCORD" or string.sub(c6, 1, 1) == "@")
@@ -298,13 +274,6 @@ function UTIL.loadSimSms()
         STATE.replyTokens[key] = 0
       end
     end
-  end
-  if #STATE.inbox == 0 then
-    table.insert(STATE.inbox, { from = "7074-0-00000", time = "20:30", msg = "STAGE CLEAR // STAND BY" })
-  elseif migrated then
-    UTIL.saveSimSms()
-  end
-end
   end
   if #STATE.inbox == 0 then
     table.insert(STATE.inbox, { from = "7074-0-00000", time = "20:30", msg = "STAGE CLEAR // STAND BY" })
@@ -5224,7 +5193,6 @@ function LCDSL45.composeApp()
           if ln then LCDSL45.drawText(string.sub(ln, 1, 16), 3, 24 + k * 10, 1) end
         end
       else
-      else
         rLbl = "REPLY"
         local cur = threadMap[STATE.smsThread]
         local msgs = cur and cur.msgs or {}
@@ -5755,7 +5723,6 @@ function LCD3320.composeSubmenu()
           local ln = lines[scr + k]
           if ln then LCD3320.drawText(string.sub(ln, 1, 20), 2, 16 + k * 7, 1) end
         end
-      else
       else
         lLbl = "OPEN"
         local cur = threadMap[STATE.smsThread]
