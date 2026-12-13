@@ -450,7 +450,7 @@ function BOOT.trigger(skinId)
     STATE.bootDur = STATE.k800SplashDur + 0.25 + 1.50
   elseif id == "moto_razr_v3" then
     STATE.razrSplashDur = 0.3 + math.random() * 1.0
-    STATE.bootDur = STATE.razrSplashDur + 0.25 + 3.09
+    STATE.bootDur = STATE.razrSplashDur + 0.55 + 2.90
     STATE.razrElTimer = STATE.bootDur + 0.6
   else
     STATE.bootDur = (id == "nokia_3320") and 3.95 or 3.4
@@ -3572,24 +3572,33 @@ function BOOT.draw(lcdX, lcdY, lcdW, lcdH, pal)
     end
     UTIL.drawK800TftGlass(lcdX, lcdY, lcdW, lcdH)
   elseif id == "moto_razr_v3" then
-    ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), rgbm(0.01, 0.02, 0.05, 1.0), 0)
+    local blk = rgbm(0.01, 0.02, 0.04, 1.0)
+    ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), blk, 0)
     local elapsed = STATE.bootDur - STATE.bootTimer
     local spDur = STATE.razrSplashDur or 0.7
-    local fadeDur = 0.25
-    if elapsed < (spDur + fadeDur) and RAZR_SPRITES and RAZR_SPRITES.boot_bios_cl then
+    local blkDur = 0.55
+    if elapsed < spDur and RAZR_SPRITES and RAZR_SPRITES.boot_bios_cl then
       local sp = RAZR_SPRITES.boot_bios_cl
       local bw, bh = lcdW * (sp.w / 176.0), lcdH * (sp.h / 220.0)
       UTIL.drawBakedSprite(sp, midX - bw * 0.5, midY - bh * 0.5, bw / sp.w, bh / sp.h, lcdX, lcdY, lcdX + lcdW, lcdY + lcdH)
-      if elapsed > spDur then
-        local a = math.min(1.0, (elapsed - spDur) / fadeDur)
-        ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), rgbm(0.01, 0.02, 0.05, a), 0)
-      end
-    elseif RAZR_SPRITES and RAZR_SPRITES.boot_cingular_anim_1 then
-      local animT = math.min(1.0, math.max(0, elapsed - spDur - fadeDur) / 3.09)
-      local fIdx = math.min(8, math.floor(animT * 7.99) + 1)
-      local fr = RAZR_SPRITES["boot_cingular_anim_" .. tostring(fIdx)]
-      if fr then
-        UTIL.drawBakedSprite(fr, lcdX, lcdY, lcdW / fr.w, lcdH / fr.h, lcdX, lcdY, lcdX + lcdW, lcdY + lcdH)
+    elseif elapsed >= (spDur + blkDur) and RAZR_SPRITES then
+      local t = elapsed - spDur - blkDur
+      local f1, f8 = RAZR_SPRITES.boot_cingular_anim_1, RAZR_SPRITES.boot_cingular_anim_8
+      if t < 1.30 and f1 then
+        UTIL.drawBakedSprite(f1, lcdX, lcdY, lcdW / f1.w, lcdH / f1.h, lcdX, lcdY, lcdX + lcdW, lcdY + lcdH)
+        if t > 0.85 then
+          local a = math.min(1.0, (t - 0.85) / 0.45)
+          ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), rgbm(0.01, 0.02, 0.04, a), 0)
+        end
+      elseif f8 then
+        UTIL.drawBakedSprite(f8, lcdX, lcdY, lcdW / f8.w, lcdH / f8.h, lcdX, lcdY, lcdX + lcdW, lcdY + lcdH)
+        if t < 1.75 then
+          local a = math.max(0.0, 1.0 - (t - 1.30) / 0.45)
+          ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), rgbm(0.01, 0.02, 0.04, a), 0)
+        elseif t > 2.45 then
+          local a = math.min(1.0, (t - 2.45) / 0.45)
+          ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), rgbm(0.01, 0.02, 0.04, a), 0)
+        end
       end
     end
     UTIL.drawTftGlass(lcdX, lcdY, lcdW, lcdH, 176, 220)
