@@ -258,6 +258,8 @@ function UTIL.extractDiscordTag(s6, sName, body)
   return "7074-0-00000", bWork
 end
 
+UTIL.SAKURAI_NUM = "000001"
+
 function UTIL.loadSimSms()
   STATE.inbox = {}
   STATE.replyTokens = {}
@@ -266,13 +268,19 @@ function UTIL.loadSimSms()
     local f, t, tokOrMsg, rest = string.match(line, "^([^|]+)|([^|]+)|([^|]+)|?(.*)$")
     if f then
       local rawMsg = UTIL.sanitizeAscii((rest ~= nil and rest ~= "") and rest or tokOrMsg, 180)
-      local dTag, strippedMsg = UTIL.extractDiscordTag(f, "", rawMsg)
-      local key = dTag or UTIL.formatPhone(f)
-      if key ~= f or strippedMsg ~= rawMsg then migrated = true end
-      table.insert(STATE.inbox, { from = key, time = t, msg = strippedMsg })
-      if string.sub(key, 1, 1) == "@" then
-        STATE.replyTokens[key] = 0
+      local upF = string.upper(UTIL.sanitizeAscii(f, 20))
+      local key
+      if upF == "0000" or upF == "00000" or upF == "DISCORD" or string.sub(upF, 1, 1) == "@" then
+        key = UTIL.formatPhone(UTIL.SAKURAI_NUM)
+        if string.sub(upF, 1, 1) == "@" and #upF > 1 and string.sub(rawMsg, 1, 4) ~= "ME: " then
+          rawMsg = string.sub(upF, 2) .. ": " .. rawMsg
+        end
+        migrated = true
+      else
+        key = UTIL.formatPhone(f)
+        if key ~= f then migrated = true end
       end
+      table.insert(STATE.inbox, { from = key, time = t, msg = rawMsg })
     end
   end
   if #STATE.inbox == 0 then
@@ -330,6 +338,7 @@ end
 function UTIL.resolveCallerId(rawFrom)
   local fmt = UTIL.formatPhone(rawFrom)
   local d6 = UTIL.normalizeSixDigits(fmt)
+  if d6 == UTIL.SAKURAI_NUM then return "MR SAKURAI" end
   if d6 then
     for _, c in ipairs(STATE.contacts or {}) do
       if c.num == d6 and c.name ~= "" then return string.upper(c.name) end
@@ -372,20 +381,13 @@ function UTIL.ingestIncomingSms(payload)
   local cleanName = string.upper(UTIL.sanitizeAscii(sName, 16))
   local cleanBody = UTIL.sanitizeAscii(body, 160)
   if cleanBody == "" then return end
-  local dTag, strippedBody = UTIL.extractDiscordTag(cleanS6, cleanName, cleanBody)
-  local fmtNum = dTag or UTIL.formatPhone(cleanS6)
-  cleanBody = strippedBody
-
-  if string.sub(fmtNum, 1, 1) == "@" then
-    local prevBurst = STATE.lastBurstAt[fmtNum] or -10
-    if (STATE.clock - prevBurst) > 1.5 then
-      STATE.replyTokens[fmtNum] = 1
-    end
-    STATE.lastBurstAt[fmtNum] = STATE.clock
+  if cleanS6 == "0000" or cleanS6 == "00000" then
+    cleanS6 = UTIL.SAKURAI_NUM
   end
+  local fmtNum = UTIL.formatPhone(cleanS6)
 
   local tNow = string.format("%02d:%02d", math.floor(STATE.clock / 60) % 24, math.floor(STATE.clock) % 60)
-  local prefix = (#cleanName > 0 and cleanName ~= cleanS6 and cleanName ~= fmtNum and string.sub(fmtNum, 1, 1) ~= "@") and (cleanName .. ": ") or ""
+  local prefix = (#cleanName > 0 and cleanName ~= cleanS6 and cleanName ~= fmtNum) and (cleanName .. ": ") or ""
   UTIL.pushSms(fmtNum, tNow, prefix .. cleanBody)
 
   if not (STATE.open and STATE.expanded and STATE.screen == "SMS" and STATE.smsThread == fmtNum) then
@@ -511,8 +513,9 @@ end
 
 function UTIL.getPhoneDirectory()
   local list = {
-    { kind = "SELF", label = "MY NUM: " .. UTIL.formatPhone(STATE.myNum), num = STATE.myNum },
-    { kind = "ADD",  label = "+ ADD CONTACT", num = "" }
+    { kind = "SELF",  label = "MY NUM: " .. UTIL.formatPhone(STATE.myNum), num = STATE.myNum },
+    { kind = "ADD",   label = "+ ADD CONTACT", num = "" },
+    { kind = "SAVED", label = "MR SAKURAI [" .. UTIL.formatPhone(UTIL.SAKURAI_NUM) .. "]", name = "MR SAKURAI", num = UTIL.SAKURAI_NUM }
   }
   for idx, c in ipairs(STATE.contacts) do
     table.insert(list, { kind = "SAVED", label = c.name .. " [" .. UTIL.formatPhone(c.num) .. "]", name = c.name, num = c.num, contactIdx = idx })
