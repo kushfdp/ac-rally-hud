@@ -6884,12 +6884,12 @@ local function k800DrawWallpaper(lcdX, lcdY, lcdW, lcdH)
   local wIdx = STATE.k800WallIdx or 1
   local spr = nil
   if wIdx == 1 then
-    spr = K800_SPRITES.boot_k800_splash
-  elseif wIdx == 2 then
     local fIdx = (math.floor(STATE.clock * 4.5) % 6) + 1
     spr = K800_SPRITES["wallpaper_k800_nightshot_anim_" .. tostring(fIdx)]
-  elseif wIdx == 3 then
+  elseif wIdx == 2 then
     spr = K800_SPRITES.wallpaper_k800_nightshot_bg
+  elseif wIdx == 3 then
+    spr = K800_SPRITES.boot_k800_splash
   end
   if spr then
     UTIL.drawBakedSprite(spr, lcdX, lcdY, lcdW / spr.w, lcdH / spr.h, lcdX, lcdY, lcdX + lcdW, lcdY + lcdH)
@@ -7250,9 +7250,9 @@ SKINS.se_k800i = {
       local rowH = 38 * sy
       if STATE.screen == "PHONE" or STATE.screen == "OPTIONS" then
         local skinNames = { legacy_stock = "DW-2001", nokia_3320 = "3320", se_k800i = "K800i", moto_razr_v3 = "RAZR V3" }
-        local wallNames = { "Sony Ericsson", "Nightshot Anim", "Nightshot BG" }
+        local wallNames = { "Nightshot Anim", "Nightshot BG", "Sony Ericsson" }
         local rows = (STATE.screen == "PHONE") and { "PADDOCK RADIO", "DBWORKS [HOST]", "MARCO_RALLY" }
-          or { "Theme: " .. (skinNames[STORE.skinId] or "K800i"), "Alert: " .. CFG.ALERT_MODES[STORE.alertIdx], "Keypad: " .. CFG.KEYPAD_MODES[STORE.keypadMode or 1], "Reset Scale 1.0x", "Test Ringtone", "Wall: " .. (wallNames[STATE.k800WallIdx or 1] or "Sony Ericsson") }
+          or { "Theme: " .. (skinNames[STORE.skinId] or "K800i"), "Alert: " .. CFG.ALERT_MODES[STORE.alertIdx], "Keypad: " .. CFG.KEYPAD_MODES[STORE.keypadMode or 1], "Reset Scale 1.0x", "Test Ringtone", "Wall: " .. (wallNames[STATE.k800WallIdx or 1] or "Nightshot Anim") }
         lLbl = (STATE.screen == "PHONE") and ((STATE.callState == "IDLE") and "Call" or "End") or "Edit"
         for i, lbl in ipairs(rows) do
           local ry = listY + (i - 1) * rowH
