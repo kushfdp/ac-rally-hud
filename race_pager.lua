@@ -231,15 +231,42 @@ function UTIL.saveSimSms()
   STORE.smsRaw = table.concat(lines, "\n")
 end
 
+function UTIL.extractDiscordTag(s6, sName, body)
+  local c6 = string.upper(UTIL.sanitizeAscii(s6, 20))
+  local cNm = string.upper(UTIL.sanitizeAscii(sName, 20))
+  local isZero = (c6 == "0000" or c6 == "000000" or c6 == "7074-0-00000" or c6 == "DISCORD" or string.sub(c6, 1, 1) == "@")
+  if not isZero then return nil, body end
+  if string.sub(c6, 1, 1) == "@" and #c6 > 1 then
+    return "@" .. string.sub(string.gsub(string.sub(c6, 2), "[^%w_%-]", "_"), 1, 14), body
+  end
+  local isSys = (cNm == "RACE_CTRL" or cNm == "SYSTEM" or cNm == "SERVER")
+  if isSys then return nil, body end
+  local isGeneric = (cNm == "" or cNm == "0000" or cNm == "000000" or cNm == "DISCORD" or cNm == "DISCORD_BOT" or cNm == "MISTER_SAKURAI")
+  if not isGeneric then
+    return "@" .. string.sub(string.gsub(string.gsub(cNm, "^@", ""), "[^%w_%-]", "_"), 1, 14), body
+  end
+  local bUser, bRest = string.match(body or "", "^([%w%s_%-%.]+):%s*(.+)$")
+  if bUser then
+    local uClean = string.upper(UTIL.sanitizeAscii(bUser, 16))
+    if uClean ~= "" and uClean ~= "ME" and uClean ~= "RACE_CTRL" then
+      return "@" .. string.sub(string.gsub(uClean, "[^%w_%-]", "_"), 1, 14), bRest
+    end
+  end
+  return "@DISCORD", body
+end
+
 function UTIL.loadSimSms()
   STATE.inbox = {}
   STATE.replyTokens = {}
+  local migrated = false
   for line in string.gmatch(STORE.smsRaw or "", "[^\r\n]+") do
     local f, t, tokOrMsg, rest = string.match(line, "^([^|]+)|([^|]+)|([^|]+)|?(.*)$")
     if f then
-      local key = UTIL.formatPhone(f)
-      local msg = (rest ~= nil and rest ~= "") and rest or tokOrMsg
-      table.insert(STATE.inbox, { from = key, time = t, msg = UTIL.sanitizeAscii(msg, 180) })
+      local rawMsg = UTIL.sanitizeAscii((rest ~= nil and rest ~= "") and rest or tokOrMsg, 180)
+      local dTag, strippedMsg = UTIL.extractDiscordTag(f, "", rawMsg)
+      local key = dTag or UTIL.formatPhone(f)
+      if dTag and key ~= f then migrated = true end
+      table.insert(STATE.inbox, { from = key, time = t, msg = strippedMsg })
       if string.sub(key, 1, 1) == "@" then
         STATE.replyTokens[key] = 0
       end
@@ -247,6 +274,8 @@ function UTIL.loadSimSms()
   end
   if #STATE.inbox == 0 then
     table.insert(STATE.inbox, { from = "7074-0-00000", time = "20:30", msg = "STAGE CLEAR // STAND BY" })
+  elseif migrated then
+    UTIL.saveSimSms()
   end
 end
 
@@ -338,16 +367,11 @@ function UTIL.ingestIncomingSms(payload)
   if not s6 or not body then return end
   local cleanS6 = UTIL.sanitizeAscii(s6, 20)
   local cleanName = string.upper(UTIL.sanitizeAscii(sName, 16))
-  local isZeroId = (cleanS6 == "0000" or cleanS6 == "000000" or cleanS6 == "7074-0-00000" or string.sub(cleanS6, 1, 1) == "@")
-  local fmtNum
-  if isZeroId and cleanName ~= "" and cleanName ~= "RACE_CTRL" and cleanName ~= "SYSTEM" and cleanName ~= "SERVER" then
-    local tag = string.gsub(string.gsub(cleanName, "^@", ""), "[^%w_%-]", "_")
-    fmtNum = "@" .. string.sub(tag, 1, 14)
-  else
-    fmtNum = UTIL.formatPhone(cleanS6)
-  end
   local cleanBody = UTIL.sanitizeAscii(body, 160)
   if cleanBody == "" then return end
+  local dTag, strippedBody = UTIL.extractDiscordTag(cleanS6, cleanName, cleanBody)
+  local fmtNum = dTag or UTIL.formatPhone(cleanS6)
+  cleanBody = strippedBody
 
   if string.sub(fmtNum, 1, 1) == "@" then
     local prevBurst = STATE.lastBurstAt[fmtNum] or -10
