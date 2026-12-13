@@ -236,9 +236,9 @@ UTIL.SAKURAI_NUM = "000001"
 function UTIL.extractDiscordTag(s6, sName, body)
   local c6 = string.upper(UTIL.sanitizeAscii(s6, 20))
   local cNm = string.upper(UTIL.sanitizeAscii(sName, 20))
-  local bWork = string.gsub(body or "", "^00000?1?:%s*", "")
+  local bWork = string.gsub(body or "", "^00000?0?1?:%s*", "")
   bWork = string.gsub(bWork, "^7074%-0%-0000[01]:%s*", "")
-  local isRelay = (c6 == "0000" or c6 == "00000" or c6 == "00001" or c6 == "000001" or c6 == "7074-0-00001" or c6 == "DISCORD" or string.sub(c6, 1, 1) == "@")
+  local isRelay = (c6 == "SMS" or c6 == "0000" or c6 == "00000" or c6 == "00001" or c6 == "000001" or c6 == "7074-0-00001" or c6 == "DISCORD" or string.sub(c6, 1, 1) == "@")
   if not isRelay then return nil, bWork end
   local function mkTag(raw)
     local clean = string.sub(string.gsub(string.gsub(raw, "^@", ""), "[^%w_%-]", "_"), 1, 14)
