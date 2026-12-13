@@ -12271,10 +12271,16 @@ local function razrDrawWallpaper(lcdX, lcdY, lcdW, lcdH)
   local wIdx = STATE.razrWallIdx or 1
   local spr = nil
   if wIdx == 1 then
-    -- Ping-pong hold loop across 4 keyframes: 1 -> 2 -> 3 -> 4 (hold) -> 3 -> 2 -> 1 (hold)
-    local seq = { 1, 2, 3, 4, 4, 3, 2, 1 }
-    local step = (math.floor(STATE.clock * 4.0) % #seq) + 1
-    spr = RAZR_SPRITES["wallpaper_moto_anim_" .. tostring(seq[step])]
+    -- 12.0s cycle at 4Hz (48 ticks): 22-tick (~5.5s) hold on frame 1 & frame 4, 2-tick transitions
+    local t = STATE.clock % 12.0
+    local f = 1
+    if t < 5.50 then f = 1
+    elseif t < 5.75 then f = 2
+    elseif t < 6.00 then f = 3
+    elseif t < 11.50 then f = 4
+    elseif t < 11.75 then f = 3
+    else f = 2 end
+    spr = RAZR_SPRITES["wallpaper_moto_anim_" .. tostring(f)]
   elseif wIdx == 2 then
     spr = RAZR_SPRITES.wallpaper_pacific
   elseif wIdx == 3 then
