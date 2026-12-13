@@ -238,27 +238,29 @@ function UTIL.extractDiscordTag(s6, sName, body)
   local cNm = string.upper(UTIL.sanitizeAscii(sName, 20))
   local bWork = string.gsub(body or "", "^00000?0?1?:%s*", "")
   bWork = string.gsub(bWork, "^7074%-0%-0000[01]:%s*", "")
-  local isRelay = (c6 == "SMS" or c6 == "0000" or c6 == "00000" or c6 == "00001" or c6 == "000001" or c6 == "7074-0-00001" or c6 == "DISCORD" or string.sub(c6, 1, 1) == "@")
+  local isRelay = (c6 == "SMS" or c6 == "0000" or c6 == "00000" or c6 == "00001" or c6 == "000001" or c6 == "7074-0-00001" or c6 == "DISCORD" or string.sub(c6, 1, 1) == "@" or string.sub(c6, 1, 4) == "(DC)")
   if not isRelay then return nil, bWork end
   local function mkTag(raw)
-    local clean = string.sub(string.gsub(string.gsub(raw, "^@", ""), "[^%w_%-]", "_"), 1, 14)
-    return (#clean > 0) and ("@" .. clean) or "@DISCORD"
+    local clean = string.gsub(raw, "^%(DC%)", "")
+    clean = string.gsub(clean, "^@", "")
+    clean = string.sub(string.gsub(clean, "[^%w_%-]", "_"), 1, 12)
+    return (#clean > 0) and ("(DC)" .. clean) or "(DC)DISCORD"
   end
-  if string.sub(c6, 1, 1) == "@" and #c6 > 1 then
+  if (string.sub(c6, 1, 1) == "@" and #c6 > 1) or (string.sub(c6, 1, 4) == "(DC)" and #c6 > 4) then
     return mkTag(c6), bWork
   end
-  local isGeneric = (cNm == "" or cNm == "0000" or cNm == "00000" or cNm == "00001" or cNm == "000001" or cNm == "DISCORD" or cNm == "DISCORD_BOT" or cNm == "MISTER_SAKURAI" or cNm == "MR SAKURAI")
+  local isGeneric = (cNm == "" or cNm == "SMS" or cNm == "0000" or cNm == "00000" or cNm == "00001" or cNm == "000001" or cNm == "DISCORD" or cNm == "DISCORD_BOT" or cNm == "MISTER_SAKURAI" or cNm == "MR SAKURAI")
   if not isGeneric then
     return mkTag(cNm), bWork
   end
-  local bUser, bRest = string.match(bWork, "^([%w%s_%-%.]+):%s*(.+)$")
+  local bUser, bRest = string.match(bWork, "^([%w%s_%-%.]+)[:/]%s*(.+)$")
   if bUser then
     local uClean = string.upper(UTIL.sanitizeAscii(bUser, 16))
     if uClean ~= "" and uClean ~= "ME" and uClean ~= "RACE_CTRL" and uClean ~= "0000" and uClean ~= "00000" and uClean ~= "00001" and uClean ~= "000001" then
       return mkTag(uClean), bRest
     end
   end
-  return "@DISCORD", bWork
+  return "(DC)DISCORD", bWork
 end
 
 function UTIL.loadSimSms()
@@ -274,7 +276,7 @@ function UTIL.loadSimSms()
       if dcTag then rawMsg = cleanBody end
       if key ~= f then migrated = true end
       table.insert(STATE.inbox, { from = key, time = t, msg = rawMsg })
-      if string.sub(key, 1, 1) == "@" then
+      1. if string.sub(key, 1, 4) == "(DC)" then
         STATE.replyTokens[key] = 1
       end
     end
@@ -305,7 +307,7 @@ function UTIL.normalizeTarget(raw)
   local s = UTIL.sanitizeAscii(raw, 20)
   if string.sub(s, 1, 1) == "@" then
     local tag = string.gsub(string.sub(s, 2), "[^%w_%-]", "")
-    if #tag > 0 then return "@" .. string.sub(tag, 1, 14) end
+    if #tag > 0 then return "(DC)" .. string.sub(tag, 1, 12) end
     return nil
   end
   local d = string.gsub(s, "%D", "")
@@ -318,14 +320,14 @@ end
 
 function UTIL.normalizeSixDigits(raw)
   local t = UTIL.normalizeTarget(raw)
-  if t and string.sub(t, 1, 1) ~= "@" then return t end
+  if t and string.sub(t, 1, 1) ~= "@" and string.sub(t, 1, 4) ~= "(DC)" then return t end
   return nil
 end
 
 function UTIL.formatPhone(raw)
   local t = UTIL.normalizeTarget(raw)
   if t then
-    if string.sub(t, 1, 1) == "@" then return string.upper(t) end
+    if string.sub(t, 1, 1) == "@" or string.sub(t, 1, 4) == "(DC)" then return string.upper(t) end
     return "7074-" .. string.sub(t, 1, 1) .. "-" .. string.sub(t, 2, 6)
   end
   local clean = string.upper(UTIL.sanitizeAscii(raw, 20))
@@ -478,7 +480,8 @@ function UTIL.transmitSms(targetRaw, bodyRaw)
     UTIL.showErrorBanner("SYSTEM MSG: NO REPLY")
     return false
   end
-  if string.sub(fmtNum, 1, 1) == "@" and (STATE.replyTokens[fmtNum] or 0) <= 0 then
+  local isDcTag = (string.sub(fmtNum, 1, 4) == "(DC)" or string.sub(fmtNum, 1, 1) == "@")
+  if isDcTag and (STATE.replyTokens[fmtNum] or 0) <= 0 then
     UTIL.showErrorBanner("1 REPLY LIMIT // WAIT")
     return false
   end
@@ -487,12 +490,12 @@ function UTIL.transmitSms(targetRaw, bodyRaw)
     UTIL.showErrorBanner("EMPTY MESSAGE")
     return false
   end
-  local isAtTag = (string.sub(fmtNum, 1, 1) == "@")
-  local sendNum = isAtTag and UTIL.SAKURAI_NUM or wireTarget
-  local sendBody = (isAtTag and fmtNum ~= "@DISCORD") and (fmtNum .. " " .. txt) or txt
+  local sendNum = isDcTag and UTIL.SAKURAI_NUM or wireTarget
+  local dcUser = (string.sub(fmtNum, 1, 4) == "(DC)") and string.sub(fmtNum, 5) or string.sub(fmtNum, 2)
+  local sendBody = (isDcTag and dcUser ~= "" and dcUser ~= "DISCORD") and ("@" .. dcUser .. " " .. txt) or txt
   UTIL.sendUplinkCmd("!sms|" .. sendNum .. "|" .. sendBody)
   STATE.txCooldown = 1.65
-  if isAtTag then
+  if isDcTag then
     STATE.replyTokens[fmtNum] = 0
   end
   local tNow = string.format("%02d:%02d", math.floor(STATE.clock / 60) % 24, math.floor(STATE.clock) % 60)
