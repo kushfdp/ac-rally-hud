@@ -12295,12 +12295,9 @@ local function razrDrawScreen(lcdX, lcdY, lcdW, lcdH, pal)
   local _, scrClk = UTIL.zoneHit(lcdX, lcdY, lcdW, lcdH)
   if scrClk then STATE.razrElTimer = 3.5 end
 
-  local bands = 8
-  local bh = lcdH / bands
-  for b = 0, bands - 1 do
-    local t = b / (bands - 1)
-    local col = rgbm(0.04 * (1 - t) + 0.08 * t, 0.14 * (1 - t) + 0.36 * t, 0.34 * (1 - t) + 0.68 * t, 1.00)
-    ui.drawRectFilled(vec2(lcdX, lcdY + b * bh), vec2(lcdX + lcdW, lcdY + (b + 1) * bh + 0.5), col, 0)
+  ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), pal.lcdBg, 0)
+  if STATE.screen == "IDLE" or STATE.screen == "HOME" then
+    razrDrawWallpaper(lcdX, lcdY, lcdW, lcdH)
   end
 
   local pad = UTIL.sc(5)
@@ -12319,10 +12316,17 @@ local function razrDrawScreen(lcdX, lcdY, lcdW, lcdH, pal)
   ui.drawRectFilled(vec2(batX + batW, iy + UTIL.sc(3.5)), vec2(batX + batW + UTIL.sc(1.5), iy + UTIL.sc(7)), pal.lcdInk, 0)
   ui.drawRectFilled(vec2(batX + 1.5, iy + UTIL.sc(3)), vec2(batX + batW - 1.5, iy + UTIL.sc(7.5)), rgbm(0.24, 0.92, 0.42, 1.00), 0)
 
-  local softH = UTIL.sc(16)
-  local softY = lcdY + lcdH - softH
-  ui.drawRectFilled(vec2(lcdX, softY), vec2(lcdX + lcdW, lcdY + lcdH), rgbm(0.02, 0.06, 0.16, 0.88), 0)
-  ui.drawLine(vec2(lcdX, softY), vec2(lcdX + lcdW, softY), pal.accent, 1.0)
+  local sx, sy = lcdW / 176.0, lcdH / 220.0
+  local softH = 21 * sy
+  local softY = lcdY + 198 * sy
+  if RAZR_SPRITES.softkey_left and RAZR_SPRITES.softkey_center and RAZR_SPRITES.softkey_right then
+    local skL, skC, skR = RAZR_SPRITES.softkey_left, RAZR_SPRITES.softkey_center, RAZR_SPRITES.softkey_right
+    UTIL.drawBakedSprite(skL, lcdX, softY, (77 * sx) / skL.w, softH / skL.h, lcdX, lcdY, lcdX + lcdW, lcdY + lcdH)
+    UTIL.drawBakedSprite(skC, lcdX + 78 * sx, softY, (19 * sx) / skC.w, softH / skC.h, lcdX, lcdY, lcdX + lcdW, lcdY + lcdH)
+    UTIL.drawBakedSprite(skR, lcdX + 98 * sx, softY, (77 * sx) / skR.w, softH / skR.h, lcdX, lcdY, lcdX + lcdW, lcdY + lcdH)
+  else
+    ui.drawRectFilled(vec2(lcdX, softY), vec2(lcdX + lcdW, lcdY + lcdH), rgbm(0.02, 0.06, 0.16, 0.88), 0)
+  end
 
   local lLbl = (STATE.screen == "IDLE") and "Contacts" or "Select"
   if STATE.screen == "PHONE" then lLbl = (STATE.callState == "IDLE") and "Call" or "End"
@@ -12361,41 +12365,43 @@ local function razrDrawScreen(lcdX, lcdY, lcdW, lcdH, pal)
     local dM = UTIL.measure("11-Dec-26", 11)
     UTIL.drawTxt(vec2(ix + (iw - dM.x) * 0.5, iy + ih * 0.42 + tM.y + UTIL.sc(2)), "11-Dec-26", pal.lcdInkDim, 11)
   elseif STATE.screen == "HOME" then
-    local hdrY, hdrH = iy + UTIL.sc(11), UTIL.sc(15)
-    ui.drawRectFilled(vec2(lcdX, hdrY), vec2(lcdX + lcdW, hdrY + hdrH), rgbm(0.02, 0.08, 0.22, 0.78), 0)
+    local tbSpr = RAZR_SPRITES.chrome_top_bar or RAZR_SPRITES.header_banner
+    if tbSpr then UTIL.drawBakedSprite(tbSpr, lcdX, lcdY + 14 * sy, lcdW / tbSpr.w, (20 * sy) / tbSpr.h, lcdX, lcdY, lcdX + lcdW, lcdY + lcdH) end
     local activeApp = CFG.MENU_APPS[STATE.menuIdx] or CFG.MENU_APPS[1]
-    local hdrTxt = "Menu: " .. activeApp.label
+    local hdrTxt = activeApp.label
     local tM = UTIL.measure(hdrTxt, 11)
-    UTIL.drawTxt(vec2(ix + (iw - tM.x) * 0.5, hdrY + 1), hdrTxt, pal.lcdInk, 11)
+    UTIL.drawTxt(vec2(lcdX + (lcdW - tM.x) * 0.5, lcdY + 15 * sy), hdrTxt, pal.lcdInk, 11)
 
-    local gridY = iy + UTIL.sc(26)
-    local gridH = ih - UTIL.sc(26) - softH
-    local gap = UTIL.sc(4)
-    local cw = (iw - gap * 2) / 3
-    local ch = (gridH - gap * 2) / 3
+    local colsX = { 14, 66, 118 }
+    local rowsY = { 36, 88, 140 }
     local tiles = {
       { kind = "phone",    app = 1 },   { kind = "sms",      app = 2 },   { kind = "web",      app = nil },
       { kind = "settings", app = 3 },   { kind = "games",    app = 4 },   { kind = "camera",   app = nil },
-      { kind = "contacts", app = nil }, { kind = "calendar", app = nil }, { kind = "music",    app = nil }
+      { kind = "contacts", app = nil }, { kind = "calendar", app = nil }, { kind = "tools",    app = nil }
     }
     for idx, t in ipairs(tiles) do
-      local c = (idx - 1) % 3
-      local r = math.floor((idx - 1) / 3)
-      local tx = ix + c * (cw + gap)
-      local ty = gridY + r * (ch + gap)
-      local hov, clk = UTIL.zoneHit(tx, ty, cw, ch)
+      local c = ((idx - 1) % 3) + 1
+      local r = math.floor((idx - 1) / 3) + 1
+      local px, py = lcdX + colsX[c] * sx, lcdY + rowsY[r] * sy
+      local pw, ph = 44 * sx, 44 * sy
+      local hov, clk = UTIL.zoneHit(px, py, pw, ph)
       if hov and t.app then STATE.menuIdx = t.app end
       local sel = (t.app ~= nil and STATE.menuIdx == t.app)
-      if sel then
-        ui.drawRectFilled(vec2(tx, ty), vec2(tx + cw, ty + ch), rgbm(0.12, 0.56, 1.00, 0.34), UTIL.sc(4))
-        ui.drawRect(vec2(tx, ty), vec2(tx + cw, ty + ch), pal.accent, UTIL.sc(4), 1.3)
+      if sel and RAZR_SPRITES.grid_pill_active then
+        local gp = RAZR_SPRITES.grid_pill_active
+        UTIL.drawBakedSprite(gp, px, py, pw / gp.w, ph / gp.h, lcdX, lcdY, lcdX + lcdW, lcdY + lcdH)
       end
-      local baseR = math.min(cw, ch) * 0.27
-      UTIL.drawAppGlyph(t.kind, tx + cw * 0.5, ty + ch * 0.5, sel and (baseR * 1.32) or baseR, pal.lcdBg)
+      local ic = RAZR_SPRITES[t.kind]
+      if ic then
+        local iw2, ih2 = 38 * sx, 38 * sy
+        UTIL.drawBakedSprite(ic, px + (pw - iw2) * 0.5, py + (ph - ih2) * 0.5, iw2 / ic.w, ih2 / ic.h, lcdX, lcdY, lcdX + lcdW, lcdY + lcdH)
+      end
       if clk then
         if t.app then SKELETON.dispatch("SOFTKEY_L") else UTIL.playChirp() end
       end
     end
+    UTIL.drawTftGlass(lcdX, lcdY, lcdW, lcdH, 176, 220)
+    return
   else
     local hdrY, hdrH = iy + UTIL.sc(11), UTIL.sc(15)
     ui.drawRectFilled(vec2(lcdX, hdrY), vec2(lcdX + lcdW, hdrY + hdrH), rgbm(0.02, 0.08, 0.22, 0.78), 0)
@@ -12411,15 +12417,20 @@ local function razrDrawScreen(lcdX, lcdY, lcdW, lcdH, pal)
 
     if STATE.screen == "PHONE" or STATE.screen == "OPTIONS" then
       local skinNames = { legacy_stock = "DW-2001", nokia_3320 = "3320", se_k800i = "K800i", moto_razr_v3 = "RAZR V3" }
+      local wallNames = { "Moto (Anim)", "Pacific", "Luminescence" }
       local rows = (STATE.screen == "PHONE") and { "PADDOCK RADIO", "DBWORKS [HOST]", "MARCO_RALLY" }
-        or { "Theme: " .. (skinNames[STORE.skinId] or "RAZR V3"), "Alert: " .. CFG.ALERT_MODES[STORE.alertIdx], "Keypad: " .. CFG.KEYPAD_MODES[STORE.keypadMode or 1], "Reset Scale 1.0x", "Test Ringtone" }
-      local rowH = UTIL.sc(18)
-      local thumbH = math.max(UTIL.sc(10), listH / #rows)
+        or { "Theme: " .. (skinNames[STORE.skinId] or "RAZR V3"), "Alert: " .. CFG.ALERT_MODES[STORE.alertIdx], "Keypad: " .. CFG.KEYPAD_MODES[STORE.keypadMode or 1], "Reset Scale 1.0x", "Test Ringtone", "Wall: " .. (wallNames[STATE.razrWallIdx or 1] or "Moto (Anim)") }
+      local rowH = 20 * sy
+      local vis = math.min(#rows, 5)
+      local startI = (STATE.subIdx > vis) and (STATE.subIdx - vis + 1) or 1
+      local thumbH = math.max(UTIL.sc(10), listH * (vis / #rows))
       local thumbY = listY + ((STATE.subIdx - 1) / math.max(1, #rows - 1)) * (listH - thumbH)
       ui.drawRectFilled(vec2(sbX, thumbY), vec2(sbX + UTIL.sc(3), thumbY + thumbH), pal.accent, 1)
 
-      for i, lbl in ipairs(rows) do
-        local ry = listY + (i - 1) * rowH
+      for k = 0, vis - 1 do
+        local i = startI + k
+        local lbl = rows[i]
+        local ry = listY + k * rowH
         local hov, clk = UTIL.zoneHit(ix, ry, iw - UTIL.sc(6), rowH - 1)
         if hov then
           STATE.subIdx = i
@@ -12427,9 +12438,14 @@ local function razrDrawScreen(lcdX, lcdY, lcdW, lcdH, pal)
         end
         local sel = (STATE.subIdx == i)
         if sel then
-          ui.drawRectFilled(vec2(ix, ry), vec2(iw + ix - UTIL.sc(6), ry + rowH - 2), pal.accent, UTIL.sc(4))
+          local lp = RAZR_SPRITES.list_pill_active
+          if lp then
+            UTIL.drawBakedSprite(lp, ix, ry, (iw - UTIL.sc(6)) / lp.w, (rowH - 1) / lp.h, lcdX, lcdY, lcdX + lcdW, lcdY + lcdH)
+          else
+            ui.drawRectFilled(vec2(ix, ry), vec2(iw + ix - UTIL.sc(6), ry + rowH - 2), pal.accent, UTIL.sc(4))
+          end
         end
-        UTIL.drawTxt(vec2(ix + UTIL.sc(4), ry + 1.5), UTIL.fitText(lbl, iw - UTIL.sc(12), 10), sel and rgbm(0.02, 0.06, 0.14, 1) or pal.lcdInk, 10)
+        UTIL.drawTxt(vec2(ix + UTIL.sc(4), ry + 1.5), UTIL.fitText(lbl, iw - UTIL.sc(12), 10), pal.lcdInk, 10)
         if clk then SKELETON.dispatch("SOFTKEY_L") end
       end
     elseif STATE.screen == "SMS" then
@@ -12476,10 +12492,11 @@ local function razrDrawScreen(lcdX, lcdY, lcdW, lcdH, pal)
       end
     elseif STATE.screen == "GAMES" then
       ui.drawRectFilled(vec2(ix, listY), vec2(iw + ix - UTIL.sc(6), listY + UTIL.sc(24)), pal.accent, UTIL.sc(4))
-      UTIL.drawTxt(vec2(ix + 4, listY + 2), "SNAKE.JAR // J2ME", rgbm(0.02, 0.06, 0.14, 1), 10)
-      UTIL.drawTxt(vec2(ix + 4, listY + UTIL.sc(13)), "READY TO LAUNCH", rgbm(0.02, 0.06, 0.14, 1), 9)
+      UTIL.drawTxt(vec2(ix + 4, listY + 2), "ASPHALT2.JAR // J2ME", rgbm(0.02, 0.06, 0.14, 1), 10)
+      UTIL.drawTxt(vec2(ix + 4, listY + UTIL.sc(13)), "COMING SOON", rgbm(0.02, 0.06, 0.14, 1), 9)
     end
   end
+  UTIL.drawTftGlass(lcdX, lcdY, lcdW, lcdH, 176, 220)
 end
 
 local function razrDrawKeypad(x0, y0, w, keyY, keyH, pal, navOnly)
