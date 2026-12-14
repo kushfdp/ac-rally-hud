@@ -152,6 +152,29 @@ function UTIL.clampScale(s)
   return math.max(CFG.MIN_SCALE, math.min(CFG.MAX_SCALE, s))
 end
 
+-- === [OPT-PASS] IN-GAME SIM CLOCK SYNC ======================================
+function UTIL.getSimTimeStrings()
+  local sim = ac.getSim and ac.getSim() or nil
+  local totalSec = (sim and sim.time and sim.time > 0) and math.floor(sim.time * 0.001) or math.floor(STATE.clock or 0)
+  local totalMin = math.floor(totalSec / 60)
+  local c = UTIL._timeCache
+  if c and c.min == totalMin then return c end
+  local h24 = math.floor(totalMin / 60) % 24
+  local m   = totalMin % 60
+  local h12 = h24 % 12
+  if h12 == 0 then h12 = 12 end
+  local ampm = (h24 >= 12) and "pm" or "am"
+  c = {
+    min   = totalMin,
+    hhmm  = string.format("%02d:%02d", h24, m),
+    ampm  = string.format("%d:%02d %s", h12, m, ampm),
+    dLong = "11-Dec-2026",
+    dShrt = "11-Dec-26"
+  }
+  UTIL._timeCache = c
+  return c
+end
+
 local _frameMousePos, _frameMouseClk = vec2(), false
 function UTIL.zoneHit(x, y, w, h)
   local mp = _frameMousePos
@@ -5224,7 +5247,7 @@ function LCDSL45.composeIdle()
   -- Zone C: SIM Phone Number & 7x11 Digital Clock (y = 13..35)
   local simStr = UTIL.formatPhone(STATE.myNum)
   LCDSL45.drawText(simStr, math.max(2, math.floor((101 - #simStr * 6) * 0.5)), 13, 1)
-  LCDSL45.drawClock7x11("20:30", 31, 23, 1)
+  LCDSL45.drawClock7x11(UTIL.getSimTimeStrings().hhmm, 31, 23, 1)
 
   -- Zone D: Looping Terra/Wait_1..7 Hourglass Animation (y = 37..67)
   if #LCDSL45.WAIT_FRAMES > 0 then
@@ -5453,7 +5476,7 @@ local function oemDrawScreen(lcdX, lcdY, lcdW, lcdH, pal)
     LCDSL45.drawText("PLEASE WAIT", 18, 53, 1)
   elseif (STATE.oemIdleTimer or 0) > 16.0 then
     LCDSL45.clear(0)
-    LCDSL45.drawClock7x11("14:47", 31, 28, 1)
+    LCDSL45.drawClock7x11(UTIL.getSimTimeStrings().hhmm, 31, 28, 1)
     LCDSL45.drawText("DW-2001 STANDBY", 6, 65, 1)
   elseif STATE.screen == "IDLE" then
     LCDSL45.composeIdle()
@@ -5739,7 +5762,7 @@ function LCD3320.composeStandby(deepSleep)
   LCD3320.blitRle(LCD3320.ICONS.bat, 67, 30, 1)
   local simStr = UTIL.formatPhone(STATE.myNum)
   if deepSleep then
-    LCD3320.drawText("20:30", 32, 14, 1)
+    LCD3320.drawText(UTIL.getSimTimeStrings().hhmm, 32, 14, 1)
     LCD3320.drawText(simStr, math.max(12, math.floor((84 - #simStr * 4) * 0.5)), 23, 1)
     LCD3320.drawText("UNLOCK", 1, 41, 1)
   else
@@ -8481,13 +8504,14 @@ SKINS.se_k800i = {
 
       -- Text fields 11 & 12: Right-aligned to x2 = 236 at y = 210..234 and y = 238..262
       local rightX2 = lcdX + 236 * sx
-      local tStr = "9:16 pm"
+      local simClk = UTIL.getSimTimeStrings()
+      local tStr = simClk.ampm
       if ui.Font.Main then ui.pushFont(ui.Font.Main) end
       local tM = ui.measureText(tStr)
       if ui.Font.Main then ui.popFont() end
       drawOutlinedTxt(vec2(rightX2 - tM.x, lcdY + 210 * sy), tStr, pal.lcdInk, 15, true)
 
-      local dStr = "11-Dec-2026"
+      local dStr = simClk.dLong
       local dM = UTIL.measure(dStr, 11)
       drawOutlinedTxt(vec2(rightX2 - dM.x, lcdY + 238 * sy), dStr, pal.lcdInk, 11, false)
 
@@ -8523,8 +8547,9 @@ SKINS.se_k800i = {
         ui.drawRectFilled(vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH), rgbm(0.01, 0.02, 0.04, 0.80), 0)
         local slpY = lcdY + lcdH * 0.44
         ui.drawRectFilled(vec2(lcdX + 4, slpY), vec2(lcdX + lcdW - 4, slpY + UTIL.sc(18)), rgbm(0.75, 0.82, 0.88, 0.16), 2)
-        local slpM = UTIL.measure("9:16 pm  [KEY TO WAKE]", 10)
-        UTIL.drawTxt(vec2(lcdX + (lcdW - slpM.x) * 0.5, slpY + UTIL.sc(3)), "9:16 pm  [KEY TO WAKE]", rgbm(0.85, 0.92, 0.98, 0.52), 10)
+        local slpTxt = simClk.ampm .. "  [KEY TO WAKE]"
+        local slpM = UTIL.measure(slpTxt, 10)
+        UTIL.drawTxt(vec2(lcdX + (lcdW - slpM.x) * 0.5, slpY + UTIL.sc(3)), slpTxt, rgbm(0.85, 0.92, 0.98, 0.52), 10)
       end
       UTIL.drawK800TftGlass(lcdX, lcdY, lcdW, lcdH)
       return
@@ -8555,7 +8580,7 @@ SKINS.se_k800i = {
     ui.drawRectFilled(vec2(batX + batW, batY + 3 * sy), vec2(batX + batW + 3 * sx, batY + 9 * sy), pal.lcdInk, 0)
     ui.drawRectFilled(vec2(batX + 2 * sx, batY + 2 * sy), vec2(batX + batW - 2 * sx, batY + batH - 2 * sy), rgbm(0.24, 0.90, 0.38, 1.00), 0)
 
-    local miniClk = "9:16 pm"
+    local miniClk = UTIL.getSimTimeStrings().ampm
     local mcM = UTIL.measure(miniClk, 10)
     UTIL.drawTxt(vec2(lcdX + 200 * sx - mcM.x, lcdY + (statusH - mcM.y) * 0.5), miniClk, pal.lcdInkDim, 10)
 
@@ -13456,9 +13481,11 @@ local function razrDrawScreen(lcdX, lcdY, lcdW, lcdH, pal)
     local simStr = UTIL.formatPhone(STATE.myNum)
     local cM = UTIL.measure(simStr, 11)
     UTIL.drawTxt(vec2(ix + (iw - cM.x) * 0.5, iy + UTIL.sc(16)), simStr, pal.lcdInk, 11)
-    local tM = UTIL.measure("9:16 pm", 15)
-    UTIL.drawTxt(vec2(ix + (iw - tM.x) * 0.5, iy + ih * 0.42), "9:16 pm", pal.lcdInk, 15)
-    local dM = UTIL.measure("11-Dec-26", 11)
+    local simClk = UTIL.getSimTimeStrings()
+    local tM = UTIL.measure(simClk.ampm, 15)
+    UTIL.drawTxt(vec2(ix + (iw - tM.x) * 0.5, iy + ih * 0.42), simClk.ampm, pal.lcdInk, 15)
+    local dM = UTIL.measure(simClk.dShrt, 11)
+    UTIL.drawTxt(vec2(ix + (iw - dM.x) * 0.5, iy + ih * 0.42 + tM.y + UTIL.sc(2)), simClk.dShrt, pal.lcdInkDim, 11)
     UTIL.drawTxt(vec2(ix + (iw - dM.x) * 0.5, iy + ih * 0.42 + tM.y + UTIL.sc(2)), "11-Dec-26", pal.lcdInkDim, 11)
   elseif STATE.screen == "HOME" then
     local tbSpr = RAZR_SPRITES.chrome_top_bar or RAZR_SPRITES.header_banner
