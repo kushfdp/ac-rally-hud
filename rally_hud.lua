@@ -208,7 +208,7 @@ function pfpState.setStamp(st)
 end
 
 function pfpState.queueCmd(pkt, priority)
-  if not pkt or pkt == "" or #pkt > 198 then return end
+  if not pkt or pkt == "" or #pkt > 190 then return end
   pfpState.masterQueue = pfpState.masterQueue or {}
   for _, existing in ipairs(pfpState.masterQueue) do
     if existing == pkt then return end
@@ -239,7 +239,7 @@ function pfpState.queueMobileTx(rawCmd)
   if type(rawCmd) ~= "string" then return end
   local trimmed = string.gsub(rawCmd, "^%s*(.-)%s*$", "%1")
   local low = string.lower(trimmed)
-  if low == "!mynum" or (string.sub(low, 1, 5) == "!sms|" and #trimmed <= 198) then
+  if low == "!mynum" or (string.sub(low, 1, 5) == "!sms|" and #trimmed <= 190) then
     pfpState.queueCmd(trimmed, false)
   end
 end
@@ -915,8 +915,11 @@ local function sendRunTelemetry(car, src)
     return
   end
 
-  telRec.lastTelStatus = string.format("%dB (%s)", #payload, (#payload <= 198) and "SENT" or "TOO LONG")
-  if #payload <= 198 then
+  if #payload > 186 then
+    payload = string.gsub(payload, "(|[^|]+)$", "|0,0,0,0,0,0,0,0,0")
+  end
+  telRec.lastTelStatus = string.format("%dB (%s)", #payload, (#payload <= 186) and "SENT" or "TOO LONG")
+  if #payload <= 186 then
     pfpState.queueCmd(payload, true)
   end
   end)
@@ -954,12 +957,13 @@ local function loadSavedFinishSp()
 end
 
 local function saveLearnedFinishSp(sp)
-  if not sp or sp <= 0.05 or sp > 1.0 then return end
-  learnedFinishSp = sp
+  if sp == nil or sp < 0 or sp > 1.0 then return end
+  local effSp = (sp <= 0.05) and 1.0 or sp
+  learnedFinishSp = effSp
   telRec.finishCalibrated = true
   local tk = getTrackKeySafe()
   local cleaned = string.gsub(uiStore.finishSpMap or "", tk .. "=[^;]*;?", "")
-  uiStore.finishSpMap = cleaned .. tk .. "=" .. string.format("%.4f", sp) .. ";"
+  uiStore.finishSpMap = cleaned .. tk .. "=" .. string.format("%.4f", effSp) .. ";"
 end
 
 function telRec.drawCalibrationStrip(x0, y0, w, h, t)
@@ -1388,7 +1392,7 @@ local function updateHud(dt)
     profCooldown = profCooldown - dt
   elseif pfpState.masterQueue and #pfpState.masterQueue > 0 then
     local nextPkt = table.remove(pfpState.masterQueue, 1)
-    if nextPkt and #nextPkt <= 198 then
+    if nextPkt and #nextPkt <= 190 then
       profCooldown = 1.65
       ac.sendChatMessage(nextPkt)
     end
@@ -1442,7 +1446,7 @@ local function updateHud(dt)
     telRec.triggerFinishSend = false
     if telRec.active and not telRec.sentForRun and telRec.runElapsed >= 5.0 then
       lastRunTimeMs = math.floor(telRec.runElapsed * 1000)
-      if sp > 0.05 then saveLearnedFinishSp(sp) end
+      saveLearnedFinishSp(sp)
       sendRunTelemetry(car)
       clearTelemetryData(false)
       telRec.sentForRun = true
