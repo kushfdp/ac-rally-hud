@@ -155,7 +155,8 @@ end
 -- === [OPT-PASS] IN-GAME SIM CLOCK SYNC ======================================
 function UTIL.getSimTimeStrings()
   local sim = ac.getSim and ac.getSim() or nil
-  local totalSec = (sim and sim.time and sim.time > 0) and math.floor(sim.time * 0.001) or math.floor(STATE.clock or 0)
+  local tod = sim and (sim.timeOfDay or (sim.time and sim.time * 0.001)) or (STATE.clock or 0)
+  local totalSec = math.floor(tod)
   local totalMin = math.floor(totalSec / 60)
   local c = UTIL._timeCache
   if c and c.min == totalMin then return c end
