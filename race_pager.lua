@@ -811,11 +811,6 @@ function UTIL.bakeSprite(spr)
   return spr
 end
 
-  spr.spans = spans
-  spr.rle = nil
-  return spr
-end
-
 local _spP1, _spP2 = vec2(), vec2()
 function UTIL.drawBakedSprite(spr, x0, y0, sx, sy, cx1, cy1, cx2, cy2)
   if not spr then return end
