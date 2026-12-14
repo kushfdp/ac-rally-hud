@@ -102,6 +102,9 @@ local STATE = {
   addContactName  = "",
   editQuickIdx    = nil,
   editQuickText   = "",
+  t9Key           = "",
+  t9Idx           = 1,
+  t9Timer         = 0,
   callState       = "IDLE",
   callTarget      = "PADDOCK RADIO",
   replyTimer      = 0,
@@ -548,26 +551,58 @@ function UTIL.getPhoneDirectory()
   return list
 end
 
+UTIL.T9_MAP = {
+  ["1"] = ".,-/1", ["2"] = "ABC2", ["3"] = "DEF3",
+  ["4"] = "GHI4",  ["5"] = "JKL5", ["6"] = "MNO6",
+  ["7"] = "PQRS7", ["8"] = "TUV8", ["9"] = "WXYZ9",
+  ["0"] = " 0",    ["*"] = "*+@:?"
+}
+
 function UTIL.handleKeypadChar(ch)
-  if STATE.screen ~= "SMS" then return false end
-  if STATE.smsMode == "DIAL" then
-    if ch == "C" then
-      STATE.dialDigits = string.sub(STATE.dialDigits or "", 1, math.max(0, #(STATE.dialDigits or "") - 1))
-      return true
-    elseif string.match(ch, "^[0-9]$") and #(STATE.dialDigits or "") < 10 then
-      STATE.dialDigits = (STATE.dialDigits or "") .. ch
-      return true
+  STATE.txtCtx = nil
+  if STATE.screen == "SMS" and STATE.smsMode == "DIAL" then
+    STATE.txtCtx, STATE.txtVal, STATE.txtMax, STATE.txtNum = "DIAL", STATE.dialDigits or "", 10, true
+  elseif STATE.screen == "SMS" and STATE.smsMode == "COMPOSE" then
+    STATE.txtCtx, STATE.txtVal, STATE.txtMax, STATE.txtNum = "COMPOSE", STATE.composeText or "", 160, false
+  elseif STATE.screen == "PHONE" and STATE.phoneMode == "ADD" then
+    if (STATE.addContactStep or 1) == 1 then
+      STATE.txtCtx, STATE.txtVal, STATE.txtMax, STATE.txtNum = "ADD_NUM", STATE.addContactNum or "", 10, true
+    else
+      STATE.txtCtx, STATE.txtVal, STATE.txtMax, STATE.txtNum = "ADD_NAME", STATE.addContactName or "", 14, false
     end
-  elseif STATE.smsMode == "COMPOSE" then
-    if ch == "C" then
-      STATE.composeText = string.sub(STATE.composeText or "", 1, math.max(0, #(STATE.composeText or "") - 1))
-      return true
-    elseif #ch == 1 and #(STATE.composeText or "") < 160 then
-      STATE.composeText = (STATE.composeText or "") .. ch
-      return true
-    end
+  elseif STATE.screen == "OPTIONS" and STATE.editQuickIdx then
+    STATE.txtCtx, STATE.txtVal, STATE.txtMax, STATE.txtNum = "EDIT_QUICK", STATE.editQuickText or "", 140, false
   end
-  return false
+  if not STATE.txtCtx then return false end
+
+  if ch == "C" or ch == "#" then
+    STATE.t9Key, STATE.t9Timer = "", 0
+    STATE.txtVal = string.sub(STATE.txtVal, 1, math.max(0, #STATE.txtVal - 1))
+  elseif STATE.txtNum then
+    if not string.match(ch, "^[0-9]$") or #STATE.txtVal >= STATE.txtMax then return false end
+    STATE.txtVal = STATE.txtVal .. ch
+  elseif UTIL.T9_MAP[ch] then
+    if STATE.t9Key == ch and (STATE.t9Timer or 0) > 0 and #STATE.txtVal > 0 then
+      STATE.t9Idx = ((STATE.t9Idx or 1) % #UTIL.T9_MAP[ch]) + 1
+      STATE.t9Timer = 0.85
+      STATE.txtVal = string.sub(STATE.txtVal, 1, #STATE.txtVal - 1) .. string.sub(UTIL.T9_MAP[ch], STATE.t9Idx, STATE.t9Idx)
+    elseif #STATE.txtVal < STATE.txtMax then
+      STATE.t9Key, STATE.t9Idx, STATE.t9Timer = ch, 1, 0.85
+      STATE.txtVal = STATE.txtVal .. string.sub(UTIL.T9_MAP[ch], 1, 1)
+    end
+  elseif #ch == 1 and #STATE.txtVal < STATE.txtMax then
+    STATE.t9Key, STATE.t9Timer = "", 0
+    STATE.txtVal = STATE.txtVal .. string.upper(ch)
+  else
+    return false
+  end
+
+  if STATE.txtCtx == "DIAL" then STATE.dialDigits = STATE.txtVal
+  elseif STATE.txtCtx == "COMPOSE" then STATE.composeText = STATE.txtVal
+  elseif STATE.txtCtx == "ADD_NUM" then STATE.addContactNum = STATE.txtVal
+  elseif STATE.txtCtx == "ADD_NAME" then STATE.addContactName = STATE.txtVal
+  elseif STATE.txtCtx == "EDIT_QUICK" then STATE.editQuickText = STATE.txtVal end
+  return true
 end
 
 function UTIL.drawSmsComposeModal(x, y, w, h, pal)
@@ -583,14 +618,21 @@ function UTIL.drawSmsComposeModal(x, y, w, h, pal)
   ui.drawRect(vec2(x + 3, boxY), vec2(x + w - 3, boxY + boxH), pal.lcdInkDim, 2, 1.0)
 
   if isDial then
+    ui.setCursor(vec2(x + 3, boxY))
+    ui.pushItemWidth(w - 6)
+    if not ui.isAnyItemActive() then ui.setKeyboardFocusHere() end
+    local upD, chD = ui.inputText("##raceMobileDialTxt", STATE.dialDigits or "", ui.InputTextFlags.CharsDecimal)
+    ui.popItemWidth()
+    if chD then
+      STATE.dialDigits = string.sub(string.gsub(upD or "", "%D", ""), 1, 10)
+    end
     local raw = STATE.dialDigits or ""
-    local disp = (#raw > 0) and raw or "TYPE 6 OR 10 DIGITS"
-    UTIL.drawTxt(vec2(x + 6, boxY + UTIL.sc(4)), UTIL.fitText(disp, w - 14, 11), (#raw > 0) and pal.lcdInk or pal.lcdInkDim, 11)
     local fmtPreview = UTIL.normalizeSixDigits(raw) and ("= " .. UTIL.formatPhone(raw)) or string.format("[%d/10 DIGITS]", #raw)
     UTIL.drawTxt(vec2(x + 4, boxY + boxH + UTIL.sc(3)), fmtPreview, pal.lcdInkDim, 9)
   else
     ui.setCursor(vec2(x + 3, boxY))
     ui.pushItemWidth(w - 6)
+    if not ui.isAnyItemActive() then ui.setKeyboardFocusHere() end
     local updated, changed = ui.inputText("##raceMobileSmsTxt", STATE.composeText or "", ui.InputTextFlags.None)
     ui.popItemWidth()
     if changed then
@@ -4802,6 +4844,39 @@ function SKELETON.render(skin)
   else
     SKELETON.drawScreen(lx, ly, lw, lh, pal)
   end
+
+  if STATE.expanded and (STORE.skinId == "nokia_3320" or STORE.skinId == "legacy_stock") then
+    STATE.txtCtx = nil
+    if STATE.screen == "SMS" and STATE.smsMode == "DIAL" then
+      STATE.txtCtx, STATE.txtVal, STATE.txtMax, STATE.txtNum = "DIAL", STATE.dialDigits or "", 10, true
+    elseif STATE.screen == "SMS" and STATE.smsMode == "COMPOSE" then
+      STATE.txtCtx, STATE.txtVal, STATE.txtMax, STATE.txtNum = "COMPOSE", STATE.composeText or "", 160, false
+    elseif STATE.screen == "PHONE" and STATE.phoneMode == "ADD" then
+      if (STATE.addContactStep or 1) == 1 then
+        STATE.txtCtx, STATE.txtVal, STATE.txtMax, STATE.txtNum = "ADD_NUM", STATE.addContactNum or "", 10, true
+      else
+        STATE.txtCtx, STATE.txtVal, STATE.txtMax, STATE.txtNum = "ADD_NAME", STATE.addContactName or "", 14, false
+      end
+    elseif STATE.screen == "OPTIONS" and STATE.editQuickIdx then
+      STATE.txtCtx, STATE.txtVal, STATE.txtMax, STATE.txtNum = "EDIT_QUICK", STATE.editQuickText or "", 140, false
+    end
+    if STATE.txtCtx then
+      ui.setCursor(vec2(lx + 2, ly + 2))
+      ui.pushItemWidth(1)
+      if not ui.isAnyItemActive() then ui.setKeyboardFocusHere() end
+      local up, ch = ui.inputText("##racePixelKbd_" .. STATE.txtCtx, STATE.txtVal, STATE.txtNum and ui.InputTextFlags.CharsDecimal or ui.InputTextFlags.None)
+      ui.popItemWidth()
+      if ch then
+        STATE.txtVal = STATE.txtNum and string.sub(string.gsub(up or "", "%D", ""), 1, STATE.txtMax) or UTIL.sanitizeAscii(up, STATE.txtMax)
+        if STATE.txtCtx == "DIAL" then STATE.dialDigits = STATE.txtVal
+        elseif STATE.txtCtx == "COMPOSE" then STATE.composeText = STATE.txtVal
+        elseif STATE.txtCtx == "ADD_NUM" then STATE.addContactNum = STATE.txtVal
+        elseif STATE.txtCtx == "ADD_NAME" then STATE.addContactName = STATE.txtVal
+        elseif STATE.txtCtx == "EDIT_QUICK" then STATE.editQuickText = STATE.txtVal end
+      end
+    end
+  end
+
 
   if STATE.expanded and kMode ~= 3 then
     local ky = y0 + UTIL.sc(m.keypadY)
@@ -13710,6 +13785,10 @@ function API.update(dt)
   if STATE.flashTimer > 0 then STATE.flashTimer = math.max(0, STATE.flashTimer - d) end
   if (STATE.ackTimer or 0) > 0 then STATE.ackTimer = math.max(0, STATE.ackTimer - d) end
   if (STATE.txCooldown or 0) > 0 then STATE.txCooldown = math.max(0, STATE.txCooldown - d) end
+  if (STATE.t9Timer or 0) > 0 then
+    STATE.t9Timer = math.max(0, STATE.t9Timer - d)
+    if STATE.t9Timer == 0 then STATE.t9Key = "" end
+  end
   if STORE.skinId == "nokia_3320" and (STATE.bootTimer or 0) <= 0 then
     STATE.nokiaIdleTimer = (STATE.nokiaIdleTimer or 0) + d
   elseif STORE.skinId == "legacy_stock" and (STATE.bootTimer or 0) <= 0 then
