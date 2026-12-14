@@ -1456,7 +1456,7 @@ local function updateHud(dt)
 
   local lapJustStarted = (lapMs > 0) and (prevLapMs == 0 or lapMs < prevLapMs)
   prevLapMs = lapMs
-  local backedUpAtStart = telRec.active and math.abs(delta) < 0.02 and (delta < -startTolerance or (car.gear == -1 and (car.speedKmh or 0) > 2.5))
+  local backedUpAtStart = telRec.active and (telRec.runElapsed or 0) < 15.0 and math.abs(delta) < 0.02 and (delta < -startTolerance or (car.gear == -1 and (car.speedKmh or 0) > 2.5))
 
   if inPits or backedUpAtStart then
     if telRec.active or telRec.runElapsed > 0 or telRec.distMeters > 0 or telRec.finishedRun then
@@ -1484,7 +1484,7 @@ local function updateHud(dt)
             telRec.runElapsed = (telRec.lastLapMs or 0) / 1000.0
           end
           lastRunTimeMs = math.floor(telRec.runElapsed * 1000)
-          if sp > 0.05 then saveLearnedFinishSp(sp) end
+          saveLearnedFinishSp(sp)
           sendRunTelemetry(car)
           clearTelemetryData(false)
           telRec.sentForRun = true
