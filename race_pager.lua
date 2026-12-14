@@ -620,7 +620,10 @@ function UTIL.drawSmsComposeModal(x, y, w, h, pal)
   if isDial then
     ui.setCursor(vec2(x + 3, boxY))
     ui.pushItemWidth(w - 6)
-    if not ui.isAnyItemActive() then ui.setKeyboardFocusHere() end
+    if STATE.kbdFocusedCtx ~= "DIAL" then
+      ui.setKeyboardFocusHere()
+      STATE.kbdFocusedCtx = "DIAL"
+    end
     local upD, chD = ui.inputText("##raceMobileDialTxt", STATE.dialDigits or "", ui.InputTextFlags.CharsDecimal)
     ui.popItemWidth()
     if chD then
@@ -632,7 +635,10 @@ function UTIL.drawSmsComposeModal(x, y, w, h, pal)
   else
     ui.setCursor(vec2(x + 3, boxY))
     ui.pushItemWidth(w - 6)
-    if not ui.isAnyItemActive() then ui.setKeyboardFocusHere() end
+    if STATE.kbdFocusedCtx ~= "COMPOSE" then
+      ui.setKeyboardFocusHere()
+      STATE.kbdFocusedCtx = "COMPOSE"
+    end
     local updated, changed = ui.inputText("##raceMobileSmsTxt", STATE.composeText or "", ui.InputTextFlags.None)
     ui.popItemWidth()
     if changed then
@@ -4845,8 +4851,8 @@ function SKELETON.render(skin)
     SKELETON.drawScreen(lx, ly, lw, lh, pal)
   end
 
-  if STATE.expanded and (STORE.skinId == "nokia_3320" or STORE.skinId == "legacy_stock") then
-    STATE.txtCtx = nil
+  STATE.txtCtx = nil
+  if STATE.expanded then
     if STATE.screen == "SMS" and STATE.smsMode == "DIAL" then
       STATE.txtCtx, STATE.txtVal, STATE.txtMax, STATE.txtNum = "DIAL", STATE.dialDigits or "", 10, true
     elseif STATE.screen == "SMS" and STATE.smsMode == "COMPOSE" then
@@ -4860,20 +4866,25 @@ function SKELETON.render(skin)
     elseif STATE.screen == "OPTIONS" and STATE.editQuickIdx then
       STATE.txtCtx, STATE.txtVal, STATE.txtMax, STATE.txtNum = "EDIT_QUICK", STATE.editQuickText or "", 140, false
     end
-    if STATE.txtCtx then
-      ui.setCursor(vec2(lx + 2, ly + 2))
-      ui.pushItemWidth(1)
-      if not ui.isAnyItemActive() then ui.setKeyboardFocusHere() end
-      local up, ch = ui.inputText("##racePixelKbd_" .. STATE.txtCtx, STATE.txtVal, STATE.txtNum and ui.InputTextFlags.CharsDecimal or ui.InputTextFlags.None)
-      ui.popItemWidth()
-      if ch then
-        STATE.txtVal = STATE.txtNum and string.sub(string.gsub(up or "", "%D", ""), 1, STATE.txtMax) or UTIL.sanitizeAscii(up, STATE.txtMax)
-        if STATE.txtCtx == "DIAL" then STATE.dialDigits = STATE.txtVal
-        elseif STATE.txtCtx == "COMPOSE" then STATE.composeText = STATE.txtVal
-        elseif STATE.txtCtx == "ADD_NUM" then STATE.addContactNum = STATE.txtVal
-        elseif STATE.txtCtx == "ADD_NAME" then STATE.addContactName = STATE.txtVal
-        elseif STATE.txtCtx == "EDIT_QUICK" then STATE.editQuickText = STATE.txtVal end
-      end
+  end
+  if not STATE.txtCtx then STATE.kbdFocusedCtx = nil end
+
+  if STATE.txtCtx and (STORE.skinId == "nokia_3320" or STORE.skinId == "legacy_stock") then
+    ui.setCursor(vec2(lx + 2, ly + 2))
+    ui.pushItemWidth(1)
+    if STATE.kbdFocusedCtx ~= STATE.txtCtx then
+      ui.setKeyboardFocusHere()
+      STATE.kbdFocusedCtx = STATE.txtCtx
+    end
+    local up, ch = ui.inputText("##racePixelKbd_" .. STATE.txtCtx, STATE.txtVal, STATE.txtNum and ui.InputTextFlags.CharsDecimal or ui.InputTextFlags.None)
+    ui.popItemWidth()
+    if ch then
+      STATE.txtVal = STATE.txtNum and string.sub(string.gsub(up or "", "%D", ""), 1, STATE.txtMax) or UTIL.sanitizeAscii(up, STATE.txtMax)
+      if STATE.txtCtx == "DIAL" then STATE.dialDigits = STATE.txtVal
+      elseif STATE.txtCtx == "COMPOSE" then STATE.composeText = STATE.txtVal
+      elseif STATE.txtCtx == "ADD_NUM" then STATE.addContactNum = STATE.txtVal
+      elseif STATE.txtCtx == "ADD_NAME" then STATE.addContactName = STATE.txtVal
+      elseif STATE.txtCtx == "EDIT_QUICK" then STATE.editQuickText = STATE.txtVal end
     end
   end
 
