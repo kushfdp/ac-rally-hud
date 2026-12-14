@@ -154,19 +154,29 @@ end
 
 -- === [OPT-PASS] IN-GAME SIM CLOCK SYNC ======================================
 function UTIL.getSimTimeStrings()
-  local sim = ac.getSim and ac.getSim() or nil
-  local tod = sim and (sim.timeOfDay or (sim.time and sim.time * 0.001)) or (STATE.clock or 0)
-  local totalSec = math.floor(tod)
-  local totalMin = math.floor(totalSec / 60)
+  local h24, m
+  local ok, sim = pcall(ac.getSim)
+  if ok and sim then
+    local okH, th = pcall(function() return sim.timeHours end)
+    local okM, tm = pcall(function() return sim.timeMinutes end)
+    if okH and okM and type(th) == "number" and type(tm) == "number" then
+      h24 = math.floor(th) % 24
+      m   = math.floor(tm) % 60
+    end
+  end
+  if not h24 then
+    local totalMin = math.floor((STATE.clock or 0) / 60)
+    h24 = math.floor(totalMin / 60) % 24
+    m   = totalMin % 60
+  end
+  local key = h24 * 60 + m
   local c = UTIL._timeCache
-  if c and c.min == totalMin then return c end
-  local h24 = math.floor(totalMin / 60) % 24
-  local m   = totalMin % 60
+  if c and c.min == key then return c end
   local h12 = h24 % 12
   if h12 == 0 then h12 = 12 end
   local ampm = (h24 >= 12) and "pm" or "am"
   c = {
-    min   = totalMin,
+    min   = key,
     hhmm  = string.format("%02d:%02d", h24, m),
     ampm  = string.format("%d:%02d %s", h12, m, ampm),
     dLong = "11-Dec-2026",
@@ -175,6 +185,7 @@ function UTIL.getSimTimeStrings()
   UTIL._timeCache = c
   return c
 end
+
 
 function UTIL.getRealTimeHHMM()
   local ok, res = pcall(os.date, "%H:%M")
