@@ -947,15 +947,31 @@ local function loadSavedFinishSp()
   local num = tonumber(val)
   if num and num > 0.05 and num <= 1.0 then
     learnedFinishSp = num
+    telRec.finishCalibrated = true
+  else
+    telRec.finishCalibrated = false
   end
 end
 
 local function saveLearnedFinishSp(sp)
   if not sp or sp <= 0.05 or sp > 1.0 then return end
   learnedFinishSp = sp
+  telRec.finishCalibrated = true
   local tk = getTrackKeySafe()
   local cleaned = string.gsub(uiStore.finishSpMap or "", tk .. "=[^;]*;?", "")
   uiStore.finishSpMap = cleaned .. tk .. "=" .. string.format("%.4f", sp) .. ";"
+end
+
+function telRec.drawCalibrationStrip(x0, y0, w, h, t)
+  local rad = math.max(1, (t.radius or 4) - 2)
+  ui.drawRectFilled(vec2(x0, y0), vec2(x0 + w, y0 + h), t.syncingBg, rad)
+  ui.drawRect(vec2(x0, y0), vec2(x0 + w, y0 + h), t.accent, rad, 1.0)
+  pushFontStyle("small")
+  local msg = "SPLIT CALIBRATION NEEDED — DRIVE TO FINISH LINE"
+  local m = ui.measureText(msg)
+  ui.setCursor(vec2(x0 + math.max(6, math.floor((w - m.x) * 0.5)), y0 + math.max(2, math.floor((h - m.y) * 0.5))))
+  ui.textColored(msg, rgbm(1.0, 0.96, 0.88, 1.0))
+  popFontStyle()
 end
 
 local function getDynamicSectorTarget(idx)
@@ -1538,11 +1554,13 @@ local function updateHud(dt)
       telRec.limiterTime = telRec.limiterTime + dt
     end
 
-    for s = 1, 9 do
-      local tS = getDynamicSectorTarget(s)
-      local sDelta = signedSplineDelta(sp, tS)
-      if telRec.sectors[s] == 0 and sDelta >= 0 and sDelta < 0.06 then
-        telRec.sectors[s] = telRec.runElapsed
+    if telRec.finishCalibrated then
+      for s = 1, 9 do
+        local tS = getDynamicSectorTarget(s)
+        local sDelta = signedSplineDelta(sp, tS)
+        if telRec.sectors[s] == 0 and sDelta >= 0 and sDelta < 0.06 then
+          telRec.sectors[s] = telRec.runElapsed
+        end
       end
     end
   end
@@ -1697,6 +1715,11 @@ local function onChatHud(message, sender)
     elseif cmd == "START" then
       local v = tonumber(string.match(payload, "^START|([%d%.]+)$"))
       if v then targetStartSp = v end
+    elseif cmd == "FINISH" then
+      local v = tonumber(string.match(payload, "^FINISH|([%d%.]+)$"))
+      if v and v > 0.05 and v <= 1.0 then
+        saveLearnedFinishSp(v)
+      end
     elseif cmd == "PBSEC" or cmd == "CARPB" then
       local tag, cId, csv = string.match(payload, "^([^|]+)|([^|]+)|(.+)$")
       if tag and cId and csv then
@@ -9376,7 +9399,12 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
   -- Section 4: Optional Live Timer & Dynamic 9-Sector Strip (measured text bounds = zero overlap)
   if uiStore.showLiveStrip then
     if tr and tr.timerStrip then
-      curY = curY + tr.timerStrip(vec2(padX, curY), contentW, tSizeMode, t) + gap
+      local sH = tr.timerStrip(vec2(padX, curY), contentW, tSizeMode, t)
+      if not telRec.finishCalibrated then
+        local calH = math.max(22, math.ceil(smallLineH) + 8)
+        telRec.drawCalibrationStrip(padX + 4, curY + sH - calH - 3, contentW - 8, calH, t)
+      end
+      curY = curY + sH + gap
     else
     local liveMs = telRec.active and (ac.getCar(0) and ac.getCar(0).lapTimeMs or (telRec.runElapsed * 1000)) or lastRunTimeMs
     local stateLbl = telRec.active and "LIVE" or (telRec.finishedRun and "FINISHED" or "READY")
@@ -9428,31 +9456,35 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     ui.textColored("[" .. stateLbl .. "]", stateCol)
     popFontStyle()
 
-    local pbSplits = refSectorsByBucket[string.lower(ac.getCarID(0) or "")]
-    local boxW = math.floor((stSize.x - 16 - 32) / 9)
     local bY = stPos.y + secTopOff
-    local sRad = math.max(0, t.radius - 3)
-    local prevCum = 0
-    for s = 1, 9 do
-      local bx = stPos.x + 8 + (s - 1) * (boxW + 4)
-      local cum = telRec.sectors[s] or 0
-      local hit = cum > 0
-      local splitVal = hit and math.max(0, cum - prevCum) or 0
-      if hit then prevCum = cum end
-      local pbVal = (pbSplits and pbSplits[s] and pbSplits[s] > 0) and pbSplits[s] or nil
-      local delta = (hit and pbVal) and (splitVal - pbVal) or nil
-      local isF = true
-      if delta ~= nil and delta > 0.005 then isF = false end
-      local bg = not hit and t.secIdleBg or (isF and t.secFastBg or t.secSlowBg)
-      local tx = not hit and t.secIdleTx or (isF and t.secFastTx or t.secSlowTx)
-      local lbl = not hit and "--" or (delta and string.format("%+.2f", delta) or string.format("%.2f", splitVal))
-      ui.drawRectFilled(vec2(bx, bY), vec2(bx + boxW, bY + bH), bg, sRad)
-      ui.setCursor(vec2(bx + 4, bY + 2))
-      pushFontStyle("small")
-      ui.textColored("S" .. s, t.textMain)
-      ui.setCursor(vec2(bx + 4, bY + math.floor(bH * 0.48)))
-      ui.textColored(lbl, tx)
-      popFontStyle()
+    if not telRec.finishCalibrated then
+      telRec.drawCalibrationStrip(stPos.x + 8, bY, stSize.x - 16, bH, t)
+    else
+      local pbSplits = refSectorsByBucket[string.lower(ac.getCarID(0) or "")]
+      local boxW = math.floor((stSize.x - 16 - 32) / 9)
+      local sRad = math.max(0, t.radius - 3)
+      local prevCum = 0
+      for s = 1, 9 do
+        local bx = stPos.x + 8 + (s - 1) * (boxW + 4)
+        local cum = telRec.sectors[s] or 0
+        local hit = cum > 0
+        local splitVal = hit and math.max(0, cum - prevCum) or 0
+        if hit then prevCum = cum end
+        local pbVal = (pbSplits and pbSplits[s] and pbSplits[s] > 0) and pbSplits[s] or nil
+        local delta = (hit and pbVal) and (splitVal - pbVal) or nil
+        local isF = true
+        if delta ~= nil and delta > 0.005 then isF = false end
+        local bg = not hit and t.secIdleBg or (isF and t.secFastBg or t.secSlowBg)
+        local tx = not hit and t.secIdleTx or (isF and t.secFastTx or t.secSlowTx)
+        local lbl = not hit and "--" or (delta and string.format("%+.2f", delta) or string.format("%.2f", splitVal))
+        ui.drawRectFilled(vec2(bx, bY), vec2(bx + boxW, bY + bH), bg, sRad)
+        ui.setCursor(vec2(bx + 4, bY + 2))
+        pushFontStyle("small")
+        ui.textColored("S" .. s, t.textMain)
+        ui.setCursor(vec2(bx + 4, bY + math.floor(bH * 0.48)))
+        ui.textColored(lbl, tx)
+        popFontStyle()
+      end
     end
     curY = curY + stripH + gap
     end
