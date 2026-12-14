@@ -152,10 +152,11 @@ function UTIL.clampScale(s)
   return math.max(CFG.MIN_SCALE, math.min(CFG.MAX_SCALE, s))
 end
 
+local _frameMousePos, _frameMouseClk = vec2(), false
 function UTIL.zoneHit(x, y, w, h)
-  local mp = ui.mousePos()
+  local mp = _frameMousePos
   local hov = mp.x >= x and mp.x <= (x + w) and mp.y >= y and mp.y <= (y + h)
-  return hov, hov and ui.mouseClicked(ui.MouseButton.Left)
+  return hov, hov and _frameMouseClk
 end
 
 function UTIL.pickFont(basePx)
@@ -165,10 +166,22 @@ function UTIL.pickFont(basePx)
 end
 
 function UTIL.measure(str, basePx)
-  local f = UTIL.pickFont(basePx)
+  local s = str or ""
+  local px = basePx or 12
+  local sc = STORE.uiScale or 1.0
+  local cache = UTIL._mCache
+  if not cache or cache.sc ~= sc then
+    cache = { sc = sc }
+    UTIL._mCache = cache
+  end
+  local key = tostring(px) .. ":" .. s
+  local hit = cache[key]
+  if hit then return hit end
+  local f = UTIL.pickFont(px)
   if f then ui.pushFont(f) end
-  local sz = ui.measureText(str or "")
+  local sz = ui.measureText(s)
   if f then ui.popFont() end
+  cache[key] = sz
   return sz
 end
 
@@ -798,6 +811,19 @@ function UTIL.bakeSprite(spr)
   return spr
 end
 
+function UTIL.prebakeAll()
+  for _, list in ipairs({ BOOT.K800_FRAMES, K800_SPRITES, RAZR_SPRITES }) do
+    if type(list) == "table" then
+      for _, spr in pairs(list) do
+        if type(spr) == "table" and spr.rle then
+          UTIL.bakeSprite(spr)
+        end
+      end
+    end
+  end
+end
+
+local _spP1, _spP2 = vec2(), vec2()
 function UTIL.drawBakedSprite(spr, x0, y0, sx, sy, cx1, cy1, cx2, cy2)
   if not spr then return end
   if not spr.spans then UTIL.bakeSprite(spr) end
@@ -805,31 +831,49 @@ function UTIL.drawBakedSprite(spr, x0, y0, sx, sy, cx1, cy1, cx2, cy2)
   local scaleY = sy or scaleX
   local minX, minY = cx1 or -1e9, cy1 or -1e9
   local maxX, maxY = cx2 or  1e9, cy2 or  1e9
+  local spans = spr.spans
+  local n = #spans
+  local maxFn, minFn, rectFn = math.max, math.min, ui.drawRectFilled
+  if (spr.h or 0) >= 100 then
+    local cX, cY = scaleX * 0.06, scaleY * 0.06
+    for i = 1, n do
+      local sp = spans[i]
+      local px, py = x0 + sp[2] * scaleX, y0 + sp[1] * scaleY
+      local x1, y1 = maxFn(minX, px - cX), maxFn(minY, py - cY)
+      local x2, y2 = minFn(maxX, px + sp[3] * scaleX + cX), minFn(maxY, py + scaleY + cY)
+      if x2 > x1 and y2 > y1 then
+        _spP1.x, _spP1.y, _spP2.x, _spP2.y = x1, y1, x2, y2
+        rectFn(_spP1, _spP2, sp[4], 0)
+      end
+    end
+    return
+  end
   local function drawClamped(px1, py1, px2, py2, col, rad)
-    local x1, y1 = math.max(minX, px1), math.max(minY, py1)
-    local x2, y2 = math.min(maxX, px2), math.min(maxY, py2)
+    local x1, y1 = maxFn(minX, px1), maxFn(minY, py1)
+    local x2, y2 = minFn(maxX, px2), minFn(maxY, py2)
     if x2 > x1 and y2 > y1 then
       local r = (x1 > px1 or y1 > py1 or x2 < px2 or y2 < py2) and 0 or rad
-      ui.drawRectFilled(vec2(x1, y1), vec2(x2, y2), col, r)
+      _spP1.x, _spP1.y, _spP2.x, _spP2.y = x1, y1, x2, y2
+      rectFn(_spP1, _spP2, col, r)
     end
   end
   local hX, hY = scaleX * 0.42, scaleY * 0.42
   local mX, mY = scaleX * 0.20, scaleY * 0.20
   local cX, cY = scaleX * 0.04, scaleY * 0.04
-  local rHalo = math.min(scaleX, scaleY) * 0.55
-  local rMid  = math.min(scaleX, scaleY) * 0.32
-  for i = 1, #spr.spans do
-    local sp = spr.spans[i]
+  local rHalo = minFn(scaleX, scaleY) * 0.55
+  local rMid  = minFn(scaleX, scaleY) * 0.32
+  for i = 1, n do
+    local sp = spans[i]
     local px, py = x0 + sp[2] * scaleX, y0 + sp[1] * scaleY
     drawClamped(px - hX, py - hY, px + sp[3] * scaleX + hX, py + scaleY + hY, sp[6], rHalo)
   end
-  for i = 1, #spr.spans do
-    local sp = spr.spans[i]
+  for i = 1, n do
+    local sp = spans[i]
     local px, py = x0 + sp[2] * scaleX, y0 + sp[1] * scaleY
     drawClamped(px - mX, py - mY, px + sp[3] * scaleX + mX, py + scaleY + mY, sp[5], rMid)
   end
-  for i = 1, #spr.spans do
-    local sp = spr.spans[i]
+  for i = 1, n do
+    local sp = spans[i]
     local px, py = x0 + sp[2] * scaleX, y0 + sp[1] * scaleY
     drawClamped(px - cX, py - cY, px + sp[3] * scaleX + cX, py + scaleY + cY, sp[4], 0)
   end
@@ -848,7 +892,8 @@ local TFT_GLARE_LO = rgbm(1.00, 1.00, 1.00, 0.0)
 
 function UTIL.drawTftGlass(lcdX, lcdY, lcdW, lcdH, cols, rows, prof)
   if lcdW <= 2 or lcdH <= 2 then return end
-  local nCols, nRows = cols or 120, rows or 160
+  local nCols = math.min(36, cols or 36)
+  local nRows = math.min(48, rows or 48)
   local p0, p1 = vec2(lcdX, lcdY), vec2(lcdX + lcdW, lcdY + lcdH)
   local pitchX, pitchY = lcdW / nCols, lcdH / nRows
   local colScan = (prof and prof.colScan) or TFT_COL_SCAN
@@ -860,20 +905,28 @@ function UTIL.drawTftGlass(lcdX, lcdY, lcdW, lcdH, cols, rows, prof)
   local hazeBtm = (prof and prof.hazeBtm) or TFT_HAZE_BTM
   local glareHi = (prof and prof.glareHi) or TFT_GLARE_HI
   ui.drawRectFilledMultiColor(p0, p1, hazeTop, hazeTop, hazeBtm, hazeBtm)
-  local rowThick = math.max(0.75, pitchY * 0.26)
+  local rectFn = ui.drawRectFilled
+  local rowThick = math.max(0.75, pitchY * 0.24)
+  _spP1.x, _spP2.x = lcdX, lcdX + lcdW
   for r = 1, nRows - 1 do
     local y = lcdY + r * pitchY
-    ui.drawRectFilled(vec2(lcdX, y), vec2(lcdX + lcdW, y + rowThick), rowScan, 0)
+    _spP1.y, _spP2.y = y, y + rowThick
+    rectFn(_spP1, _spP2, rowScan, 0)
   end
-  local colThick = math.max(0.70, pitchX * 0.24)
+  local colThick = math.max(0.70, pitchX * 0.22)
   local subW = pitchX * 0.333
+  _spP1.y, _spP2.y = lcdY, lcdY + lcdH
   for c = 0, nCols - 1 do
     local x = lcdX + c * pitchX
-    ui.drawRectFilled(vec2(x, lcdY), vec2(x + subW, lcdY + lcdH), subR, 0)
-    ui.drawRectFilled(vec2(x + subW, lcdY), vec2(x + subW * 2.0, lcdY + lcdH), subG, 0)
-    ui.drawRectFilled(vec2(x + subW * 2.0, lcdY), vec2(x + pitchX, lcdY + lcdH), subB, 0)
+    _spP1.x, _spP2.x = x, x + subW
+    rectFn(_spP1, _spP2, subR, 0)
+    _spP1.x, _spP2.x = x + subW, x + subW * 2.0
+    rectFn(_spP1, _spP2, subG, 0)
+    _spP1.x, _spP2.x = x + subW * 2.0, x + pitchX
+    rectFn(_spP1, _spP2, subB, 0)
     if c > 0 then
-      ui.drawRectFilled(vec2(x, lcdY), vec2(x + colThick, lcdY + lcdH), colScan, 0)
+      _spP1.x, _spP2.x = x, x + colThick
+      rectFn(_spP1, _spP2, colScan, 0)
     end
   end
   local pad = math.max(2.0, math.min(lcdW, lcdH) * 0.03)
@@ -5338,6 +5391,8 @@ function LCDSL45.render(gx, gy, px, ink)
   local bleedCol = rgbm(ink.r, ink.g, ink.b, 0.30)
   local pad = px * 0.08
   local shdOff = UTIL.sc(1.0)
+  local r05, r07, r03 = UTIL.sc(0.5), UTIL.sc(0.7), UTIL.sc(0.3)
+  local rectFn = ui.drawRectFilled
   for y = 0, 79 do
     local rowOff = y * 101 + 1
     local py = gy + y * px
@@ -5352,12 +5407,16 @@ function LCDSL45.render(gx, gy, px, ink)
           x = x + 1
         end
         local x1, x2 = gx + s * px, gx + x * px
-        ui.drawRectFilled(vec2(x1 + shdOff, py + shdOff), vec2(x2 + shdOff, py + px + shdOff), ghostCol, UTIL.sc(0.5))
-        ui.drawRectFilled(vec2(x1 - pad, py - pad), vec2(x2 + pad, py + px + pad), bleedCol, UTIL.sc(0.7))
-        ui.drawRectFilled(vec2(x1 + pad, py + pad), vec2(x2 - pad, py + px - pad), ink, UTIL.sc(0.3))
+        _spP1.x, _spP1.y, _spP2.x, _spP2.y = x1 + shdOff, py + shdOff, x2 + shdOff, py + px + shdOff
+        rectFn(_spP1, _spP2, ghostCol, r05)
+        _spP1.x, _spP1.y, _spP2.x, _spP2.y = x1 - pad, py - pad, x2 + pad, py + px + pad
+        rectFn(_spP1, _spP2, bleedCol, r07)
+        _spP1.x, _spP1.y, _spP2.x, _spP2.y = x1 + pad, py + pad, x2 - pad, py + px - pad
+        rectFn(_spP1, _spP2, ink, r03)
       else
         if prv > 0.04 then
-          ui.drawRectFilled(vec2(gx + x * px + pad, py + pad), vec2(gx + (x + 1) * px - pad, py + px - pad), rgbm(ink.r, ink.g, ink.b, prv * 0.22), UTIL.sc(0.3))
+          _spP1.x, _spP1.y, _spP2.x, _spP2.y = gx + x * px + pad, py + pad, gx + (x + 1) * px - pad, py + px - pad
+          rectFn(_spP1, _spP2, rgbm(ink.r, ink.g, ink.b, prv * 0.22), r03)
           LCDSL45.prev[idx] = prv * 0.78
         else
           LCDSL45.prev[idx] = 0
@@ -5864,6 +5923,8 @@ function LCD3320.render(gx, gy, px, ink)
   local bleedCol = rgbm(ink.r, ink.g, ink.b, 0.34)
   local pad = px * 0.08
   local shdOff = UTIL.sc(1.1)
+  local r06, r08, r04 = UTIL.sc(0.6), UTIL.sc(0.8), UTIL.sc(0.4)
+  local rectFn = ui.drawRectFilled
 
   for y = 0, 47 do
     local rowOff = y * 84 + 1
@@ -5880,12 +5941,16 @@ function LCD3320.render(gx, gy, px, ink)
           x = x + 1
         end
         local x1, x2 = gx + s * px, gx + x * px
-        ui.drawRectFilled(vec2(x1 + shdOff, py + shdOff), vec2(x2 + shdOff, py + px + shdOff), ghostCol, UTIL.sc(0.6))
-        ui.drawRectFilled(vec2(x1 - pad, py - pad), vec2(x2 + pad, py + px + pad), bleedCol, UTIL.sc(0.8))
-        ui.drawRectFilled(vec2(x1 + pad, py + pad), vec2(x2 - pad, py + px - pad), ink, UTIL.sc(0.4))
+        _spP1.x, _spP1.y, _spP2.x, _spP2.y = x1 + shdOff, py + shdOff, x2 + shdOff, py + px + shdOff
+        rectFn(_spP1, _spP2, ghostCol, r06)
+        _spP1.x, _spP1.y, _spP2.x, _spP2.y = x1 - pad, py - pad, x2 + pad, py + px + pad
+        rectFn(_spP1, _spP2, bleedCol, r08)
+        _spP1.x, _spP1.y, _spP2.x, _spP2.y = x1 + pad, py + pad, x2 - pad, py + px - pad
+        rectFn(_spP1, _spP2, ink, r04)
       else
         if prv > 0.04 then
-          ui.drawRectFilled(vec2(gx + x * px + pad, py + pad), vec2(gx + (x + 1) * px - pad, py + px - pad), rgbm(ink.r, ink.g, ink.b, prv * 0.24), UTIL.sc(0.4))
+          _spP1.x, _spP1.y, _spP2.x, _spP2.y = gx + x * px + pad, py + pad, gx + (x + 1) * px - pad, py + px - pad
+          rectFn(_spP1, _spP2, rgbm(ink.r, ink.g, ink.b, prv * 0.24), r04)
           LCD3320.prev[idx] = prv * 0.78
         else
           LCD3320.prev[idx] = 0
@@ -5922,69 +5987,79 @@ SKINS.nokia_3320 = {
   },
 
   drawChassis = function(x0, y0, w, h, pal)
+    local cache = SKINS.nokia_3320._cache
+    if not cache then
+      cache = {
+        rimDark  = rgbm(0.03, 0.05, 0.10, 0.99),
+        navyDeep = rgbm(0.06, 0.09, 0.17, 0.98),
+        navyHi   = rgbm(0.18, 0.26, 0.42, 0.50),
+        silvMid  = rgbm(0.78, 0.82, 0.88, 1.00),
+        silvShd  = rgbm(0.50, 0.54, 0.61, 1.00),
+        dotBlk   = rgbm(0.01, 0.02, 0.04, 1.00),
+        closeRed = rgbm(0.85, 0.25, 0.25, 1.00),
+        hw = {}, cosTop = {}, sinTop = {}, cosBot = {}, sinBot = {}
+      }
+      local steps, segs = 48, 36
+      for i = 0, steps do
+        local t = i / steps
+        if t <= 0.14 then
+          local u = 1.0 - (t / 0.14)
+          cache.hw[i] = 0.92 * math.sqrt(math.max(0, 1.0 - u * u))
+        elseif t <= 0.46 then
+          local u = (t - 0.14) / 0.32
+          cache.hw[i] = 0.92 + 0.075 * math.sin(u * math.pi * 0.65)
+        elseif t >= 0.87 then
+          local u = (t - 0.87) / 0.13
+          cache.hw[i] = 0.86 * math.sqrt(math.max(0, 1.0 - u * u))
+        else
+          local m = (t - 0.46) / 0.41
+          cache.hw[i] = 0.985 - 0.125 * math.pow(m, 1.1)
+        end
+      end
+      for i = 0, segs do
+        local aTop = math.pi + (i / segs) * math.pi
+        local aBot = (i / segs) * math.pi
+        cache.cosTop[i], cache.sinTop[i] = math.cos(aTop), math.sin(aTop)
+        cache.cosBot[i], cache.sinBot[i] = math.cos(aBot), math.sin(aBot)
+      end
+      SKINS.nokia_3320._cache = cache
+    end
     local midX = x0 + w * 0.5
-    local rimDark  = rgbm(0.03, 0.05, 0.10, 0.99)
-    local navyDeep = rgbm(0.06, 0.09, 0.17, 0.98)
-    local navyHi   = rgbm(0.18, 0.26, 0.42, 0.50)
-    local silvTop  = rgbm(0.90, 0.93, 0.97, 1.00)
-    local silvMid  = rgbm(0.78, 0.82, 0.88, 1.00)
-    local silvShd  = rgbm(0.50, 0.54, 0.61, 1.00)
+    local rimDark, navyDeep, navyHi = cache.rimDark, cache.navyDeep, cache.navyHi
+    local silvMid, silvShd = cache.silvMid, cache.silvShd
 
     if not STATE.expanded then
       ui.drawRectFilled(vec2(x0 - 1.5, y0 - 1.5), vec2(x0 + w + 1.5, y0 + h + 1.5), rimDark, UTIL.sc(18))
       ui.drawRectFilled(vec2(x0, y0), vec2(x0 + w, y0 + h), pal.chassisBg, UTIL.sc(16))
       UTIL.drawTxt(vec2(x0 + UTIL.sc(18), y0 + UTIL.sc(6)), "NOKIA 3320", pal.titleText, 11)
     else
-      -- Elongated 3320 Candybar Contour
-      local function halfWAt(t)
-        local base = w * 0.5
-        local topCap = 0.14
-        local botCap = 0.13
-        if t <= topCap then
-          local u = 1.0 - (t / topCap)
-          return base * 0.92 * math.sqrt(math.max(0, 1.0 - u * u))
-        elseif t <= 0.46 then
-          local u = (t - topCap) / (0.46 - topCap)
-          return base * (0.92 + 0.075 * math.sin(u * math.pi * 0.65))
-        elseif t >= (1.0 - botCap) then
-          local u = (t - (1.0 - botCap)) / botCap
-          return base * 0.86 * math.sqrt(math.max(0, 1.0 - u * u))
-        else
-          local m = (t - 0.46) / (1.0 - 0.46 - botCap)
-          return base * (0.985 - 0.125 * math.pow(m, 1.1))
-        end
-      end
-
-      local steps = 48
+      local base = w * 0.5
+      local steps, segs = 48, 36
       for pad = 2.0, 0.0, -2.0 do
         local col = (pad > 0) and rimDark or pal.chassisBg
         ui.pathClear()
         for i = 0, steps do
           local t = i / steps
-          local hw = halfWAt(t) + pad
+          local hw = base * cache.hw[i] + pad
           ui.pathLineTo(vec2(midX + hw, y0 - pad + (h + pad * 2) * t))
         end
         for i = steps, 0, -1 do
           local t = i / steps
-          local hw = halfWAt(t) + pad
+          local hw = base * cache.hw[i] + pad
           ui.pathLineTo(vec2(midX - hw, y0 - pad + (h + pad * 2) * t))
         end
         ui.pathFillConvex(col)
       end
 
-      -- Subtle continuous Xpress-on faceplate parting seam along outer navy perimeter
+      local inset = UTIL.sc(3.0)
       for i = 1, steps - 1 do
         local t1, t2 = i / steps, (i + 1) / steps
-        local inset = UTIL.sc(3.0)
-        local x1R, y1R = midX + halfWAt(t1) - inset, y0 + h * t1
-        local x2R, y2R = midX + halfWAt(t2) - inset, y0 + h * t2
-        local x1L, x2L = midX - halfWAt(t1) + inset, midX - halfWAt(t2) + inset
-        ui.drawLine(vec2(x1R, y1R), vec2(x2R, y2R), rimDark, 1.0)
-        ui.drawLine(vec2(x1L, y1R), vec2(x2L, y2R), rimDark, 1.0)
+        local hw1, hw2 = base * cache.hw[i] - inset, base * cache.hw[i + 1] - inset
+        local y1R, y2R = y0 + h * t1, y0 + h * t2
+        ui.drawLine(vec2(midX + hw1, y1R), vec2(midX + hw2, y2R), rimDark, 1.0)
+        ui.drawLine(vec2(midX - hw1, y1R), vec2(midX - hw2, y2R), rimDark, 1.0)
       end
 
-      -- Uniform Silver Horseshoe Halo (full crisp arch over top forehead, sweeping down cheeks into lower bridge)
-      local segs = 36
       local uTopY = y0 + UTIL.sc(3.0)
       local uBotY = y0 + UTIL.sc(275)
       local uInBotY = y0 + UTIL.sc(237)
@@ -5993,24 +6068,19 @@ SKINS.nokia_3320 = {
 
       ui.pathClear()
       for i = 0, segs do
-        local a = math.pi + (i / segs) * math.pi
-        ui.pathLineTo(vec2(midX + math.cos(a) * (rxOut * 0.92), uTopY + UTIL.sc(46) + math.sin(a) * UTIL.sc(46)))
+        ui.pathLineTo(vec2(midX + cache.cosTop[i] * (rxOut * 0.92), uTopY + UTIL.sc(46) + cache.sinTop[i] * UTIL.sc(46)))
       end
       for i = 0, segs do
-        local a = (i / segs) * math.pi
-        ui.pathLineTo(vec2(midX + math.cos(a) * (rxOut * 0.95), uBotY - UTIL.sc(54) + math.sin(a) * UTIL.sc(54)))
+        ui.pathLineTo(vec2(midX + cache.cosBot[i] * (rxOut * 0.95), uBotY - UTIL.sc(54) + cache.sinBot[i] * UTIL.sc(54)))
       end
       ui.pathFillConvex(silvMid)
 
-      -- Carve out inner navy cavity (leaves uniform silver top halo + generous navy moat around upper 3 nav keys)
       ui.pathClear()
       for i = 0, segs do
-        local a = math.pi + (i / segs) * math.pi
-        ui.pathLineTo(vec2(midX + math.cos(a) * (rxIn * 0.92), uTopY + UTIL.sc(5.5) + UTIL.sc(41) + math.sin(a) * UTIL.sc(41)))
+        ui.pathLineTo(vec2(midX + cache.cosTop[i] * (rxIn * 0.92), uTopY + UTIL.sc(5.5) + UTIL.sc(41) + cache.sinTop[i] * UTIL.sc(41)))
       end
       for i = 0, segs do
-        local a = (i / segs) * math.pi
-        ui.pathLineTo(vec2(midX + math.cos(a) * (rxIn * 0.95), uInBotY - UTIL.sc(33) + math.sin(a) * UTIL.sc(33)))
+        ui.pathLineTo(vec2(midX + cache.cosBot[i] * (rxIn * 0.95), uInBotY - UTIL.sc(33) + cache.sinBot[i] * UTIL.sc(33)))
       end
       ui.pathFillConvex(pal.chassisBg)
 
@@ -8385,8 +8455,7 @@ SKINS.se_k800i = {
     end
 
     if STATE.screen == "IDLE" then
-      STATE.seIdleTimer = (STATE.seIdleTimer or 0) + 0.016
-      if STATE.seIdleTimer > 8.0 then STATE.seAsleep = true end
+      if (STATE.seIdleTimer or 0) > 8.0 then STATE.seAsleep = true end
 
       local _, scrClk = UTIL.zoneHit(lcdX, lcdY, lcdW, lcdH)
       if scrClk and STATE.seAsleep then
@@ -13591,16 +13660,34 @@ local function razrDrawScreen(lcdX, lcdY, lcdW, lcdH, pal)
 end
 
 local function razrDrawKeypad(x0, y0, w, keyY, keyH, pal, navOnly)
+  local kc = SKINS.moto_razr_v3._keyCache
+  if not kc then
+    kc = {
+      pewterDark = rgbm(0.20, 0.22, 0.26, 1.00),
+      pewterMid  = rgbm(0.31, 0.34, 0.39, 1.00),
+      pewterHi   = rgbm(0.42, 0.46, 0.52, 1.00),
+      silvRing   = rgbm(0.84, 0.87, 0.92, 1.00),
+      wingHov    = rgbm(0.12, 0.56, 1.00, 0.25),
+      menuHov    = rgbm(0.12, 0.56, 1.00, 0.45),
+      keyHov     = rgbm(0.12, 0.56, 1.00, 0.20),
+      dpadRim    = rgbm(0.22, 0.25, 0.30, 1.00),
+      triIdle    = rgbm(0.16, 0.20, 0.26, 1.00),
+      okHov      = rgbm(0.10, 0.24, 0.46, 1.00),
+      okIdle     = rgbm(0.06, 0.09, 0.16, 1.00),
+      okDot      = rgbm(0.12, 0.56, 1.00, 1.00),
+      cosWave    = {}
+    }
+    for s = 0, 28 do
+      kc.cosWave[s] = math.cos((s / 28) * math.pi * 2)
+    end
+    SKINS.moto_razr_v3._keyCache = kc
+  end
   local midX = x0 + w * 0.5
   local deckL, deckR = x0 + UTIL.sc(12), x0 + w - UTIL.sc(12)
   local deckW = deckR - deckL
-  local pewterDark = rgbm(0.20, 0.22, 0.26, 1.00)
-  local pewterMid  = rgbm(0.31, 0.34, 0.39, 1.00)
-  local pewterHi   = rgbm(0.42, 0.46, 0.52, 1.00)
-  local silvRing   = rgbm(0.84, 0.87, 0.92, 1.00)
+  local pewterDark, pewterMid, pewterHi, silvRing = kc.pewterDark, kc.pewterMid, kc.pewterHi, kc.silvRing
 
   if STATE.flashTimer > 0.18 then STATE.razrElTimer = 3.5 end
-  STATE.razrElTimer = math.max(0, (STATE.razrElTimer or 0) - 0.016)
   local elGlow = math.min(1.0, STATE.razrElTimer / 1.2)
   local elCol = rgbm(
     0.94 * (1 - elGlow) + 0.12 * elGlow,
@@ -13717,13 +13804,13 @@ local function razrDrawKeypad(x0, y0, w, keyY, keyH, pal, navOnly)
   ui.drawRect(vec2(deckL, gridY), vec2(deckR, gridY + gridH), elCol, UTIL.sc(9), 1.3)
 
   local waveAmp = UTIL.sc(4.2)
+  local spanW = deckW - 4
   for r = 1, 3 do
     local baseY = gridY + r * ch
     for s = 0, 27 do
-      local u1, u2 = s / 28, (s + 1) / 28
       drawElLine(
-        vec2(deckL + 2 + (deckW - 4) * u1, baseY - math.cos(u1 * math.pi * 2) * waveAmp),
-        vec2(deckL + 2 + (deckW - 4) * u2, baseY - math.cos(u2 * math.pi * 2) * waveAmp),
+        vec2(deckL + 2 + spanW * (s / 28), baseY - kc.cosWave[s] * waveAmp),
+        vec2(deckL + 2 + spanW * ((s + 1) / 28), baseY - kc.cosWave[s + 1] * waveAmp),
         1.2
       )
     end
@@ -13821,6 +13908,7 @@ if ac.onSharedEvent then
     end)
   end)
 end
+UTIL.prebakeAll()
 BOOT.trigger(STORE.skinId)
 
 local API = {}
@@ -13841,6 +13929,10 @@ function API.update(dt)
     STATE.nokiaIdleTimer = (STATE.nokiaIdleTimer or 0) + d
   elseif STORE.skinId == "legacy_stock" and (STATE.bootTimer or 0) <= 0 then
     STATE.oemIdleTimer = (STATE.oemIdleTimer or 0) + d
+  elseif STORE.skinId == "se_k800i" and STATE.screen == "IDLE" and (STATE.bootTimer or 0) <= 0 then
+    STATE.seIdleTimer = (STATE.seIdleTimer or 0) + d
+  elseif STORE.skinId == "moto_razr_v3" and (STATE.razrElTimer or 0) > 0 then
+    STATE.razrElTimer = math.max(0, STATE.razrElTimer - d)
   end
   if STATE.replyTimer > 0 then STATE.replyTimer = math.max(0, STATE.replyTimer - d) end
 
@@ -13895,6 +13987,8 @@ end
 
 function API.drawUI()
   if not STATE.open then return end
+  _frameMousePos = ui.mousePos()
+  _frameMouseClk = ui.mouseClicked(ui.MouseButton.Left)
   local activeSkin = SKINS[STORE.skinId] or SKINS.legacy_stock
   SKELETON.render(activeSkin)
 end
