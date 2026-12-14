@@ -175,6 +175,12 @@ function UTIL.getSimTimeStrings()
   return c
 end
 
+function UTIL.getRealTimeHHMM()
+  local ok, res = pcall(os.date, "%H:%M")
+  if ok and type(res) == "string" and #res >= 4 then return res end
+  return string.format("%02d:%02d", math.floor((STATE.clock or 0) / 60) % 24, math.floor(STATE.clock or 0) % 60)
+end
+
 local _frameMousePos, _frameMouseClk = vec2(), false
 function UTIL.zoneHit(x, y, w, h)
   local mp = _frameMousePos
@@ -433,8 +439,7 @@ function UTIL.ingestIncomingSms(payload)
     msgText = prefix .. cleanBody
   end
 
-  local tNow = string.format("%02d:%02d", math.floor(STATE.clock / 60) % 24, math.floor(STATE.clock) % 60)
-  UTIL.pushSms(fmtNum, tNow, msgText)
+  UTIL.pushSms(fmtNum, UTIL.getRealTimeHHMM(), msgText)
 
   if not (STATE.open and STATE.expanded and STATE.screen == "SMS" and STATE.smsThread == fmtNum) then
     STATE.unreadCount = math.min(99, (STATE.unreadCount or 0) + 1)
@@ -537,8 +542,7 @@ function UTIL.transmitSms(targetRaw, bodyRaw)
   if isAtTag then
     STATE.replyTokens[fmtNum] = 0
   end
-  local tNow = string.format("%02d:%02d", math.floor(STATE.clock / 60) % 24, math.floor(STATE.clock) % 60)
-  UTIL.pushSms(fmtNum, tNow, "ME: " .. txt)
+  UTIL.pushSms(fmtNum, UTIL.getRealTimeHHMM(), "ME: " .. txt)
   STATE.smsThread = fmtNum
   STATE.smsMode = "THREAD"
   STATE.composeText = ""
