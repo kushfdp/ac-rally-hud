@@ -811,16 +811,9 @@ function UTIL.bakeSprite(spr)
   return spr
 end
 
-function UTIL.prebakeAll()
-  for _, list in ipairs({ BOOT.K800_FRAMES, K800_SPRITES, RAZR_SPRITES }) do
-    if type(list) == "table" then
-      for _, spr in pairs(list) do
-        if type(spr) == "table" and spr.rle then
-          UTIL.bakeSprite(spr)
-        end
-      end
-    end
-  end
+  spr.spans = spans
+  spr.rle = nil
+  return spr
 end
 
 local _spP1, _spP2 = vec2(), vec2()
@@ -13908,7 +13901,15 @@ if ac.onSharedEvent then
     end)
   end)
 end
-UTIL.prebakeAll()
+for _, list in ipairs({ BOOT.K800_FRAMES, K800_SPRITES, RAZR_SPRITES }) do
+  if type(list) == "table" then
+    for _, spr in pairs(list) do
+      if type(spr) == "table" and spr.rle then
+        UTIL.bakeSprite(spr)
+      end
+    end
+  end
+end
 BOOT.trigger(STORE.skinId)
 
 local API = {}
