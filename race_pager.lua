@@ -8582,7 +8582,22 @@ SKINS.se_k800i = {
           end
           local tm = UTIL.measure(tabs[t], 10)
           UTIL.drawTxt(vec2(tx + (tabW - tm.x) * 0.5, ty + (unselH - tm.y) * 0.5), tabs[t], tHov and pal.lcdInk or pal.lcdInkDim, 10)
-          if tClk then STATE.seTab = t; UTIL.playChirp() end
+          if tClk then
+            STATE.seTab = t
+            if STATE.screen == "SMS" then
+              if t == 2 then
+                STATE.smsThread = nil
+                STATE.dialDigits = ""
+                STATE.composeText = ""
+                STATE.smsMode = "DIAL"
+              else
+                STATE.smsThread = nil
+                STATE.smsMode = "LIST"
+                STATE.subIdx = 1
+              end
+            end
+            UTIL.playChirp()
+          end
         end
       end
       local stX = math.max(lcdX + 2 * sx, lcdX + (curTab - 1) * tabW - ovl)
@@ -8672,12 +8687,23 @@ SKINS.se_k800i = {
             for _, th in ipairs(threads) do
               table.insert(rows, string.format("%s (%d)", th.callerId or th.from, #th.msgs))
             end
-            for i = 1, math.min(5, #rows) do
-              local ry = listY + (i - 1) * rowH
+            local vis = math.min(5, #rows)
+            STATE.subIdx = math.max(1, math.min(STATE.subIdx or 1, #rows))
+            local startI = (STATE.subIdx > vis) and (STATE.subIdx - vis + 1) or 1
+            for k = 0, vis - 1 do
+              local i = startI + k
+              local ry = listY + k * rowH
               local hov, clk = UTIL.zoneHit(listX, ry, listW, rowH - 1)
               if hov then STATE.subIdx = i end
               local sel = (STATE.subIdx == i)
-              if sel then ui.drawRectFilled(vec2(listX, ry), vec2(listX + listW, ry + rowH - 1.5), rgbm(0.16, 0.58, 0.92, 0.72), UTIL.sc(3)) end
+              if sel then
+                local lHiSpr = K800_SPRITES.k800_list_highlight
+                if lHiSpr then
+                  UTIL.drawBakedSprite(lHiSpr, listX, ry, listW / lHiSpr.w, (rowH - 1.5) / lHiSpr.h, lcdX, lcdY, lcdX + lcdW, lcdY + lcdH)
+                else
+                  ui.drawRectFilled(vec2(listX, ry), vec2(listX + listW, ry + rowH - 1.5), rgbm(0.16, 0.58, 0.92, 0.72), UTIL.sc(3))
+                end
+              end
               local rm = UTIL.measure(rows[i], 11)
               UTIL.drawTxt(vec2(listX + 6 * sx, ry + (rowH - rm.y) * 0.5), UTIL.fitText(rows[i], listW - 12 * sx, 11), pal.lcdInk, 11)
               if clk then SKELETON.dispatch("SOFTKEY_L") end
@@ -8745,7 +8771,7 @@ SKINS.se_k800i = {
     local rM = UTIL.measure(rLbl, 11)
     local rHov, rClk = UTIL.zoneHit(lcdX + lcdW - 88 * sx, softY, 88 * sx, softH)
     UTIL.drawTxt(vec2(lcdX + lcdW - rM.x - 8 * sx, softY + (softH - rM.y) * 0.5), rLbl, rHov and pal.accent or pal.lcdInk, 11)
-    if rClk then SKELETON.dispatch("HOME") end
+    if rClk then SKELETON.dispatch("SOFTKEY_R") end
     UTIL.drawK800TftGlass(lcdX, lcdY, lcdW, lcdH)
   end,
   drawKeypad = nil
@@ -13487,13 +13513,24 @@ local function razrDrawScreen(lcdX, lcdY, lcdW, lcdH, pal)
           for _, th in ipairs(threads) do
             table.insert(rows, string.format("%s (%d)", th.callerId or th.from, #th.msgs))
           end
-          for i = 1, math.min(4, #rows) do
-            local ry = listY + (i - 1) * rowH
+          local vis = math.min(4, #rows)
+          STATE.subIdx = math.max(1, math.min(STATE.subIdx or 1, #rows))
+          local startI = (STATE.subIdx > vis) and (STATE.subIdx - vis + 1) or 1
+          for k = 0, vis - 1 do
+            local i = startI + k
+            local ry = listY + k * rowH
             local hov, clk = UTIL.zoneHit(ix, ry, iw - UTIL.sc(6), rowH - 1)
             if hov then STATE.subIdx = i end
             local sel = (STATE.subIdx == i)
-            if sel then ui.drawRectFilled(vec2(ix, ry), vec2(iw + ix - UTIL.sc(6), ry + rowH - 2), pal.accent, UTIL.sc(4)) end
-            UTIL.drawTxt(vec2(ix + 4, ry + 1.5), UTIL.fitText(rows[i], iw - UTIL.sc(12), 10), sel and rgbm(0.02, 0.06, 0.14, 1) or pal.lcdInk, 10)
+            if sel then
+              local lp = RAZR_SPRITES.list_pill_active
+              if lp then
+                UTIL.drawBakedSprite(lp, ix, ry, (iw - UTIL.sc(6)) / lp.w, (rowH - 1) / lp.h, lcdX, lcdY, lcdX + lcdW, lcdY + lcdH)
+              else
+                ui.drawRectFilled(vec2(ix, ry), vec2(iw + ix - UTIL.sc(6), ry + rowH - 2), pal.accent, UTIL.sc(4))
+              end
+            end
+            UTIL.drawTxt(vec2(ix + 4, ry + 1.5), UTIL.fitText(rows[i], iw - UTIL.sc(12), 10), pal.lcdInk, 10)
             if clk then SKELETON.dispatch("SOFTKEY_L") end
           end
         elseif STATE.smsMode == "READ" then
