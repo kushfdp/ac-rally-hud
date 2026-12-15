@@ -1509,11 +1509,10 @@ local function updateHud(dt)
   local stepSp = (telRec.prevTrackSp ~= nil) and signedSplineDelta(sp, telRec.prevTrackSp) or 0
   telRec.prevTrackSp = sp
 
-    local inStartZone = (math.abs(delta) <= startTolerance)
   if telRec.active and delta > startTolerance and delta < 0.5 then
     telRec.leftStartZone = true
   end
-  local startToStart = telRec.active and telRec.leftStartZone and inStartZone
+  local startToStart = telRec.active and telRec.leftStartZone and inBox
 
   if inPits then
     telRec.desyncInvalid = false
@@ -1527,7 +1526,7 @@ local function updateHud(dt)
     clearTelemetryData(false)
     lastRunTimeMs = 0
   elseif not telRec.finishedRun then
-    if (lapJustStarted or (inStartZone and (car.speedKmh or 0) > 2.0)) and not telRec.active then
+    if lapJustStarted and not telRec.active then
       resetRecorder(car, stageArmed)
       telRec.runElapsed = (lapJustStarted and lapMs > 0 and lapMs < 1500) and (lapMs / 1000.0) or 0
       telRec.lastLapMs = lapMs
