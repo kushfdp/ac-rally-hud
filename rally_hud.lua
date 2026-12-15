@@ -1509,8 +1509,8 @@ local function updateHud(dt)
   local stepSp = (telRec.prevTrackSp ~= nil) and signedSplineDelta(sp, telRec.prevTrackSp) or 0
   telRec.prevTrackSp = sp
 
-  local inStartZone = (delta >= 0 and delta < 0.012)
-  if telRec.active and delta >= 0.012 and delta < 0.5 then
+    local inStartZone = (math.abs(delta) <= startTolerance)
+  if telRec.active and delta > startTolerance and delta < 0.5 then
     telRec.leftStartZone = true
   end
   local startToStart = telRec.active and telRec.leftStartZone and inStartZone
