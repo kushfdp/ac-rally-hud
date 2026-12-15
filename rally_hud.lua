@@ -2124,7 +2124,6 @@ THEME_RENDERERS.wrc_dark = {
 
     ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, 2)
     pushFontStyle("small")
-    if armDesynced then
     if telRec.desyncInvalid or armDesynced then
       local flash = 0.72 + 0.28 * math.abs(math.sin((timer or 0) * 8.0))
       ui.drawRectFilled(barPos, barPos + barSize, rgbm(t.desyncBg.r, t.desyncBg.g, t.desyncBg.b, flash), 2)
