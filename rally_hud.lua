@@ -4872,7 +4872,6 @@ THEME_RENDERERS.apexi = {
     end
 
     local endY = startY + math.ceil(#registry / 2) * (cardH + 6)
-    local endY = startY + math.ceil(#registry / 2) * (cardH + 6)
     return (endY - y0), "< EXIT RSM-GP MENU"
   end,
   trackInfoPage = function(pos, sz, info, t)
