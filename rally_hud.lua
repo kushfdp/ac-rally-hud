@@ -723,6 +723,23 @@ local function getCarFuelLiters(car)
   return f
 end
 
+function telRec.isCutExempt(sp)
+  local zones = telRec.cutExceptions
+  if not zones then return false end
+  for _, z in pairs(zones) do
+    local d = sp - z.sp
+    if d > 0.5 then d = d - 1.0 elseif d < -0.5 then d = d + 1.0 end
+    if math.abs(d) <= z.range then return true end
+  end
+  return false
+end
+
+function telRec.formatPenaltyShort(penMs)
+  local ms = math.floor(penMs or 0)
+  if ms <= 0 then return nil end
+  return string.format("(+%.1fs)", ms / 1000.0)
+end
+
 local function resetRecorder(car, isStanding)
   telRec.active = true
   telRec.sentForRun = false
@@ -731,6 +748,10 @@ local function resetRecorder(car, isStanding)
   telRec.lastLapMs = 0
   telRec.frozenTimer = 0
   telRec.lastPeakTime = 0
+  telRec.cutPenaltyMs = 0
+  telRec.cutJumpCount = 0
+  telRec.cutCooldown = 0
+  telRec.prevTrackSp = nil
   telRec.inputMode = detectInputMode(car)
   telRec.runElapsed = 0
   telRec.distMeters = 0
@@ -792,6 +813,10 @@ local function clearTelemetryData(keepFinishedPeak)
   telRec.gearShifts = 0
   telRec.maxRpm = 0
   telRec.limiterTime = 0
+  telRec.cutPenaltyMs = 0
+  telRec.cutJumpCount = 0
+  telRec.cutCooldown = 0
+  telRec.prevTrackSp = nil
   telRec.sectors = { 0, 0, 0, 0, 0, 0, 0, 0, 0 }
 end
 
@@ -886,6 +911,11 @@ local function sendRunTelemetry(car, src)
     end
   end)
 
+  local penMs = math.max(0, math.floor((d.cutPenaltyMs or 0) + 0.5))
+  local baseRunMs = (lastRunTimeMs and lastRunTimeMs > 0) and lastRunTimeMs or math.floor(tot * 1000 + 0.5)
+  local finalRunMs = baseRunMs + penMs
+  lastRunTimeMs = finalRunMs
+
   local ok, p1, p2 = pcall(function()
     local pkt1 = table.concat({
       "!tel1",
@@ -909,7 +939,10 @@ local function sendRunTelemetry(car, src)
       string.sub(comp, 1, 6) .. ":" .. tostring(avgLife),
       tostring(avgTemp),
       string.format("%.1f", fuelUsed),
-      string.sub(getAssistSummary(car), 1, 12) .. ":" .. (d.inputMode or detectInputMode(car))
+      string.sub(getAssistSummary(car), 1, 12) .. ":" .. (d.inputMode or detectInputMode(car)),
+      tostring(finalRunMs),
+      effLaunch and "1" or "0",
+      tostring(penMs)
     }, "|")
     local pkt2 = table.concat({
       "!tel2",
@@ -1459,8 +1492,8 @@ local function updateHud(dt)
 
   if telRec.triggerFinishSend then
     telRec.triggerFinishSend = false
-    if telRec.active and not telRec.sentForRun and telRec.runElapsed >= 5.0 then
-      lastRunTimeMs = math.floor(telRec.runElapsed * 1000)
+    if telRec.active and not telRec.sentForRun and not telRec.abortedInStartZone and telRec.runElapsed >= 10.0 then
+      lastRunTimeMs = math.floor(telRec.runElapsed * 1000 + 0.5)
       saveLearnedFinishSp(sp)
       sendRunTelemetry(car)
       clearTelemetryData(false)
@@ -1471,34 +1504,57 @@ local function updateHud(dt)
 
   local lapJustStarted = (lapMs > 0) and (prevLapMs == 0 or lapMs < prevLapMs)
   prevLapMs = lapMs
-  local backedUpAtStart = telRec.active and (telRec.runElapsed or 0) < 15.0 and math.abs(delta) < 0.02 and (delta < -startTolerance or (car.gear == -1 and (car.speedKmh or 0) > 2.5))
+  local stepSp = (telRec.prevTrackSp ~= nil) and signedSplineDelta(sp, telRec.prevTrackSp) or 0
+  telRec.prevTrackSp = sp
 
-  if inPits or backedUpAtStart then
+  local nearStartZone = math.abs(delta) < 0.035 or (telRec.runElapsed or 0) < 20.0
+  local reverseOrDecrease = telRec.active and nearStartZone and (
+    delta < -startTolerance
+    or stepSp < -0.00015
+    or (car.gear == -1 and (car.speedKmh or 0) > 1.5)
+  )
+  local wrongWayStage = telRec.active and (stepSp < -0.00045)
+  local cleanForwardStart = (not inPits) and (delta >= 0 and delta <= 0.015 and stepSp > 0.00005 and (car.gear or 1) >= 2)
+
+  if inPits then
+    telRec.abortedInStartZone = false
     if telRec.active or telRec.runElapsed > 0 or telRec.distMeters > 0 or telRec.finishedRun then
       clearTelemetryData(false)
       lastRunTimeMs = 0
     end
+  elseif reverseOrDecrease or wrongWayStage then
+    telRec.abortedInStartZone = true
+    clearTelemetryData(false)
+    lastRunTimeMs = 0
   elseif not telRec.finishedRun then
-    if lapJustStarted and not telRec.active then
+    if (lapJustStarted or (telRec.abortedInStartZone and cleanForwardStart)) and not telRec.active then
+      telRec.abortedInStartZone = false
       resetRecorder(car, stageArmed)
-      telRec.runElapsed = lapMs / 1000.0
+      telRec.runElapsed = (lapJustStarted and lapMs > 0 and lapMs < 1500) and (lapMs / 1000.0) or 0
       telRec.lastLapMs = lapMs
+      telRec.prevTrackSp = sp
       lastRunTimeMs = 0
     elseif telRec.active then
-      if lapMs > (telRec.lastLapMs or 0) then
+      local finDelta = (telRec.finishCalibrated and learnedFinishSp) and signedSplineDelta(sp, learnedFinishSp) or -1
+      local crossedFinishLine = telRec.finishCalibrated and telRec.runElapsed >= 10.0 and finDelta >= 0 and finDelta < 0.035
+      if crossedFinishLine and not telRec.sentForRun then
+        lastRunTimeMs = math.floor(telRec.runElapsed * 1000 + 0.5)
+        saveLearnedFinishSp(sp)
+        sendRunTelemetry(car)
+        clearTelemetryData(false)
+        telRec.sentForRun = true
+        telRec.finishedRun = true
+      elseif lapMs > (telRec.lastLapMs or 0) then
         telRec.lastLapMs = lapMs
         telRec.frozenTimer = 0
-      elseif (telRec.lastLapMs or 0) > 5000 then
+      elseif (telRec.lastLapMs or 0) > 10000 then
         if lapMs < (telRec.lastLapMs or 0) then
           telRec.frozenTimer = 1.0
         else
           telRec.frozenTimer = (telRec.frozenTimer or 0) + dt
         end
-        if telRec.frozenTimer >= 0.20 and not telRec.sentForRun then
-          if (telRec.runElapsed or 0) < 5.0 then
-            telRec.runElapsed = (telRec.lastLapMs or 0) / 1000.0
-          end
-          lastRunTimeMs = math.floor(telRec.runElapsed * 1000)
+        if telRec.frozenTimer >= 0.05 and not telRec.sentForRun then
+          lastRunTimeMs = math.floor(telRec.runElapsed * 1000 + 0.5)
           saveLearnedFinishSp(sp)
           sendRunTelemetry(car)
           clearTelemetryData(false)
@@ -1509,6 +1565,14 @@ local function updateHud(dt)
     end
   end
   if telRec.active and not inPits then
+    if (telRec.cutCooldown or 0) > 0 then telRec.cutCooldown = telRec.cutCooldown - dt end
+    if stepSp > 0.0045 and (telRec.runElapsed or 0) > 1.5 and (telRec.cutCooldown or 0) <= 0 and not telRec.isCutExempt(sp) then
+      local excess = stepSp - 0.0045
+      local addPen = math.min(60000, math.floor(5000 + excess * 250000))
+      telRec.cutPenaltyMs = (telRec.cutPenaltyMs or 0) + addPen
+      telRec.cutJumpCount = (telRec.cutJumpCount or 0) + 1
+      telRec.cutCooldown = 1.5
+    end
     local fNow = getCarFuelLiters(car)
     if fNow > 0 and ((telRec.startFuel or 0) <= 0 or (telRec.runElapsed < 1.0 and fNow > telRec.startFuel)) then
       telRec.startFuel = fNow
@@ -1729,10 +1793,21 @@ local function onChatHud(message, sender)
       if b then lists[b] = {} end
     elseif cmd == "ROW" then
       lbReceived = true
-      local b, rk, dr, cId, lT = string.match(payload, "^ROW|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)$")
+      local b, rk, dr, cId, lT, pMs = string.match(payload, "^ROW|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)|?(.*)$")
       if b then
         if not lists[b] then lists[b] = {} end
-        table.insert(lists[b], { rank = rk .. ".", driver = dr, car = getCarLabel(cId), time = lT })
+        table.insert(lists[b], { rank = rk .. ".", driver = dr, car = getCarLabel(cId), time = lT, penMs = tonumber(pMs) or 0 })
+      end
+    elseif cmd == "CUTEXP" then
+      local rawZ = string.match(payload, "^CUTEXP|(.*)$") or ""
+      telRec.cutExceptions = {}
+      if rawZ ~= "" and rawZ ~= "NONE" then
+        for tok in string.gmatch(rawZ, "([^,]+)") do
+          local rId, zSp, zRng = string.match(tok, "^(%d+):([%d%.]+):([%d%.]+)$")
+          if rId and zSp and zRng then
+            telRec.cutExceptions[tonumber(rId)] = { sp = tonumber(zSp), range = tonumber(zRng) }
+          end
+        end
       end
     elseif cmd == "START" then
       local v = tonumber(string.match(payload, "^START|([%d%.]+)$"))
@@ -2085,7 +2160,7 @@ THEME_RENDERERS.wrc_dark = {
   end,
   
   timerStrip = function(stPos, contentW, tSizeMode, t)
-    local liveMs = telRec.active and (ac.getCar(0) and ac.getCar(0).lapTimeMs or (telRec.runElapsed * 1000)) or lastRunTimeMs
+    local liveMs = telRec.active and ((telRec.runElapsed * 1000) + (telRec.cutPenaltyMs or 0)) or lastRunTimeMs
     local stateLbl = telRec.active and "RUN" or (telRec.finishedRun and "END" or "STBY")
     local stateCol = telRec.active and t.titleText or (telRec.finishedRun and t.accent or t.textMuted)
     local timeStr = formatLiveTimer(liveMs)
@@ -2627,7 +2702,7 @@ THEME_RENDERERS.alpine = {
     end
   end,
   timerStrip = function(stPos, contentW, tSizeMode, t)
-    local liveMs = telRec.active and (ac.getCar(0) and ac.getCar(0).lapTimeMs or (telRec.runElapsed * 1000)) or lastRunTimeMs
+    local liveMs = telRec.active and ((telRec.runElapsed * 1000) + (telRec.cutPenaltyMs or 0)) or lastRunTimeMs
     local stateLbl = telRec.active and "PLAY" or (telRec.finishedRun and "FIN" or "STBY")
     local alpAmb = rgbm(1.00, 0.62, 0.14, 1.0)
     local stateCol = telRec.active and t.accent or (telRec.finishedRun and alpAmb or t.textMuted)
@@ -3400,7 +3475,7 @@ THEME_RENDERERS.motec = {
   end,
   
   timerStrip = function(stPos, contentW, tSizeMode, t)
-    local liveMs = telRec.active and (ac.getCar(0) and ac.getCar(0).lapTimeMs or (telRec.runElapsed * 1000)) or lastRunTimeMs
+    local liveMs = telRec.active and ((telRec.runElapsed * 1000) + (telRec.cutPenaltyMs or 0)) or lastRunTimeMs
     local timeStr = formatLiveTimer(liveMs)
     local lcdDim = rgbm(0.16, 0.26, 0.08, 0.85)
 
@@ -3774,7 +3849,7 @@ THEME_RENDERERS.hks = {
     ui.drawRectFilled(vec2(bx0 + 38, y0 + 5), vec2(bx0 + 38 + math.floor(34 * latG), y1 - 5), hksLime, 1)
   end,
     timerStrip = function(stPos, contentW, tSizeMode, t)
-    local liveMs = telRec.active and (ac.getCar(0) and ac.getCar(0).lapTimeMs or (telRec.runElapsed * 1000)) or lastRunTimeMs
+    local liveMs = telRec.active and ((telRec.runElapsed * 1000) + (telRec.cutPenaltyMs or 0)) or lastRunTimeMs
     local stateLbl = telRec.active and "REC" or (telRec.finishedRun and "FIN" or "OSD")
     local hksMag, hksCyn, hksLime = rgbm(0.92, 0.18, 0.52, 1.0), rgbm(0.16, 0.90, 0.96, 1.0), rgbm(0.74, 0.96, 0.20, 1.0)
     local stateCol = telRec.active and hksLime or (telRec.finishedRun and hksMag or hksCyn)
@@ -4200,7 +4275,7 @@ THEME_RENDERERS.defi = {
     popFontStyle()
   end,
   timerStrip = function(stPos, contentW, tSizeMode, t)
-    local liveMs = telRec.active and (ac.getCar(0) and ac.getCar(0).lapTimeMs or (telRec.runElapsed * 1000)) or lastRunTimeMs
+    local liveMs = telRec.active and ((telRec.runElapsed * 1000) + (telRec.cutPenaltyMs or 0)) or lastRunTimeMs
     local stateLbl = telRec.active and "RUN" or (telRec.finishedRun and "END" or "STBY")
     local stateCol = telRec.active and t.titleText or (telRec.finishedRun and t.accent or t.textMuted)
     local timeStr = formatLiveTimer(liveMs)
@@ -4566,7 +4641,7 @@ THEME_RENDERERS.apexi = {
   end,
 
   timerStrip = function(stPos, contentW, tSizeMode, t)
-    local liveMs = telRec.active and (ac.getCar(0) and ac.getCar(0).lapTimeMs or (telRec.runElapsed * 1000)) or lastRunTimeMs
+    local liveMs = telRec.active and ((telRec.runElapsed * 1000) + (telRec.cutPenaltyMs or 0)) or lastRunTimeMs
     local stateLbl = telRec.active and "LIVE" or (telRec.finishedRun and "PEAK" or "STBY")
     local stateCol = telRec.active and t.accent or (telRec.finishedRun and t.titleText or t.textMuted)
     local timeStr = formatLiveTimer(liveMs)
@@ -5026,7 +5101,7 @@ THEME_RENDERERS.trip = {
   end,
 
   timerStrip = function(stPos, contentW, tSizeMode, t)
-    local liveMs = telRec.active and (ac.getCar(0) and ac.getCar(0).lapTimeMs or (telRec.runElapsed * 1000)) or lastRunTimeMs
+    local liveMs = telRec.active and ((telRec.runElapsed * 1000) + (telRec.cutPenaltyMs or 0)) or lastRunTimeMs
     local stGlow = rgbm(1.00, 0.78, 0.30, 1.0)
     local timeStr = formatLiveTimer(liveMs)
 
@@ -5644,7 +5719,7 @@ THEME_RENDERERS.sony = {
   end,
 
   timerStrip = function(stPos, contentW, tSizeMode, t)
-    local liveMs = telRec.active and (ac.getCar(0) and ac.getCar(0).lapTimeMs or (telRec.runElapsed * 1000)) or lastRunTimeMs
+    local liveMs = telRec.active and ((telRec.runElapsed * 1000) + (telRec.cutPenaltyMs or 0)) or lastRunTimeMs
     local stateLbl = telRec.active and "EE-LIVE" or (telRec.finishedRun and "MEM-SAVED" or "STANDBY")
     local stateCol = telRec.active and t.titleText or (telRec.finishedRun and t.accent or t.textMuted)
     local timeStr = formatLiveTimer(liveMs)
@@ -9436,7 +9511,7 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
       end
       curY = curY + sH + gap
     else
-    local liveMs = telRec.active and (ac.getCar(0) and ac.getCar(0).lapTimeMs or (telRec.runElapsed * 1000)) or lastRunTimeMs
+    local liveMs = telRec.active and ((telRec.runElapsed * 1000) + (telRec.cutPenaltyMs or 0)) or lastRunTimeMs
     local stateLbl = telRec.active and "LIVE" or (telRec.finishedRun and "FINISHED" or "READY")
     local stateCol = telRec.active and t.gainText or (telRec.finishedRun and t.gold or t.textMuted)
     local timeStr = formatLiveTimer(liveMs)
@@ -9544,10 +9619,14 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
   end
   scrollY = math.max(0, math.min(maxScrollY, scrollY))
 
+  local hasAnyPen = false
+  for _, r in ipairs(currentList) do
+    if (r.penMs or 0) > 0 then hasAnyPen = true break end
+  end
   local listW = contentW - ((maxScrollY > 0) and 8 or 0)
   pushFontStyle("main")
   local timeColW = ui.measureText("00:00.000").x
-  local gapColW = ui.measureText("+0:00.000").x
+  local gapColW = ui.measureText(hasAnyPen and "+0:00.000 (+99.9s)" or "+0:00.000").x
   popFontStyle()
   local gColX = winPos.x + 12 + listW - gapColW - 4
   local tColX = gColX - timeColW - 10
@@ -9601,12 +9680,22 @@ if #currentList == 0 then
       ui.textColored(row.car, t.textMuted)
       ui.setCursor(vec2(tColX + slideX, y))
       ui.textColored(row.time, col)
+      local penTag = telRec.formatPenaltyShort(row.penMs)
       if i > 1 and firstMs then
         local rMs = parseLapTimeMs(row.time)
         if rMs then
+          local gapStr = formatGapMs(rMs - firstMs)
           ui.setCursor(vec2(gColX + slideX, y))
-          ui.textColored(formatGapMs(rMs - firstMs), t.gapText)
+          ui.textColored(gapStr, t.gapText)
+          if penTag then
+            local gw = ui.measureText(gapStr .. " ").x
+            ui.setCursor(vec2(gColX + slideX + gw, y))
+            ui.textColored(penTag, rgbm(1.0, 0.28, 0.28, 1.0))
+          end
         end
+      elseif i == 1 and penTag then
+        ui.setCursor(vec2(gColX + slideX, y))
+        ui.textColored(penTag, rgbm(1.0, 0.28, 0.28, 1.0))
       end
       popFontStyle()
     end
