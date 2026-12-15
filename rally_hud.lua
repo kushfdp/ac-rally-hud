@@ -1508,41 +1508,34 @@ local function updateHud(dt)
   local stepSp = (telRec.prevTrackSp ~= nil) and signedSplineDelta(sp, telRec.prevTrackSp) or 0
   telRec.prevTrackSp = sp
 
-  local nearStartZone = math.abs(delta) < 0.035 or (telRec.runElapsed or 0) < 20.0
-  local reverseOrDecrease = telRec.active and nearStartZone and (
-    delta < -startTolerance
-    or stepSp < -0.00015
-    or (car.gear == -1 and (car.speedKmh or 0) > 1.5)
+  local inStartZone = (delta >= 0 and delta < 0.015)
+  local startToStart = telRec.active and (
+    ((telRec.runElapsed or 0) > 3.0 and inStartZone)
+    or ((telRec.runElapsed or 0) < 15.0 and math.abs(delta) < 0.03 and (delta < -startTolerance or (car.gear == -1 and (car.speedKmh or 0) > 1.5)))
   )
-  local wrongWayStage = telRec.active and (stepSp < -0.00045)
-  local cleanForwardStart = (not inPits) and (delta >= 0 and delta <= 0.015 and stepSp > 0.00005 and (car.gear or 1) >= 2)
 
   if inPits then
-    telRec.abortedInStartZone = false
+    telRec.desyncInvalid = false
     if telRec.active or telRec.runElapsed > 0 or telRec.distMeters > 0 or telRec.finishedRun then
       clearTelemetryData(false)
       lastRunTimeMs = 0
     end
-  elseif reverseOrDecrease or wrongWayStage then
-    telRec.abortedInStartZone = true
+  elseif telRec.desyncInvalid then
+    -- Locked until player returns to pits
+  elseif startToStart then
+    telRec.desyncInvalid = true
     clearTelemetryData(false)
     lastRunTimeMs = 0
   elseif not telRec.finishedRun then
-    if (lapJustStarted or (telRec.abortedInStartZone and cleanForwardStart)) and not telRec.active then
-      telRec.abortedInStartZone = false
+    if (lapJustStarted or (inStartZone and (car.speedKmh or 0) > 2.0)) and not telRec.active then
       resetRecorder(car, stageArmed)
       telRec.runElapsed = (lapJustStarted and lapMs > 0 and lapMs < 1500) and (lapMs / 1000.0) or 0
       telRec.lastLapMs = lapMs
-      telRec.prevTrackSp = sp
       lastRunTimeMs = 0
     elseif telRec.active then
-      local progFromStart = signedSplineDelta(sp, targetStartSp or 0)
-      if progFromStart < 0 then progFromStart = progFromStart + 1.0 end
-      if progFromStart >= 0.15 and progFromStart <= 0.90 then
-        telRec.passedMidStage = true
-      end
       local finDelta = (telRec.finishCalibrated and learnedFinishSp) and signedSplineDelta(sp, learnedFinishSp) or -1
-      local crossedFinishLine = telRec.finishCalibrated and telRec.passedMidStage and telRec.runElapsed >= 10.0 and finDelta >= 0 and finDelta < 0.006
+      local startFarFromFinish = math.abs(signedSplineDelta(learnedFinishSp or 1.0, targetStartSp or 0)) > 0.03
+      local crossedFinishLine = telRec.finishCalibrated and startFarFromFinish and telRec.runElapsed >= 10.0 and finDelta >= 0 and finDelta < 0.012
       if crossedFinishLine and not telRec.sentForRun then
         lastRunTimeMs = math.floor(telRec.runElapsed * 1000 + 0.5)
         saveLearnedFinishSp(sp)
@@ -1550,10 +1543,7 @@ local function updateHud(dt)
         clearTelemetryData(false)
         telRec.sentForRun = true
         telRec.finishedRun = true
-      elseif lapMs > (telRec.lastLapMs or 0) then
-        telRec.lastLapMs = lapMs
-        telRec.frozenTimer = 0
-      elseif (telRec.lastLapMs or 0) > 10000 then
+      elseif (not telRec.finishCalibrated) and (telRec.lastLapMs or 0) > 10000 then
         if lapMs < (telRec.lastLapMs or 0) then
           telRec.frozenTimer = 1.0
         else
@@ -1570,7 +1560,7 @@ local function updateHud(dt)
       end
     end
   end
-  if telRec.active and not inPits then
+  if telRec.active and not inPits and not telRec.desyncInvalid then
     if (telRec.cutCooldown or 0) > 0 then telRec.cutCooldown = telRec.cutCooldown - dt end
     if stepSp > 0.0045 and (telRec.runElapsed or 0) > 1.5 and (telRec.cutCooldown or 0) <= 0 and not telRec.isCutExempt(sp) then
       local excess = stepSp - 0.0045
@@ -2135,9 +2125,11 @@ THEME_RENDERERS.wrc_dark = {
     ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, 2)
     pushFontStyle("small")
     if armDesynced then
-      ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, 2)
+    if telRec.desyncInvalid or armDesynced then
+      local flash = 0.72 + 0.28 * math.abs(math.sin((timer or 0) * 8.0))
+      ui.drawRectFilled(barPos, barPos + barSize, rgbm(t.desyncBg.r, t.desyncBg.g, t.desyncBg.b, flash), 2)
       ui.setCursor(vec2(x0 + 10, textY))
-      ui.textColored("[!] LAUNCH DESYNC - RE-ARM AT START", rgbm(1, 0.95, 0.95, 1))
+      ui.textColored(telRec.desyncInvalid and "[!] TIMING DESYNC - RETURN TO PITS TO RESET" or "[!] LAUNCH DESYNC - RE-ARM AT START", rgbm(1, 0.95, 0.95, 1))
     elseif stageArmed then
       ui.drawRectFilled(barPos, barPos + barSize, serverConfirmedArm and t.armedBg or t.syncingBg, 2)
       ui.setCursor(vec2(x0 + 10, textY))
@@ -9478,7 +9470,13 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     curY = curY + barH + gap
   else
   ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, barRad)
-  if armDesynced then
+  if telRec.desyncInvalid then
+    ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, barRad)
+    ui.setCursor(vec2(barPos.x + 8, barTextY))
+    pushFontStyle("small")
+    ui.textColored("[!] OUT OF SYNC — RETURN TO PITS TO RESET", rgbm(1, 0.95, 0.95, 1))
+    popFontStyle()
+  elseif armDesynced then
     ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, barRad)
     ui.setCursor(vec2(barPos.x + 8, barTextY))
     pushFontStyle("small")
@@ -9517,9 +9515,9 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
       end
       curY = curY + sH + gap
     else
-    local liveMs = telRec.active and ((telRec.runElapsed * 1000) + (telRec.cutPenaltyMs or 0)) or lastRunTimeMs
-    local stateLbl = telRec.active and "LIVE" or (telRec.finishedRun and "FINISHED" or "READY")
-    local stateCol = telRec.active and t.gainText or (telRec.finishedRun and t.gold or t.textMuted)
+    local liveMs = telRec.desyncInvalid and 0 or (telRec.active and ((telRec.runElapsed * 1000) + (telRec.cutPenaltyMs or 0)) or lastRunTimeMs)
+    local stateLbl = telRec.desyncInvalid and "DESYNC" or (telRec.active and "LIVE" or (telRec.finishedRun and "FINISHED" or "READY"))
+    local stateCol = telRec.desyncInvalid and rgbm(1.0, 0.24, 0.24, 1.0) or (telRec.active and t.gainText or (telRec.finishedRun and t.gold or t.textMuted))
     local timeStr = formatLiveTimer(liveMs)
 
     local timerRole = (tSizeMode == "large") and "huge" or ((tSizeMode == "medium") and "title" or "small")
