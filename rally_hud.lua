@@ -768,6 +768,9 @@ local function clearTelemetryData(keepFinishedPeak)
   telRec.lastLapMs = 0
   telRec.frozenTimer = 0
   if not keepFinishedPeak then
+    telRec.savedZeroTo100 = nil
+    telRec.savedLaunchActive = false
+    telRec.savedLaunchUntil = 0
   end
   telRec.runElapsed = 0
   telRec.distMeters = 0
@@ -862,8 +865,14 @@ local function sendRunTelemetry(car, src)
     table.insert(secParts, string.format("%.2f", secs[s] or 0))
   end
 
-  local z100 = d.zeroTo100 and string.format("%.2f", d.zeroTo100)
-    or (d.launchStartActive and "-1" or "-2")
+  local lazyValid = (telRec.savedLaunchUntil or 0) >= (timer or 0)
+  local effZero = d.zeroTo100 or (lazyValid and telRec.savedZeroTo100 or nil)
+  local effLaunch = d.launchStartActive or (lazyValid and telRec.savedLaunchActive)
+  local z100 = effZero and string.format("%.2f", effZero)
+    or (effLaunch and "-1" or "-2")
+  telRec.savedZeroTo100 = nil
+  telRec.savedLaunchActive = false
+  telRec.savedLaunchUntil = 0
 
   local wType, gripPct, clockStr = 15, 100, "12:00"
   pcall(function()
@@ -877,9 +886,9 @@ local function sendRunTelemetry(car, src)
     end
   end)
 
-  local ok, payload = pcall(function()
-    return table.concat({
-      "!tel",
+  local ok, p1, p2 = pcall(function()
+    local pkt1 = table.concat({
+      "!tel1",
       tostring(math.floor((d.topSpeed or 0) + 0.5)),
       string.format("%.1f", avgKmh),
       z100,
@@ -900,7 +909,10 @@ local function sendRunTelemetry(car, src)
       string.sub(comp, 1, 6) .. ":" .. tostring(avgLife),
       tostring(avgTemp),
       string.format("%.1f", fuelUsed),
-      string.sub(getAssistSummary(car), 1, 12) .. ":" .. (d.inputMode or detectInputMode(car)),
+      string.sub(getAssistSummary(car), 1, 12) .. ":" .. (d.inputMode or detectInputMode(car))
+    }, "|")
+    local pkt2 = table.concat({
+      "!tel2",
       tostring(wType),
       ambT .. ":" .. roadT,
       windKmh .. ":" .. windDeg,
@@ -908,20 +920,17 @@ local function sendRunTelemetry(car, src)
       clockStr,
       table.concat(secParts, ",")
     }, "|")
+    return pkt1, pkt2
   end)
 
-  if not ok or not payload then
-    telRec.lastTelStatus = "ERR: " .. tostring(payload)
+  if not ok or not p1 or not p2 then
+    telRec.lastTelStatus = "ERR: " .. tostring(p1)
     return
   end
 
-  if #payload > 186 then
-    payload = string.gsub(payload, "(|[^|]+)$", "|0,0,0,0,0,0,0,0,0")
-  end
-  telRec.lastTelStatus = string.format("%dB (%s)", #payload, (#payload <= 186) and "SENT" or "TOO LONG")
-  if #payload <= 186 then
-    pfpState.queueCmd(payload, true)
-  end
+  telRec.lastTelStatus = string.format("%dB+%dB (SENT)", #p1, #p2)
+  if #p2 <= 186 then pfpState.queueCmd(p2, true) end
+  if #p1 <= 186 then pfpState.queueCmd(p1, true) end
   end)
   if not outerOk then
     telRec.lastTelStatus = "ERR: " .. tostring(outerErr)
@@ -1577,11 +1586,14 @@ local function updateHud(dt)
 
   if stageArmed then
     local curSpd = car.speedKmh or 0
+    telRec.savedLaunchActive = true
+    telRec.savedLaunchUntil = (timer or 0) + 12.0
     if not armedZeroTo100 then
       if curSpd > 1.5 then
         armedLaunchTimer = armedLaunchTimer + dt
         if curSpd >= 100 then
           armedZeroTo100 = armedLaunchTimer
+          telRec.savedZeroTo100 = armedZeroTo100
         end
       else
         armedLaunchTimer = 0
@@ -1672,7 +1684,7 @@ local function onChatHud(message, sender)
     -- Swallow outgoing client-to-server silent protocol commands
   if clean == "!arm" or clean == "!disarm" or clean == "!syncarm" or clean == "!lb" or clean == "!mynum"
      or string.sub(clean, 1, 5) == "!sms|"
-     or string.sub(clean, 1, 5) == "!tel|" or string.sub(clean, 1, 6) == "!stat|"
+     or string.sub(clean, 1, 5) == "!tel|" or string.sub(clean, 1, 6) == "!tel1|" or string.sub(clean, 1, 6) == "!tel2|" or string.sub(clean, 1, 6) == "!stat|"
      or string.sub(clean, 1, 6) == "!prof|" or string.sub(clean, 1, 9) == "!profchk|"
      or string.sub(clean, 1, 9) == "!setprof|" or string.sub(clean, 1, 8) == "!setpfp|"
      or string.sub(clean, 1, 10) == "!setquote|" then
