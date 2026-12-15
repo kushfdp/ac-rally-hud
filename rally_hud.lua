@@ -753,6 +753,7 @@ local function resetRecorder(car, isStanding)
   telRec.cutCooldown = 0
   telRec.prevTrackSp = nil
   telRec.inputMode = detectInputMode(car)
+  telRec.passedMidStage = false
   telRec.runElapsed = 0
   telRec.distMeters = 0
   telRec.topSpeed = 0
@@ -1535,8 +1536,13 @@ local function updateHud(dt)
       telRec.prevTrackSp = sp
       lastRunTimeMs = 0
     elseif telRec.active then
+      local progFromStart = signedSplineDelta(sp, targetStartSp or 0)
+      if progFromStart < 0 then progFromStart = progFromStart + 1.0 end
+      if progFromStart >= 0.15 and progFromStart <= 0.90 then
+        telRec.passedMidStage = true
+      end
       local finDelta = (telRec.finishCalibrated and learnedFinishSp) and signedSplineDelta(sp, learnedFinishSp) or -1
-      local crossedFinishLine = telRec.finishCalibrated and telRec.runElapsed >= 10.0 and finDelta >= 0 and finDelta < 0.035
+      local crossedFinishLine = telRec.finishCalibrated and telRec.passedMidStage and telRec.runElapsed >= 10.0 and finDelta >= 0 and finDelta < 0.006
       if crossedFinishLine and not telRec.sentForRun then
         lastRunTimeMs = math.floor(telRec.runElapsed * 1000 + 0.5)
         saveLearnedFinishSp(sp)
