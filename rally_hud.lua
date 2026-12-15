@@ -1513,19 +1513,15 @@ local function updateHud(dt)
   if telRec.active and delta >= 0.012 and delta < 0.5 then
     telRec.leftStartZone = true
   end
-  local startToStart = telRec.active and (
-    (telRec.leftStartZone and inStartZone)
-    or ((telRec.runElapsed or 0) < 15.0 and math.abs(delta) < 0.03 and (delta < -startTolerance or (car.gear == -1 and (car.speedKmh or 0) > 1.5)))
-  )
+  local startToStart = telRec.active and telRec.leftStartZone and inStartZone
 
   if inPits then
     telRec.desyncInvalid = false
-    if telRec.active or telRec.runElapsed > 0 or telRec.distMeters > 0 or telRec.finishedRun then
-      clearTelemetryData(false)
-      lastRunTimeMs = 0
-    end
+    telRec.leftStartZone = false
+    clearTelemetryData(false)
+    lastRunTimeMs = 0
   elseif telRec.desyncInvalid then
-    -- Locked until player returns to pits
+    -- Locked until player teleports back to pits
   elseif startToStart then
     telRec.desyncInvalid = true
     clearTelemetryData(false)
