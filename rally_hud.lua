@@ -965,7 +965,7 @@ local function loadSavedFinishSp()
   end
 end
 
-local function saveLearnedFinishSp(sp)
+local function saveLearnedFinishSp(sp, fromServer)
   if sp == nil or sp < 0 or sp > 1.0 then return end
   local effSp = (sp <= 0.05) and 1.0 or sp
   learnedFinishSp = effSp
@@ -973,6 +973,12 @@ local function saveLearnedFinishSp(sp)
   local tk = getTrackKeySafe()
   local cleaned = string.gsub(uiStore.finishSpMap or "", tk .. "=[^;]*;?", "")
   uiStore.finishSpMap = cleaned .. tk .. "=" .. string.format("%.4f", effSp) .. ";"
+  if fromServer then
+    telRec.serverNeedsFinish = false
+  elseif telRec.serverNeedsFinish then
+    telRec.serverNeedsFinish = false
+    pfpState.queueCmd("!finish|" .. string.format("%.4f", effSp), true)
+  end
 end
 
 function telRec.drawCalibrationStrip(x0, y0, w, h, t)
@@ -1683,7 +1689,7 @@ local function onChatHud(message, sender)
 
     -- Swallow outgoing client-to-server silent protocol commands
   if clean == "!arm" or clean == "!disarm" or clean == "!syncarm" or clean == "!lb" or clean == "!mynum"
-     or string.sub(clean, 1, 5) == "!sms|"
+     or string.sub(clean, 1, 5) == "!sms|" or string.sub(clean, 1, 8) == "!finish|"
      or string.sub(clean, 1, 5) == "!tel|" or string.sub(clean, 1, 6) == "!tel1|" or string.sub(clean, 1, 6) == "!tel2|" or string.sub(clean, 1, 6) == "!stat|"
      or string.sub(clean, 1, 6) == "!prof|" or string.sub(clean, 1, 9) == "!profchk|"
      or string.sub(clean, 1, 9) == "!setprof|" or string.sub(clean, 1, 8) == "!setpfp|"
@@ -1732,9 +1738,17 @@ local function onChatHud(message, sender)
       local v = tonumber(string.match(payload, "^START|([%d%.]+)$"))
       if v then targetStartSp = v end
     elseif cmd == "FINISH" then
-      local v = tonumber(string.match(payload, "^FINISH|([%d%.]+)$"))
-      if v and v > 0.05 and v <= 1.0 then
-        saveLearnedFinishSp(v)
+      if payload == "FINISH|NONE" then
+        telRec.serverNeedsFinish = true
+        if telRec.finishCalibrated and learnedFinishSp and learnedFinishSp > 0.05 and learnedFinishSp <= 1.0 then
+          telRec.serverNeedsFinish = false
+          pfpState.queueCmd("!finish|" .. string.format("%.4f", learnedFinishSp), true)
+        end
+      else
+        local v = tonumber(string.match(payload, "^FINISH|([%d%.]+)$"))
+        if v and v > 0.05 and v <= 1.0 then
+          saveLearnedFinishSp(v, true)
+        end
       end
     elseif cmd == "PBSEC" or cmd == "CARPB" then
       local tag, cId, csv = string.match(payload, "^([^|]+)|([^|]+)|(.+)$")
