@@ -975,10 +975,7 @@ local function sendRunTelemetry(car, src)
       string.sub(comp, 1, 6) .. ":" .. tostring(avgLife),
       tostring(avgTemp),
       string.format("%.1f", fuelUsed),
-      string.sub(getAssistSummary(car), 1, 12) .. ":" .. (d.inputMode or detectInputMode(car)),
-      tostring(finalRunMs),
-      effLaunch and "1" or "0",
-      tostring(penMs)
+      string.sub(getAssistSummary(car), 1, 12) .. ":" .. (d.inputMode or detectInputMode(car))
     }, "|")
     local pkt2 = table.concat({
       "!tel2",
@@ -987,7 +984,11 @@ local function sendRunTelemetry(car, src)
       windKmh .. ":" .. windDeg,
       tostring(gripPct),
       clockStr,
-      table.concat(secParts, ",")
+      table.concat(secParts, ","),
+      tostring(finalRunMs),
+      effLaunch and "1" or "0",
+      tostring(penMs),
+      tostring(d.cutJumpCount or 0)
     }, "|")
     return pkt1, pkt2
   end)
@@ -9580,7 +9581,7 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
       end
       curY = curY + sH + gap
     else
-    local liveMs = telRec.desyncInvalid and 0 or (telRec.active and ((telRec.runElapsed * 1000) + (telRec.cutPenaltyMs or 0)) or lastRunTimeMs)
+    local liveMs = telRec.desyncInvalid and 0 or (telRec.active and (telRec.runElapsed * 1000) or lastRunTimeMs)
     local stateLbl = telRec.desyncInvalid and "DESYNC" or (telRec.active and "LIVE" or (telRec.finishedRun and "FINISHED" or "READY"))
     local stateCol = telRec.desyncInvalid and rgbm(1.0, 0.24, 0.24, 1.0) or (telRec.active and t.gainText or (telRec.finishedRun and t.gold or t.textMuted))
     local timeStr = formatLiveTimer(liveMs)
