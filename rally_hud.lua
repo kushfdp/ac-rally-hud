@@ -755,7 +755,7 @@ function telRec.formatPenaltyShort(penMs, finalTimeStr)
     local rm = math.floor(rawMs / 60000)
     local rs = math.floor((rawMs % 60000) / 1000)
     local rms = rawMs % 1000
-    return string.format("%02d:%02d.%03d (%s)", rm, rs, rms, penPart)
+    return string.format("(%02d:%02d.%03d %s)", rm, rs, rms, penPart)
   end
   return penPart
 end
