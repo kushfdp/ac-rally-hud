@@ -241,12 +241,25 @@ local function updateDbg(dt)
   end
 end
 
-local function drawKV(x, y, valX, k, v, vCol)
+local function fitText(str, maxW)
+  local s = tostring(str or "")
+  if maxW <= 12 or ui.measureText(s).x <= maxW then return s end
+  while #s > 1 and ui.measureText(s .. "..").x > maxW do
+    s = string.sub(s, 1, #s - 1)
+  end
+  return s .. ".."
+end
+
+local function drawKV(x, y, valX, k, v, vCol, maxRightX)
   ui.pushFont(ui.Font.Small)
   ui.setCursor(vec2(x, y))
   ui.textColored(k, C.muted)
+  local disp = tostring(v)
+  if maxRightX then
+    disp = fitText(disp, maxRightX - valX - 6)
+  end
   ui.setCursor(vec2(valX, y))
-  ui.textColored(tostring(v), vCol or C.text)
+  ui.textColored(disp, vCol or C.text)
   ui.popFont()
 end
 
@@ -330,6 +343,7 @@ local function drawDbg(hudMod, meta)
   local rec = st.rec or {}
   local finSp = getStoredFinishSpline()
 
+  -- Live Telemetry Status Ribbon (auto-clamped to window width)
   local ribY = y0 + 28
   ui.drawRectFilled(vec2(x0 + 8, ribY), vec2(x0 + w - 8, ribY + 20), C.panel, 2)
   ui.drawRect(vec2(x0 + 8, ribY), vec2(x0 + w - 8, ribY + 20), C.borderDim, 2, 1.0)
@@ -337,24 +351,29 @@ local function drawDbg(hudMod, meta)
   local tkName = getTrackKeySafe()
   local finBadge = finSp and string.format("FIN:%.4f", finSp) or (rec.finishCalibrated and "FIN:CAL" or "FIN:NONE")
   local gateBadge = st.armed and "GATE:ARMED" or "GATE:IDLE"
-  local ribTxt = string.format("STAGE:%s  |  START:%.4f  |  %s  |  %s  |  PKT_BUF:%d/150",
+  local ribTxt = string.format("STAGE:%s | START:%.4f | %s | %s | BUF:%d/150",
     tkName, st.startSp or 0, finBadge, gateBadge, #pktLog)
   ui.setCursor(vec2(x0 + 14, ribY + 3))
-  ui.textColored(ribTxt, rec.desyncInvalid and C.red or C.cyan)
+  ui.textColored(fitText(ribTxt, w - 28), rec.desyncInvalid and C.red or C.cyan)
   ui.popFont()
 
+  -- Navigation Tabs + Global Action Keys (scales dynamically with window width)
   local tabY = y0 + 52
   local tabs = {
-    { id = "sys",  lbl = "[01:SYS_MON]" },
-    { id = "cmd",  lbl = "[02:ROOT_CMD]" },
-    { id = "runs", lbl = "[03:DB_PURGE]" },
-    { id = "ffi",  lbl = "[04:FFI_PROBE]" },
-    { id = "wire", lbl = "[05:WIRE_SNIFF]" }
+    { id = "sys",  lbl = "01:SYS_MON",    short = "01:SYS" },
+    { id = "cmd",  lbl = "02:ROOT_CMD",   short = "02:CMD" },
+    { id = "runs", lbl = "03:DB_PURGE",   short = "03:DB" },
+    { id = "ffi",  lbl = "04:FFI_PROBE",  short = "04:FFI" },
+    { id = "wire", lbl = "05:WIRE_SNIFF", short = "05:WIRE" }
   }
+  local actW = 148
+  local tabsAreaW = w - 16 - actW - 6
+  local tw = math.floor((tabsAreaW - (#tabs - 1) * 4) / #tabs)
+  local useShort = tw < 86
   local tx = x0 + 8
   for _, tb in ipairs(tabs) do
-    local tw = 96
-    if drawTermBtn(vec2(tx, tabY), vec2(tw, 21), tb.lbl, (dbgTab == tb.id) and "active" or nil) then
+    local lbl = useShort and ("[" .. tb.short .. "]") or ("[" .. tb.lbl .. "]")
+    if drawTermBtn(vec2(tx, tabY), vec2(tw, 21), lbl, (dbgTab == tb.id) and "active" or nil) then
       dbgTab = tb.id
       admStore.tab = dbgTab
       if dbgTab == "runs" and #admRunsList == 0 then
@@ -389,42 +408,45 @@ local function drawDbg(hudMod, meta)
   -- ==========================================================================
   if dbgTab == "sys" then
     local halfW = math.floor((bw - 8) / 2)
-    local topBoxH = 148
+    local topBoxH = math.max(134, math.floor((bh - 8) * 0.50))
+    local stepL = math.max(15, math.floor((topBoxH - 24) / 6))
+    local lMaxX = bx + halfW
     drawSubBox(bx, by, halfW, topBoxH, "KERNEL & GITHUB LIVE-RELOAD DAEMON", C.green)
     local ago = math.max(0, math.floor(os.clock() - lastUpdateClock))
     local nextStr = meta.nextPoll and (tostring(meta.nextPoll) .. "s") or "auto"
-    local yL = by + 22
-    drawKV(bx + 8, yL, bx + 118, "GitHub Sync:", string.format("%s (%ds ago | next:%s)", lastReloadStatus, ago, nextStr),
-      string.sub(lastReloadStatus, 1, 3) == "ERR" and C.red or C.green)
-    yL = yL + 16
-    drawKV(bx + 8, yL, bx + 118, "HUD Core:", hudMod and ("ONLINE (" .. tostring(meta.hudBytes or 0) .. " B)") or "OFFLINE",
-      hudMod and C.green or C.red)
-    yL = yL + 16
-    drawKV(bx + 8, yL, bx + 118, "LB Buckets:", string.format("Overall:%d | Launch:%d | Cars:%d", st.rows or 0, st.rowsSs or 0, st.cars or 0))
-    yL = yL + 16
-    drawKV(bx + 8, yL, bx + 118, "Last !tel1:", lastTel1Sent, C.amber)
-    yL = yL + 16
-    drawKV(bx + 8, yL, bx + 118, "Last !tel2:", lastTel2Sent, C.amber)
-    yL = yL + 16
-    drawKV(bx + 8, yL, bx + 118, "Recorder:", rec.lastTelStatus or (rec.active and "ACTIVE" or "STANDBY"), C.cyan)
+    local yL = by + 21
+    drawKV(bx + 8, yL, bx + 106, "GitHub Sync:", string.format("%s (%ds ago | next:%s)", lastReloadStatus, ago, nextStr),
+      string.sub(lastReloadStatus, 1, 3) == "ERR" and C.red or C.green, lMaxX)
+    yL = yL + stepL
+    drawKV(bx + 8, yL, bx + 106, "HUD Core:", hudMod and ("ONLINE (" .. tostring(meta.hudBytes or 0) .. " B)") or "OFFLINE",
+      hudMod and C.green or C.red, lMaxX)
+    yL = yL + stepL
+    drawKV(bx + 8, yL, bx + 106, "LB Buckets:", string.format("Ov:%d | SS:%d | Cars:%d", st.rows or 0, st.rowsSs or 0, st.cars or 0), C.text, lMaxX)
+    yL = yL + stepL
+    drawKV(bx + 8, yL, bx + 106, "Last !tel1:", lastTel1Sent, C.amber, lMaxX)
+    yL = yL + stepL
+    drawKV(bx + 8, yL, bx + 106, "Last !tel2:", lastTel2Sent, C.amber, lMaxX)
+    yL = yL + stepL
+    drawKV(bx + 8, yL, bx + 106, "Recorder:", rec.lastTelStatus or (rec.active and "ACTIVE" or "STANDBY"), C.cyan, lMaxX)
 
     local rx = bx + halfW + 8
+    local rMaxX = rx + halfW
     drawSubBox(rx, by, halfW, topBoxH, "TIMING & ANTI-EXPLOIT WATCHDOG", rec.desyncInvalid and C.red or C.cyan)
-    local yR = by + 22
+    local yR = by + 21
     local desyncActive = rec.desyncInvalid == true
-    drawKV(rx + 8, yR, rx + 126, "START->START:", desyncActive and "LOCKED [DESYNC_INVALID]" or "ARMED_OK", desyncActive and C.red or C.green)
-    yR = yR + 16
-    drawKV(rx + 8, yR, rx + 126, "LeftStartZone:", tostring(rec.leftStartZone or false), rec.leftStartZone and C.amber or C.muted)
-    yR = yR + 16
-    drawKV(rx + 8, yR, rx + 126, "Launch Gate:", string.format("arm=%s | srv=%s | hold=%.1fs", tostring(st.armed), tostring(st.confirmed), st.hold or 0))
-    yR = yR + 16
+    drawKV(rx + 8, yR, rx + 114, "START->START:", desyncActive and "LOCKED [DESYNC]" or "ARMED_OK", desyncActive and C.red or C.green, rMaxX)
+    yR = yR + stepL
+    drawKV(rx + 8, yR, rx + 114, "LeftStartZone:", tostring(rec.leftStartZone or false), rec.leftStartZone and C.amber or C.muted, rMaxX)
+    yR = yR + stepL
+    drawKV(rx + 8, yR, rx + 114, "Launch Gate:", string.format("arm=%s | srv=%s | %.1fs", tostring(st.armed), tostring(st.confirmed), st.hold or 0), C.text, rMaxX)
+    yR = yR + stepL
     local zHold = rec.savedZeroTo100 or rec.zeroTo100 or st.armedZeroTo100
-    drawKV(rx + 8, yR, rx + 126, "0-100 Hold:", zHold and string.format("%.2fs (lazy=%s)", zHold, tostring(rec.savedLaunchActive or false)) or "Waiting...", C.amber)
-    yR = yR + 16
-    drawKV(rx + 8, yR, rx + 126, "Finish Sync:", string.format("cal=%s | srvNeeds=%s", tostring(rec.finishCalibrated or false), tostring(rec.serverNeedsFinish or false)),
-      rec.finishCalibrated and C.green or C.amber)
+    drawKV(rx + 8, yR, rx + 114, "0-100 Hold:", zHold and string.format("%.2fs (lazy=%s)", zHold, tostring(rec.savedLaunchActive or false)) or "Waiting...", C.amber, rMaxX)
+    yR = yR + stepL
+    drawKV(rx + 8, yR, rx + 114, "Finish Sync:", string.format("cal=%s | srvNeeds=%s", tostring(rec.finishCalibrated or false), tostring(rec.serverNeedsFinish or false)),
+      rec.finishCalibrated and C.green or C.amber, rMaxX)
     if desyncActive then
-      if drawTermBtn(vec2(rx + 8, by + topBoxH - 24), vec2(halfW - 16, 19), "[OVERRIDE: CLEAR DESYNC LOCKOUT]", "danger") then
+      if drawTermBtn(vec2(rx + 8, by + topBoxH - 23), vec2(halfW - 16, 19), "[OVERRIDE: CLEAR DESYNC]", "danger") then
         rec.desyncInvalid = false
         rec.leftStartZone = false
         setToast("CLEARED LOCAL TIMING DESYNC LOCKOUT")
@@ -433,6 +455,8 @@ local function drawDbg(hudMod, meta)
 
     local botY = by + topBoxH + 8
     local botH = bh - topBoxH - 8
+    local stepB = math.max(15, math.floor((botH - 24) / 5))
+    local bMaxX = bx + bw
     drawSubBox(bx, botY, bw, botH, "RALLY CUT PENALTY DAEMON & SPLINE MONITOR", C.amber)
     local exCount = 0
     if rec.cutExceptions then
@@ -441,19 +465,18 @@ local function drawDbg(hudMod, meta)
     local spNow = car and (car.splinePosition or 0) or 0
     local inPit = car and (car.isInPit or car.isInPitlane) or false
     local penSec = (rec.cutPenaltyMs or 0) / 1000.0
-    local yB = botY + 22
-    drawKV(bx + 8, yB, bx + 150, "Active Cut Rule:", string.format("Grace = %.1fm  |  Penalty = %.2fs/m", rec.cutGraceM or 8.0, rec.cutSecPerM or 0.35), C.amber)
-    yB = yB + 16
-    drawKV(bx + 8, yB, bx + 150, "Cut Exceptions:", string.format("%d zone(s) loaded  |  InExemptNow = %s", exCount, tostring(rec.isCutExempt and rec.isCutExempt(spNow) or false)), C.cyan)
-    yB = yB + 16
-    drawKV(bx + 8, yB, bx + 150, "Current Run Cuts:", string.format("%d jump(s)  |  Penalty = +%.2fs (%d ms)", rec.cutJumpCount or 0, penSec, rec.cutPenaltyMs or 0),
-      penSec > 0 and C.red or C.green)
-    yB = yB + 16
-    drawKV(bx + 8, yB, bx + 150, "Vehicle Spline:", string.format("sp = %.4f  |  start = %.4f  |  finish = %s  |  inPit = %s",
-      spNow, st.startSp or 0, finSp and string.format("%.4f", finSp) or "UNSET", tostring(inPit)))
-    yB = yB + 18
-    local truncHud = (#lastHudPkt > 82) and (string.sub(lastHudPkt, 1, 80) .. "..") or lastHudPkt
-    drawKV(bx + 8, yB, bx + 150, "Latest [HUD] RX:", truncHud, C.muted)
+    local yB = botY + 21
+    drawKV(bx + 8, yB, bx + 142, "Active Cut Rule:", string.format("Grace = %.1fm  |  Penalty = %.2fs/m", rec.cutGraceM or 8.0, rec.cutSecPerM or 0.35), C.amber, bMaxX)
+    yB = yB + stepB
+    drawKV(bx + 8, yB, bx + 142, "Cut Exceptions:", string.format("%d zone(s) loaded  |  InExemptNow = %s", exCount, tostring(rec.isCutExempt and rec.isCutExempt(spNow) or false)), C.cyan, bMaxX)
+    yB = yB + stepB
+    drawKV(bx + 8, yB, bx + 142, "Current Run Cuts:", string.format("%d jump(s)  |  Penalty = +%.2fs (%d ms)", rec.cutJumpCount or 0, penSec, rec.cutPenaltyMs or 0),
+      penSec > 0 and C.red or C.green, bMaxX)
+    yB = yB + stepB
+    drawKV(bx + 8, yB, bx + 142, "Vehicle Spline:", string.format("sp = %.4f  |  start = %.4f  |  finish = %s  |  inPit = %s",
+      spNow, st.startSp or 0, finSp and string.format("%.4f", finSp) or "UNSET", tostring(inPit)), C.text, bMaxX)
+    yB = yB + stepB
+    drawKV(bx + 8, yB, bx + 142, "Latest [HUD] RX:", lastHudPkt, C.muted, bMaxX)
 
   -- ==========================================================================
   -- TAB 02: ROOT_CMD (Interactive Steward Command Deck & Live CLI)
@@ -633,8 +656,9 @@ local function drawDbg(hudMod, meta)
     ui.pushFont(ui.Font.Small)
     if #admRunsList == 0 then
       ui.setCursor(vec2(bx + 10, listTop + 8))
-      ui.textColored("No runs loaded in buffer. Click [QUERY_DB (!adm_runs)] to fetch stage records.", C.muted)
+      ui.textColored(fitText("No runs loaded. Click [QUERY_DB (!adm_runs)] to fetch stage records.", bw - 20), C.muted)
     else
+      local rowMaxW = bw - 168
       for r = 1, visRows do
         local idx = runsScroll + r
         local item = admRunsList[idx]
@@ -645,10 +669,10 @@ local function drawDbg(hudMod, meta)
         ui.drawRectFilled(vec2(bx + 6, ry), vec2(bx + bw - 6, ry + rowH - 2), isArmed and C.redSoft or ((r % 2 == 0) and C.panelAlt or C.bg), 2)
         local penStr = (item.penMs > 0) and string.format(" [+%0.2fs/%dc]", item.penMs / 1000.0, item.cuts) or ""
         local ssStr = item.ss and " [SS]" or ""
-        local rowTxt = string.format("#%02d | %-14s | %-18s | %s%s%s",
-          item.idx, string.sub(item.driver, 1, 14), string.sub(item.carId, 1, 18), item.timeStr, penStr, ssStr)
+        local rowTxt = string.format("#%02d | %s | %s | %s%s%s",
+          item.idx, item.driver, item.carId, item.timeStr, penStr, ssStr)
         ui.setCursor(vec2(bx + 10, ry + 3))
-        ui.textColored(rowTxt, isArmed and C.red or C.text)
+        ui.textColored(fitText(rowTxt, rowMaxW), isArmed and C.red or C.text)
 
         if isArmed then
           if drawTermBtn(vec2(bx + bw - 148, ry + 1), vec2(84, rowH - 4), "[EXEC_RM -RF]", "danger") then
@@ -670,7 +694,8 @@ local function drawDbg(hudMod, meta)
   -- TAB 04: FFI_PROBE (Hardened Physics & Dynamic 9-Sector Array Dump)
   -- ==========================================================================
   elseif dbgTab == "ffi" then
-    local topH = bh - 76
+    local secBoxH = math.max(68, math.floor(bh * 0.28))
+    local topH = bh - secBoxH - 6
     drawSubBox(bx, by, bw, topH, "LUAJIT FFI VEHICLE MEMORY & SENSOR PROBE", C.cyan)
     local tot = math.max(0.1, rec.runElapsed or 0)
     local z100Val = rec.zeroTo100 or rec.savedZeroTo100 or st.armedZeroTo100
@@ -707,25 +732,25 @@ local function drawDbg(hudMod, meta)
       sim.weatherType or 0, math.floor(sim.ambientTemperature or 0), math.floor(sim.roadTemperature or 0), math.floor((sim.roadGrip or 1) * 100)) or "N/A")
 
     local secBoxY = by + topH + 6
-    drawSubBox(bx, secBoxY, bw, 70, string.format("DYNAMIC 9-SECTOR SPLINE ARRAY (%.4f -> %.4f)", st.startSp or 0, finSp or 1.0), C.green)
+    drawSubBox(bx, secBoxY, bw, secBoxH, string.format("DYNAMIC 9-SECTOR SPLINE ARRAY (%.4f -> %.4f)", st.startSp or 0, finSp or 1.0), C.green)
     local secs = rec.sectors or {}
-    local s0 = st.startSp or 0
-    local s1 = finSp or 1.0
+    local s0, s1 = st.startSp or 0, finSp or 1.0
     local span = (s1 > s0) and (s1 - s0) or ((1.0 - s0) + s1)
     if span < 0.05 then span = 1.0 end
     local cellW = math.floor((bw - 16 - 32) / 9)
+    local cellH = secBoxH - 27
     ui.pushFont(ui.Font.Small)
     for s = 1, 9 do
       local sx = bx + 8 + (s - 1) * (cellW + 4)
       local sy = secBoxY + 21
       local hit = (secs[s] or 0) > 0
       local tgtSp = (s0 + span * (s / 10.0)) % 1.0
-      ui.drawRectFilled(vec2(sx, sy), vec2(sx + cellW, sy + 42), hit and C.greenSoft or C.bg, 2)
-      ui.drawRect(vec2(sx, sy), vec2(sx + cellW, sy + 42), hit and C.green or C.borderDim, 2, 1.0)
-      ui.setCursor(vec2(sx + 4, sy + 2))
-      ui.textColored(string.format("S%d .%02d", s, math.floor(tgtSp * 100)), C.muted)
-      ui.setCursor(vec2(sx + 4, sy + 21))
-      ui.textColored(hit and string.format("%.2fs", secs[s]) or "--", hit and C.green or C.muted)
+      ui.drawRectFilled(vec2(sx, sy), vec2(sx + cellW, sy + cellH), hit and C.greenSoft or C.bg, 2)
+      ui.drawRect(vec2(sx, sy), vec2(sx + cellW, sy + cellH), hit and C.green or C.borderDim, 2, 1.0)
+      ui.setCursor(vec2(sx + 4, sy + 3))
+      ui.textColored(fitText(string.format("S%d .%02d", s, math.floor(tgtSp * 100)), cellW - 6), C.muted)
+      ui.setCursor(vec2(sx + 4, sy + math.max(18, math.floor(cellH * 0.52))))
+      ui.textColored(fitText(hit and string.format("%.2fs", secs[s]) or "--", cellW - 6), hit and C.green or C.muted)
     end
     ui.popFont()
 
