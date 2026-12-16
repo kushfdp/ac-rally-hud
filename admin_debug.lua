@@ -766,8 +766,7 @@ local function drawDbg(hudMod, meta)
       for i, e in ipairs(filtered) do
         table.insert(dump, string.format("#%03d [%s] [%s] (%dB) %s", i, e.ts, e.dir, e.bytes, e.raw))
       end
-      local fullDump = table.concat(dump, "
-")
+      local fullDump = table.concat(dump, string.char(10))
       copyToClipboard(fullDump, string.format("%d PACKETS (%d CHARS)", #filtered, #fullDump))
     end
 
