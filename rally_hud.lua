@@ -748,7 +748,8 @@ function telRec.formatPenaltyShort(penMs, finalTimeStr)
   else
     penPart = string.format("+%.2fs", totalSec)
   end
-  local finalMs = parseLapTimeMs(finalTimeStr)
+  local fm, fsc, fms = string.match(finalTimeStr or "", "^(%d+):(%d+)%.(%d+)$")
+  local finalMs = (fm and fsc and fms) and (tonumber(fm) * 60000 + tonumber(fsc) * 1000 + tonumber(fms)) or nil
   if finalMs and finalMs > ms then
     local rawMs = finalMs - ms
     local rm = math.floor(rawMs / 60000)
