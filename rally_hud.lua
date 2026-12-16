@@ -736,16 +736,27 @@ function telRec.isCutExempt(sp)
   return false
 end
 
-function telRec.formatPenaltyShort(penMs)
+function telRec.formatPenaltyShort(penMs, finalTimeStr)
   local ms = math.floor(penMs or 0)
   if ms <= 0 then return nil end
   local totalSec = ms / 1000.0
+  local penPart
   if totalSec >= 60.0 then
     local mins = math.floor(totalSec / 60)
     local secs = totalSec - (mins * 60)
-    return string.format("+%d:%05.2fs", mins, secs)
+    penPart = string.format("+%d:%05.2fs", mins, secs)
+  else
+    penPart = string.format("+%.2fs", totalSec)
   end
-  return string.format("+%.2fs", totalSec)
+  local finalMs = parseLapTimeMs(finalTimeStr)
+  if finalMs and finalMs > ms then
+    local rawMs = finalMs - ms
+    local rm = math.floor(rawMs / 60000)
+    local rs = math.floor((rawMs % 60000) / 1000)
+    local rms = rawMs % 1000
+    return string.format("%02d:%02d.%03d (%s)", rm, rs, rms, penPart)
+  end
+  return penPart
 end
 
 function telRec.drawLiveCutPenalty(x, y, maxRightX)
@@ -9689,12 +9700,12 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
   pushFontStyle("main")
   local timeColW = ui.measureText("00:00.000").x
   local gapColW = ui.measureText("+0:00.000").x
-  local penColW = hasAnyPen and ui.measureText("+99.99s").x or 0
+  local penColW = hasAnyPen and ui.measureText("00:00.000 (+99.99s)").x or 0
   popFontStyle()
   local gColX = winPos.x + 12 + listW - gapColW - 4
   local tColX = gColX - timeColW - 10
   local pColX = hasAnyPen and (tColX - penColW - 10) or tColX
-  local cColX = winPos.x + math.floor(listW * (hasAnyPen and 0.27 or 0.31))
+  local cColX = winPos.x + math.floor(listW * (hasAnyPen and 0.23 or 0.31))
   local innerClipTop = math.max(viewTop, listTop)
   local innerClipBot = math.max(innerClipTop + 1, viewBot)
   ui.pushClipRect(vec2(winPos.x + 2, innerClipTop), vec2(winPos.x + winSize.x - 2 - outerSbPad, innerClipBot), true)
@@ -9742,7 +9753,7 @@ if #currentList == 0 then
       ui.textColored(row.rank .. " " .. row.driver, col)
       ui.setCursor(vec2(cColX + slideX, y))
       ui.textColored(row.car, t.textMuted)
-      local penTag = telRec.formatPenaltyShort(row.penMs)
+      local penTag = telRec.formatPenaltyShort(row.penMs, row.time)
       if hasAnyPen and penTag then
         ui.setCursor(vec2(pColX + slideX, y))
         ui.textColored(penTag, rgbm(1.0, 0.28, 0.28, 1.0))
