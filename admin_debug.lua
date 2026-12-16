@@ -482,146 +482,168 @@ local function drawDbg(hudMod, meta)
   -- TAB 02: ROOT_CMD (Interactive Steward Command Deck & Live CLI)
   -- ==========================================================================
   elseif dbgTab == "cmd" then
+    local remH = bh - 18
+    local b1H = math.max(72, math.floor(remH * 0.24))
+    local b2H = math.max(94, math.floor(remH * 0.33))
+    local b3H = math.max(50, math.floor(remH * 0.19))
+    local b4H = math.max(52, remH - b1H - b2H - b3H)
     local curY = by
 
-    drawSubBox(bx, curY, bw, 76, "01 // STAGE SPLINE CALIBRATION (/setstart & /setfinish)", C.green)
+    drawSubBox(bx, curY, bw, b1H, "01 // STAGE SPLINE CALIBRATION (/setstart & /setfinish)", C.green)
     local spNow = car and (car.splinePosition or 0) or 0
     local spNowStr = string.format("%.4f", spNow)
+    local r1Y, capW = curY + 20, math.floor((bw - 156) / 2)
     ui.pushFont(ui.Font.Small)
-    ui.setCursor(vec2(bx + 8, curY + 23))
-    ui.textColored("LIVE CAR SPLINE: " .. spNowStr, C.cyan)
+    ui.setCursor(vec2(bx + 8, r1Y + 3))
+    ui.textColored("LIVE SP: " .. spNowStr, C.cyan)
     ui.popFont()
-    if drawTermBtn(vec2(bx + 170, curY + 20), vec2(178, 20), "[CAPTURE -> /setstart " .. spNowStr .. "]", "active") then
+    if drawTermBtn(vec2(bx + 144, r1Y), vec2(capW, 20), "[CAP -> /setstart " .. spNowStr .. "]", "active") then
       execChatCmd("/setstart " .. spNowStr)
     end
-    if drawTermBtn(vec2(bx + 354, curY + 20), vec2(182, 20), "[CAPTURE -> /setfinish " .. spNowStr .. "]", "amber") then
+    if drawTermBtn(vec2(bx + 148 + capW, r1Y), vec2(bw - 156 - capW, 20), "[CAP -> /setfinish " .. spNowStr .. "]", "amber") then
       execChatCmd("/setfinish " .. spNowStr)
     end
 
+    local r2Y, halfCmdW = curY + math.max(44, b1H - 27), math.floor((bw - 24) / 2)
     ui.pushFont(ui.Font.Small)
-    ui.setCursor(vec2(bx + 8, curY + 48))
-    ui.textColored("Start Sp:", C.muted)
-    ui.setCursor(vec2(bx + 68, curY + 45))
-    local sIn = ui.inputText("##admStartSp", startSpDraft, ui.InputTextFlags.None, vec2(80, 21))
+    ui.setCursor(vec2(bx + 8, r2Y + 3))
+    ui.textColored("Start:", C.muted)
+    local sInpW = math.max(52, halfCmdW - 134)
+    ui.setCursor(vec2(bx + 50, r2Y))
+    local sIn = ui.inputText("##admStartSp", startSpDraft, ui.InputTextFlags.None, vec2(sInpW, 21))
     if sIn ~= nil then startSpDraft = sIn end
-    if drawTermBtn(vec2(bx + 152, curY + 45), vec2(84, 21), "SET_START", "active") and startSpDraft ~= "" then
+    if drawTermBtn(vec2(bx + 54 + sInpW, r2Y), vec2(78, 21), "SET_START", "active") and startSpDraft ~= "" then
       execChatCmd("/setstart " .. startSpDraft)
     end
 
-    ui.setCursor(vec2(bx + 252, curY + 48))
-    ui.textColored("Finish Sp:", C.muted)
-    ui.setCursor(vec2(bx + 316, curY + 45))
-    local fIn = ui.inputText("##admFinSp", finishSpDraft, ui.InputTextFlags.None, vec2(80, 21))
+    local rx2 = bx + halfCmdW + 16
+    ui.setCursor(vec2(rx2, r2Y + 3))
+    ui.textColored("Finish:", C.muted)
+    local fInpW = math.max(52, halfCmdW - 142)
+    ui.setCursor(vec2(rx2 + 48, r2Y))
+    local fIn = ui.inputText("##admFinSp", finishSpDraft, ui.InputTextFlags.None, vec2(fInpW, 21))
     if fIn ~= nil then finishSpDraft = fIn end
-    if drawTermBtn(vec2(bx + 400, curY + 45), vec2(88, 21), "SET_FINISH", "amber") and finishSpDraft ~= "" then
+    if drawTermBtn(vec2(rx2 + 52 + fInpW, r2Y), vec2(84, 21), "SET_FINISH", "amber") and finishSpDraft ~= "" then
       execChatCmd("/setfinish " .. finishSpDraft)
     end
     ui.popFont()
-    curY = curY + 82
+    curY = curY + b1H + 6
 
-    drawSubBox(bx, curY, bw, 98, "02 // RALLY CUT PENALTY DAEMON (/cutrule & /cutexp)", C.amber)
+    drawSubBox(bx, curY, bw, b2H, "02 // RALLY CUT PENALTY DAEMON (/cutrule & /cutexp)", C.amber)
+    local cr1Y = curY + 21
     ui.pushFont(ui.Font.Small)
-    ui.setCursor(vec2(bx + 8, curY + 24))
-    ui.textColored("Grace(m):", C.muted)
-    ui.setCursor(vec2(bx + 68, curY + 21))
-    local gIn = ui.inputText("##cutGrace", cutGraceDraft, ui.InputTextFlags.None, vec2(54, 21))
+    ui.setCursor(vec2(bx + 8, cr1Y + 3))
+    ui.textColored("Grace:", C.muted)
+    ui.setCursor(vec2(bx + 50, cr1Y))
+    local gIn = ui.inputText("##cutGrace", cutGraceDraft, ui.InputTextFlags.None, vec2(46, 21))
     if gIn ~= nil then cutGraceDraft = gIn end
 
-    ui.setCursor(vec2(bx + 130, curY + 24))
+    ui.setCursor(vec2(bx + 102, cr1Y + 3))
     ui.textColored("Sec/m:", C.muted)
-    ui.setCursor(vec2(bx + 174, curY + 21))
-    local rIn = ui.inputText("##cutRate", cutRateDraft, ui.InputTextFlags.None, vec2(54, 21))
+    ui.setCursor(vec2(bx + 144, cr1Y))
+    local rIn = ui.inputText("##cutRate", cutRateDraft, ui.InputTextFlags.None, vec2(46, 21))
     if rIn ~= nil then cutRateDraft = rIn end
 
-    if drawTermBtn(vec2(bx + 236, curY + 21), vec2(88, 21), "SET_MAP_RULE", "amber") then
+    local crArea, crX = bw - 202, bx + 196
+    local crW = math.floor((crArea - 12) / 4)
+    if drawTermBtn(vec2(crX, cr1Y), vec2(crW, 21), "SET_MAP", "amber") then
       execChatCmd("/cutrule " .. cutGraceDraft .. " " .. cutRateDraft)
     end
-    if drawTermBtn(vec2(bx + 328, curY + 21), vec2(96, 21), "SET_DEFAULT", nil) then
+    if drawTermBtn(vec2(crX + crW + 4, cr1Y), vec2(crW, 21), "DEFAULT", nil) then
       execChatCmd("/cutrule default " .. cutGraceDraft .. " " .. cutRateDraft)
     end
-    if drawTermBtn(vec2(bx + 428, curY + 21), vec2(66, 21), "RESET", "danger") then
+    if drawTermBtn(vec2(crX + (crW + 4) * 2, cr1Y), vec2(crW, 21), "RESET", "danger") then
       execChatCmd("/cutrule reset")
     end
-    if drawTermBtn(vec2(bx + 498, curY + 21), vec2(60, 21), "SHOW", nil) then
+    if drawTermBtn(vec2(crX + (crW + 4) * 3, cr1Y), vec2(crArea - (crW + 4) * 3, 21), "SHOW", nil) then
       execChatCmd("/cutrule show")
     end
 
-    ui.setCursor(vec2(bx + 8, curY + 52))
-    ui.textColored("Zone #:", C.muted)
-    ui.setCursor(vec2(bx + 54, curY + 49))
-    local eId = ui.inputText("##expId", expIdDraft, ui.InputTextFlags.None, vec2(34, 21))
+    local cr2Y = curY + math.floor(b2H * 0.48)
+    ui.setCursor(vec2(bx + 8, cr2Y + 3))
+    ui.textColored("Id:", C.muted)
+    ui.setCursor(vec2(bx + 28, cr2Y))
+    local eId = ui.inputText("##expId", expIdDraft, ui.InputTextFlags.None, vec2(28, 21))
     if eId ~= nil then expIdDraft = eId end
 
-    ui.setCursor(vec2(bx + 94, curY + 52))
+    ui.setCursor(vec2(bx + 62, cr2Y + 3))
     ui.textColored("From:", C.muted)
-    ui.setCursor(vec2(bx + 130, curY + 49))
-    local eFr = ui.inputText("##expFrom", expFromDraft, ui.InputTextFlags.None, vec2(64, 21))
+    ui.setCursor(vec2(bx + 98, cr2Y))
+    local eFr = ui.inputText("##expFrom", expFromDraft, ui.InputTextFlags.None, vec2(56, 21))
     if eFr ~= nil then expFromDraft = eFr end
 
-    ui.setCursor(vec2(bx + 200, curY + 52))
+    ui.setCursor(vec2(bx + 160, cr2Y + 3))
     ui.textColored("To:", C.muted)
-    ui.setCursor(vec2(bx + 224, curY + 49))
-    local eTo = ui.inputText("##expTo", expToDraft, ui.InputTextFlags.None, vec2(64, 21))
+    ui.setCursor(vec2(bx + 182, cr2Y))
+    local eTo = ui.inputText("##expTo", expToDraft, ui.InputTextFlags.None, vec2(56, 21))
     if eTo ~= nil then expToDraft = eTo end
 
-    if drawTermBtn(vec2(bx + 294, curY + 49), vec2(92, 21), "ADD_EXEMPT", "active") then
+    local exArea, exX = bw - 250, bx + 244
+    local exW = math.floor((exArea - 8) / 3)
+    if drawTermBtn(vec2(exX, cr2Y), vec2(exW, 21), "ADD_ZONE", "active") then
       execChatCmd("/cutexp " .. expIdDraft .. " " .. expFromDraft .. " " .. expToDraft)
     end
-    if drawTermBtn(vec2(bx + 390, curY + 49), vec2(84, 21), "DEL_ZONE", "danger") then
+    if drawTermBtn(vec2(exX + exW + 4, cr2Y), vec2(exW, 21), "DEL_ZONE", "danger") then
       execChatCmd("/cutexp " .. expIdDraft .. " delete")
     end
-    if drawTermBtn(vec2(bx + 478, curY + 49), vec2(80, 21), "LIST_ZONES", nil) then
+    if drawTermBtn(vec2(exX + (exW + 4) * 2, cr2Y), vec2(exArea - (exW + 4) * 2, 21), "LIST", nil) then
       execChatCmd("/cutexp list")
     end
 
-    if drawTermBtn(vec2(bx + 8, curY + 73), vec2(130, 19), "[CAP_FROM_SP]", nil) then
+    local cr3Y, capHalf = curY + b2H - 23, math.floor((bw - 20) / 2)
+    if drawTermBtn(vec2(bx + 8, cr3Y), vec2(capHalf, 19), "[CAPTURE CURRENT SP -> FROM]", nil) then
       expFromDraft = spNowStr
     end
-    if drawTermBtn(vec2(bx + 144, curY + 73), vec2(130, 19), "[CAP_TO_SP]", nil) then
+    if drawTermBtn(vec2(bx + 12 + capHalf, cr3Y), vec2(bw - 20 - capHalf, 19), "[CAPTURE CURRENT SP -> TO]", nil) then
       expToDraft = spNowStr
     end
     ui.popFont()
-    curY = curY + 104
+    curY = curY + b2H + 6
 
-    drawSubBox(bx, curY, bw, 52, "03 // SYSTEM & AUTHENTICATION OPS", C.cyan)
+    drawSubBox(bx, curY, bw, b3H, "03 // SYSTEM & AUTHENTICATION OPS", C.cyan)
+    local sysY = curY + math.max(21, math.floor((b3H - 21) * 0.5) + 4)
     ui.pushFont(ui.Font.Small)
-    ui.setCursor(vec2(bx + 8, curY + 25))
+    ui.setCursor(vec2(bx + 8, sysY + 3))
     ui.textColored("/admin:", C.muted)
-    ui.setCursor(vec2(bx + 56, curY + 22))
-    local pwIn = ui.inputText("##admPw", adminPwDraft, ui.InputTextFlags.Password, vec2(110, 21))
+    local pwW = math.max(72, math.floor(bw * 0.17))
+    ui.setCursor(vec2(bx + 54, sysY))
+    local pwIn = ui.inputText("##admPw", adminPwDraft, ui.InputTextFlags.Password, vec2(pwW, 21))
     if pwIn ~= nil then adminPwDraft = pwIn end
-    if drawTermBtn(vec2(bx + 170, curY + 22), vec2(66, 21), "AUTH", "active") and adminPwDraft ~= "" then
+    local qStart = bx + 58 + pwW
+    local qArea = (bx + bw - 8) - qStart
+    local qBtnW = math.floor((qArea - 16) / 5)
+    if drawTermBtn(vec2(qStart, sysY), vec2(qBtnW, 21), "AUTH", "active") and adminPwDraft ~= "" then
       execChatCmd("/admin " .. adminPwDraft)
       adminPwDraft = ""
     end
-    if drawTermBtn(vec2(bx + 248, curY + 22), vec2(74, 21), "!syncarm", nil) then execChatCmd("!syncarm") end
-    if drawTermBtn(vec2(bx + 326, curY + 22), vec2(74, 21), "!mynum", nil) then execChatCmd("!mynum") end
-    if drawTermBtn(vec2(bx + 404, curY + 22), vec2(84, 21), "!adm_runs", "amber") then
+    if drawTermBtn(vec2(qStart + qBtnW + 4, sysY), vec2(qBtnW, 21), "!syncarm", nil) then execChatCmd("!syncarm") end
+    if drawTermBtn(vec2(qStart + (qBtnW + 4) * 2, sysY), vec2(qBtnW, 21), "!mynum", nil) then execChatCmd("!mynum") end
+    if drawTermBtn(vec2(qStart + (qBtnW + 4) * 3, sysY), vec2(qBtnW, 21), "!adm_runs", "amber") then
       dbgTab = "runs"; admStore.tab = "runs"; execChatCmd("!adm_runs")
     end
-    if drawTermBtn(vec2(bx + 492, curY + 22), vec2(74, 21), "!reload", "danger") then execChatCmd("!reload") end
+    if drawTermBtn(vec2(qStart + (qBtnW + 4) * 4, sysY), vec2(qArea - (qBtnW + 4) * 4, 21), "!reload", "danger") then execChatCmd("!reload") end
     ui.popFont()
-    curY = curY + 58
+    curY = curY + b3H + 6
 
-    local cliH = math.max(54, (by + bh) - curY)
-    drawSubBox(bx, curY, bw, cliH, "04 // RAW KERNEL COMMAND PROMPT (TYPE ANY / OR ! COMMAND)", C.green)
+    drawSubBox(bx, curY, bw, b4H, "04 // RAW KERNEL COMMAND PROMPT (TYPE ANY / OR ! COMMAND)", C.green)
+    local cliY = curY + math.max(22, math.floor((b4H - 22) * 0.5) + 4)
     ui.pushFont(ui.Font.Small)
-    ui.setCursor(vec2(bx + 8, curY + 26))
+    ui.setCursor(vec2(bx + 8, cliY + 3))
     ui.textColored("root@ac:~#", C.green)
     local inpW = bw - 210
-    ui.setCursor(vec2(bx + 82, curY + 23))
+    ui.setCursor(vec2(bx + 82, cliY))
     local cIn = ui.inputText("##rawCli", cliInput, ui.InputTextFlags.None, vec2(inpW, 22))
     if cIn ~= nil then cliInput = cIn end
-    if isHov(bx + 82, curY + 23, inpW, 22) and ac.isKeyDown(ac.KeyIndex.Return) and keyCd <= 0 and cliInput ~= "" then
+    if isHov(bx + 82, cliY, inpW, 22) and ac.isKeyDown(ac.KeyIndex.Return) and keyCd <= 0 and cliInput ~= "" then
       execChatCmd(cliInput)
       cliInput = ""
       keyCd = 0.25
     end
-    if drawTermBtn(vec2(bx + 86 + inpW, curY + 23), vec2(58, 22), "EXEC", "active") and cliInput ~= "" then
+    if drawTermBtn(vec2(bx + 86 + inpW, cliY), vec2(58, 22), "EXEC", "active") and cliInput ~= "" then
       execChatCmd(cliInput)
       cliInput = ""
     end
-    if drawTermBtn(vec2(bx + 148 + inpW, curY + 23), vec2(54, 22), "PASTE", nil) then
+    if drawTermBtn(vec2(bx + 148 + inpW, cliY), vec2(54, 22), "PASTE", nil) then
       pcall(function()
         if ac.getClipboardText then cliInput = ac.getClipboardText() or "" end
       end)
@@ -696,6 +718,8 @@ local function drawDbg(hudMod, meta)
   elseif dbgTab == "ffi" then
     local secBoxH = math.max(68, math.floor(bh * 0.28))
     local topH = bh - secBoxH - 6
+    local stepF = math.max(15, math.floor((topH - 24) / 7))
+    local fMaxX = bx + bw
     drawSubBox(bx, by, bw, topH, "LUAJIT FFI VEHICLE MEMORY & SENSOR PROBE", C.cyan)
     local tot = math.max(0.1, rec.runElapsed or 0)
     local z100Val = rec.zeroTo100 or rec.savedZeroTo100 or st.armedZeroTo100
@@ -712,24 +736,24 @@ local function drawDbg(hudMod, meta)
       end
     end)
 
-    local yF = by + 22
-    drawKV(bx + 10, yF, bx + 168, "Elapsed / Dist:", string.format("%.2fs  |  %.1fm  |  Input: %s", rec.runElapsed or 0, rec.distMeters or 0, tostring(rec.inputMode or "?")))
-    yF = yF + 16
-    drawKV(bx + 10, yF, bx + 168, "Speed / Peak / 0-100:", car and string.format("%.1f km/h  |  Peak: %.1f km/h  |  0-100: %s", car.speedKmh or 0, rec.topSpeed or 0, z100Str) or "N/A", C.green)
-    yF = yF + 16
-    drawKV(bx + 10, yF, bx + 168, "Pedals (WOT/Brk/Cst):", string.format("%d%% / %d%% / %d%%  |  Handbrake: %.1fs",
-      math.floor(((rec.wotTime or 0) / tot) * 100), math.floor(((rec.brakeTime or 0) / tot) * 100), math.floor(((rec.coastTime or 0) / tot) * 100), rec.hbTime or 0))
-    yF = yF + 16
-    drawKV(bx + 10, yF, bx + 168, "Surface / Air / Slide:", string.format("WheelsOut=%d  |  Dirt=%.1fs  |  Air=%.1fs  |  Slide=%.1fs",
-      car and (car.wheelsOutside or 0) or 0, rec.dirtTime or 0, rec.airTime or 0, rec.slideTime or 0))
-    yF = yF + 16
-    drawKV(bx + 10, yF, bx + 168, "Peak G & Spins:", string.format("Lat: %.2fG  |  Brake: %.2fG  |  Spins: %d", rec.maxLatG or 0, rec.maxBrakeG or 0, rec.spins or 0), C.amber)
-    yF = yF + 16
-    drawKV(bx + 10, yF, bx + 168, "Drivetrain & Damage:", string.format("Shifts=%d | MaxRPM=%d | Lim=%.1fs | Dmg[F:%d R:%d L:%d R:%d]",
-      rec.gearShifts or 0, math.floor(rec.maxRpm or 0), rec.limiterTime or 0, dF, dR, dL, dRi))
-    yF = yF + 16
-    drawKV(bx + 10, yF, bx + 168, "Environment / Grip:", sim and string.format("W=%d | Amb:%dC Road:%dC | Grip:%d%%",
-      sim.weatherType or 0, math.floor(sim.ambientTemperature or 0), math.floor(sim.roadTemperature or 0), math.floor((sim.roadGrip or 1) * 100)) or "N/A")
+    local yF = by + 21
+    drawKV(bx + 10, yF, bx + 162, "Elapsed / Dist:", string.format("%.2fs  |  %.1fm  |  Input: %s", rec.runElapsed or 0, rec.distMeters or 0, tostring(rec.inputMode or "?")), C.text, fMaxX)
+    yF = yF + stepF
+    drawKV(bx + 10, yF, bx + 162, "Speed / Peak / 0-100:", car and string.format("%.1f km/h  |  Peak: %.1f km/h  |  0-100: %s", car.speedKmh or 0, rec.topSpeed or 0, z100Str) or "N/A", C.green, fMaxX)
+    yF = yF + stepF
+    drawKV(bx + 10, yF, bx + 162, "Pedals (WOT/Brk/Cst):", string.format("%d%% / %d%% / %d%%  |  Handbrake: %.1fs",
+      math.floor(((rec.wotTime or 0) / tot) * 100), math.floor(((rec.brakeTime or 0) / tot) * 100), math.floor(((rec.coastTime or 0) / tot) * 100), rec.hbTime or 0), C.text, fMaxX)
+    yF = yF + stepF
+    drawKV(bx + 10, yF, bx + 162, "Surface / Air / Slide:", string.format("WheelsOut=%d  |  Dirt=%.1fs  |  Air=%.1fs  |  Slide=%.1fs",
+      car and (car.wheelsOutside or 0) or 0, rec.dirtTime or 0, rec.airTime or 0, rec.slideTime or 0), C.text, fMaxX)
+    yF = yF + stepF
+    drawKV(bx + 10, yF, bx + 162, "Peak G & Spins:", string.format("Lat: %.2fG  |  Brake: %.2fG  |  Spins: %d", rec.maxLatG or 0, rec.maxBrakeG or 0, rec.spins or 0), C.amber, fMaxX)
+    yF = yF + stepF
+    drawKV(bx + 10, yF, bx + 162, "Drivetrain & Damage:", string.format("Shifts=%d | MaxRPM=%d | Lim=%.1fs | Dmg[F:%d R:%d L:%d R:%d]",
+      rec.gearShifts or 0, math.floor(rec.maxRpm or 0), rec.limiterTime or 0, dF, dR, dL, dRi), C.text, fMaxX)
+    yF = yF + stepF
+    drawKV(bx + 10, yF, bx + 162, "Environment / Grip:", sim and string.format("W=%d | Amb:%dC Road:%dC | Grip:%d%%",
+      sim.weatherType or 0, math.floor(sim.ambientTemperature or 0), math.floor(sim.roadTemperature or 0), math.floor((sim.roadGrip or 1) * 100)) or "N/A", C.text, fMaxX)
 
     local secBoxY = by + topH + 6
     drawSubBox(bx, secBoxY, bw, secBoxH, string.format("DYNAMIC 9-SECTOR SPLINE ARRAY (%.4f -> %.4f)", st.startSp or 0, finSp or 1.0), C.green)
