@@ -727,9 +727,11 @@ function telRec.isCutExempt(sp)
   local zones = telRec.cutExceptions
   if not zones then return false end
   for _, z in pairs(zones) do
-    local d = sp - z.sp
-    if d > 0.5 then d = d - 1.0 elseif d < -0.5 then d = d + 1.0 end
-    if math.abs(d) <= z.range then return true end
+    if z.fromSp <= z.toSp then
+      if sp >= z.fromSp and sp <= z.toSp then return true end
+    else
+      if sp >= z.fromSp or sp <= z.toSp then return true end
+    end
   end
   return false
 end
@@ -1561,12 +1563,20 @@ local function updateHud(dt)
   end
   if telRec.active and not inPits and not telRec.desyncInvalid then
     if (telRec.cutCooldown or 0) > 0 then telRec.cutCooldown = telRec.cutCooldown - dt end
-    if stepSp > 0.0045 and (telRec.runElapsed or 0) > 1.5 and (telRec.cutCooldown or 0) <= 0 and not telRec.isCutExempt(sp) then
-      local excess = stepSp - 0.0045
-      local addPen = math.min(60000, math.floor(5000 + excess * 250000))
-      telRec.cutPenaltyMs = (telRec.cutPenaltyMs or 0) + addPen
-      telRec.cutJumpCount = (telRec.cutJumpCount or 0) + 1
-      telRec.cutCooldown = 1.5
+    if stepSp > 0 and (telRec.runElapsed or 0) > 1.5 and (telRec.cutCooldown or 0) <= 0 and not telRec.isCutExempt(sp) then
+      local simObj = ac.getSim()
+      local trackLenM = (simObj and simObj.trackLengthM and simObj.trackLengthM > 100) and simObj.trackLengthM or 10000
+      local roadMeters = stepSp * trackLenM
+      local carMeters = ((car.speedKmh or 0) / 3.6) * dt
+      local cutMeters = roadMeters - carMeters
+      local graceM = telRec.cutGraceM or 8.0
+      local secPerM = telRec.cutSecPerM or 0.35
+      if cutMeters > graceM then
+        local addPen = math.min(120000, math.floor(cutMeters * secPerM * 1000 + 0.5))
+        telRec.cutPenaltyMs = (telRec.cutPenaltyMs or 0) + addPen
+        telRec.cutJumpCount = (telRec.cutJumpCount or 0) + 1
+        telRec.cutCooldown = 1.2
+      end
     end
     local fNow = getCarFuelLiters(car)
     if fNow > 0 and ((telRec.startFuel or 0) <= 0 or (telRec.runElapsed < 1.0 and fNow > telRec.startFuel)) then
@@ -1798,11 +1808,17 @@ local function onChatHud(message, sender)
       telRec.cutExceptions = {}
       if rawZ ~= "" and rawZ ~= "NONE" then
         for tok in string.gmatch(rawZ, "([^,]+)") do
-          local rId, zSp, zRng = string.match(tok, "^(%d+):([%d%.]+):([%d%.]+)$")
-          if rId and zSp and zRng then
-            telRec.cutExceptions[tonumber(rId)] = { sp = tonumber(zSp), range = tonumber(zRng) }
+          local rId, fSp, tSp = string.match(tok, "^(%d+):([%d%.]+):([%d%.]+)$")
+          if rId and fSp and tSp then
+            telRec.cutExceptions[tonumber(rId)] = { fromSp = tonumber(fSp), toSp = tonumber(tSp) }
           end
         end
+      end
+    elseif cmd == "CUTRULE" then
+      local gStr, sStr = string.match(payload, "^CUTRULE|([%d%.]+)|([%d%.]+)$")
+      if gStr and sStr then
+        telRec.cutGraceM = tonumber(gStr) or 8.0
+        telRec.cutSecPerM = tonumber(sStr) or 0.35
       end
     elseif cmd == "START" then
       local v = tonumber(string.match(payload, "^START|([%d%.]+)$"))
