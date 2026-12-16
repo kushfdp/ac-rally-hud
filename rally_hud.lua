@@ -739,7 +739,13 @@ end
 function telRec.formatPenaltyShort(penMs)
   local ms = math.floor(penMs or 0)
   if ms <= 0 then return nil end
-  return string.format("(+%.1fs)", ms / 1000.0)
+  local totalSec = ms / 1000.0
+  if totalSec >= 60.0 then
+    local mins = math.floor(totalSec / 60)
+    local secs = totalSec - (mins * 60)
+    return string.format("+%d:%05.2fs", mins, secs)
+  end
+  return string.format("+%.2fs", totalSec)
 end
 
 function telRec.drawLiveCutPenalty(x, y, maxRightX)
@@ -932,7 +938,7 @@ local function sendRunTelemetry(car, src)
   local penMs = math.max(0, math.floor((d.cutPenaltyMs or 0) + 0.5))
   local baseRunMs = (lastRunTimeMs and lastRunTimeMs > 0) and lastRunTimeMs or math.floor(tot * 1000 + 0.5)
   local finalRunMs = baseRunMs + penMs
-  lastRunTimeMs = finalRunMs
+  lastRunTimeMs = baseRunMs
 
   local ok, p1, p2 = pcall(function()
     local pkt1 = table.concat({
@@ -2186,7 +2192,7 @@ THEME_RENDERERS.wrc_dark = {
   end,
   
   timerStrip = function(stPos, contentW, tSizeMode, t)
-    local liveMs = telRec.active and ((telRec.runElapsed * 1000) + (telRec.cutPenaltyMs or 0)) or lastRunTimeMs
+    local liveMs = telRec.active and (telRec.runElapsed * 1000) or lastRunTimeMs
     local stateLbl = telRec.active and "RUN" or (telRec.finishedRun and "END" or "STBY")
     local stateCol = telRec.active and t.titleText or (telRec.finishedRun and t.accent or t.textMuted)
     local timeStr = formatLiveTimer(liveMs)
@@ -2732,7 +2738,7 @@ THEME_RENDERERS.alpine = {
     end
   end,
   timerStrip = function(stPos, contentW, tSizeMode, t)
-    local liveMs = telRec.active and ((telRec.runElapsed * 1000) + (telRec.cutPenaltyMs or 0)) or lastRunTimeMs
+    local liveMs = telRec.active and (telRec.runElapsed * 1000) or lastRunTimeMs
     local stateLbl = telRec.active and "PLAY" or (telRec.finishedRun and "FIN" or "STBY")
     local alpAmb = rgbm(1.00, 0.62, 0.14, 1.0)
     local stateCol = telRec.active and t.accent or (telRec.finishedRun and alpAmb or t.textMuted)
@@ -3505,7 +3511,7 @@ THEME_RENDERERS.motec = {
   end,
   
   timerStrip = function(stPos, contentW, tSizeMode, t)
-    local liveMs = telRec.active and ((telRec.runElapsed * 1000) + (telRec.cutPenaltyMs or 0)) or lastRunTimeMs
+    local liveMs = telRec.active and (telRec.runElapsed * 1000) or lastRunTimeMs
     local timeStr = formatLiveTimer(liveMs)
     local lcdDim = rgbm(0.16, 0.26, 0.08, 0.85)
 
@@ -3879,7 +3885,7 @@ THEME_RENDERERS.hks = {
     ui.drawRectFilled(vec2(bx0 + 38, y0 + 5), vec2(bx0 + 38 + math.floor(34 * latG), y1 - 5), hksLime, 1)
   end,
     timerStrip = function(stPos, contentW, tSizeMode, t)
-    local liveMs = telRec.active and ((telRec.runElapsed * 1000) + (telRec.cutPenaltyMs or 0)) or lastRunTimeMs
+    local liveMs = telRec.active and (telRec.runElapsed * 1000) or lastRunTimeMs
     local stateLbl = telRec.active and "REC" or (telRec.finishedRun and "FIN" or "OSD")
     local hksMag, hksCyn, hksLime = rgbm(0.92, 0.18, 0.52, 1.0), rgbm(0.16, 0.90, 0.96, 1.0), rgbm(0.74, 0.96, 0.20, 1.0)
     local stateCol = telRec.active and hksLime or (telRec.finishedRun and hksMag or hksCyn)
@@ -4309,7 +4315,7 @@ THEME_RENDERERS.defi = {
     popFontStyle()
   end,
   timerStrip = function(stPos, contentW, tSizeMode, t)
-    local liveMs = telRec.active and ((telRec.runElapsed * 1000) + (telRec.cutPenaltyMs or 0)) or lastRunTimeMs
+    local liveMs = telRec.active and (telRec.runElapsed * 1000) or lastRunTimeMs
     local stateLbl = telRec.active and "RUN" or (telRec.finishedRun and "END" or "STBY")
     local stateCol = telRec.active and t.titleText or (telRec.finishedRun and t.accent or t.textMuted)
     local timeStr = formatLiveTimer(liveMs)
@@ -4678,7 +4684,7 @@ THEME_RENDERERS.apexi = {
   end,
 
   timerStrip = function(stPos, contentW, tSizeMode, t)
-    local liveMs = telRec.active and ((telRec.runElapsed * 1000) + (telRec.cutPenaltyMs or 0)) or lastRunTimeMs
+    local liveMs = telRec.active and (telRec.runElapsed * 1000) or lastRunTimeMs
     local stateLbl = telRec.active and "LIVE" or (telRec.finishedRun and "PEAK" or "STBY")
     local stateCol = telRec.active and t.accent or (telRec.finishedRun and t.titleText or t.textMuted)
     local timeStr = formatLiveTimer(liveMs)
@@ -5139,7 +5145,7 @@ THEME_RENDERERS.trip = {
   end,
 
   timerStrip = function(stPos, contentW, tSizeMode, t)
-    local liveMs = telRec.active and ((telRec.runElapsed * 1000) + (telRec.cutPenaltyMs or 0)) or lastRunTimeMs
+    local liveMs = telRec.active and (telRec.runElapsed * 1000) or lastRunTimeMs
     local stGlow = rgbm(1.00, 0.78, 0.30, 1.0)
     local timeStr = formatLiveTimer(liveMs)
 
@@ -5761,7 +5767,7 @@ THEME_RENDERERS.sony = {
   end,
 
   timerStrip = function(stPos, contentW, tSizeMode, t)
-    local liveMs = telRec.active and ((telRec.runElapsed * 1000) + (telRec.cutPenaltyMs or 0)) or lastRunTimeMs
+    local liveMs = telRec.active and (telRec.runElapsed * 1000) or lastRunTimeMs
     local stateLbl = telRec.active and "EE-LIVE" or (telRec.finishedRun and "MEM-SAVED" or "STANDBY")
     local stateCol = telRec.active and t.titleText or (telRec.finishedRun and t.accent or t.textMuted)
     local timeStr = formatLiveTimer(liveMs)
@@ -9682,11 +9688,13 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
   local listW = contentW - ((maxScrollY > 0) and 8 or 0)
   pushFontStyle("main")
   local timeColW = ui.measureText("00:00.000").x
-  local gapColW = ui.measureText(hasAnyPen and "+0:00.000 (+99.9s)" or "+0:00.000").x
+  local gapColW = ui.measureText("+0:00.000").x
+  local penColW = hasAnyPen and ui.measureText("+99.99s").x or 0
   popFontStyle()
   local gColX = winPos.x + 12 + listW - gapColW - 4
   local tColX = gColX - timeColW - 10
-  local cColX = winPos.x + math.floor(listW * 0.31)
+  local pColX = hasAnyPen and (tColX - penColW - 10) or tColX
+  local cColX = winPos.x + math.floor(listW * (hasAnyPen and 0.27 or 0.31))
   local innerClipTop = math.max(viewTop, listTop)
   local innerClipBot = math.max(innerClipTop + 1, viewBot)
   ui.pushClipRect(vec2(winPos.x + 2, innerClipTop), vec2(winPos.x + winSize.x - 2 - outerSbPad, innerClipBot), true)
@@ -9734,24 +9742,19 @@ if #currentList == 0 then
       ui.textColored(row.rank .. " " .. row.driver, col)
       ui.setCursor(vec2(cColX + slideX, y))
       ui.textColored(row.car, t.textMuted)
+      local penTag = telRec.formatPenaltyShort(row.penMs)
+      if hasAnyPen and penTag then
+        ui.setCursor(vec2(pColX + slideX, y))
+        ui.textColored(penTag, rgbm(1.0, 0.28, 0.28, 1.0))
+      end
       ui.setCursor(vec2(tColX + slideX, y))
       ui.textColored(row.time, col)
-      local penTag = telRec.formatPenaltyShort(row.penMs)
       if i > 1 and firstMs then
         local rMs = parseLapTimeMs(row.time)
         if rMs then
-          local gapStr = formatGapMs(rMs - firstMs)
           ui.setCursor(vec2(gColX + slideX, y))
-          ui.textColored(gapStr, t.gapText)
-          if penTag then
-            local gw = ui.measureText(gapStr .. " ").x
-            ui.setCursor(vec2(gColX + slideX + gw, y))
-            ui.textColored(penTag, rgbm(1.0, 0.28, 0.28, 1.0))
-          end
+          ui.textColored(formatGapMs(rMs - firstMs), t.gapText)
         end
-      elseif i == 1 and penTag then
-        ui.setCursor(vec2(gColX + slideX, y))
-        ui.textColored(penTag, rgbm(1.0, 0.28, 0.28, 1.0))
       end
       popFontStyle()
     end
