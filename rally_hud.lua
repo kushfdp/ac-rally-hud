@@ -742,6 +742,20 @@ function telRec.formatPenaltyShort(penMs)
   return string.format("(+%.1fs)", ms / 1000.0)
 end
 
+function telRec.drawLiveCutPenalty(x, y, maxRightX)
+  local penMs = math.floor(telRec.cutPenaltyMs or 0)
+  if penMs <= 0 then return 0 end
+  local txt = string.format("+%.2fs", penMs / 1000.0)
+  pushFontStyle("small")
+  local w = ui.measureText(txt).x
+  if (not maxRightX) or (x + w <= maxRightX) then
+    ui.setCursor(vec2(x, y))
+    ui.textColored(txt, rgbm(1.0, 0.28, 0.28, 1.0))
+  end
+  popFontStyle()
+  return w + 8
+end
+
 local function resetRecorder(car, isStanding)
   telRec.active = true
   telRec.sentForRun = false
@@ -2198,17 +2212,21 @@ THEME_RENDERERS.wrc_dark = {
 
     ui.setCursor(vec2(x0 + 8, y0 + 3))
     pushFontStyle(timerRole)
+    local actualTimerW = ui.measureText(dispTimer).x
     ui.textColored(dispTimer, stateCol)
     popFontStyle()
 
+    local topMidY = y0 + 4 + math.max(0, math.floor((timerM.y - smallH) * 0.5))
+    local penW = telRec.drawLiveCutPenalty(x0 + 14 + actualTimerW, topMidY, x0 + contentW - bW - 12)
+
     pushFontStyle("small")
-    ui.setCursor(vec2(x0 + contentW - bW - 8, y0 + 4 + math.max(0, math.floor((timerM.y - smallH) * 0.5))))
+    ui.setCursor(vec2(x0 + contentW - bW - 8, topMidY))
     ui.textColored("[" .. stateLbl .. "]", telRec.active and t.accent or stateCol)
 
     -- Rock-solid, compact 12-block true Engine RPM meter with Peak-RPM hold block
     local wfW = 72
     local wfX0 = x0 + contentW - bW - wfW - 16
-    if wfX0 > x0 + math.ceil(timerM.x) + 12 then
+    if wfX0 > x0 + math.ceil(actualTimerW) + penW + 14 then
       local cC = ac.getCar(0)
       local rpm = (cC and cC.rpm) or 0
       local lim = (cC and cC.rpmLimiter and cC.rpmLimiter > 0) and cC.rpmLimiter or 8000
@@ -3912,12 +3930,16 @@ THEME_RENDERERS.hks = {
     -- Right Side: Scaled HKS OSD Stage Timer + 9-Sector Splits
     local rx0 = x0 + podW + 4
     local rW = contentW - podW - 10
+    local hksTimerTxt = (tSizeMode == "small") and ("CAMP // " .. timeStr) or timeStr
     ui.setCursor(vec2(rx0, y0 + 3))
     pushFontStyle(timerRole)
-    ui.textColored((tSizeMode == "small") and ("CAMP // " .. timeStr) or timeStr, stateCol)
+    local hksTimerW = ui.measureText(hksTimerTxt).x
+    ui.textColored(hksTimerTxt, stateCol)
     popFontStyle()
+    local hksMidY = y0 + 4 + math.max(0, math.floor((timerM.y - smallH) * 0.5))
+    telRec.drawLiveCutPenalty(rx0 + 6 + hksTimerW, hksMidY, rx0 + rW - badgeW - 6)
     pushFontStyle("small")
-    ui.setCursor(vec2(rx0 + rW - badgeW, y0 + 4 + math.max(0, math.floor((timerM.y - smallH) * 0.5))))
+    ui.setCursor(vec2(rx0 + rW - badgeW, hksMidY))
     ui.textColored("[" .. stateLbl .. "]", stateCol)
 
     local pbSplits = refSectorsByBucket[string.lower(ac.getCarID(0) or "")]
@@ -4312,11 +4334,14 @@ THEME_RENDERERS.defi = {
 
     ui.setCursor(vec2(x0 + 8, y0 + 3))
     pushFontStyle(timerRole)
+    local defiTimerW = ui.measureText(dispTimer).x
     ui.textColored(dispTimer, stateCol)
     popFontStyle()
 
+    local defiMidY = y0 + 4 + math.max(0, math.floor((timerM.y - smallH) * 0.5))
+    telRec.drawLiveCutPenalty(x0 + 14 + defiTimerW, defiMidY, x0 + contentW - bW - 12)
     pushFontStyle("small")
-    ui.setCursor(vec2(x0 + contentW - bW - 8, y0 + 4 + math.max(0, math.floor((timerM.y - smallH) * 0.5))))
+    ui.setCursor(vec2(x0 + contentW - bW - 8, defiMidY))
     ui.textColored("[" .. stateLbl .. "]", telRec.active and t.accent or stateCol)
 
     -- Subtle, non-jarring 2px RPM hairline divider along the bottom of the timer header
@@ -4701,10 +4726,12 @@ THEME_RENDERERS.apexi = {
     local rW = contentW - podW - 10
     ui.setCursor(vec2(rx0, y0 + 3))
     pushFontStyle(timerRole)
+    local apxTimerW = ui.measureText(dispTimer).x
     ui.textColored(dispTimer, stateCol)
     popFontStyle()
-    pushFontStyle("small")
     local topMidY = y0 + 4 + math.max(0, math.floor((timerM.y - smallH) * 0.5))
+    telRec.drawLiveCutPenalty(rx0 + 6 + apxTimerW, topMidY, rx0 + rW - bW - 6)
+    pushFontStyle("small")
     ui.setCursor(vec2(rx0 + rW - bW, topMidY))
     ui.textColored("[" .. stateLbl .. "]", stateCol)
 
@@ -5168,18 +5195,22 @@ THEME_RENDERERS.trip = {
     ui.textColored((tSizeMode == "small") and ("ST8100 // " .. timeStr) or timeStr, stateCol)
     popFontStyle()
 
-    pushFontStyle("small")
     local topMidY = y0 + 4 + math.max(0, math.floor((timerTextH - smallH) * 0.5))
     local rightBadge = cumDelta and string.format("PB %+.2fs", cumDelta) or (telRec.active and string.format("%d%% STAGE", math.floor(progPct * 100)) or "[STBY]")
     local rbCol = cumDelta and ((cumDelta <= 0.005) and t.secFastTx or t.secSlowTx) or stateCol
+    pushFontStyle("small")
     local rbW = ui.measureText(rightBadge).x
+    popFontStyle()
+    local stPenW = telRec.drawLiveCutPenalty(x0 + 16 + timerTextW, topMidY, x0 + contentW - rbW - 14)
+
+    pushFontStyle("small")
     ui.setCursor(vec2(x0 + contentW - rbW - 10, topMidY))
     ui.textColored(rightBadge, rbCol)
 
     local gateInfo = (nextSec <= 9) and string.format("GATE S%d (%d%%)", nextSec, nextSec * 10) or "FINAL FINISH"
     local giW = ui.measureText(gateInfo).x
-    if (x0 + 16 + timerTextW + giW + 16) < (x0 + contentW - rbW - 10) then
-      ui.setCursor(vec2(x0 + 18 + timerTextW, topMidY))
+    if (x0 + 16 + timerTextW + stPenW + giW + 16) < (x0 + contentW - rbW - 10) then
+      ui.setCursor(vec2(x0 + 18 + timerTextW + stPenW, topMidY))
       ui.textColored(gateInfo, t.accent)
     end
 
@@ -5890,13 +5921,16 @@ THEME_RENDERERS.sony = {
     -- Right Side: Futuristic PS2 Chronometer + Emotion Engine Telemetry + 9 Crystal Splits
     local rx0 = x0 + podW + 8
     local rW = contentW - podW - 14
+    local sonyTimerTxt = (tSizeMode == "small") and ("EE // " .. timeStr) or timeStr
     ui.setCursor(vec2(rx0, y0 + 4))
     pushFontStyle(timerRole)
-    ui.textColored((tSizeMode == "small") and ("EE // " .. timeStr) or timeStr, stateCol)
+    local sonyTimerW = ui.measureText(sonyTimerTxt).x
+    ui.textColored(sonyTimerTxt, stateCol)
     popFontStyle()
 
-    pushFontStyle("small")
     local topMidY = y0 + 5 + math.max(0, math.floor((timerTextH - smallH) * 0.5))
+    telRec.drawLiveCutPenalty(rx0 + 6 + sonyTimerW, topMidY, rx0 + rW - badgeW - 6)
+    pushFontStyle("small")
     ui.setCursor(vec2(rx0 + rW - badgeW, topMidY))
     ui.textColored("[" .. stateLbl .. "]", telRec.active and t.accent or stateCol)
 
@@ -9573,6 +9607,11 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     end
 
     local badgeY = stPos.y + 4 + math.max(0, math.floor((timerTextH - splitLineH) * 0.5))
+    pushFontStyle(timerRole)
+    local defTimerW = ui.measureText(tSizeMode == "small" and ("STAGE TIMER: " .. timeStr) or timeStr).x
+    popFontStyle()
+    local defStartX = (tSizeMode == "medium") and (stPos.x + 20 + lblSize.x + defTimerW) or (stPos.x + 14 + defTimerW)
+    telRec.drawLiveCutPenalty(defStartX, badgeY, stPos.x + stSize.x - badgeW - 14)
     ui.setCursor(vec2(stPos.x + stSize.x - badgeW - 10, badgeY))
     pushFontStyle("small")
     ui.textColored("[" .. stateLbl .. "]", stateCol)
