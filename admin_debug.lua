@@ -611,7 +611,7 @@ local function drawDbg(hudMod, meta)
     if pwIn ~= nil then adminPwDraft = pwIn end
     local qStart = bx + 58 + pwW
     local qArea = (bx + bw - 8) - qStart
-    local qBtnW = math.floor((qArea - 16) / 5)
+    local qBtnW = math.floor((qArea - 20) / 6)
     if drawTermBtn(vec2(qStart, sysY), vec2(qBtnW, 21), "AUTH", "active") and adminPwDraft ~= "" then
       execChatCmd("/admin " .. adminPwDraft)
       adminPwDraft = ""
@@ -621,7 +621,8 @@ local function drawDbg(hudMod, meta)
     if drawTermBtn(vec2(qStart + (qBtnW + 4) * 3, sysY), vec2(qBtnW, 21), "!adm_runs", "amber") then
       dbgTab = "runs"; admStore.tab = "runs"; execChatCmd("!adm_runs")
     end
-    if drawTermBtn(vec2(qStart + (qBtnW + 4) * 4, sysY), vec2(qArea - (qBtnW + 4) * 4, 21), "!reload", "danger") then execChatCmd("!reload") end
+    if drawTermBtn(vec2(qStart + (qBtnW + 4) * 4, sysY), vec2(qBtnW, 21), "!reload", nil) then execChatCmd("!reload") end
+    if drawTermBtn(vec2(qStart + (qBtnW + 4) * 5, sysY), vec2(qArea - (qBtnW + 4) * 5, 21), "/reloadall", "danger") then execChatCmd("/reloadall") end
     ui.popFont()
     curY = curY + b3H + 6
 
