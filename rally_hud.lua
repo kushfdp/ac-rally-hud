@@ -1155,17 +1155,28 @@ function STATE.checkGate3DCrossing(prevPos, curPos, gate)
   return false
 end
 
-function STATE.captureAndUploadDefaultRoute(car)
-  if not car or not STATE.gates.routesMissing or STATE.gates.autoCapturedSent then return end
+function STATE.formatCarGateCsv(car)
+  if not car then return nil end
   local p, lk = car.position, car.look
-  if not (p and lk) then return end
+  if not (p and lk) then return nil end
   local len = math.sqrt((lk.x or 0) * (lk.x or 0) + (lk.z or 0) * (lk.z or 0))
-  if len < 0.001 then return end
-  local dx, dz = (lk.x or 0) / len, (lk.z or 0) / len
-  local gCsv = string.format("%.2f,%.2f,%.2f,%.3f,%.3f,12.0", p.x, p.y, p.z, dx, dz)
-  local pkt = "!routeinit|default|" .. gCsv .. "|" .. gCsv
+  if len < 0.001 then return nil end
+  return string.format("%.2f,%.2f,%.2f,%.3f,%.3f,12.0", p.x, p.y, p.z, (lk.x or 0) / len, (lk.z or 0) / len)
+end
+
+function STATE.captureRouteStart(car)
+  if not car or not STATE.gates.routesMissing or STATE.gates.autoCapturedSent then return end
+  STATE.gates.pendingStartCsv = STATE.formatCarGateCsv(car)
+end
+
+function STATE.commitCapturedRoute(car)
+  if not car or not STATE.gates.routesMissing or STATE.gates.autoCapturedSent or not STATE.gates.pendingStartCsv then return end
+  local finCsv = STATE.formatCarGateCsv(car)
+  if not finCsv then return end
+  local pkt = "!routeinit|default|" .. STATE.gates.pendingStartCsv .. "|" .. finCsv
   if #pkt <= 190 then
     STATE.gates.autoCapturedSent = true
+    STATE.gates.pendingStartCsv = nil
     pfpState.queueCmd(pkt, true)
   end
 end
@@ -1636,7 +1647,7 @@ function STATE.updateHud(dt)
   STATE.prevCarPos = curPos and vec3(curPos.x, curPos.y, curPos.z) or nil
 
   if lapJustStarted and STATE.gates.routesMissing and not inPits then
-    STATE.captureAndUploadDefaultRoute(car)
+    STATE.captureRouteStart(car)
   end
 
   local activeRoute = STATE.gates.routes and STATE.gates.routes[STATE.routeId or "default"] or nil
@@ -1676,7 +1687,10 @@ function STATE.updateHud(dt)
       local crossedFinishLine = (activeRoute and crossed3DFinish and telRec.runElapsed >= 10.0) or crossedSplineFinish
       if crossedFinishLine and not telRec.sentForRun then
         STATE.lastRunTimeMs = math.floor(telRec.runElapsed * 1000 + 0.5)
-        if not activeRoute then STATE.saveLearnedFinishSp(sp) end
+        if not activeRoute then
+          STATE.saveLearnedFinishSp(sp)
+          STATE.commitCapturedRoute(car)
+        end
         TEL.sendRunTelemetry(car)
         TEL.clearTelemetryData(false)
         telRec.sentForRun = true
@@ -1690,6 +1704,7 @@ function STATE.updateHud(dt)
         if telRec.frozenTimer >= 0.05 and not telRec.sentForRun then
           STATE.lastRunTimeMs = math.floor(telRec.runElapsed * 1000 + 0.5)
           STATE.saveLearnedFinishSp(sp)
+          STATE.commitCapturedRoute(car)
           TEL.sendRunTelemetry(car)
           TEL.clearTelemetryData(false)
           telRec.sentForRun = true
