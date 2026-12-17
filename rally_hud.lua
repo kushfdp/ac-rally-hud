@@ -770,7 +770,16 @@ function TEL.getCarFuelLiters(car)
   return f
 end
 
-function telRec.isCutExempt(sp)
+function telRec.isCutExempt(sp, prevPos, curPos)
+  local boxes3D = STATE.gates.cutExp3D
+  if boxes3D and next(boxes3D) ~= nil then
+    for _, b in pairs(boxes3D) do
+      if STATE.isInsideBox3D(prevPos, b) or STATE.isInsideBox3D(curPos, b) then
+        return true
+      end
+    end
+    return false
+  end
   local zones = telRec.cutExceptions
   if not zones then return false end
   for _, z in pairs(zones) do
@@ -1138,13 +1147,43 @@ function STATE.parseGateCsv(csv)
   return { posX = p[1], posY = p[2], posZ = p[3], dirX = p[4] / len, dirZ = p[5] / len, halfWidth = p[6], halfLength = p[7] or 4.0 }
 end
 
-function STATE.isInsideStartBox3D(pos, box)
+function STATE.isInsideBox3D(pos, box)
   if not (pos and box) then return false end
-  if math.abs(pos.y - box.posY) > 4.5 then return false end
+  if math.abs(pos.y - box.posY) > (box.halfHeight or 4.5) then return false end
   local ox, oz = pos.x - box.posX, pos.z - box.posZ
   local fwd = ox * box.dirX + oz * box.dirZ
   local lat = math.abs(ox * (-box.dirZ) + oz * box.dirX)
   return math.abs(fwd) <= (box.halfLength or 4.0) and lat <= (box.halfWidth or 12.0)
+end
+
+STATE.isInsideStartBox3D = STATE.isInsideBox3D
+
+function STATE.getBoxForwardOffset3D(pos, box)
+  if not (pos and box) then return 0 end
+  return (pos.x - box.posX) * box.dirX + (pos.z - box.posZ) * box.dirZ
+end
+
+function STATE.hasAnyStartBox3D()
+  if not STATE.gates.routes then return false end
+  for _, r in pairs(STATE.gates.routes) do
+    if r.startBox then return true end
+  end
+  return false
+end
+
+function STATE.findActiveStartBox3D(pos)
+  if not STATE.gates.routes then return nil, nil end
+  local curId = STATE.routeId or "default"
+  local curRt = STATE.gates.routes[curId]
+  if curRt and curRt.startBox and STATE.isInsideBox3D(pos, curRt.startBox) then
+    return curRt.startBox, curId
+  end
+  for rId, r in pairs(STATE.gates.routes) do
+    if r.startBox and STATE.isInsideBox3D(pos, r.startBox) then
+      return r.startBox, rId
+    end
+  end
+  return curRt and curRt.startBox or nil, curId
 end
 
 function STATE.checkGate3DCrossing(prevPos, curPos, gate)
@@ -1650,10 +1689,16 @@ function STATE.updateHud(dt)
   local prevPos = STATE.prevCarPos
   STATE.prevCarPos = curPos and vec3(curPos.x, curPos.y, curPos.z) or nil
 
+  local has3DBoxes = STATE.hasAnyStartBox3D()
+  local matchedBox, matchedRouteId = STATE.findActiveStartBox3D(curPos)
+  if has3DBoxes and matchedRouteId and STATE.isInsideBox3D(curPos, matchedBox) then
+    STATE.routeId = matchedRouteId
+  end
   local activeRoute = STATE.gates.routes and STATE.gates.routes[STATE.routeId or "default"] or nil
+  local activeBox = activeRoute and activeRoute.startBox or nil
   local delta = STATE.signedSplineDelta(sp, STATE.targetStartSp)
-  local inBox = (activeRoute and activeRoute.startBox)
-    and STATE.isInsideStartBox3D(curPos, activeRoute.startBox)
+  local inBox = has3DBoxes
+    and (activeBox ~= nil and STATE.isInsideBox3D(curPos, activeBox))
     or (math.abs(delta) <= STATE.startTolerance)
 
   local lapMs = car.lapTimeMs or 0
@@ -1733,7 +1778,7 @@ function STATE.updateHud(dt)
   end
   if telRec.active and not inPits and not telRec.desyncInvalid then
     if (telRec.cutCooldown or 0) > 0 then telRec.cutCooldown = telRec.cutCooldown - dt end
-    if stepSp > 0 and (telRec.runElapsed or 0) > 1.5 and (telRec.cutCooldown or 0) <= 0 and not telRec.isCutExempt(sp) then
+    if stepSp > 0 and (telRec.runElapsed or 0) > 1.5 and (telRec.cutCooldown or 0) <= 0 and not telRec.isCutExempt(sp, prevPos, curPos) then
       local simObj = ac.getSim()
       local trackLenM = (simObj and simObj.trackLengthM and simObj.trackLengthM > 100) and simObj.trackLengthM or 10000
       local roadMeters = stepSp * trackLenM
@@ -1844,8 +1889,14 @@ function STATE.updateHud(dt)
         STATE.armedLaunchTimer = 0
       end
     end
-    if not STATE.hasLaunched and delta > STATE.startTolerance then STATE.hasLaunched = true end
-    local rev = (not STATE.hasLaunched) and ((car.gear == -1 and curSpd > 2.5) or delta < -STATE.startTolerance)
+    if has3DBoxes and activeBox then
+      local fwdOff = STATE.getBoxForwardOffset3D(curPos, activeBox)
+      if not STATE.hasLaunched and fwdOff > (activeBox.halfLength or 4.0) then STATE.hasLaunched = true end
+      local rev = (not STATE.hasLaunched) and ((car.gear == -1 and curSpd > 2.5) or fwdOff < -(activeBox.halfLength or 4.0))
+    else
+      if not STATE.hasLaunched and delta > STATE.startTolerance then STATE.hasLaunched = true end
+      local rev = (not STATE.hasLaunched) and ((car.gear == -1 and curSpd > 2.5) or delta < -STATE.startTolerance)
+    end
     if inPits or rev then
       STATE.stageArmed = false
       STATE.hasLaunched = false
@@ -1949,6 +2000,27 @@ NET.CMD_HANDLERS = {
         local rId, fSp, tSp = string.match(tok, "^(%d+):([%d%.]+):([%d%.]+)$")
         if rId and fSp and tSp then
           telRec.cutExceptions[tonumber(rId)] = { fromSp = tonumber(fSp), toSp = tonumber(tSp) }
+        end
+      end
+    end
+  end,
+  CUTEXP3D = function(payload)
+    STATE.gates.cutExp3D = STATE.gates.cutExp3D or {}
+    if payload == "CUTEXP3D|NONE" or payload == "CUTEXP3D|CLEAR" then
+      STATE.gates.cutExp3D = {}
+      return
+    end
+    local idStr, csv = string.match(payload, "^CUTEXP3D|(%d+)|([^|]+)$")
+    if idStr and csv then
+      local p = {}
+      for tok in string.gmatch(csv, "([^,]+)") do table.insert(p, tonumber(tok)) end
+      if #p >= 8 then
+        local len = math.sqrt(p[4] * p[4] + p[5] * p[5])
+        if len >= 0.001 then
+          STATE.gates.cutExp3D[tonumber(idStr)] = {
+            id = tonumber(idStr), posX = p[1], posY = p[2], posZ = p[3],
+            dirX = p[4] / len, dirZ = p[5] / len, halfWidth = p[6], halfLength = p[7], halfHeight = p[8]
+          }
         end
       end
     end
@@ -9778,6 +9850,12 @@ function STATE.drawGates3D()
     local g = rt.finishGate
     STATE.drawVolumeBox3D(g.posX, g.posY, g.posZ, g.dirX, g.dirZ, g.halfWidth or 12, 0.35, 3.0,
       rgbm(1.0, 0.22, 0.28, 0.26), rgbm(1.0, 0.30, 0.35, 0.95))
+  end
+  if STATE.gates.cutExp3D then
+    for _, cb in pairs(STATE.gates.cutExp3D) do
+      STATE.drawVolumeBox3D(cb.posX, cb.posY, cb.posZ, cb.dirX, cb.dirZ, cb.halfWidth or 10, cb.halfLength or 10, (cb.halfHeight or 4) * 2.0,
+        rgbm(0.15, 0.85, 1.0, 0.20), rgbm(0.20, 0.92, 1.0, 0.90))
+    end
   end
 end
 
