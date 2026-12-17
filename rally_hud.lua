@@ -1130,12 +1130,21 @@ end
 STATE.loadSavedFinishSp()
 
 function STATE.parseGateCsv(csv)
-  local px, py, pz, dx, dz, hw = string.match(csv or "", "^([%-%.%d]+),([%-%.%d]+),([%-%.%d]+),([%-%.%d]+),([%-%.%d]+),([%-%.%d]+)$")
-  px, py, pz, dx, dz, hw = tonumber(px), tonumber(py), tonumber(pz), tonumber(dx), tonumber(dz), tonumber(hw)
-  if not (px and py and pz and dx and dz and hw) then return nil end
-  local len = math.sqrt(dx * dx + dz * dz)
+  local p = {}
+  for tok in string.gmatch(csv or "", "([^,]+)") do table.insert(p, tonumber(tok)) end
+  if #p < 6 then return nil end
+  local len = math.sqrt(p[4] * p[4] + p[5] * p[5])
   if len < 0.001 then return nil end
-  return { posX = px, posY = py, posZ = pz, dirX = dx / len, dirZ = dz / len, halfWidth = hw }
+  return { posX = p[1], posY = p[2], posZ = p[3], dirX = p[4] / len, dirZ = p[5] / len, halfWidth = p[6], halfLength = p[7] or 4.0 }
+end
+
+function STATE.isInsideStartBox3D(pos, box)
+  if not (pos and box) then return false end
+  if math.abs(pos.y - box.posY) > 4.5 then return false end
+  local ox, oz = pos.x - box.posX, pos.z - box.posZ
+  local fwd = ox * box.dirX + oz * box.dirZ
+  local lat = math.abs(ox * (-box.dirZ) + oz * box.dirX)
+  return math.abs(fwd) <= (box.halfLength or 4.0) and lat <= (box.halfWidth or 12.0)
 end
 
 function STATE.checkGate3DCrossing(prevPos, curPos, gate)
@@ -1148,36 +1157,52 @@ function STATE.checkGate3DCrossing(prevPos, curPos, gate)
     local frac = (denom > 0.00001) and (-d0 / denom) or 0.5
     local ix = prevPos.x + (curPos.x - prevPos.x) * frac
     local iz = prevPos.z + (curPos.z - prevPos.z) * frac
-    local rx, rz = -gate.dirZ, gate.dirX
-    local lat = math.abs((ix - gate.posX) * rx + (iz - gate.posZ) * rz)
+    local lat = math.abs((ix - gate.posX) * (-gate.dirZ) + (iz - gate.posZ) * gate.dirX)
     return lat <= (gate.halfWidth or 12.0)
   end
   return false
 end
 
-function STATE.formatCarGateCsv(car)
-  if not car then return nil end
-  local p, lk = car.position, car.look
-  if not (p and lk) then return nil end
-  local len = math.sqrt((lk.x or 0) * (lk.x or 0) + (lk.z or 0) * (lk.z or 0))
-  if len < 0.001 then return nil end
-  return string.format("%.2f,%.2f,%.2f,%.3f,%.3f,12.0", p.x, p.y, p.z, (lk.x or 0) / len, (lk.z or 0) / len)
+function STATE.readSceneGatePair(leftName, rightName, spHint)
+  local ok, gate = pcall(function()
+    if not ac.findNodes then return nil end
+    local nL, nR = ac.findNodes(leftName), ac.findNodes(rightName)
+    if not (nL and nR and #nL > 0 and #nR > 0) then return nil end
+    local pL, pR = nL[1]:getPosition(), nR[1]:getPosition()
+    if not (pL and pR) then return nil end
+    local cx, cy, cz = (pL.x + pR.x) * 0.5, (pL.y + pR.y) * 0.5, (pL.z + pR.z) * 0.5
+    local rx, rz = pR.x - pL.x, pR.z - pL.z
+    local span = math.sqrt(rx * rx + rz * rz)
+    if span < 1.0 then return nil end
+    local hw = math.max(3.0, span * 0.5)
+    local dx, dz = -rz / span, rx / span
+    local lk = nL[1].getLook and nL[1]:getLook() or nil
+    if lk and ((lk.x or 0) * dx + (lk.z or 0) * dz) < 0 then
+      dx, dz = -dx, -dz
+    elseif spHint and ac.trackProgressToWorldCoordinate then
+      local w0 = ac.trackProgressToWorldCoordinate((spHint - 0.0005) % 1.0)
+      local w1 = ac.trackProgressToWorldCoordinate((spHint + 0.0005) % 1.0)
+      if w0 and w1 and ((w1.x - w0.x) * dx + (w1.z - w0.z) * dz) < 0 then dx, dz = -dx, -dz end
+    end
+    return string.format("%.2f,%.2f,%.2f,%.3f,%.3f,%.1f", cx, cy, cz, dx, dz, hw)
+  end)
+  return ok and gate or nil
 end
 
-function STATE.captureRouteStart(car)
-  if not car or not STATE.gates.routesMissing or STATE.gates.autoCapturedSent then return end
-  STATE.gates.pendingStartCsv = STATE.formatCarGateCsv(car)
-end
-
-function STATE.commitCapturedRoute(car)
-  if not car or not STATE.gates.routesMissing or STATE.gates.autoCapturedSent or not STATE.gates.pendingStartCsv then return end
-  local finCsv = STATE.formatCarGateCsv(car)
-  if not finCsv then return end
-  local pkt = "!routeinit|default|" .. STATE.gates.pendingStartCsv .. "|" .. finCsv
-  if #pkt <= 190 then
-    STATE.gates.autoCapturedSent = true
-    STATE.gates.pendingStartCsv = nil
-    pfpState.queueCmd(pkt, true)
+function STATE.autoCaptureSceneGates()
+  if not STATE.gates.routesMissing or STATE.gates.autoCapturedSent then return end
+  local startSp = STATE.targetStartSp or 0
+  local finSp = (STATE.learnedFinishSp and STATE.learnedFinishSp > 0.05) and STATE.learnedFinishSp or 1.0
+  local sCsv = STATE.readSceneGatePair("AC_AB_START_L", "AC_AB_START_R", startSp)
+    or STATE.readSceneGatePair("AC_TIME_0_L", "AC_TIME_0_R", startSp)
+  local fCsv = STATE.readSceneGatePair("AC_AB_FINISH_L", "AC_AB_FINISH_R", finSp)
+    or STATE.readSceneGatePair("AC_TIME_0_L", "AC_TIME_0_R", finSp)
+  if sCsv and fCsv then
+    local pkt = "!routeinit|default|" .. sCsv .. "|" .. fCsv
+    if #pkt <= 190 then
+      STATE.gates.autoCapturedSent = true
+      pfpState.queueCmd(pkt, false)
+    end
   end
 end
 
@@ -1623,16 +1648,23 @@ function STATE.updateHud(dt)
 
   local sp = car.splinePosition
   local inPits = car.isInPit or car.isInPitlane
+  local curPos = car.position
+  local prevPos = STATE.prevCarPos
+  STATE.prevCarPos = curPos and vec3(curPos.x, curPos.y, curPos.z) or nil
+
+  local activeRoute = STATE.gates.routes and STATE.gates.routes[STATE.routeId or "default"] or nil
   local delta = STATE.signedSplineDelta(sp, STATE.targetStartSp)
-  local inBox = (math.abs(delta) <= STATE.startTolerance)
+  local inBox = (activeRoute and activeRoute.startBox)
+    and STATE.isInsideStartBox3D(curPos, activeRoute.startBox)
+    or (math.abs(delta) <= STATE.startTolerance)
 
   local lapMs = car.lapTimeMs or 0
 
   if telRec.triggerFinishSend then
     telRec.triggerFinishSend = false
-    if telRec.active and not telRec.sentForRun and not telRec.abortedInStartZone and telRec.runElapsed >= 10.0 then
+    if telRec.active and not telRec.sentForRun and telRec.runElapsed >= 10.0 then
       STATE.lastRunTimeMs = math.floor(telRec.runElapsed * 1000 + 0.5)
-      STATE.saveLearnedFinishSp(sp)
+      if not activeRoute then STATE.saveLearnedFinishSp(sp) end
       TEL.sendRunTelemetry(car)
       TEL.clearTelemetryData(false)
       telRec.sentForRun = true
@@ -1642,15 +1674,7 @@ function STATE.updateHud(dt)
 
   local lapJustStarted = (lapMs > 0) and (STATE.prevLapMs == 0 or lapMs < STATE.prevLapMs)
   STATE.prevLapMs = lapMs
-  local curPos = car.position
-  local prevPos = STATE.prevCarPos
-  STATE.prevCarPos = curPos and vec3(curPos.x, curPos.y, curPos.z) or nil
 
-  if lapJustStarted and STATE.gates.routesMissing and not inPits then
-    STATE.captureRouteStart(car)
-  end
-
-  local activeRoute = STATE.gates.routes and STATE.gates.routes[STATE.routeId or "default"] or nil
   local crossed3DStart = activeRoute and STATE.checkGate3DCrossing(prevPos, curPos, activeRoute.startGate) or false
   local crossed3DFinish = activeRoute and STATE.checkGate3DCrossing(prevPos, curPos, activeRoute.finishGate) or false
 
@@ -1687,10 +1711,7 @@ function STATE.updateHud(dt)
       local crossedFinishLine = (activeRoute and crossed3DFinish and telRec.runElapsed >= 10.0) or crossedSplineFinish
       if crossedFinishLine and not telRec.sentForRun then
         STATE.lastRunTimeMs = math.floor(telRec.runElapsed * 1000 + 0.5)
-        if not activeRoute then
-          STATE.saveLearnedFinishSp(sp)
-          STATE.commitCapturedRoute(car)
-        end
+        if not activeRoute then STATE.saveLearnedFinishSp(sp) end
         TEL.sendRunTelemetry(car)
         TEL.clearTelemetryData(false)
         telRec.sentForRun = true
@@ -1704,7 +1725,6 @@ function STATE.updateHud(dt)
         if telRec.frozenTimer >= 0.05 and not telRec.sentForRun then
           STATE.lastRunTimeMs = math.floor(telRec.runElapsed * 1000 + 0.5)
           STATE.saveLearnedFinishSp(sp)
-          STATE.commitCapturedRoute(car)
           TEL.sendRunTelemetry(car)
           TEL.clearTelemetryData(false)
           telRec.sentForRun = true
@@ -1960,6 +1980,7 @@ NET.CMD_HANDLERS = {
       STATE.gates.routes = {}
       STATE.gates.routesMissing = true
       STATE.gates.autoCapturedSent = false
+      STATE.autoCaptureSceneGates()
     end
   end,
   ROUTE = function(payload)
@@ -1968,8 +1989,21 @@ NET.CMD_HANDLERS = {
       local sg, fg = STATE.parseGateCsv(sCsv), STATE.parseGateCsv(fCsv)
       if sg and fg then
         STATE.gates.routes = STATE.gates.routes or {}
-        STATE.gates.routes[rId] = { routeId = rId, isLoop = (loopFlag == "1"), startGate = sg, finishGate = fg }
+        local prev = STATE.gates.routes[rId]
+        STATE.gates.routes[rId] = { routeId = rId, isLoop = (loopFlag == "1"), startBox = prev and prev.startBox or nil, startGate = sg, finishGate = fg }
         STATE.gates.routesMissing = false
+      end
+    end
+  end,
+  ROUTEBOX = function(payload)
+    local rId, bCsv = string.match(payload, "^ROUTEBOX|([^|]+)|([^|]+)$")
+    if rId and bCsv then
+      local sb = STATE.parseGateCsv(bCsv)
+      if sb then
+        STATE.gates.routes = STATE.gates.routes or {}
+        local prev = STATE.gates.routes[rId] or { routeId = rId, isLoop = false }
+        prev.startBox = sb
+        STATE.gates.routes[rId] = prev
       end
     end
   end,
@@ -2162,8 +2196,12 @@ function NET.onChatHud(message, sender)
     if STATE.hudVisible and uiStore.bootOnReopen then animState.bootTimer, animState.bootDur = 0, ENGINE.nextBootDuration() end
     return true
   end
+  if clean == "!gates" then
+    STATE.gates.debugDraw = not STATE.gates.debugDraw
+    return true
+  end
   if clean == "!arm" or clean == "!disarm" or clean == "!syncarm" or clean == "!lb" or clean == "!mynum"
-     or string.sub(clean, 1, 5) == "!sms|" or string.sub(clean, 1, 8) == "!finish|" or string.sub(clean, 1, 11) == "!routeinit|"
+     or string.sub(clean, 1, 5) == "!sms|" or string.sub(clean, 1, 8) == "!finish|" or string.sub(clean, 1, 11) == "!routeinit|" or string.sub(clean, 1, 10) == "!routebox|"
      or string.sub(clean, 1, 5) == "!tel|" or string.sub(clean, 1, 6) == "!tel1|" or string.sub(clean, 1, 6) == "!tel2|" or string.sub(clean, 1, 6) == "!stat|"
      or string.sub(clean, 1, 6) == "!prof|" or string.sub(clean, 1, 9) == "!profchk|"
      or string.sub(clean, 1, 9) == "!setprof|" or string.sub(clean, 1, 8) == "!setpfp|"
@@ -9681,9 +9719,44 @@ function UI.drawHudUI()
   TEL.drawTelemetryWindow(); SOCIAL.drawLicenseViewerWindow(); APPS.drawAppPopoutWindow(frameDt); SOCIAL.drawPfpZoomModal()
 end
 
+function STATE.drawGateArch3D(g, col, h)
+  if not (g and render and render.debugLine) then return end
+  local rx, rz = -g.dirZ * (g.halfWidth or 12), g.dirX * (g.halfWidth or 12)
+  local pL0, pR0 = vec3(g.posX - rx, g.posY, g.posZ - rz), vec3(g.posX + rx, g.posY, g.posZ + rz)
+  local pL1, pR1 = vec3(pL0.x, pL0.y + h, pL0.z), vec3(pR0.x, pR0.y + h, pR0.z)
+  render.debugLine(pL0, pL1, col); render.debugLine(pR0, pR1, col); render.debugLine(pL1, pR1, col); render.debugLine(pL0, pR0, col)
+  local c0 = vec3(g.posX, g.posY + 0.5, g.posZ)
+  local c1 = vec3(g.posX + g.dirX * 3.5, g.posY + 0.5, g.posZ + g.dirZ * 3.5)
+  render.debugLine(c0, c1, col)
+end
+
+function STATE.drawStartBox3D(b, col)
+  if not (b and render and render.debugLine) then return end
+  local hw, hl = b.halfWidth or 12, b.halfLength or 4
+  local rx, rz, fx, fz = -b.dirZ * hw, b.dirX * hw, b.dirX * hl, b.dirZ * hl
+  local c1 = vec3(b.posX - rx - fx, b.posY + 0.15, b.posZ - rz - fz)
+  local c2 = vec3(b.posX + rx - fx, b.posY + 0.15, b.posZ + rz - fz)
+  local c3 = vec3(b.posX + rx + fx, b.posY + 0.15, b.posZ + rz + fz)
+  local c4 = vec3(b.posX - rx + fx, b.posY + 0.15, b.posZ - rz + fz)
+  render.debugLine(c1, c2, col); render.debugLine(c2, c3, col); render.debugLine(c3, c4, col); render.debugLine(c4, c1, col)
+  local top = vec3(0, 1.8, 0)
+  render.debugLine(c1 + top, c2 + top, col); render.debugLine(c2 + top, c3 + top, col); render.debugLine(c3 + top, c4 + top, col); render.debugLine(c4 + top, c1 + top, col)
+  render.debugLine(c1, c1 + top, col); render.debugLine(c2, c2 + top, col); render.debugLine(c3, c3 + top, col); render.debugLine(c4, c4 + top, col)
+end
+
+function STATE.drawGates3D()
+  if not STATE.gates.debugDraw then return end
+  local rt = STATE.gates.routes and STATE.gates.routes[STATE.routeId or "default"] or nil
+  if not rt then return end
+  STATE.drawStartBox3D(rt.startBox, rgbm(1.0, 0.85, 0.15, 0.95))
+  STATE.drawGateArch3D(rt.startGate, rgbm(0.20, 0.95, 0.40, 0.95), 2.8)
+  STATE.drawGateArch3D(rt.finishGate, rgbm(1.0, 0.25, 0.30, 0.95), 2.8)
+end
+
 return {
   update = STATE.updateHud,
   drawUI = UI.drawHudUI,
+  draw3D = STATE.drawGates3D,
   onChat = NET.onChatHud,
   setAdminToggle = function(fn)
     pfpState.toggleAdmin = fn
