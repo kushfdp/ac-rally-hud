@@ -9756,9 +9756,7 @@ function STATE.drawVolumeBox3D(cx, cy, cz, dx, dz, hw, hl, h, fillCol, edgeCol)
 end
 
 function STATE.drawGates3D()
-  if not STATE.gates.debugDraw then return end
-  STATE.gates.draw3dAlive = true
-  if not (render and render.glBegin) then return end
+  if not STATE.gates.debugDraw or not (render and render.glBegin) then return end
   local rt = STATE.gates.routes and STATE.gates.routes[STATE.routeId or "default"] or nil
   if not rt then return end
 
@@ -9783,46 +9781,9 @@ function STATE.drawGates3D()
   end
 end
 
-function STATE.drawGates2DFallback()
-  if not STATE.gates.debugDraw or STATE.gates.draw3dAlive or not ac.worldCoordinateToScreen then return end
-  local rt = STATE.gates.routes and STATE.gates.routes[STATE.routeId or "default"] or nil
-  if not rt then return end
-  local vSz = ui.windowSize and ui.windowSize() or vec2(1920, 1080)
-  ui.beginTransparentWindow("##race_gates_3d", vec2(0, 0), vSz, true)
-  local function projBox(cx, cy, cz, dx, dz, hw, hl, h, fillCol, edgeCol)
-    local rx, rz, fx, fz = -dz * hw, dx * hw, dx * hl, dz * hl
-    local y0, y1 = cy - 0.25, cy + h
-    local pts3 = {
-      vec3(cx - rx - fx, y0, cz - rz - fz), vec3(cx + rx - fx, y0, cz + rz - fz),
-      vec3(cx + rx + fx, y0, cz + rz + fz), vec3(cx - rx + fx, y0, cz - rz + fz),
-      vec3(cx - rx - fx, y1, cz - rz - fz), vec3(cx + rx - fx, y1, cz + rz - fz),
-      vec3(cx + rx + fx, y1, cz + rz + fz), vec3(cx - rx + fx, y1, cz - rz + fz)
-    }
-    local s = {}
-    for i = 1, 8 do
-      local p = ac.worldCoordinateToScreen(pts3[i])
-      if not p or p.z <= 0 or p.z > 400 then return end
-      s[i] = vec2(p.x, p.y)
-    end
-    local edges = { {1,2},{2,3},{3,4},{4,1},{5,6},{6,7},{7,8},{8,5},{1,5},{2,6},{3,7},{4,8} }
-    for _, e in ipairs(edges) do ui.drawLine(s[e[1]], s[e[2]], edgeCol, 2.0) end
-  end
-  if rt.startBox then local b = rt.startBox; projBox(b.posX, b.posY, b.posZ, b.dirX, b.dirZ, b.halfWidth or 12, b.halfLength or 4, 2.0, nil, rgbm(1.0, 0.90, 0.20, 0.95)) end
-  if rt.startGate then local g = rt.startGate; projBox(g.posX, g.posY, g.posZ, g.dirX, g.dirZ, g.halfWidth or 12, 0.35, 3.0, nil, rgbm(0.25, 1.0, 0.45, 0.95)) end
-  if rt.finishGate then local g = rt.finishGate; projBox(g.posX, g.posY, g.posZ, g.dirX, g.dirZ, g.halfWidth or 12, 0.35, 3.0, nil, rgbm(1.0, 0.30, 0.35, 0.95)) end
-  ui.endTransparentWindow()
-end
-
-if script then
-  script.draw3D = STATE.drawGates3D
-end
-
 return {
   update = STATE.updateHud,
-  drawUI = function()
-    STATE.drawGates2DFallback()
-    UI.drawHudUI()
-  end,
+  drawUI = UI.drawHudUI,
   draw3D = STATE.drawGates3D,
   onChat = NET.onChatHud,
   setAdminToggle = function(fn)
