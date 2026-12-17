@@ -1047,6 +1047,9 @@ function TEL.sendRunTelemetry(car, src)
       string.format("%.1f", fuelUsed),
       string.sub(TEL.getAssistSummary(car), 1, 12) .. ":" .. (d.inputMode or TEL.detectInputMode(car))
     }, "|")
+    local scorePrimary = (STATE.scoring == "POINTS_DESC")
+      and tostring(math.floor((d.driftScore or 0) + 0.5))
+      or tostring(finalRunMs)
     local pkt2 = table.concat({
       "!tel2",
       tostring(wType),
@@ -1058,7 +1061,11 @@ function TEL.sendRunTelemetry(car, src)
       tostring(finalRunMs),
       effLaunch and "1" or "0",
       tostring(penMs),
-      tostring(d.cutJumpCount or 0)
+      tostring(d.cutJumpCount or 0),
+      tostring(STATE.mode or "STAGE"),
+      tostring(STATE.routeId or "default"),
+      scorePrimary,
+      tostring(math.floor((d.reactionMs or 0) + 0.5))
     }, "|")
     return pkt1, pkt2
   end)
@@ -9470,7 +9477,7 @@ function UI.drawStatusBar(ctx)
 end
 
 function UI.drawTimerStrip(ctx)
-  if not uiStore.showLiveStrip then return end
+  if not uiStore.showLiveStrip or STATE.mode == "FREEROAM" then return end
   local t, padX, contentW, tSizeMode, gap = ctx.t, ctx.padX, ctx.contentW, ctx.tSizeMode, ctx.gap
   if ctx.tr and ctx.tr.timerStrip then
     local sH = ctx.tr.timerStrip(vec2(padX, ctx.curY), contentW, tSizeMode, t)
