@@ -3,6 +3,32 @@
 -- ============================================================================
 local HUD_VERSION = "v1.6.0-beta"
 
+-- === 00. [RACE] ENGINE NAMESPACE ARCHITECTURE (v1.7.0-core) =================
+local ENGINE = { version = HUD_VERSION, locale = {} }
+local STATE = {
+  focusCarIdx = 0,
+  mode = "STAGE",
+  routeId = "default",
+  gates = { start = 0, finish = 1.0, routes = {}, cutExp = {} }
+}
+local NET = { transport = "chat" }
+local TEL = { rules = {}, integrity = {} }
+local UI = {}
+local SOCIAL = {}
+local APPS = {}
+
+function STATE.getCar()
+  return ac.getCar(STATE.focusCarIdx or 0)
+end
+
+function STATE.getCarId()
+  return (ac.getCarID and ac.getCarID(STATE.focusCarIdx or 0)) or ""
+end
+
+function STATE.getDriverName()
+  return (ac.getDriverName and ac.getDriverName(STATE.focusCarIdx or 0)) or ""
+end
+
 -- === 01. STATE & CONFIGURATION ==============================================
 local lists = { overall = {}, overall_ss = {} }
 local carOrder, carLabels, carGroups = {}, {}, {}
@@ -1492,11 +1518,11 @@ local function updateHud(dt)
   end
 
   refreshCarNames()
-  local car = ac.getCar(0)
+  local car = STATE.getCar()
 
 
   if car and not carInitialized then
-    local myId = ac.getCarID(0)
+    local myId = STATE.getCarId()
     if myId and myId ~= "" then
       ensureCar(myId)
       selectedCarId = myId
@@ -2165,7 +2191,7 @@ THEME_RENDERERS.wrc_dark = {
   launchBar = function(barPos, barSize, smallLineH, t)
     local x0, y0, x1, y1 = barPos.x, barPos.y, barPos.x + barSize.x, barPos.y + barSize.y
     local textY = y0 + math.max(2, math.floor((barSize.y - smallLineH) * 0.5))
-    local cC = ac.getCar(0)
+    local cC = STATE.getCar()
     local sp = cC and cC.splinePosition or 0
     local delta = signedSplineDelta(sp, targetStartSp or 0)
     local inZone = math.abs(delta) <= (startTolerance or 0.0045)
@@ -2246,7 +2272,7 @@ THEME_RENDERERS.wrc_dark = {
     local wfW = 72
     local wfX0 = x0 + contentW - bW - wfW - 16
     if wfX0 > x0 + math.ceil(actualTimerW) + penW + 14 then
-      local cC = ac.getCar(0)
+      local cC = STATE.getCar()
       local rpm = (cC and cC.rpm) or 0
       local lim = (cC and cC.rpmLimiter and cC.rpmLimiter > 0) and cC.rpmLimiter or 8000
       local rpmFrac = math.max(0, math.min(1, rpm / lim))
@@ -2723,7 +2749,7 @@ THEME_RENDERERS.alpine = {
       ui.setCursor(vec2(x0 + 14, textY))
       ui.textColored(string.format("LOCKING TRK 01... %d%%", math.floor(pct * 100)), rgbm(1, 0.96, 0.88, 1))
     else
-      local cC = ac.getCar(0)
+      local cC = STATE.getCar()
       local sp = cC and cC.splinePosition or 0
       local inZone = math.abs(signedSplineDelta(sp, targetStartSp or 0)) <= (startTolerance or 0.0045)
       if hasMedia then
@@ -2955,7 +2981,7 @@ THEME_RENDERERS.alpine = {
     local alpAmb = rgbm(1.00, 0.62, 0.14, 1.0)
     local okM, media = pcall(function() return ac.currentlyPlaying and ac.currentlyPlaying() end)
     local musicOn = (okM and media and media.isPlaying) and true or false
-    local cC = ac.getCar(0)
+    local cC = STATE.getCar()
 
     -- TOP HALF: Dual Multimedia Widgets (Left = 16-Band Peak-Hold EQ Console | Right = Live GPS Compass Widget)
     local topH = math.max(82, math.floor(h * 0.44))
@@ -3459,7 +3485,7 @@ THEME_RENDERERS.motec = {
     local gx = verEndX + 10
     if gx + 94 < rightLimitX then
       local gy = winPos.y + math.floor((hdrH - 8) * 0.5)
-      local cC = ac.getCar(0)
+      local cC = STATE.getCar()
       local rpm = (cC and cC.rpm) or 0
       local lim = (cC and cC.rpmLimiter and cC.rpmLimiter > 0) and cC.rpmLimiter or 8000
       local pct = math.max(0, math.min(1.05, rpm / lim))
@@ -3477,7 +3503,7 @@ THEME_RENDERERS.motec = {
     local x0, y0, x1, y1 = barPos.x, barPos.y, barPos.x + barSize.x, barPos.y + barSize.y
     local textY = y0 + math.max(2, math.floor((barSize.y - smallLineH) * 0.5))
     local lcdDim = rgbm(0.16, 0.26, 0.08, 0.85)
-    local cC = ac.getCar(0)
+    local cC = STATE.getCar()
 
     ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, 1)
     pushFontStyle("small")
@@ -3544,7 +3570,7 @@ THEME_RENDERERS.motec = {
     ui.drawRectFilled(stPos, stPos + vec2(contentW, stripH), t.cardBg, 1)
     ui.drawRect(stPos, stPos + vec2(contentW, stripH), t.winBorder, 1, 1.2)
 
-    local cC = ac.getCar(0)
+    local cC = STATE.getCar()
     local estStr = "--:--.-"
     if telRec.active and cC and telRec.runElapsed > 2.0 then
       local s0, s1 = targetStartSp or 0, (learnedFinishSp > 0.05) and learnedFinishSp or 1.0
@@ -3676,7 +3702,7 @@ THEME_RENDERERS.motec = {
     ui.setCursor(vec2(x0 + 10, vpY + 28))
     ui.textColored(">> " .. foc.desc, t.titleText)
 
-    local cC = ac.getCar(0)
+    local cC = STATE.getCar()
     local rpm = math.floor((cC and cC.rpm or 0) + 0.5)
     local spd = math.floor((cC and cC.speedKmh or 0) + 0.5)
     local fuel = getCarFuelLiters(cC)
@@ -3859,7 +3885,7 @@ THEME_RENDERERS.hks = {
     local x0, y0, x1, y1 = barPos.x, barPos.y, barPos.x + barSize.x, barPos.y + barSize.y
     local textY = y0 + math.max(2, math.floor((barSize.y - smallLineH) * 0.5))
     local hksMag, hksCyn, hksLime = rgbm(0.92, 0.18, 0.52, 1.0), rgbm(0.16, 0.90, 0.96, 1.0), rgbm(0.74, 0.96, 0.20, 1.0)
-    local cC = ac.getCar(0)
+    local cC = STATE.getCar()
     local boost = (cC and cC.turboBoost) or 0
 
     ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, 2)
@@ -3925,7 +3951,7 @@ THEME_RENDERERS.hks = {
     local podW = math.max(76, stripH + 14)
     local podR = math.floor((stripH - 12) * 0.5)
     local podC = vec2(x0 + math.floor(podW * 0.5), y0 + math.floor(stripH * 0.5))
-    local cC = ac.getCar(0)
+    local cC = STATE.getCar()
     local boost = (cC and cC.turboBoost) or 0
     local rpm = (cC and cC.rpm) or 0
     local lim = (cC and cC.rpmLimiter and cC.rpmLimiter > 0) and cC.rpmLimiter or 8000
@@ -4275,7 +4301,7 @@ THEME_RENDERERS.defi = {
     local gx = verEndX + 10
     if gx + 88 < rightLimitX then
       local gy = winPos.y + math.floor((hdrH - 8) * 0.5)
-      local cC = ac.getCar(0)
+      local cC = STATE.getCar()
       local rpm = (cC and cC.rpm) or 0
       local lim = (cC and cC.rpmLimiter and cC.rpmLimiter > 0) and cC.rpmLimiter or 8000
       local warnOn = (rpm / lim) >= 0.94 or armDesynced
@@ -4288,7 +4314,7 @@ THEME_RENDERERS.defi = {
   launchBar = function(barPos, barSize, smallLineH, t)
     local x0, y0, x1, y1 = barPos.x, barPos.y, barPos.x + barSize.x, barPos.y + barSize.y
     local textY = y0 + math.max(2, math.floor((barSize.y - smallLineH) * 0.5))
-    local cC = ac.getCar(0)
+    local cC = STATE.getCar()
 
     ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, 1)
     pushFontStyle("small")
@@ -4364,7 +4390,7 @@ THEME_RENDERERS.defi = {
     ui.textColored("[" .. stateLbl .. "]", telRec.active and t.accent or stateCol)
 
     -- Subtle, non-jarring 2px RPM hairline divider along the bottom of the timer header
-    local cC = ac.getCar(0)
+    local cC = STATE.getCar()
     local rpm = (cC and cC.rpm) or 0
     local lim = (cC and cC.rpmLimiter and cC.rpmLimiter > 0) and cC.rpmLimiter or 8000
     local rpmFrac = math.max(0, math.min(1, rpm / lim))
@@ -4658,7 +4684,7 @@ THEME_RENDERERS.apexi = {
   launchBar = function(barPos, barSize, smallLineH, t)
     local x0, y0, x1, y1 = barPos.x, barPos.y, barPos.x + barSize.x, barPos.y + barSize.y
     local textY = y0 + math.max(2, math.floor((barSize.y - smallLineH) * 0.5))
-    local cC = ac.getCar(0)
+    local cC = STATE.getCar()
 
     ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, 2)
     pushFontStyle("small")
@@ -4732,7 +4758,7 @@ THEME_RENDERERS.apexi = {
     end
     ui.drawLine(vec2(gC.x - gR - 2, gC.y), vec2(gC.x + gR + 2, gC.y), t.btnBorder, 1.0)
     ui.drawLine(vec2(gC.x, gC.y - gR - 2), vec2(gC.x, gC.y + gR + 2), t.btnBorder, 1.0)
-    local cC = ac.getCar(0)
+    local cC = STATE.getCar()
     local ax = (cC and cC.acceleration and cC.acceleration.x) or 0
     local az = (cC and cC.acceleration and cC.acceleration.z) or 0
     local gx = math.max(-1, math.min(1, ax / 1.6)) * (gR - 3)
@@ -4945,7 +4971,7 @@ THEME_RENDERERS.apexi = {
     ui.drawCircle(gC, math.floor(gR * 0.5), t.btnBorder, 16, 1.0)
     ui.drawLine(vec2(gC.x - gR - 2, gC.y), vec2(gC.x + gR + 2, gC.y), t.btnBorder, 1.0)
     ui.drawLine(vec2(gC.x, gC.y - gR - 2), vec2(gC.x, gC.y + gR + 2), t.btnBorder, 1.0)
-    local cC = ac.getCar(0)
+    local cC = STATE.getCar()
     local ax = (cC and cC.acceleration and cC.acceleration.x) or 0
     local az = (cC and cC.acceleration and cC.acceleration.z) or 0
     local gx = math.max(-1, math.min(1, ax / 1.6)) * (gR - 3)
@@ -5098,7 +5124,7 @@ THEME_RENDERERS.trip = {
     local gx = verEndX + 10
     if gx + 102 < rightLimitX then
       local gy = winPos.y + math.floor(hdrH * 0.5)
-      local cC = ac.getCar(0)
+      local cC = STATE.getCar()
       local rpm = (cC and cC.rpm) or 0
       local lim = (cC and cC.rpmLimiter and cC.rpmLimiter > 0) and cC.rpmLimiter or 8000
       local pct = math.max(0, math.min(1, rpm / lim))
@@ -5115,7 +5141,7 @@ THEME_RENDERERS.trip = {
     local x0, y0, x1, y1 = barPos.x, barPos.y, barPos.x + barSize.x, barPos.y + barSize.y
     local textY = y0 + math.max(2, math.floor((barSize.y - smallLineH) * 0.5))
     local stGlow = rgbm(1.00, 0.78, 0.30, 1.0)
-    local cC = ac.getCar(0)
+    local cC = STATE.getCar()
     local g = (cC and cC.gear) or 1
     local gStr = (g == 0) and "R" or ((g == 1) and "N" or tostring(g - 1))
     local spd = math.floor((cC and cC.speedKmh or 0) + 0.5)
@@ -5181,7 +5207,7 @@ THEME_RENDERERS.trip = {
     ui.drawRect(stPos, stPos + vec2(contentW, stripH), t.accent, 2, 1.2)
 
     -- Compute stage completion %, next gate index, and cumulative delta vs PB
-    local cC = ac.getCar(0)
+    local cC = STATE.getCar()
     local s0, s1 = targetStartSp or 0, (learnedFinishSp > 0.05) and learnedFinishSp or 1.0
     local span = (s1 > s0) and (s1 - s0) or ((1.0 - s0) + s1)
     if span < 0.05 then span = 1.0 end
@@ -5314,7 +5340,7 @@ THEME_RENDERERS.trip = {
   menuPage = function(pos, sz, sections, onSelect, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
     local stGlow = rgbm(1.00, 0.78, 0.30, 1.0)
-    local cC = ac.getCar(0)
+    local cC = STATE.getCar()
     local kmCov = (telRec.distMeters or 0) / 1000.0
     local avgKmh = (telRec.runElapsed > 0.5) and (((telRec.distMeters or 0) / telRec.runElapsed) * 3.6) or ((cC and cC.speedKmh) or 0)
 
@@ -5732,7 +5758,7 @@ THEME_RENDERERS.sony = {
   launchBar = function(barPos, barSize, smallLineH, t)
     local x0, y0, x1, y1 = barPos.x, barPos.y, barPos.x + barSize.x, barPos.y + barSize.y
     local textY = y0 + math.max(2, math.floor((barSize.y - smallLineH) * 0.5))
-    local cC = ac.getCar(0)
+    local cC = STATE.getCar()
 
     ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, 2)
     pushFontStyle("small")
@@ -5804,7 +5830,7 @@ THEME_RENDERERS.sony = {
     ui.drawRectFilled(vec2(x0 + 2, y0 + 1), vec2(x0 + contentW - 2, y0 + 3), t.accent, 1)
 
     -- Left Pod: PS2 64k-Demoscene 3D Flat-Shaded Crystal Polyhedron + Crash Shock Easter Egg
-    local cC = ac.getCar(0)
+    local cC = STATE.getCar()
     local hitDepth = (cC and cC.collisionDepth) and ((cC.collisionDepth + 0) > 0.002) or false
     local hardImpact = (cC and cC.acceleration) and (((cC.acceleration.z or 0) + 0) < -2.4) or false
     if hitDepth or hardImpact then
@@ -8020,7 +8046,7 @@ local APPS_REGISTRY = {
 
 local function drawBuiltinReactTree(sx, sy, sw, smallBtnH, smallLineH, gap, t)
   local dt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
-  local car = ac.getCar(0)
+  local car = STATE.getCar()
   local holding = false
   if car then
     holding = (((car.brake or 0) + 0) > 0.35) or (((car.handbrake or 0) + 0) > 0.35)
@@ -8703,7 +8729,7 @@ local function drawExternalAppletPage(winSize, viewTop, viewBot, viewH, btnH, sm
   if entry and entry.ok and entry.mod and entry.mod.drawUI then
     local ctx = {
       theme = t,
-      car = ac.getCar(0),
+      car = STATE.getCar(),
       sim = ac.getSim(),
       sendCmd = sendCmd,
       pushFont = pushFontStyle,
@@ -9562,7 +9588,7 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     ui.textColored(string.format("LAUNCH START: ARMING... %d%%", math.floor(pct * 100)), rgbm(1, 0.96, 0.88, 1))
     popFontStyle()
   else
-    local cC = ac.getCar(0)
+    local cC = STATE.getCar()
     local spS = cC and string.format("sp: %.3f", cC.splinePosition) or "sp: ?"
     ui.setCursor(vec2(barPos.x + 8, barTextY))
     pushFontStyle("small")
