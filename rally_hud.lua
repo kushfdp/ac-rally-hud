@@ -30,13 +30,13 @@ function STATE.getDriverName()
 end
 
 -- === 01. STATE & CONFIGURATION ==============================================
-local lists = { overall = {}, overall_ss = {} }
-local carOrder, carLabels, carGroups = {}, {}, {}
-local activeTab, selectedCarId, selectedGroup, hoveredGroup = "overall", "", "", ""
-local carDropdownOpen, groupDropdownOpen, themeDropdownOpen, fontDropdownOpen, bootDropdownOpen = false, false, false, false, false
-local carInitialized, groupInitialized, standingFilter, hudVisible, initialSynced, lbReceived = false, false, false, true, false, false
-local activePage, activeAppletId, activeAppletTitle = "hud", nil, ""
-local loadedApplets = {}
+STATE.lists = { overall = {}, overall_ss = {} }
+STATE.carOrder, STATE.carLabels, STATE.carGroups = {}, {}, {}
+STATE.activeTab, STATE.selectedCarId, STATE.selectedGroup, STATE.hoveredGroup = "overall", "", "", ""
+STATE.carDropdownOpen, STATE.groupDropdownOpen, STATE.themeDropdownOpen, STATE.fontDropdownOpen, STATE.bootDropdownOpen = false, false, false, false, false
+STATE.carInitialized, STATE.groupInitialized, STATE.standingFilter, STATE.hudVisible, STATE.initialSynced, STATE.lbReceived = false, false, false, true, false, false
+STATE.activePage, STATE.activeAppletId, STATE.activeAppletTitle = "hud", nil, ""
+APPS.loadedApplets = {}
 local appLoaderState = {
   activeBuiltin = nil,
   winOpen = false,
@@ -57,14 +57,14 @@ local weatherForecastState = {
   runnerUpProb = 27,
   etaMins = 18
 }
-local socialSelectedCarIdx = 0
-local licWinOpen, licWinPos, licDragging, licDragOffset = false, vec2(564, 180), false, vec2(0, 0)
-local licCompareMode, selectedLicenseProf, myCachedProf, licScrollY = false, nil, nil, 0
-local profCooldown, queuedProfReq = 0, nil
-local profByDriver = {}
-local allServerDrivers = {}
-local timer, keyCooldown, menuHoverAnim = 0, 0, 0
-local refSectorsByBucket, learnedFinishSp, lastRunTimeMs = {}, 1.0, 0
+SOCIAL.selectedCarIdx = 0
+SOCIAL.licWinOpen, SOCIAL.licWinPos, SOCIAL.licDragging, SOCIAL.licDragOffset = false, vec2(564, 180), false, vec2(0, 0)
+SOCIAL.licCompareMode, SOCIAL.selectedLicenseProf, SOCIAL.myCachedProf, SOCIAL.licScrollY = false, nil, nil, 0
+NET.profCooldown, NET.queuedProfReq = 0, nil
+SOCIAL.profByDriver = {}
+SOCIAL.allServerDrivers = {}
+STATE.timer, STATE.keyCooldown, STATE.menuHoverAnim = 0, 0, 0
+STATE.refSectorsByBucket, STATE.learnedFinishSp, STATE.lastRunTimeMs = {}, 1.0, 0
 
 -- Persistent UI layout & theme storage (survives hot-reloads & game restarts)
 local uiStore = ac.storage({
@@ -657,21 +657,21 @@ local pushFontStyle = pushHudFont
 local popFontStyle = popHudFont
 
 -- Main leaderboard window state
-local winPos, winWidth, customWinH, lastAutoBodyH = vec2(uiStore.winX, uiStore.winY), uiStore.winW, uiStore.winH or 0, 190
-local scrollY, maxScrollY = 0, 0
-local dragging, resizing = false, false
-local dragOffset, resizeStartMouse, resizeStartSize = vec2(0, 0), vec2(0, 0), vec2(520, 220)
+STATE.winPos, STATE.winWidth, STATE.customWinH, STATE.lastAutoBodyH = vec2(uiStore.winX, uiStore.winY), uiStore.winW, uiStore.winH or 0, 190
+STATE.scrollY, STATE.maxScrollY = 0, 0
+STATE.dragging, STATE.resizing = false, false
+STATE.dragOffset, STATE.resizeStartMouse, STATE.resizeStartSize = vec2(0, 0), vec2(0, 0), vec2(520, 220)
 
 -- Telemetry inspector window state
-local telWinOpen, telWinPos, telDragging = false, vec2(uiStore.telX, uiStore.telY), false
-local telDragOffset, selectedRunStat, pendingInspectMeta, queuedStatReq = vec2(0, 0), nil, nil, nil
-local lastStatKey, statCooldown = "", 0
+TEL.winOpen, TEL.winPos, TEL.dragging = false, vec2(uiStore.telX, uiStore.telY), false
+TEL.dragOffset, TEL.selectedRunStat, NET.pendingInspectMeta, NET.queuedStatReq = vec2(0, 0), nil, nil, nil
+NET.lastStatKey, NET.statCooldown = "", 0
 
 -- Launch start state machine
-local stageArmed, hasLaunched, serverConfirmedArm, armDesynced = false, false, false, false
-local holdTimer, armDuration, targetStartSp, startTolerance = 0, 1.5, 0, 0.0045
-local armedLaunchTimer, armedZeroTo100 = 0, nil
-local pitExitCooldown, syncPingTimer, awaitingSyncTime, armRetryTimer, prevSp, prevLapMs = 0, 0, 0, 0, -1, 0
+STATE.stageArmed, STATE.hasLaunched, STATE.serverConfirmedArm, STATE.armDesynced = false, false, false, false
+STATE.holdTimer, STATE.armDuration, STATE.targetStartSp, STATE.startTolerance = 0, 1.5, 0, 0.0045
+STATE.armedLaunchTimer, STATE.armedZeroTo100 = 0, nil
+STATE.pitExitCooldown, STATE.syncPingTimer, STATE.awaitingSyncTime, STATE.armRetryTimer, STATE.prevSp, STATE.prevLapMs = 0, 0, 0, 0, -1, 0
 
 -- Silent run telemetry recorder
 local telRec = {
@@ -818,12 +818,12 @@ local function resetRecorder(car, isStanding)
   telRec.runElapsed = 0
   telRec.distMeters = 0
   telRec.topSpeed = 0
-  local wasArmedLaunch = (isStanding or armedLaunchTimer > 0 or armedZeroTo100 ~= nil)
+  local wasArmedLaunch = (isStanding or STATE.armedLaunchTimer > 0 or STATE.armedZeroTo100 ~= nil)
   telRec.launchStartActive = wasArmedLaunch
-  telRec.launchTimer = wasArmedLaunch and armedLaunchTimer or 0
-  telRec.zeroTo100 = wasArmedLaunch and armedZeroTo100 or nil
-  armedLaunchTimer = 0
-  armedZeroTo100 = nil
+  telRec.launchTimer = wasArmedLaunch and STATE.armedLaunchTimer or 0
+  telRec.zeroTo100 = wasArmedLaunch and STATE.armedZeroTo100 or nil
+  STATE.armedLaunchTimer = 0
+  STATE.armedZeroTo100 = nil
   telRec.wotTime = 0
   telRec.brakeTime = 0
   telRec.coastTime = 0
@@ -952,7 +952,7 @@ local function sendRunTelemetry(car, src)
     table.insert(secParts, string.format("%.2f", secs[s] or 0))
   end
 
-  local lazyValid = (telRec.savedLaunchUntil or 0) >= (timer or 0)
+  local lazyValid = (telRec.savedLaunchUntil or 0) >= (STATE.timer or 0)
   local effZero = d.zeroTo100 or (lazyValid and telRec.savedZeroTo100 or nil)
   local effLaunch = d.launchStartActive or (lazyValid and telRec.savedLaunchActive)
   local z100 = effZero and string.format("%.2f", effZero)
@@ -974,9 +974,9 @@ local function sendRunTelemetry(car, src)
   end)
 
   local penMs = math.max(0, math.floor((d.cutPenaltyMs or 0) + 0.5))
-  local baseRunMs = (lastRunTimeMs and lastRunTimeMs > 0) and lastRunTimeMs or math.floor(tot * 1000 + 0.5)
+  local baseRunMs = (STATE.lastRunTimeMs and STATE.lastRunTimeMs > 0) and STATE.lastRunTimeMs or math.floor(tot * 1000 + 0.5)
   local finalRunMs = baseRunMs + penMs
-  lastRunTimeMs = baseRunMs
+  STATE.lastRunTimeMs = baseRunMs
 
   local ok, p1, p2 = pcall(function()
     local pkt1 = table.concat({
@@ -1054,7 +1054,7 @@ local function loadSavedFinishSp()
   local val = string.match(uiStore.finishSpMap or "", tk .. "=([%d%.]+)")
   local num = tonumber(val)
   if num and num > 0.05 and num <= 1.0 then
-    learnedFinishSp = num
+    STATE.learnedFinishSp = num
     telRec.finishCalibrated = true
   else
     telRec.finishCalibrated = false
@@ -1064,7 +1064,7 @@ end
 local function saveLearnedFinishSp(sp, fromServer)
   if sp == nil or sp < 0 or sp > 1.0 then return end
   local effSp = (sp <= 0.05) and 1.0 or sp
-  learnedFinishSp = effSp
+  STATE.learnedFinishSp = effSp
   telRec.finishCalibrated = true
   local tk = getTrackKeySafe()
   local cleaned = string.gsub(uiStore.finishSpMap or "", tk .. "=[^;]*;?", "")
@@ -1090,8 +1090,8 @@ function telRec.drawCalibrationStrip(x0, y0, w, h, t)
 end
 
 local function getDynamicSectorTarget(idx)
-  local s0 = targetStartSp or 0
-  local s1 = (learnedFinishSp and learnedFinishSp > 0.05) and learnedFinishSp or 1.0
+  local s0 = STATE.targetStartSp or 0
+  local s1 = (STATE.learnedFinishSp and STATE.learnedFinishSp > 0.05) and STATE.learnedFinishSp or 1.0
   local span = (s1 > s0) and (s1 - s0) or ((1.0 - s0) + s1)
   if span < 0.05 then span = 1.0 end
   return (s0 + span * (idx / 10.0)) % 1.0
@@ -1137,15 +1137,15 @@ end
 local function refreshCarNames()
   local sim = ac.getSim()
   if not sim then return end
-  if sim.carsCount == animState.lastCarNamesCount and (timer - (animState.lastCarNamesRefresh or -10)) < 2.0 then return end
+  if sim.carsCount == animState.lastCarNamesCount and (STATE.timer - (animState.lastCarNamesRefresh or -10)) < 2.0 then return end
   animState.lastCarNamesCount = sim.carsCount
-  animState.lastCarNamesRefresh = timer
+  animState.lastCarNamesRefresh = STATE.timer
   for i = 0, sim.carsCount - 1 do
     local cid = ac.getCarID(i)
     if cid and cid ~= "" then
       local cn = ac.getCarName(i)
       if cn and cn ~= "" then
-        carLabels[string.lower(cid)] = cn
+        STATE.carLabels[string.lower(cid)] = cn
       end
     end
   end
@@ -1154,8 +1154,8 @@ end
 local function getCarLabel(id)
   if not id or id == "" then return "Select Car" end
   local l = string.lower(id)
-  if carLabels[l] and carLabels[l] ~= "" then
-    return carLabels[l]
+  if STATE.carLabels[l] and STATE.carLabels[l] ~= "" then
+    return STATE.carLabels[l]
   end
   return prettifyCarId(id)
 end
@@ -1164,28 +1164,28 @@ local function ensureCar(id, grp)
   if not id or id == "" then return end
   local l = string.lower(id)
   if grp and grp ~= "" then
-    carGroups[l] = grp
+    STATE.carGroups[l] = grp
   end
-  for _, e in ipairs(carOrder) do
+  for _, e in ipairs(STATE.carOrder) do
     if string.lower(e) == l then return end
   end
-  table.insert(carOrder, id)
-  if not lists["car_" .. id] then lists["car_" .. id] = {} end
-  if not lists["car_" .. id .. "_ss"] then lists["car_" .. id .. "_ss"] = {} end
+  table.insert(STATE.carOrder, id)
+  if not STATE.lists["car_" .. id] then STATE.lists["car_" .. id] = {} end
+  if not STATE.lists["car_" .. id .. "_ss"] then STATE.lists["car_" .. id .. "_ss"] = {} end
 end
 
 
 local function getCarGroupLabel(id)
   if not id or id == "" then return "Other" end
-  return carGroups[string.lower(id)] or "Other"
+  return STATE.carGroups[string.lower(id)] or "Other"
 end
 
 local function getGroupedCars()
-  if animState.cachedGrpOrder and animState.cachedGrpCount == #carOrder then
+  if animState.cachedGrpOrder and animState.cachedGrpCount == #STATE.carOrder then
     return animState.cachedGrpOrder, animState.cachedByGrp
   end
   local grpOrder, byGrp = {}, {}
-  for _, cid in ipairs(carOrder) do
+  for _, cid in ipairs(STATE.carOrder) do
     local g = getCarGroupLabel(cid)
     if not byGrp[g] then
       byGrp[g] = {}
@@ -1194,9 +1194,10 @@ local function getGroupedCars()
     table.insert(byGrp[g], cid)
   end
   table.sort(grpOrder)
-  animState.cachedGrpOrder, animState.cachedByGrp, animState.cachedGrpCount = grpOrder, byGrp, #carOrder
+  animState.cachedGrpOrder, animState.cachedByGrp, animState.cachedGrpCount = grpOrder, byGrp, #STATE.carOrder
   return grpOrder, byGrp
 end
+
 local function isHovered(x, y, w, h)
   local mp = ui.mousePos()
   return mp.x >= x and mp.x <= (x + w) and mp.y >= y and mp.y <= (y + h)
@@ -1225,7 +1226,7 @@ local function makePlaceholderStat(row, rk, fMs, stLbl, isLeg, progRaw)
     isLoading = not isLeg,
     driver = row.driver, car = row.car, subtitle = row.car .. " | " .. stLbl,
     time = row.time, gap = (rk == 1) and "LEADER" or formatGapMs(rMs - (fMs or rMs)),
-    launchStart = standingFilter and "Yes" or "No", zeroToHundred = "...",
+    launchStart = STATE.standingFilter and "Yes" or "No", zeroToHundred = "...",
     topSpeed = "...", avgSpeed = "...", fullThrottle = "...", braking = "...", coasting = "...",
     handbrakeTime = "...", airTime = "...", dirtTime = "...", maxLatG = "...", maxBrakeG = "...",
     slideTime = "...", gearShifts = "...", maxRpm = "...", limiterTime = "...",
@@ -1321,12 +1322,12 @@ local function drawProgCard(pX, y, cW, lX, rX, hW, pr, title)
 end
 
 local function drawTelemetryWindow()
-  if not telWinOpen or not selectedRunStat then
+  if not TEL.winOpen or not TEL.selectedRunStat then
     animState.telHeight = 128
     return
   end
   local t = getTheme()
-  local st = selectedRunStat
+  local st = TEL.selectedRunStat
   local targetH = st.isLoading and 128 or (st.isLegacy and 198 or 506)
   if uiStore.animTel then
     local dt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
@@ -1339,52 +1340,52 @@ local function drawTelemetryWindow()
   local mp = ui.mousePos()
 
   -- Drag header
-  local inH = mp.x >= telWinPos.x and mp.x <= (telWinPos.x + tSz.x - 32)
-          and mp.y >= telWinPos.y and mp.y <= (telWinPos.y + 28)
+  local inH = mp.x >= TEL.winPos.x and mp.x <= (TEL.winPos.x + tSz.x - 32)
+          and mp.y >= TEL.winPos.y and mp.y <= (TEL.winPos.y + 28)
   if inH and ui.mouseClicked(ui.MouseButton.Left) then
-    telDragging = true
-    telDragOffset = mp - telWinPos
+    TEL.dragging = true
+    TEL.dragOffset = mp - TEL.winPos
   end
-  if telDragging then
+  if TEL.dragging then
     if ui.mouseDown(ui.MouseButton.Left) then
-      telWinPos = mp - telDragOffset
-      uiStore.telX, uiStore.telY = telWinPos.x, telWinPos.y
+      TEL.winPos = mp - TEL.dragOffset
+      uiStore.telX, uiStore.telY = TEL.winPos.x, TEL.winPos.y
     else
-      telDragging = false
+      TEL.dragging = false
     end
   end
 
   -- Frame & header
-  drawWinFrame(telWinPos, tSz)
-  ui.setCursor(telWinPos + vec2(12, 6))
+  drawWinFrame(TEL.winPos, tSz)
+  ui.setCursor(TEL.winPos + vec2(12, 6))
   pushFontStyle("title")
   ui.textColored("[RUN TELEMETRY] " .. st.driver, t.accent)
   popFontStyle()
 
   local dispSub = st.subtitle or st.car
   if st.isLoading then
-    local dots = string.rep(".", (math.floor(timer * 3) % 3) + 1)
+    local dots = string.rep(".", (math.floor(STATE.timer * 3) % 3) + 1)
     dispSub = st.car .. " | Loading telemetry" .. dots
   end
-  ui.setCursor(telWinPos + vec2(12, 26))
+  ui.setCursor(TEL.winPos + vec2(12, 26))
   pushFontStyle("small")
   ui.textColored(dispSub, st.isLoading and t.accent or t.textMuted)
   popFontStyle()
 
-  if drawBtn(telWinPos + vec2(tSz.x - 32, 6), vec2(24, 20), "X", false) then
-    telWinOpen = false
-    lastStatKey = ""
+  if drawBtn(TEL.winPos + vec2(tSz.x - 32, 6), vec2(24, 20), "X", false) then
+    TEL.winOpen = false
+    NET.lastStatKey = ""
     return
   end
 
-local pX, cW = telWinPos.x + 12, tSz.x - 24
+local pX, cW = TEL.winPos.x + 12, tSz.x - 24
   local hW = math.floor((cW - 16) / 2)
   local lX, rX = pX + 8, pX + hW + 14
-  local y1 = telWinPos.y + 46
+  local y1 = TEL.winPos.y + 46
 
   -- Compact animated loading state while awaiting server packets
   if st.isLoading then
-    local dots = string.rep(".", (math.floor(timer * 3) % 3) + 1)
+    local dots = string.rep(".", (math.floor(STATE.timer * 3) % 3) + 1)
     drawAccentCard(pX, y1, cW, 68, t)
     ui.setCursor(vec2(lX + 4, y1 + 14))
     pushFontStyle("main")
@@ -1454,7 +1455,7 @@ local pX, cW = telWinPos.x + 12, tSz.x - 24
   drawPair(rX, y4 + 35, hW, "Track Grip:", st.grip)
   drawPair(lX, y4 + 50, hW, "Run Date:", st.runDate)
 
-  local carPbSplits = st.carId and refSectorsByBucket["car_" .. string.lower(st.carId)] or nil
+  local carPbSplits = st.carId and STATE.refSectorsByBucket["car_" .. string.lower(st.carId)] or nil
   local secY, boxW = y4 + 68, math.floor((cW - 16 - 32) / 9)
   local sRad = math.max(0, t.radius - 3)
   for idx, sec in ipairs(st.sectors) do
@@ -1480,16 +1481,16 @@ end
 
 -- === 06. MAIN UPDATE LOOP: TELEMETRY & LAUNCH START =======================
 local function updateHud(dt)
-  timer = timer + dt
-  if keyCooldown > 0 then keyCooldown = keyCooldown - dt end
-  if statCooldown > 0 then
-    statCooldown = statCooldown - dt
-  elseif queuedStatReq then
-    local q = queuedStatReq
-    queuedStatReq = nil
-    lastStatKey = q.key
-    statCooldown = 1.6
-    pendingInspectMeta = q.meta
+  STATE.timer = STATE.timer + dt
+  if STATE.keyCooldown > 0 then STATE.keyCooldown = STATE.keyCooldown - dt end
+  if NET.statCooldown > 0 then
+    NET.statCooldown = NET.statCooldown - dt
+  elseif NET.queuedStatReq then
+    local q = NET.queuedStatReq
+    NET.queuedStatReq = nil
+    NET.lastStatKey = q.key
+    NET.statCooldown = 1.6
+    NET.pendingInspectMeta = q.meta
     pfpState.queueCmd("!stat|" .. q.key, true)
   end
   if pfpState.mobileStore then
@@ -1499,64 +1500,64 @@ local function updateHud(dt)
       pfpState.queueMobileTx(pfpState.mobileStore.raceMobileTxCmd)
     end
   end
-  if profCooldown > 0 then
-    profCooldown = profCooldown - dt
+  if NET.profCooldown > 0 then
+    NET.profCooldown = NET.profCooldown - dt
   elseif pfpState.masterQueue and #pfpState.masterQueue > 0 then
     local nextPkt = table.remove(pfpState.masterQueue, 1)
     if nextPkt and #nextPkt <= 190 then
-      profCooldown = 1.65
+      NET.profCooldown = 1.65
       ac.sendChatMessage(nextPkt)
     end
   end
-  if ac.isKeyDown(ac.KeyIndex.Menu) and ac.isKeyDown(ac.KeyIndex.L) and keyCooldown <= 0 then
-    hudVisible = not hudVisible
-    if hudVisible and uiStore.bootOnReopen then
+  if ac.isKeyDown(ac.KeyIndex.Menu) and ac.isKeyDown(ac.KeyIndex.L) and STATE.keyCooldown <= 0 then
+    STATE.hudVisible = not STATE.hudVisible
+    if STATE.hudVisible and uiStore.bootOnReopen then
       animState.bootTimer = 0
       animState.bootDur = nextBootDuration()
     end
-    keyCooldown = 0.35
+    STATE.keyCooldown = 0.35
   end
 
   refreshCarNames()
   local car = STATE.getCar()
 
 
-  if car and not carInitialized then
+  if car and not STATE.carInitialized then
     local myId = STATE.getCarId()
     if myId and myId ~= "" then
       ensureCar(myId)
-      selectedCarId = myId
-      carInitialized = true
+      STATE.selectedCarId = myId
+      STATE.carInitialized = true
     end
   end
 
-  if carInitialized and not groupInitialized then
-    local g = carGroups[string.lower(selectedCarId)]
+  if STATE.carInitialized and not STATE.groupInitialized then
+    local g = STATE.carGroups[string.lower(STATE.selectedCarId)]
     if g and g ~= "" then
-      selectedGroup = g
-      groupInitialized = true
+      STATE.selectedGroup = g
+      STATE.groupInitialized = true
     end
   end
   
-  if not initialSynced and timer > 3.5 then
+  if not STATE.initialSynced and STATE.timer > 3.5 then
     sendCmd("LB")
     getActiveMyAvatarUrl()
-    initialSynced = true
+    STATE.initialSynced = true
   end
 
   if not car then return end
 
   local sp = car.splinePosition
   local inPits = car.isInPit or car.isInPitlane
-  local delta = signedSplineDelta(sp, targetStartSp)
-  local inBox = (math.abs(delta) <= startTolerance)
+  local delta = signedSplineDelta(sp, STATE.targetStartSp)
+  local inBox = (math.abs(delta) <= STATE.startTolerance)
 
   local lapMs = car.lapTimeMs or 0
 
   if telRec.triggerFinishSend then
     telRec.triggerFinishSend = false
     if telRec.active and not telRec.sentForRun and not telRec.abortedInStartZone and telRec.runElapsed >= 10.0 then
-      lastRunTimeMs = math.floor(telRec.runElapsed * 1000 + 0.5)
+      STATE.lastRunTimeMs = math.floor(telRec.runElapsed * 1000 + 0.5)
       saveLearnedFinishSp(sp)
       sendRunTelemetry(car)
       clearTelemetryData(false)
@@ -1565,12 +1566,12 @@ local function updateHud(dt)
     end
   end
 
-  local lapJustStarted = (lapMs > 0) and (prevLapMs == 0 or lapMs < prevLapMs)
-  prevLapMs = lapMs
+  local lapJustStarted = (lapMs > 0) and (STATE.prevLapMs == 0 or lapMs < STATE.prevLapMs)
+  STATE.prevLapMs = lapMs
   local stepSp = (telRec.prevTrackSp ~= nil) and signedSplineDelta(sp, telRec.prevTrackSp) or 0
   telRec.prevTrackSp = sp
 
-  if telRec.active and delta > startTolerance and delta < 0.5 then
+  if telRec.active and delta > STATE.startTolerance and delta < 0.5 then
     telRec.leftStartZone = true
   end
   local startToStart = telRec.active and telRec.leftStartZone and inBox
@@ -1579,25 +1580,25 @@ local function updateHud(dt)
     telRec.desyncInvalid = false
     telRec.leftStartZone = false
     clearTelemetryData(false)
-    lastRunTimeMs = 0
+    STATE.lastRunTimeMs = 0
   elseif telRec.desyncInvalid then
     -- Locked until player teleports back to pits
   elseif startToStart then
     telRec.desyncInvalid = true
     clearTelemetryData(false)
-    lastRunTimeMs = 0
+    STATE.lastRunTimeMs = 0
   elseif not telRec.finishedRun then
     if lapJustStarted and not telRec.active then
-      resetRecorder(car, stageArmed)
+      resetRecorder(car, STATE.stageArmed)
       telRec.runElapsed = (lapJustStarted and lapMs > 0 and lapMs < 1500) and (lapMs / 1000.0) or 0
       telRec.lastLapMs = lapMs
-      lastRunTimeMs = 0
+      STATE.lastRunTimeMs = 0
     elseif telRec.active then
-      local finDelta = (telRec.finishCalibrated and learnedFinishSp) and signedSplineDelta(sp, learnedFinishSp) or -1
-      local startFarFromFinish = math.abs(signedSplineDelta(learnedFinishSp or 1.0, targetStartSp or 0)) > 0.03
+      local finDelta = (telRec.finishCalibrated and STATE.learnedFinishSp) and signedSplineDelta(sp, STATE.learnedFinishSp) or -1
+      local startFarFromFinish = math.abs(signedSplineDelta(STATE.learnedFinishSp or 1.0, STATE.targetStartSp or 0)) > 0.03
       local crossedFinishLine = telRec.finishCalibrated and startFarFromFinish and telRec.runElapsed >= 10.0 and finDelta >= 0 and finDelta < 0.012
       if crossedFinishLine and not telRec.sentForRun then
-        lastRunTimeMs = math.floor(telRec.runElapsed * 1000 + 0.5)
+        STATE.lastRunTimeMs = math.floor(telRec.runElapsed * 1000 + 0.5)
         saveLearnedFinishSp(sp)
         sendRunTelemetry(car)
         clearTelemetryData(false)
@@ -1610,7 +1611,7 @@ local function updateHud(dt)
           telRec.frozenTimer = (telRec.frozenTimer or 0) + dt
         end
         if telRec.frozenTimer >= 0.05 and not telRec.sentForRun then
-          lastRunTimeMs = math.floor(telRec.runElapsed * 1000 + 0.5)
+          STATE.lastRunTimeMs = math.floor(telRec.runElapsed * 1000 + 0.5)
           saveLearnedFinishSp(sp)
           sendRunTelemetry(car)
           clearTelemetryData(false)
@@ -1713,86 +1714,86 @@ local function updateHud(dt)
   end
 
   if inPits then
-    pitExitCooldown = 1.5
-  elseif pitExitCooldown > 0 then
-    pitExitCooldown = math.max(0, pitExitCooldown - dt)
+    STATE.pitExitCooldown = 1.5
+  elseif STATE.pitExitCooldown > 0 then
+    STATE.pitExitCooldown = math.max(0, STATE.pitExitCooldown - dt)
   end
 
-  if stageArmed then
+  if STATE.stageArmed then
     local curSpd = car.speedKmh or 0
     telRec.savedLaunchActive = true
-    telRec.savedLaunchUntil = (timer or 0) + 12.0
-    if not armedZeroTo100 then
+    telRec.savedLaunchUntil = (STATE.timer or 0) + 12.0
+    if not STATE.armedZeroTo100 then
       if curSpd > 1.5 then
-        armedLaunchTimer = armedLaunchTimer + dt
+        STATE.armedLaunchTimer = STATE.armedLaunchTimer + dt
         if curSpd >= 100 then
-          armedZeroTo100 = armedLaunchTimer
-          telRec.savedZeroTo100 = armedZeroTo100
+          STATE.armedZeroTo100 = STATE.armedLaunchTimer
+          telRec.savedZeroTo100 = STATE.armedZeroTo100
         end
       else
-        armedLaunchTimer = 0
+        STATE.armedLaunchTimer = 0
       end
     end
-    if not hasLaunched and delta > startTolerance then hasLaunched = true end
-    local rev = (not hasLaunched) and ((car.gear == -1 and curSpd > 2.5) or delta < -startTolerance)
+    if not STATE.hasLaunched and delta > STATE.startTolerance then STATE.hasLaunched = true end
+    local rev = (not STATE.hasLaunched) and ((car.gear == -1 and curSpd > 2.5) or delta < -STATE.startTolerance)
     if inPits or rev then
-      stageArmed = false
-      hasLaunched = false
-      serverConfirmedArm = false
-      armDesynced = false
-      holdTimer = 0
-      armedLaunchTimer = 0
-      armedZeroTo100 = nil
-      awaitingSyncTime = -1
+      STATE.stageArmed = false
+      STATE.hasLaunched = false
+      STATE.serverConfirmedArm = false
+      STATE.armDesynced = false
+      STATE.holdTimer = 0
+      STATE.armedLaunchTimer = 0
+      STATE.armedZeroTo100 = nil
+      STATE.awaitingSyncTime = -1
       sendCmd("DISARM")
     else
-      if awaitingSyncTime >= 0 then
-        awaitingSyncTime = awaitingSyncTime + dt
-        if awaitingSyncTime >= 6 then
-          stageArmed = false
-          hasLaunched = false
-          serverConfirmedArm = false
-          armDesynced = true
-          holdTimer = 0
-          awaitingSyncTime = -1
+      if STATE.awaitingSyncTime >= 0 then
+        STATE.awaitingSyncTime = STATE.awaitingSyncTime + dt
+        if STATE.awaitingSyncTime >= 6 then
+          STATE.stageArmed = false
+          STATE.hasLaunched = false
+          STATE.serverConfirmedArm = false
+          STATE.armDesynced = true
+          STATE.holdTimer = 0
+          STATE.awaitingSyncTime = -1
         end
       end
-      if stageArmed then
-        if not serverConfirmedArm then
-          armRetryTimer = armRetryTimer + dt
-          if armRetryTimer >= 0.6 then
-            armRetryTimer = 0
+      if STATE.stageArmed then
+        if not STATE.serverConfirmedArm then
+          STATE.armRetryTimer = STATE.armRetryTimer + dt
+          if STATE.armRetryTimer >= 0.6 then
+            STATE.armRetryTimer = 0
             sendCmd("ARM")
           end
         end
-        syncPingTimer = syncPingTimer + dt
-        if syncPingTimer >= 25 then
-          syncPingTimer = 0
-          awaitingSyncTime = 0
+        STATE.syncPingTimer = STATE.syncPingTimer + dt
+        if STATE.syncPingTimer >= 25 then
+          STATE.syncPingTimer = 0
+          STATE.awaitingSyncTime = 0
           sendCmd("SYNCARM")
         end
       end
     end
-  elseif not inPits and pitExitCooldown <= 0 then
+  elseif not inPits and STATE.pitExitCooldown <= 0 then
     if inBox and car.speedKmh < 2 and car.handbrake > 0.75 then
-      holdTimer = math.min(armDuration, holdTimer + dt)
-      if holdTimer >= armDuration then
-        stageArmed = true
-        hasLaunched = false
-        serverConfirmedArm = false
-        armDesynced = false
-        armedLaunchTimer = 0
-        armedZeroTo100 = nil
-        syncPingTimer = 0
-        awaitingSyncTime = 0
-        armRetryTimer = 0
+      STATE.holdTimer = math.min(STATE.armDuration, STATE.holdTimer + dt)
+      if STATE.holdTimer >= STATE.armDuration then
+        STATE.stageArmed = true
+        STATE.hasLaunched = false
+        STATE.serverConfirmedArm = false
+        STATE.armDesynced = false
+        STATE.armedLaunchTimer = 0
+        STATE.armedZeroTo100 = nil
+        STATE.syncPingTimer = 0
+        STATE.awaitingSyncTime = 0
+        STATE.armRetryTimer = 0
         sendCmd("ARM")
       end
     else
-      holdTimer = math.max(0, holdTimer - dt * 2)
+      STATE.holdTimer = math.max(0, STATE.holdTimer - dt * 2)
     end
   else
-    holdTimer = 0
+    STATE.holdTimer = 0
   end
 end
 -- === 07. CHAT PROTOCOL HANDLER ==============================================
@@ -1801,14 +1802,14 @@ local function onChatHud(message, sender)
   if string.sub(clean, 1, 5) ~= "[hud]" then
     local myN = ac.getDriverName(0) or ""
     if sender == nil or sender == 0 or (myN ~= "" and sender == myN) then
-      profCooldown = math.max(profCooldown or 0, 1.65)
+      NET.profCooldown = math.max(NET.profCooldown or 0, 1.65)
     end
   end
 
   -- Toggle HUD via !hud
   if clean == "!hud" then
-    hudVisible = not hudVisible
-    if hudVisible and uiStore.bootOnReopen then
+    STATE.hudVisible = not STATE.hudVisible
+    if STATE.hudVisible and uiStore.bootOnReopen then
       animState.bootTimer = 0
       animState.bootDur = nextBootDuration()
     end
@@ -1838,7 +1839,7 @@ local function onChatHud(message, sender)
           local cid, grp = string.match(tok, "^([^:]+):(.+)$")
           if not cid then cid = tok end
           ensureCar(cid, grp)
-          if selectedCarId == "" then selectedCarId = cid end
+          if STATE.selectedCarId == "" then STATE.selectedCarId = cid end
         end
       end
     elseif cmd == "DRIVERS" then
@@ -1847,20 +1848,20 @@ local function onChatHud(message, sender)
         for tok in string.gmatch(rL, "([^,]+)") do
           local dName, cid = string.match(tok, "^([^:]+):(.*)$")
           if dName and dName ~= "" then
-            allServerDrivers[string.lower(dName)] = { name = dName, carId = cid or "" }
+            SOCIAL.allServerDrivers[string.lower(dName)] = { name = dName, carId = cid or "" }
           end
         end
       end
     elseif cmd == "CLEAR" then
-      lbReceived = true
+      STATE.lbReceived = true
       local b = string.match(payload, "^CLEAR|(.+)$")
-      if b then lists[b] = {} end
+      if b then STATE.lists[b] = {} end
     elseif cmd == "ROW" then
-      lbReceived = true
+      STATE.lbReceived = true
       local b, rk, dr, cId, lT, pMs = string.match(payload, "^ROW|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)|?(.*)$")
       if b then
-        if not lists[b] then lists[b] = {} end
-        table.insert(lists[b], { rank = rk .. ".", driver = dr, car = getCarLabel(cId), time = lT, penMs = tonumber(pMs) or 0 })
+        if not STATE.lists[b] then STATE.lists[b] = {} end
+        table.insert(STATE.lists[b], { rank = rk .. ".", driver = dr, car = getCarLabel(cId), time = lT, penMs = tonumber(pMs) or 0 })
       end
     elseif cmd == "CUTEXP" then
       local rawZ = string.match(payload, "^CUTEXP|(.*)$") or ""
@@ -1881,13 +1882,13 @@ local function onChatHud(message, sender)
       end
     elseif cmd == "START" then
       local v = tonumber(string.match(payload, "^START|([%d%.]+)$"))
-      if v then targetStartSp = v end
+      if v then STATE.targetStartSp = v end
     elseif cmd == "FINISH" then
       if payload == "FINISH|NONE" then
         telRec.serverNeedsFinish = true
-        if telRec.finishCalibrated and learnedFinishSp and learnedFinishSp > 0.05 and learnedFinishSp <= 1.0 then
+        if telRec.finishCalibrated and STATE.learnedFinishSp and STATE.learnedFinishSp > 0.05 and STATE.learnedFinishSp <= 1.0 then
           telRec.serverNeedsFinish = false
-          pfpState.queueCmd("!finish|" .. string.format("%.4f", learnedFinishSp), true)
+          pfpState.queueCmd("!finish|" .. string.format("%.4f", STATE.learnedFinishSp), true)
         end
       else
         local v = tonumber(string.match(payload, "^FINISH|([%d%.]+)$"))
@@ -1903,9 +1904,9 @@ local function onChatHud(message, sender)
           table.insert(arr, tonumber(tok) or 0)
         end
         local keyName = (tag == "CARPB") and ("car_" .. string.lower(cId)) or string.lower(cId)
-        refSectorsByBucket[keyName] = arr
+        STATE.refSectorsByBucket[keyName] = arr
       end
-    elseif cmd == "SECS" and selectedRunStat then
+    elseif cmd == "SECS" and TEL.selectedRunStat then
       local sRaw = string.match(payload, "^SECS|(.*)$")
       if sRaw then
         local secList, idx = {}, 1
@@ -1916,19 +1917,19 @@ local function onChatHud(message, sender)
         while #secList < 9 do
           table.insert(secList, { label = "S" .. (#secList + 1), time = 0 })
         end
-        selectedRunStat.sectors = secList
+        TEL.selectedRunStat.sectors = secList
       end
-    elseif cmd == "PROG" and selectedRunStat then
+    elseif cmd == "PROG" and TEL.selectedRunStat then
       local pRaw = string.match(payload, "^PROG|(.*)$")
-      if pRaw then selectedRunStat.prog = parseProg(pRaw) end
-    elseif cmd == "STAT" and pendingInspectMeta then
-      local meta = pendingInspectMeta
+      if pRaw then TEL.selectedRunStat.prog = parseProg(pRaw) end
+    elseif cmd == "STAT" and NET.pendingInspectMeta then
+      local meta = NET.pendingInspectMeta
       if payload == "STAT|NONE" or string.sub(payload, 1, 12) == "STAT|LEGACY|" then
         local ssFlag, pRaw = string.match(string.sub(payload, 13), "^([01])|(.*)$")
         if not ssFlag then pRaw = string.sub(payload, 13) end
         local legStat = makePlaceholderStat(meta.row, meta.rank, meta.firstMs, "Legacy Run (Pre-v1.3)", true, pRaw)
         if ssFlag then legStat.launchStart = (ssFlag == "1") and "Yes" or "No" end
-        selectedRunStat = legStat
+        TEL.selectedRunStat = legStat
       else
         local f = {}
         for tok in string.gmatch(payload, "([^|]+)") do
@@ -1936,7 +1937,7 @@ local function onChatHud(message, sender)
         end
         if #f >= 27 then
           local rMs = parseLapTimeMs(meta.row.time) or 0
-          local secList = (selectedRunStat and selectedRunStat.sectors) or {}
+          local secList = (TEL.selectedRunStat and TEL.selectedRunStat.sectors) or {}
           while #secList < 9 do
             table.insert(secList, { label = "S" .. (#secList + 1), time = 0 })
           end
@@ -1948,10 +1949,10 @@ local function onChatHud(message, sender)
           local aV, rV = string.match(f[24] or "", "^([^:]+):([^:]+)$")
           local wS, wD = string.match(f[25] or "", "^([^:]+):([^:]+)$")
           local matchedCarId = nil
-          for _, cid in ipairs(carOrder) do
+          for _, cid in ipairs(STATE.carOrder) do
             if getCarLabel(cid) == meta.row.car then matchedCarId = cid break end
           end
-          selectedRunStat = {
+          TEL.selectedRunStat = {
             driver = meta.row.driver, car = meta.row.car, carId = matchedCarId,
             subtitle = meta.row.car .. " | Recorded " .. (f[27] or ""),
             time = meta.row.time,
@@ -1993,10 +1994,10 @@ local function onChatHud(message, sender)
       for tok in string.gmatch(payload .. "|", "([^|]*)|") do table.insert(f, tok) end
       if #f >= 12 then
         local lowKey = string.lower(f[2] or "")
-        local prev = profByDriver[lowKey]
+        local prev = SOCIAL.profByDriver[lowKey]
         local prof = {
           isServerSynced = true,
-          fetchedAt = timer or 0,
+          fetchedAt = STATE.timer or 0,
           driver = f[2],
           stages = tonumber(f[3]) or 0,
           runs = tonumber(f[4]) or 0,
@@ -2016,37 +2017,37 @@ local function onChatHud(message, sender)
           pfpUrl = (f[18] and f[18] ~= "" and sanitizePfpUrl(f[18])) or (prev and prev.pfpUrl) or nil,
           quote = (f[19] and f[19] ~= "") and string.sub(f[19], 1, 42) or ((prev and prev.quote) or "")
         }
-        profByDriver[lowKey] = prof
+        SOCIAL.profByDriver[lowKey] = prof
         local myN = ac.getDriverName(0) or ""
-        if lowKey == string.lower(myN) then myCachedProf = prof end
-        if selectedLicenseProf and string.lower(selectedLicenseProf.driver) == lowKey then
-          selectedLicenseProf = prof
+        if lowKey == string.lower(myN) then SOCIAL.myCachedProf = prof end
+        if SOCIAL.selectedLicenseProf and string.lower(SOCIAL.selectedLicenseProf.driver) == lowKey then
+          SOCIAL.selectedLicenseProf = prof
         end
       end
     elseif cmd == "PROFPFP" then
       local drv, rawU = string.match(payload, "^PROFPFP|([^|]+)|(.*)$")
       if drv and drv ~= "" then
         local lowKey = string.lower(drv)
-        local prof = profByDriver[lowKey] or buildFallbackProfile(drv, "")
+        local prof = SOCIAL.profByDriver[lowKey] or SOCIAL.buildFallbackProfile(drv, "")
         prof.pfpUrl = sanitizePfpUrl(rawU)
         prof.isServerSynced = true
-        prof.fetchedAt = timer or 0
-        profByDriver[lowKey] = prof
-        if selectedLicenseProf and string.lower(selectedLicenseProf.driver) == lowKey then
-          selectedLicenseProf = prof
+        prof.fetchedAt = STATE.timer or 0
+        SOCIAL.profByDriver[lowKey] = prof
+        if SOCIAL.selectedLicenseProf and string.lower(SOCIAL.selectedLicenseProf.driver) == lowKey then
+          SOCIAL.selectedLicenseProf = prof
         end
       end
     elseif cmd == "PROFQT" then
       local drv, rawQ = string.match(payload, "^PROFQT|([^|]+)|(.*)$")
       if drv and drv ~= "" then
         local lowKey = string.lower(drv)
-        local prof = profByDriver[lowKey] or buildFallbackProfile(drv, "")
+        local prof = SOCIAL.profByDriver[lowKey] or SOCIAL.buildFallbackProfile(drv, "")
         prof.quote = (rawQ and rawQ ~= "") and string.sub(rawQ, 1, 42) or ""
         prof.isServerSynced = true
-        prof.fetchedAt = timer or 0
-        profByDriver[lowKey] = prof
-        if selectedLicenseProf and string.lower(selectedLicenseProf.driver) == lowKey then
-          selectedLicenseProf = prof
+        prof.fetchedAt = STATE.timer or 0
+        SOCIAL.profByDriver[lowKey] = prof
+        if SOCIAL.selectedLicenseProf and string.lower(SOCIAL.selectedLicenseProf.driver) == lowKey then
+          SOCIAL.selectedLicenseProf = prof
         end
       end
     elseif cmd == "PROFSTAMP" then
@@ -2069,7 +2070,7 @@ local function onChatHud(message, sender)
             pfpState.setStamp(srvStamp)
           end
         else
-          local cached = profByDriver[lowKey]
+          local cached = SOCIAL.profByDriver[lowKey]
           if cached and cached.cachedStamp ~= srvStamp then
             cached.isServerSynced = false
           end
@@ -2078,19 +2079,19 @@ local function onChatHud(message, sender)
       end
     elseif cmd == "ARMED" then
       local v = string.match(payload, "^ARMED|(%d)$")
-      awaitingSyncTime = -1
+      STATE.awaitingSyncTime = -1
       if v == "1" then
-        serverConfirmedArm = true
-        armDesynced = false
+        STATE.serverConfirmedArm = true
+        STATE.armDesynced = false
       else
         if telRec.active and not telRec.sentForRun and telRec.runElapsed >= 5.0 then
           telRec.triggerFinishSend = true
         end
-        if stageArmed then armDesynced = true end
-        stageArmed = false
-        serverConfirmedArm = false
-        hasLaunched = false
-        holdTimer = 0
+        if STATE.stageArmed then STATE.armDesynced = true end
+        STATE.stageArmed = false
+        STATE.serverConfirmedArm = false
+        STATE.hasLaunched = false
+        STATE.holdTimer = 0
       end
     elseif cmd == "ADMIN" then
       pfpState.isServerAdmin = (string.match(payload, "^ADMIN|(%d)$") == "1")
@@ -2130,11 +2131,11 @@ local function onChatHud(message, sender)
         telRec.triggerFinishSend = true
       end
     end
-    stageArmed = false
-    hasLaunched = false
-    serverConfirmedArm = false
-    armDesynced = false
-    holdTimer = 0
+    STATE.stageArmed = false
+    STATE.hasLaunched = false
+    STATE.serverConfirmedArm = false
+    STATE.armDesynced = false
+    STATE.holdTimer = 0
   end
   return false
 end
@@ -6763,7 +6764,7 @@ local function closeAllMenus()
   bootDropdownOpen = false
 end
 
-local function navigateToPage(pageId)
+function UI.navigateToPage(pageId)
   activePage = pageId or "hud"
   scrollY = 0
   closeAllMenus()
@@ -6789,7 +6790,7 @@ local function loadExternalApplet(moduleName)
   return loadedApplets[moduleName]
 end
 
-local function drawPageChrome(winSize, t)
+function UI.drawPageChrome(winSize, t)
   drawCornerSignature(winPos, winSize, t)
   local br = winPos + winSize
   ui.drawLine(br - vec2(12, 3), br - vec2(3, 12), t.textMuted, 1.5)
@@ -7000,7 +7001,7 @@ local function findBestDriverStatKey(driverName)
   return nil
 end
 
-local function buildFallbackProfile(driverName, carId)
+function SOCIAL.buildFallbackProfile(driverName, carId)
   local targetLow = string.lower(driverName or "")
   local bestStr, bestRank, runs, podiums = "No PB yet", "--", 0, 0
   local carCounts, bestCarName = {}, nil
@@ -8383,7 +8384,7 @@ local function degToCompass(deg)
   return dirs[idx] or "N"
 end
 
-local function rollMarkovForecast(curW, forceReroll)
+function APPS.rollMarkovForecast(curW, forceReroll)
   local node = MARKOV_TRANSITIONS[curW] or MARKOV_TRANSITIONS[15]
   local totalW = 0
   for _, e in ipairs(node.edges) do totalW = totalW + e[2] end
