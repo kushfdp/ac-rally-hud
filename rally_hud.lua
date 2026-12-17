@@ -1697,9 +1697,13 @@ function STATE.updateHud(dt)
   local activeRoute = STATE.gates.routes and STATE.gates.routes[STATE.routeId or "default"] or nil
   local activeBox = activeRoute and activeRoute.startBox or nil
   local delta = STATE.signedSplineDelta(sp, STATE.targetStartSp)
-  local inBox = has3DBoxes
-    and (activeBox ~= nil and STATE.isInsideBox3D(curPos, activeBox))
-    or (math.abs(delta) <= STATE.startTolerance)
+  local inBox = false
+  if has3DBoxes then
+    inBox = (activeBox ~= nil) and STATE.isInsideBox3D(curPos, activeBox)
+  else
+    inBox = (math.abs(delta) <= STATE.startTolerance)
+  end
+  STATE.inStartBox = inBox
 
   local lapMs = car.lapTimeMs or 0
 
@@ -2350,7 +2354,7 @@ THEME_RENDERERS.wrc_dark = {
     local cC = STATE.getCar()
     local sp = cC and cC.splinePosition or 0
     local delta = STATE.signedSplineDelta(sp, STATE.targetStartSp or 0)
-    local inZone = math.abs(delta) <= (STATE.startTolerance or 0.0045)
+    local inZone = STATE.inStartBox
 
     ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, 2)
     ENGINE.pushFontStyle("small")
@@ -2907,7 +2911,7 @@ THEME_RENDERERS.alpine = {
     else
       local cC = STATE.getCar()
       local sp = cC and cC.splinePosition or 0
-      local inZone = math.abs(STATE.signedSplineDelta(sp, STATE.targetStartSp or 0)) <= (STATE.startTolerance or 0.0045)
+      local inZone = STATE.inStartBox
       if hasMedia then
         local song = ((media.artist and media.artist ~= "") and (media.artist .. " - ") or "") .. media.title
         if #song > 34 then song = string.sub(song, 1, 32) .. ".." end
@@ -3678,7 +3682,7 @@ THEME_RENDERERS.motec = {
       ui.textColored(string.format("ZEROING LAUNCH... %d%%", math.floor(pct * 100)), rgbm(1, 0.96, 0.88, 1))
     else
       local sp = cC and cC.splinePosition or 0
-      local inZone = math.abs(STATE.signedSplineDelta(sp, STATE.targetStartSp or 0)) <= (STATE.startTolerance or 0.0045)
+      local inZone = STATE.inStartBox
       local tSum = 0
       if cC and cC.wheels then
         for w = 0, 3 do tSum = tSum + ((cC.wheels[w] and cC.wheels[w].tyreCoreTemperature) or 0) end
@@ -4061,7 +4065,7 @@ THEME_RENDERERS.hks = {
       ui.textColored(string.format("EVC LAUNCH HOLD... %d%%", math.floor(pct * 100)), rgbm(1, 0.96, 0.88, 1))
     else
       local sp = cC and cC.splinePosition or 0
-      local inZone = math.abs(STATE.signedSplineDelta(sp, STATE.targetStartSp or 0)) <= (STATE.startTolerance or 0.0045)
+      local inZone = STATE.inStartBox
       local leftTxt = telRec.active and string.format("EVC BOOST: %.2f bar  |  TPS: %d%%", boost, math.floor(((cC and cC.gas) or 0) * 100))
         or (inZone and "START BOX: LOCKED (HB 1.5s)" or string.format("EVC BOOST: %.2f bar // SP %.3f", boost, sp))
       ui.setCursor(vec2(x0 + 10, textY))
@@ -4487,7 +4491,7 @@ THEME_RENDERERS.defi = {
       leftTxt, leftCol = string.format("LOCKING NODE 01... %d%%", math.floor(pct * 100)), rgbm(1, 0.96, 0.88, 1)
     else
       local sp = cC and cC.splinePosition or 0
-      local inZone = math.abs(STATE.signedSplineDelta(sp, STATE.targetStartSp or 0)) <= (STATE.startTolerance or 0.0045)
+      local inZone = STATE.inStartBox
       leftTxt = inZone and "START BOX: READY (HB 1.5s)" or string.format("SP: %.3f -> %.3f", sp, STATE.targetStartSp or 0)
       leftCol = inZone and t.accent or t.textMuted
     end
@@ -4859,7 +4863,7 @@ THEME_RENDERERS.apexi = {
       ui.textColored(string.format("ARMING SPRINT GATE... %d%%", math.floor(pct * 100)), rgbm(1, 0.96, 0.88, 1))
     else
       local sp = cC and cC.splinePosition or 0
-      local inZone = math.abs(STATE.signedSplineDelta(sp, STATE.targetStartSp or 0)) <= (STATE.startTolerance or 0.0045)
+      local inZone = STATE.inStartBox
       local zTxt = telRec.zeroTo100 and string.format("0-100: %.2fs", telRec.zeroTo100) or (inZone and "START BOX: READY (HB 1.5s)" or string.format("RSM // SP %.3f -> %.3f", sp, STATE.targetStartSp or 0))
       ui.setCursor(vec2(x0 + 14, textY))
       ui.textColored(zTxt, (telRec.zeroTo100 or inZone) and t.accent or t.textMuted)
@@ -5326,7 +5330,7 @@ THEME_RENDERERS.trip = {
       ui.textColored(string.format("DIST: %.2f km  |  AVG: %d km/h", kmCov, math.floor(avgKmh + 0.5)), stGlow)
     else
       local sp = cC and cC.splinePosition or 0
-      local inZone = math.abs(STATE.signedSplineDelta(sp, STATE.targetStartSp or 0)) <= (STATE.startTolerance or 0.0045)
+      local inZone = STATE.inStartBox
       ui.setCursor(vec2(x0 + 9, textY))
       ui.textColored(inZone and "START LINE: READY (HB 1.5s)" or string.format("TRIP SP: %.3f // START %.3f", sp, STATE.targetStartSp or 0), inZone and t.accent or t.textMuted)
     end
@@ -6017,8 +6021,7 @@ THEME_RENDERERS.sony = {
     else
       ui.drawRect(barPos, barPos + barSize, t.btnBorder, 2, 1.0)
       local sp = cC and cC.splinePosition or 0
-      local delta = STATE.signedSplineDelta(sp, STATE.targetStartSp or 0)
-      local inZone = math.abs(delta) <= (STATE.startTolerance or 0.0045)
+      local inZone = STATE.inStartBox
       ui.setCursor(vec2(x0 + 10, textY))
       ui.textColored(inZone and "START GATE: LOCKED (Hold HB 1.5s)" or string.format("SECTOR POS: %.3f  //  GATE %.3f", sp, STATE.targetStartSp or 0), inZone and t.accent or t.textMuted)
     end
