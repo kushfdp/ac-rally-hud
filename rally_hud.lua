@@ -2148,7 +2148,6 @@ end
 
 
 -- === 08. MAIN LEADERBOARD UI & MODULE EXPORTS ===============================
-APPS.openAppPopout
 THEME_RENDERERS.wrc_dark = {
   hoverRate = 14,
   cascadeRate = 4.2,
@@ -6230,12 +6229,12 @@ THEME_RENDERERS.sony = {
   end
 }
 
-function ENGINE.drawCornerSignature(STATE.winPos, winSize, t)
+function ENGINE.drawCornerSignature(winPos, winSize, t)
   ui.pushFont(ui.Font.Small)
   local sigTxt = "DBWorks"
   local sigM = ui.measureText(sigTxt)
-  local sx = STATE.winPos.x + winSize.x - sigM.x - 18
-  local sy = STATE.winPos.y + winSize.y - sigM.y - 2
+  local sx = winPos.x + winSize.x - sigM.x - 18
+  local sy = winPos.y + winSize.y - sigM.y - 2
   ui.setCursor(vec2(sx, sy))
   ui.textColored(sigTxt, rgbm(t.textMuted.r, t.textMuted.g, t.textMuted.b, 0.28))
 
@@ -6266,7 +6265,7 @@ function ENGINE.drawCornerSignature(STATE.winPos, winSize, t)
   ui.popFont()
 end
 
-function ENGINE.drawBootScreen(STATE.winPos, winSize, t, bootDur)
+function ENGINE.drawBootScreen(winPos, winSize, t, bootDur)
   local p = animState.bootTimer / bootDur
   local alpha = (p < 0.16) and (p / 0.16) or ((p > 0.84) and ((1.0 - p) / 0.16) or 1.0)
   alpha = math.max(0, math.min(1, alpha))
@@ -6274,10 +6273,10 @@ function ENGINE.drawBootScreen(STATE.winPos, winSize, t, bootDur)
   local linkedStyle = (activeTid == "wrc_dark") and "modern" or activeTid
   local bStyle = animState.previewBootStyle or (ENGINE.isBootLinkedToTheme() and linkedStyle or (uiStore.bootStyle or "modern"))
   local pad = 12
-  local ix, iy = STATE.winPos.x + pad, STATE.winPos.y + pad
+  local ix, iy = winPos.x + pad, winPos.y + pad
   local iw, ih = math.max(120, winSize.x - pad * 2), math.max(90, winSize.y - pad * 2)
-  local cxMid = STATE.winPos.x + math.floor(winSize.x * 0.5)
-  local cyMid = STATE.winPos.y + math.floor(winSize.y * 0.5)
+  local cxMid = winPos.x + math.floor(winSize.x * 0.5)
+  local cyMid = winPos.y + math.floor(winSize.y * 0.5)
   local bootBrand = "[RACE] HUD 2.0"
 
   if bStyle == "alpine" then
@@ -6725,7 +6724,7 @@ function ENGINE.drawBootScreen(STATE.winPos, winSize, t, bootDur)
   ui.pushFont(ui.Font.Small)
   local sigTxt = "DBWorks"
   local sigW = ui.measureText(sigTxt).x
-  ui.setCursor(vec2(STATE.winPos.x + winSize.x - sigW - 18, STATE.winPos.y + winSize.y - 20))
+  ui.setCursor(vec2(winPos.x + winSize.x - sigW - 18, winPos.y + winSize.y - 20))
   ui.textColored(sigTxt, rgbm(t.textMuted.r, t.textMuted.g, t.textMuted.b, alpha * 0.75))
   ui.popFont()
 end
