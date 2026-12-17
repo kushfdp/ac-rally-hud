@@ -5,7 +5,7 @@ local HUD_VERSION = "v1.6.0-beta"
 
 
 -- === 00. [RACE] ENGINE NAMESPACE ARCHITECTURE (v1.7.0-core) =================
-local ENGINE = { version = HUD_VERSION, locale = {} }
+local ENGINE = { version = HUD_VERSION, coreVersion = "1.7.0-core", locale = {} }
 local STATE = {
   focusCarIdx = 0,
   mode = "STAGE",
@@ -28,6 +28,20 @@ end
 
 function STATE.getDriverName()
   return (ac.getDriverName and ac.getDriverName(STATE.focusCarIdx or 0)) or ""
+end
+
+function STATE.isSpectating()
+  return (STATE.focusCarIdx or 0) > 0
+end
+
+function STATE.syncFocusedCar()
+  local sim = ac.getSim()
+  local fIdx = (sim and sim.focusedCar) or 0
+  if fIdx < 0 or (sim and sim.carsCount and fIdx >= sim.carsCount) then
+    fIdx = 0
+  end
+  STATE.focusCarIdx = fIdx
+  return fIdx
 end
 -- === 01. STATE & CONFIGURATION ==============================================
 STATE.lists = { overall = {}, overall_ss = {} }
@@ -923,7 +937,8 @@ function TEL.sendRunTelemetry(car, src)
   local comp = "Rally"
   pcall(function()
     if ac.getTyresName then
-      comp = ac.getTyresName(0, 0) or ac.getTyresName(0) or "Rally"
+      local fIdx = STATE.focusCarIdx or 0
+      comp = ac.getTyresName(fIdx, 0) or ac.getTyresName(fIdx) or "Rally"
     end
   end)
   local wearSum, tempSum = 0, 0
@@ -1525,11 +1540,12 @@ function STATE.updateHud(dt)
   end
 
   STATE.refreshCarNames()
+  STATE.syncFocusedCar()
   local car = STATE.getCar()
 
 
   if car and not STATE.carInitialized then
-    local myId = ac.getCarID(0)
+    local myId = STATE.getCarId()
     if myId and myId ~= "" then
       STATE.ensureCar(myId)
       STATE.selectedCarId = myId
@@ -2234,7 +2250,7 @@ THEME_RENDERERS.wrc_dark = {
     end
 
     -- Bottom: 9 Dot-Matrix Daisy-Chain Sector Registers (01 .. 09)
-    local pbSplits = STATE.refSectorsByBucket[string.lower(ac.getCarID(0) or "")]
+    local pbSplits = STATE.refSectorsByBucket[string.lower(STATE.getCarId())]
     local boxW = math.floor((contentW - 44) / 9)
     local bY, prevCum = y0 + topH + 3, 0
     for s = 1, 9 do
@@ -2835,7 +2851,7 @@ THEME_RENDERERS.alpine = {
     local rx0 = x0 + leftW + 12
     local rW = contentW - leftW - 16
     local cellW = math.floor((rW - 8) / 3)
-    local pbSplits = STATE.refSectorsByBucket[string.lower(ac.getCarID(0) or "")]
+    local pbSplits = STATE.refSectorsByBucket[string.lower(STATE.getCarId())]
     local prevCum = 0
     for s = 1, 9 do
       local colIdx = (s - 1) % 3
@@ -3555,7 +3571,7 @@ THEME_RENDERERS.motec = {
     end
 
     -- Bottom 9-Sector LCD Bar-Graph Row
-    local pbSplits = STATE.refSectorsByBucket[string.lower(ac.getCarID(0) or "")]
+    local pbSplits = STATE.refSectorsByBucket[string.lower(STATE.getCarId())]
     local boxW = math.floor((contentW - 40) / 9)
     local bY, prevCum = y0 + topH + 4, 0
     for s = 1, 9 do
@@ -3931,7 +3947,7 @@ THEME_RENDERERS.hks = {
     ui.setCursor(vec2(rx0 + rW - badgeW, hksMidY))
     ui.textColored("[" .. stateLbl .. "]", stateCol)
 
-    local pbSplits = STATE.refSectorsByBucket[string.lower(ac.getCarID(0) or "")]
+    local pbSplits = STATE.refSectorsByBucket[string.lower(STATE.getCarId())]
     local boxW = math.floor((rW - 32) / 9)
     local bY, prevCum = y0 + topH + 2, 0
     for s = 1, 9 do
@@ -4344,7 +4360,7 @@ THEME_RENDERERS.defi = {
     ui.drawRectFilled(vec2(x0 + 6, lineY), vec2(x0 + 6 + math.floor(lineW * rpmFrac), lineY + 2), (rpmFrac > 0.90) and t.accent or t.titleText, 0)
 
     -- Bottom: 9 Dot-Matrix Daisy-Chain Sector Registers (01 .. 09)
-    local pbSplits = STATE.refSectorsByBucket[string.lower(ac.getCarID(0) or "")]
+    local pbSplits = STATE.refSectorsByBucket[string.lower(STATE.getCarId())]
     local boxW = math.floor((contentW - 44) / 9)
     local bY, prevCum = y0 + topH + 3, 0
     for s = 1, 9 do
@@ -4745,7 +4761,7 @@ THEME_RENDERERS.apexi = {
       ui.drawRectFilled(vec2(bx, barY - bh), vec2(bx + math.max(2, barStep), barY), (b <= litBars) and ((b >= 14) and t.titleText or t.accent) or t.btnBg, 0)
     end
 
-    local pbSplits = STATE.refSectorsByBucket[string.lower(ac.getCarID(0) or "")]
+    local pbSplits = STATE.refSectorsByBucket[string.lower(STATE.getCarId())]
     local boxW = math.floor((rW - 32) / 9)
     local bY, prevCum = barY + 3, 0
     for s = 1, 9 do
@@ -5166,7 +5182,7 @@ THEME_RENDERERS.trip = {
     for s = 1, 9 do
       if (telRec.sectors[s] or 0) > 0 then lastHitSec = s elseif nextSec == 10 then nextSec = s end
     end
-    local pbSplits = STATE.refSectorsByBucket[string.lower(ac.getCarID(0) or "")]
+    local pbSplits = STATE.refSectorsByBucket[string.lower(STATE.getCarId())]
     local cumDelta = nil
     if lastHitSec > 0 and pbSplits then
       local pbCum = 0
@@ -5882,7 +5898,7 @@ THEME_RENDERERS.sony = {
       ui.textColored(eeTxt, t.textMuted)
     end
 
-    local pbSplits = STATE.refSectorsByBucket[string.lower(ac.getCarID(0) or "")]
+    local pbSplits = STATE.refSectorsByBucket[string.lower(STATE.getCarId())]
     local boxW = math.floor((rW - 32) / 9)
     local bY, prevCum = y0 + topH + 3, 0
     for s = 1, 9 do
@@ -9292,7 +9308,7 @@ function UI.drawTimerStrip(ctx)
   if not telRec.finishCalibrated then
     telRec.drawCalibrationStrip(stPos.x + 8, bY, stSize.x - 16, bH, t)
   else
-    local pbSplits = STATE.refSectorsByBucket[string.lower(ac.getCarID(0) or "")]
+    local pbSplits = STATE.refSectorsByBucket[string.lower(STATE.getCarId())]
     local boxW, sRad, prevCum = math.floor((stSize.x - 48) / 9), math.max(0, t.radius - 3), 0
     ENGINE.pushFontStyle("small")
     for s = 1, 9 do
