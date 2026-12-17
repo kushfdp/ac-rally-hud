@@ -9,9 +9,22 @@ local ENGINE = { version = HUD_VERSION, coreVersion = "1.7.0-core", locale = {} 
 local STATE = {
   focusCarIdx = 0,
   mode = "STAGE",
+  masterMode = "STAGE",
+  scoring = "TIME_ASC",
+  startRule = "ROLLING_OR_ARM",
+  cutPolicy = "PENALTY_METER",
   routeId = "default",
-  gates = { start = 0, finish = 1.0, routes = {}, cutExp = {} }
+  gates = { start = 0, finish = 1.0, routes = {}, cutExp = {}, cutExp3D = {} }
 }
+
+function ENGINE.setActiveMode(mode, scoring, startRule, cutPolicy, isMaster)
+  local m = string.upper(tostring(mode or "STAGE"))
+  STATE.mode = m
+  if isMaster then STATE.masterMode = m end
+  if scoring and scoring ~= "" then STATE.scoring = string.upper(tostring(scoring)) end
+  if startRule and startRule ~= "" then STATE.startRule = string.upper(tostring(startRule)) end
+  if cutPolicy and cutPolicy ~= "" then STATE.cutPolicy = string.upper(tostring(cutPolicy)) end
+end
 local NET = { transport = "chat" }
 local TEL = { rules = {}, integrity = {} }
 local UI = {}
@@ -2080,6 +2093,10 @@ NET.CMD_HANDLERS = {
         STATE.gates.routes[rId] = prev
       end
     end
+  end,
+  MODE = function(payload)
+    local m, sc, sr, cp = string.match(payload, "^MODE|([^|]+)|([^|]+)|([^|]+)|([^|]+)$")
+    if m then ENGINE.setActiveMode(m, sc, sr, cp, true) end
   end,
   SECS = function(payload)
     if not TEL.selectedRunStat then return end
