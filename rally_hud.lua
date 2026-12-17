@@ -1803,6 +1803,248 @@ function STATE.updateHud(dt)
   end
 end
 -- === 07. CHAT PROTOCOL HANDLER ==============================================
+NET.CMD_HANDLERS = {
+  CARS = function(payload)
+    local rL = string.match(payload, "^CARS|(.+)$")
+    if not rL then return end
+    for tok in string.gmatch(rL, "([^,]+)") do
+      local cid, grp = string.match(tok, "^([^:]+):(.+)$")
+      if not cid then cid = tok end
+      STATE.ensureCar(cid, grp)
+      if STATE.selectedCarId == "" then STATE.selectedCarId = cid end
+    end
+  end,
+  DRIVERS = function(payload)
+    local rL = string.match(payload, "^DRIVERS|(.+)$")
+    if not rL then return end
+    for tok in string.gmatch(rL, "([^,]+)") do
+      local dName, cid = string.match(tok, "^([^:]+):(.*)$")
+      if dName and dName ~= "" then
+        SOCIAL.allServerDrivers[string.lower(dName)] = { name = dName, carId = cid or "" }
+      end
+    end
+  end,
+  CLEAR = function(payload)
+    STATE.lbReceived = true
+    local b = string.match(payload, "^CLEAR|(.+)$")
+    if b then STATE.lists[b] = {} end
+  end,
+  ROW = function(payload)
+    STATE.lbReceived = true
+    local b, rk, dr, cId, lT, pMs = string.match(payload, "^ROW|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)|?(.*)$")
+    if b then
+      if not STATE.lists[b] then STATE.lists[b] = {} end
+      table.insert(STATE.lists[b], { rank = rk .. ".", driver = dr, car = STATE.getCarLabel(cId), time = lT, penMs = tonumber(pMs) or 0 })
+    end
+  end,
+  CUTEXP = function(payload)
+    local rawZ = string.match(payload, "^CUTEXP|(.*)$") or ""
+    telRec.cutExceptions = {}
+    if rawZ ~= "" and rawZ ~= "NONE" then
+      for tok in string.gmatch(rawZ, "([^,]+)") do
+        local rId, fSp, tSp = string.match(tok, "^(%d+):([%d%.]+):([%d%.]+)$")
+        if rId and fSp and tSp then
+          telRec.cutExceptions[tonumber(rId)] = { fromSp = tonumber(fSp), toSp = tonumber(tSp) }
+        end
+      end
+    end
+  end,
+  CUTRULE = function(payload)
+    local gStr, sStr = string.match(payload, "^CUTRULE|([%d%.]+)|([%d%.]+)$")
+    if gStr and sStr then telRec.cutGraceM, telRec.cutSecPerM = tonumber(gStr) or 8.0, tonumber(sStr) or 0.35 end
+  end,
+  START = function(payload)
+    local v = tonumber(string.match(payload, "^START|([%d%.]+)$"))
+    if v then STATE.targetStartSp = v end
+  end,
+  FINISH = function(payload)
+    if payload == "FINISH|NONE" then
+      telRec.serverNeedsFinish = true
+      if telRec.finishCalibrated and STATE.learnedFinishSp and STATE.learnedFinishSp > 0.05 and STATE.learnedFinishSp <= 1.0 then
+        telRec.serverNeedsFinish = false
+        pfpState.queueCmd("!finish|" .. string.format("%.4f", STATE.learnedFinishSp), true)
+      end
+    else
+      local v = tonumber(string.match(payload, "^FINISH|([%d%.]+)$"))
+      if v and v > 0.05 and v <= 1.0 then STATE.saveLearnedFinishSp(v, true) end
+    end
+  end,
+  SECS = function(payload)
+    if not TEL.selectedRunStat then return end
+    local sRaw = string.match(payload, "^SECS|(.*)$")
+    if not sRaw then return end
+    local secList, idx = {}, 1
+    for dS in string.gmatch(sRaw, "([^,]+)") do
+      table.insert(secList, { label = "S" .. idx, time = tonumber(dS) or 0 }); idx = idx + 1
+    end
+    while #secList < 9 do table.insert(secList, { label = "S" .. (#secList + 1), time = 0 }) end
+    TEL.selectedRunStat.sectors = secList
+  end,
+  PROG = function(payload)
+    if not TEL.selectedRunStat then return end
+    local pRaw = string.match(payload, "^PROG|(.*)$")
+    if pRaw then TEL.selectedRunStat.prog = NET.parseProg(pRaw) end
+  end,
+  ARMED = function(payload)
+    local v = string.match(payload, "^ARMED|(%d)$")
+    STATE.awaitingSyncTime = -1
+    if v == "1" then
+      STATE.serverConfirmedArm, STATE.armDesynced = true, false
+    else
+      if telRec.active and not telRec.sentForRun and telRec.runElapsed >= 5.0 then telRec.triggerFinishSend = true end
+      if STATE.stageArmed then STATE.armDesynced = true end
+      STATE.stageArmed, STATE.serverConfirmedArm, STATE.hasLaunched, STATE.holdTimer = false, false, false, 0
+    end
+  end,
+  ADMIN = function(payload) pfpState.isServerAdmin = (string.match(payload, "^ADMIN|(%d)$") == "1") end,
+  MYNUM = function(payload)
+    local num6 = string.match(payload, "^MYNUM|(%d%d%d%d%d%d)$")
+    if num6 and pfpState.mobileStore then
+      pfpState.mobileStore.raceMobileMyNum = num6
+      if ac.broadcastSharedEvent then pcall(function() ac.broadcastSharedEvent("race.mobile.mynum", { num = num6 }) end) end
+    end
+  end,
+  SMS = function(payload)
+    if pfpState.mobileStore then
+      pfpState.mobileStore.raceMobileLastSms = payload
+      pfpState.mobileStore.raceMobileSmsSeq = (pfpState.mobileStore.raceMobileSmsSeq or 0) + 1
+      if ac.broadcastSharedEvent then pcall(function() ac.broadcastSharedEvent("race.mobile.sms", { raw = payload }) end) end
+    end
+  end,
+  SMSACK = function(payload)
+    if pfpState.mobileStore then
+      pfpState.mobileStore.raceMobileLastAck = payload
+      pfpState.mobileStore.raceMobileAckSeq = (pfpState.mobileStore.raceMobileAckSeq or 0) + 1
+      if ac.broadcastSharedEvent then pcall(function() ac.broadcastSharedEvent("race.mobile.smsack", { raw = payload }) end) end
+    end
+  end
+}
+
+local function handlePbSec(payload)
+  local tag, cId, csv = string.match(payload, "^([^|]+)|([^|]+)|(.+)$")
+  if tag and cId and csv then
+    local arr = {}
+    for tok in string.gmatch(csv, "([^,]+)") do table.insert(arr, tonumber(tok) or 0) end
+    STATE.refSectorsByBucket[(tag == "CARPB") and ("car_" .. string.lower(cId)) or string.lower(cId)] = arr
+  end
+end
+NET.CMD_HANDLERS.PBSEC = handlePbSec
+NET.CMD_HANDLERS.CARPB = handlePbSec
+
+NET.CMD_HANDLERS.STAT = function(payload)
+  local meta = NET.pendingInspectMeta
+  if not meta then return end
+  if payload == "STAT|NONE" or string.sub(payload, 1, 12) == "STAT|LEGACY|" then
+    local ssFlag, pRaw = string.match(string.sub(payload, 13), "^([01])|(.*)$")
+    if not ssFlag then pRaw = string.sub(payload, 13) end
+    local legStat = NET.makePlaceholderStat(meta.row, meta.rank, meta.firstMs, "Legacy Run (Pre-v1.3)", true, pRaw)
+    if ssFlag then legStat.launchStart = (ssFlag == "1") and "Yes" or "No" end
+    TEL.selectedRunStat = legStat
+    return
+  end
+  local f = {}
+  for tok in string.gmatch(payload, "([^|]+)") do table.insert(f, tok) end
+  if #f < 27 then return end
+  local rMs = STATE.parseLapTimeMs(meta.row.time) or 0
+  local secList = (TEL.selectedRunStat and TEL.selectedRunStat.sectors) or {}
+  while #secList < 9 do table.insert(secList, { label = "S" .. (#secList + 1), time = 0 }) end
+  local zR = f[4] or "-2"
+  local dP, dZ = string.match(f[18] or "0", "^(%d+):(.+)$")
+  local tC, tL = string.match(f[19] or "", "^([^:]+):(%d+)$")
+  local aV, rV = string.match(f[24] or "", "^([^:]+):([^:]+)$")
+  local wS, wD = string.match(f[25] or "", "^([^:]+):([^:]+)$")
+  local matchedCarId = nil
+  for _, cid in ipairs(STATE.carOrder) do
+    if STATE.getCarLabel(cid) == meta.row.car then matchedCarId = cid break end
+  end
+  TEL.selectedRunStat = {
+    driver = meta.row.driver, car = meta.row.car, carId = matchedCarId,
+    subtitle = meta.row.car .. " | Recorded " .. (f[27] or ""), time = meta.row.time,
+    gap = (meta.rank == 1) and "LEADER" or STATE.formatGapMs(rMs - (meta.firstMs or rMs)),
+    launchStart = ((f[28] ~= nil) and (f[28] == "1") or meta.standing) and "Yes" or "No",
+    topSpeed = (f[2] or "0") .. " km/h", avgSpeed = (f[3] or "0") .. " km/h",
+    zeroToHundred = (zR == "-2") and "N/A (Rolling)" or ((zR == "-1") and "N/A" or (zR .. " s")),
+    fullThrottle = (f[5] or "0") .. "%", braking = (f[6] or "0") .. "%", coasting = (f[7] or "0") .. "%",
+    handbrakeTime = (f[8] or "0") .. " s", airTime = (f[9] or "0") .. " s", dirtTime = (f[10] or "0") .. " s",
+    slideTime = (f[11] or "0") .. " s", maxLatG = (f[12] or "0") .. " G", maxBrakeG = (f[13] or "0") .. " G",
+    spins = f[14] or "0", gearShifts = f[15] or "0", maxRpm = (f[16] or "0") .. " rpm", limiterTime = (f[17] or "0") .. " s",
+    damage = (dP and dZ) and (dP .. "% (" .. dZ .. ")") or ((f[18] or "0") .. "%"),
+    tireInfo = (tC and tL) and (tC .. " (" .. tL .. "%)") or (f[19] or "N/A"),
+    tireTemp = (f[20] or "0") .. " C", fuelUsed = (f[21] or "0") .. " L",
+    assistsInput = (string.match(f[22] or "", "^([^:]+)") or "OFF") .. " | " .. (string.match(f[22] or "", ":(.+)$") or "Wheel"),
+    weather = APPS.weatherLabel(tonumber(f[23]) or 15),
+    temps = (aV and rV) and (aV .. " C / " .. rV .. " C") or (f[24] or "N/A"),
+    wind = (wS and wD) and (wS .. " km/h (" .. wD .. " deg)") or (f[25] or "N/A"),
+    grip = (f[26] or "100") .. "%", runDate = f[27] or "", sectors = secList, prog = NET.parseProg(f[29])
+  }
+end
+
+NET.CMD_HANDLERS.PROF = function(payload)
+  local f = {}
+  for tok in string.gmatch(payload .. "|", "([^|]*)|") do table.insert(f, tok) end
+  if #f < 12 then return end
+  local lowKey = string.lower(f[2] or "")
+  local prev = SOCIAL.profByDriver[lowKey]
+  local prof = {
+    isServerSynced = true, fetchedAt = STATE.timer or 0, driver = f[2],
+    stages = tonumber(f[3]) or 0, runs = tonumber(f[4]) or 0, podiums = tonumber(f[5]) or 0,
+    favCar = STATE.getCarLabel(f[6]), wot = tonumber(f[7]) or 0, brk = tonumber(f[8]) or 0,
+    slide = tonumber(f[9]) or 0, air = tonumber(f[10]) or 0, latG = tonumber(f[11]) or 0,
+    dmg = tonumber(f[12]) or 0, coast = tonumber(f[13]) or 0, hb = tonumber(f[14]) or 0,
+    dirt = tonumber(f[15]) or 0, brkG = tonumber(f[16]) or 0, spins = tonumber(f[17]) or 0,
+    pfpUrl = (f[18] and f[18] ~= "" and SOCIAL.sanitizePfpUrl(f[18])) or (prev and prev.pfpUrl) or nil,
+    quote = (f[19] and f[19] ~= "") and string.sub(f[19], 1, 42) or ((prev and prev.quote) or "")
+  }
+  SOCIAL.profByDriver[lowKey] = prof
+  if lowKey == string.lower(ac.getDriverName(0) or "") then SOCIAL.myCachedProf = prof end
+  if SOCIAL.selectedLicenseProf and string.lower(SOCIAL.selectedLicenseProf.driver) == lowKey then SOCIAL.selectedLicenseProf = prof end
+end
+
+NET.CMD_HANDLERS.PROFPFP = function(payload)
+  local drv, rawU = string.match(payload, "^PROFPFP|([^|]+)|(.*)$")
+  if drv and drv ~= "" then
+    local lowKey = string.lower(drv)
+    local prof = SOCIAL.profByDriver[lowKey] or SOCIAL.buildFallbackProfile(drv, "")
+    prof.pfpUrl, prof.isServerSynced, prof.fetchedAt = SOCIAL.sanitizePfpUrl(rawU), true, STATE.timer or 0
+    SOCIAL.profByDriver[lowKey] = prof
+    if SOCIAL.selectedLicenseProf and string.lower(SOCIAL.selectedLicenseProf.driver) == lowKey then SOCIAL.selectedLicenseProf = prof end
+  end
+end
+
+NET.CMD_HANDLERS.PROFQT = function(payload)
+  local drv, rawQ = string.match(payload, "^PROFQT|([^|]+)|(.*)$")
+  if drv and drv ~= "" then
+    local lowKey = string.lower(drv)
+    local prof = SOCIAL.profByDriver[lowKey] or SOCIAL.buildFallbackProfile(drv, "")
+    prof.quote, prof.isServerSynced, prof.fetchedAt = (rawQ and rawQ ~= "") and string.sub(rawQ, 1, 42) or "", true, STATE.timer or 0
+    SOCIAL.profByDriver[lowKey] = prof
+    if SOCIAL.selectedLicenseProf and string.lower(SOCIAL.selectedLicenseProf.driver) == lowKey then SOCIAL.selectedLicenseProf = prof end
+  end
+end
+
+NET.CMD_HANDLERS.PROFSTAMP = function(payload)
+  local drv, srvStamp = string.match(payload, "^PROFSTAMP|([^|]+)|(%d+)$")
+  if not drv or not srvStamp then return end
+  local lowKey = string.lower(drv)
+  pfpState.serverStamps = pfpState.serverStamps or {}
+  pfpState.serverStamps[lowKey] = srvStamp
+  if lowKey == string.lower(ac.getDriverName(0) or "") then
+    local myLocalStamp = SOCIAL.getSavedProfileStamp()
+    if pfpState.awaitingSaveStamp and srvStamp ~= "00000000" then
+      pfpState.setStamp(srvStamp)
+      if not pfpState.masterQueue or #pfpState.masterQueue == 0 then pfpState.awaitingSaveStamp = false end
+    elseif not pfpState.pushedThisSession and (srvStamp == "00000000" or srvStamp ~= myLocalStamp) and (SOCIAL.getSavedCustomPfp() or SOCIAL.getSavedCustomQuote() ~= "") then
+      NET.pushMyProfileToServer(false)
+    elseif srvStamp ~= "00000000" then pfpState.setStamp(srvStamp) end
+  else
+    local cached = SOCIAL.profByDriver[lowKey]
+    if cached then
+      if cached.cachedStamp ~= srvStamp then cached.isServerSynced = false end
+      cached.cachedStamp = srvStamp
+    end
+  end
+end
+
 function NET.onChatHud(message, sender)
   local clean = string.lower(string.gsub(message, "^%s*(.-)%s*$", "%1"))
   if string.sub(clean, 1, 5) ~= "[hud]" then
@@ -1811,18 +2053,11 @@ function NET.onChatHud(message, sender)
       NET.profCooldown = math.max(NET.profCooldown or 0, 1.65)
     end
   end
-
-  -- Toggle HUD via !hud
   if clean == "!hud" then
     STATE.hudVisible = not STATE.hudVisible
-    if STATE.hudVisible and uiStore.bootOnReopen then
-      animState.bootTimer = 0
-      animState.bootDur = ENGINE.nextBootDuration()
-    end
+    if STATE.hudVisible and uiStore.bootOnReopen then animState.bootTimer, animState.bootDur = 0, ENGINE.nextBootDuration() end
     return true
   end
-
-    -- Swallow outgoing client-to-server silent protocol commands
   if clean == "!arm" or clean == "!disarm" or clean == "!syncarm" or clean == "!lb" or clean == "!mynum"
      or string.sub(clean, 1, 5) == "!sms|" or string.sub(clean, 1, 8) == "!finish|"
      or string.sub(clean, 1, 5) == "!tel|" or string.sub(clean, 1, 6) == "!tel1|" or string.sub(clean, 1, 6) == "!tel2|" or string.sub(clean, 1, 6) == "!stat|"
@@ -1831,317 +2066,20 @@ function NET.onChatHud(message, sender)
      or string.sub(clean, 1, 10) == "!setquote|" then
     return true
   end
-
-  -- Handle incoming server-to-client [HUD] packets
   local trimmed = string.gsub(message, "^%s*(.-)%s*$", "%1")
   if string.sub(trimmed, 1, 5) == "[HUD]" then
     local payload = string.sub(trimmed, 6)
     local cmd = string.match(payload, "^([^|]+)")
-
-    if cmd == "CARS" then
-      local rL = string.match(payload, "^CARS|(.+)$")
-      if rL then
-        for tok in string.gmatch(rL, "([^,]+)") do
-          local cid, grp = string.match(tok, "^([^:]+):(.+)$")
-          if not cid then cid = tok end
-          STATE.ensureCar(cid, grp)
-          if STATE.selectedCarId == "" then STATE.selectedCarId = cid end
-        end
-      end
-    elseif cmd == "DRIVERS" then
-      local rL = string.match(payload, "^DRIVERS|(.+)$")
-      if rL then
-        for tok in string.gmatch(rL, "([^,]+)") do
-          local dName, cid = string.match(tok, "^([^:]+):(.*)$")
-          if dName and dName ~= "" then
-            SOCIAL.allServerDrivers[string.lower(dName)] = { name = dName, carId = cid or "" }
-          end
-        end
-      end
-    elseif cmd == "CLEAR" then
-      STATE.lbReceived = true
-      local b = string.match(payload, "^CLEAR|(.+)$")
-      if b then STATE.lists[b] = {} end
-    elseif cmd == "ROW" then
-      STATE.lbReceived = true
-      local b, rk, dr, cId, lT, pMs = string.match(payload, "^ROW|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)|?(.*)$")
-      if b then
-        if not STATE.lists[b] then STATE.lists[b] = {} end
-        table.insert(STATE.lists[b], { rank = rk .. ".", driver = dr, car = STATE.getCarLabel(cId), time = lT, penMs = tonumber(pMs) or 0 })
-      end
-    elseif cmd == "CUTEXP" then
-      local rawZ = string.match(payload, "^CUTEXP|(.*)$") or ""
-      telRec.cutExceptions = {}
-      if rawZ ~= "" and rawZ ~= "NONE" then
-        for tok in string.gmatch(rawZ, "([^,]+)") do
-          local rId, fSp, tSp = string.match(tok, "^(%d+):([%d%.]+):([%d%.]+)$")
-          if rId and fSp and tSp then
-            telRec.cutExceptions[tonumber(rId)] = { fromSp = tonumber(fSp), toSp = tonumber(tSp) }
-          end
-        end
-      end
-    elseif cmd == "CUTRULE" then
-      local gStr, sStr = string.match(payload, "^CUTRULE|([%d%.]+)|([%d%.]+)$")
-      if gStr and sStr then
-        telRec.cutGraceM = tonumber(gStr) or 8.0
-        telRec.cutSecPerM = tonumber(sStr) or 0.35
-      end
-    elseif cmd == "START" then
-      local v = tonumber(string.match(payload, "^START|([%d%.]+)$"))
-      if v then STATE.targetStartSp = v end
-    elseif cmd == "FINISH" then
-      if payload == "FINISH|NONE" then
-        telRec.serverNeedsFinish = true
-        if telRec.finishCalibrated and STATE.learnedFinishSp and STATE.learnedFinishSp > 0.05 and STATE.learnedFinishSp <= 1.0 then
-          telRec.serverNeedsFinish = false
-          pfpState.queueCmd("!finish|" .. string.format("%.4f", STATE.learnedFinishSp), true)
-        end
-      else
-        local v = tonumber(string.match(payload, "^FINISH|([%d%.]+)$"))
-        if v and v > 0.05 and v <= 1.0 then
-          STATE.saveLearnedFinishSp(v, true)
-        end
-      end
-    elseif cmd == "PBSEC" or cmd == "CARPB" then
-      local tag, cId, csv = string.match(payload, "^([^|]+)|([^|]+)|(.+)$")
-      if tag and cId and csv then
-        local arr = {}
-        for tok in string.gmatch(csv, "([^,]+)") do
-          table.insert(arr, tonumber(tok) or 0)
-        end
-        local keyName = (tag == "CARPB") and ("car_" .. string.lower(cId)) or string.lower(cId)
-        STATE.refSectorsByBucket[keyName] = arr
-      end
-    elseif cmd == "SECS" and TEL.selectedRunStat then
-      local sRaw = string.match(payload, "^SECS|(.*)$")
-      if sRaw then
-        local secList, idx = {}, 1
-        for dS in string.gmatch(sRaw, "([^,]+)") do
-          table.insert(secList, { label = "S" .. idx, time = tonumber(dS) or 0 })
-          idx = idx + 1
-        end
-        while #secList < 9 do
-          table.insert(secList, { label = "S" .. (#secList + 1), time = 0 })
-        end
-        TEL.selectedRunStat.sectors = secList
-      end
-    elseif cmd == "PROG" and TEL.selectedRunStat then
-      local pRaw = string.match(payload, "^PROG|(.*)$")
-      if pRaw then TEL.selectedRunStat.prog = NET.parseProg(pRaw) end
-    elseif cmd == "STAT" and NET.pendingInspectMeta then
-      local meta = NET.pendingInspectMeta
-      if payload == "STAT|NONE" or string.sub(payload, 1, 12) == "STAT|LEGACY|" then
-        local ssFlag, pRaw = string.match(string.sub(payload, 13), "^([01])|(.*)$")
-        if not ssFlag then pRaw = string.sub(payload, 13) end
-        local legStat = NET.makePlaceholderStat(meta.row, meta.rank, meta.firstMs, "Legacy Run (Pre-v1.3)", true, pRaw)
-        if ssFlag then legStat.launchStart = (ssFlag == "1") and "Yes" or "No" end
-        TEL.selectedRunStat = legStat
-      else
-        local f = {}
-        for tok in string.gmatch(payload, "([^|]+)") do
-          table.insert(f, tok)
-        end
-        if #f >= 27 then
-          local rMs = STATE.parseLapTimeMs(meta.row.time) or 0
-          local secList = (TEL.selectedRunStat and TEL.selectedRunStat.sectors) or {}
-          while #secList < 9 do
-            table.insert(secList, { label = "S" .. (#secList + 1), time = 0 })
-          end
-          local zR = f[4] or "-2"
-          local zD = (zR == "-2") and "N/A (Rolling)" or ((zR == "-1") and "N/A" or (zR .. " s"))
-          local isLaunch = (f[28] ~= nil) and (f[28] == "1") or meta.standing
-          local dP, dZ = string.match(f[18] or "0", "^(%d+):(.+)$")
-          local tC, tL = string.match(f[19] or "", "^([^:]+):(%d+)$")
-          local aV, rV = string.match(f[24] or "", "^([^:]+):([^:]+)$")
-          local wS, wD = string.match(f[25] or "", "^([^:]+):([^:]+)$")
-          local matchedCarId = nil
-          for _, cid in ipairs(STATE.carOrder) do
-            if STATE.getCarLabel(cid) == meta.row.car then matchedCarId = cid break end
-          end
-          TEL.selectedRunStat = {
-            driver = meta.row.driver, car = meta.row.car, carId = matchedCarId,
-            subtitle = meta.row.car .. " | Recorded " .. (f[27] or ""),
-            time = meta.row.time,
-            gap = (meta.rank == 1) and "LEADER" or STATE.formatGapMs(rMs - (meta.firstMs or rMs)),
-            launchStart = isLaunch and "Yes" or "No",
-            topSpeed = (f[2] or "0") .. " km/h",
-            avgSpeed = (f[3] or "0") .. " km/h",
-            zeroToHundred = zD,
-            fullThrottle = (f[5] or "0") .. "%",
-            braking = (f[6] or "0") .. "%",
-            coasting = (f[7] or "0") .. "%",
-            handbrakeTime = (f[8] or "0") .. " s",
-            airTime = (f[9] or "0") .. " s",
-            dirtTime = (f[10] or "0") .. " s",
-            slideTime = (f[11] or "0") .. " s",
-            maxLatG = (f[12] or "0") .. " G",
-            maxBrakeG = (f[13] or "0") .. " G",
-            spins = f[14] or "0",
-            gearShifts = f[15] or "0",
-            maxRpm = (f[16] or "0") .. " rpm",
-            limiterTime = (f[17] or "0") .. " s",
-            damage = (dP and dZ) and (dP .. "% (" .. dZ .. ")") or ((f[18] or "0") .. "%"),
-            tireInfo = (tC and tL) and (tC .. " (" .. tL .. "%)") or (f[19] or "N/A"),
-            tireTemp = (f[20] or "0") .. " C",
-            fuelUsed = (f[21] or "0") .. " L",
-            assistsInput = (string.match(f[22] or "", "^([^:]+)") or "OFF") .. " | " .. (string.match(f[22] or "", ":(.+)$") or "Wheel"),
-            weather = APPS.weatherLabel(tonumber(f[23]) or 15),
-            temps = (aV and rV) and (aV .. " C / " .. rV .. " C") or (f[24] or "N/A"),
-            wind = (wS and wD) and (wS .. " km/h (" .. wD .. " deg)") or (f[25] or "N/A"),
-            grip = (f[26] or "100") .. "%",
-            runDate = f[27] or "",
-            sectors = secList,
-            prog = NET.parseProg(f[29])
-          }
-        end
-      end
-    elseif cmd == "PROF" then
-      local f = {}
-      for tok in string.gmatch(payload .. "|", "([^|]*)|") do table.insert(f, tok) end
-      if #f >= 12 then
-        local lowKey = string.lower(f[2] or "")
-        local prev = SOCIAL.profByDriver[lowKey]
-        local prof = {
-          isServerSynced = true,
-          fetchedAt = STATE.timer or 0,
-          driver = f[2],
-          stages = tonumber(f[3]) or 0,
-          runs = tonumber(f[4]) or 0,
-          podiums = tonumber(f[5]) or 0,
-          favCar = STATE.getCarLabel(f[6]),
-          wot = tonumber(f[7]) or 0,
-          brk = tonumber(f[8]) or 0,
-          slide = tonumber(f[9]) or 0,
-          air = tonumber(f[10]) or 0,
-          latG = tonumber(f[11]) or 0,
-          dmg = tonumber(f[12]) or 0,
-          coast = tonumber(f[13]) or 0,
-          hb = tonumber(f[14]) or 0,
-          dirt = tonumber(f[15]) or 0,
-          brkG = tonumber(f[16]) or 0,
-          spins = tonumber(f[17]) or 0,
-          pfpUrl = (f[18] and f[18] ~= "" and SOCIAL.sanitizePfpUrl(f[18])) or (prev and prev.pfpUrl) or nil,
-          quote = (f[19] and f[19] ~= "") and string.sub(f[19], 1, 42) or ((prev and prev.quote) or "")
-        }
-        SOCIAL.profByDriver[lowKey] = prof
-        local myN = ac.getDriverName(0) or ""
-        if lowKey == string.lower(myN) then SOCIAL.myCachedProf = prof end
-        if SOCIAL.selectedLicenseProf and string.lower(SOCIAL.selectedLicenseProf.driver) == lowKey then
-          SOCIAL.selectedLicenseProf = prof
-        end
-      end
-    elseif cmd == "PROFPFP" then
-      local drv, rawU = string.match(payload, "^PROFPFP|([^|]+)|(.*)$")
-      if drv and drv ~= "" then
-        local lowKey = string.lower(drv)
-        local prof = SOCIAL.profByDriver[lowKey] or SOCIAL.buildFallbackProfile(drv, "")
-        prof.pfpUrl = SOCIAL.sanitizePfpUrl(rawU)
-        prof.isServerSynced = true
-        prof.fetchedAt = STATE.timer or 0
-        SOCIAL.profByDriver[lowKey] = prof
-        if SOCIAL.selectedLicenseProf and string.lower(SOCIAL.selectedLicenseProf.driver) == lowKey then
-          SOCIAL.selectedLicenseProf = prof
-        end
-      end
-    elseif cmd == "PROFQT" then
-      local drv, rawQ = string.match(payload, "^PROFQT|([^|]+)|(.*)$")
-      if drv and drv ~= "" then
-        local lowKey = string.lower(drv)
-        local prof = SOCIAL.profByDriver[lowKey] or SOCIAL.buildFallbackProfile(drv, "")
-        prof.quote = (rawQ and rawQ ~= "") and string.sub(rawQ, 1, 42) or ""
-        prof.isServerSynced = true
-        prof.fetchedAt = STATE.timer or 0
-        SOCIAL.profByDriver[lowKey] = prof
-        if SOCIAL.selectedLicenseProf and string.lower(SOCIAL.selectedLicenseProf.driver) == lowKey then
-          SOCIAL.selectedLicenseProf = prof
-        end
-      end
-    elseif cmd == "PROFSTAMP" then
-      local drv, srvStamp = string.match(payload, "^PROFSTAMP|([^|]+)|(%d+)$")
-      if drv and srvStamp then
-        local lowKey = string.lower(drv)
-        pfpState.serverStamps = pfpState.serverStamps or {}
-        pfpState.serverStamps[lowKey] = srvStamp
-        local myLow = string.lower(ac.getDriverName(0) or "")
-        if lowKey == myLow then
-          local myLocalStamp = SOCIAL.getSavedProfileStamp()
-          if pfpState.awaitingSaveStamp and srvStamp ~= "00000000" then
-            pfpState.setStamp(srvStamp)
-            if not pfpState.masterQueue or #pfpState.masterQueue == 0 then
-              pfpState.awaitingSaveStamp = false
-            end
-          elseif not pfpState.pushedThisSession and (srvStamp == "00000000" or srvStamp ~= myLocalStamp) and (SOCIAL.getSavedCustomPfp() or SOCIAL.getSavedCustomQuote() ~= "") then
-            NET.pushMyProfileToServer(false)
-          elseif srvStamp ~= "00000000" then
-            pfpState.setStamp(srvStamp)
-          end
-        else
-          local cached = SOCIAL.profByDriver[lowKey]
-          if cached and cached.cachedStamp ~= srvStamp then
-            cached.isServerSynced = false
-          end
-          if cached then cached.cachedStamp = srvStamp end
-        end
-      end
-    elseif cmd == "ARMED" then
-      local v = string.match(payload, "^ARMED|(%d)$")
-      STATE.awaitingSyncTime = -1
-      if v == "1" then
-        STATE.serverConfirmedArm = true
-        STATE.armDesynced = false
-      else
-        if telRec.active and not telRec.sentForRun and telRec.runElapsed >= 5.0 then
-          telRec.triggerFinishSend = true
-        end
-        if STATE.stageArmed then STATE.armDesynced = true end
-        STATE.stageArmed = false
-        STATE.serverConfirmedArm = false
-        STATE.hasLaunched = false
-        STATE.holdTimer = 0
-      end
-    elseif cmd == "ADMIN" then
-      pfpState.isServerAdmin = (string.match(payload, "^ADMIN|(%d)$") == "1")
-    elseif cmd == "MYNUM" then
-      local num6 = string.match(payload, "^MYNUM|(%d%d%d%d%d%d)$")
-      if num6 and pfpState.mobileStore then
-        pfpState.mobileStore.raceMobileMyNum = num6
-        if ac.broadcastSharedEvent then
-          pcall(function() ac.broadcastSharedEvent("race.mobile.mynum", { num = num6 }) end)
-        end
-      end
-    elseif cmd == "SMS" then
-      if pfpState.mobileStore then
-        pfpState.mobileStore.raceMobileLastSms = payload
-        pfpState.mobileStore.raceMobileSmsSeq = (pfpState.mobileStore.raceMobileSmsSeq or 0) + 1
-        if ac.broadcastSharedEvent then
-          pcall(function() ac.broadcastSharedEvent("race.mobile.sms", { raw = payload }) end)
-        end
-      end
-    elseif cmd == "SMSACK" then
-      if pfpState.mobileStore then
-        pfpState.mobileStore.raceMobileLastAck = payload
-        pfpState.mobileStore.raceMobileAckSeq = (pfpState.mobileStore.raceMobileAckSeq or 0) + 1
-        if ac.broadcastSharedEvent then
-          pcall(function() ac.broadcastSharedEvent("race.mobile.smsack", { raw = payload }) end)
-        end
-      end
-    end
+    local handler = cmd and NET.CMD_HANDLERS[cmd]
+    if handler then handler(payload) end
     return true
   end
-
-  -- Reset local launch start state & flag telemetry send on your stage finish announcement
   if string.find(message, "finished ") then
     local myName = ac.getDriverName(0) or ""
-    if myName ~= "" and string.find(message, myName .. " finished ", 1, true) then
-      if telRec.active and not telRec.sentForRun and telRec.runElapsed >= 5.0 then
-        telRec.triggerFinishSend = true
-      end
+    if myName ~= "" and string.find(message, myName .. " finished ", 1, true) and telRec.active and not telRec.sentForRun and telRec.runElapsed >= 5.0 then
+      telRec.triggerFinishSend = true
     end
-    STATE.stageArmed = false
-    STATE.hasLaunched = false
-    STATE.serverConfirmedArm = false
-    STATE.armDesynced = false
-    STATE.holdTimer = 0
+    STATE.stageArmed, STATE.hasLaunched, STATE.serverConfirmedArm, STATE.armDesynced, STATE.holdTimer = false, false, false, false, 0
   end
   return false
 end
@@ -3388,7 +3326,7 @@ THEME_RENDERERS.alpine = {
       animState.previewBootStyle = nil; animState.bootReturnPage = "options"; animState.bootTimer = 0; animState.bootDur = ENGINE.nextBootDuration()
     end
     if UI.drawBtn(vec2(sx + hW + gap, curY), vec2(sw - hW - gap, 24), "Factory Reset", false, "small") then
-      STATE.winPos, STATE.winWidth, STATE.customWinH, telWinPos = vec2(30, 180), 520, 0, vec2(564, 180)
+      STATE.winPos, STATE.winWidth, STATE.customWinH, TEL.winPos = vec2(30, 180), 520, 0, vec2(564, 180)
       uiStore.winX, uiStore.winY, uiStore.winW, uiStore.winH, uiStore.extraH = 30, 180, 520, 0, 0
       uiStore.telX, uiStore.telY = 564, 180; uiStore.themeId, uiStore.fontId, uiStore.accentIdx = "wrc_dark", "sans", 0
       uiStore.bgAlpha, uiStore.cornerRadius = 0.88, -1; uiStore.uiScale, uiStore.timerSize = 1.0, "medium"
@@ -5629,6 +5567,86 @@ function UI.drawPs2BiosOrbs(cx, cy, rx, ry, nowT, alphaScale)
 end
 
 -- Sony PS2 BIOS (sony) Deep Abyssal Midnight + Emotion Engine (EE) Futuristic Suite
+function UI.drawPs2CrystalPod(x0, y0, stripH, podW, cC)
+  local hitDepth = (cC and cC.collisionDepth) and ((cC.collisionDepth + 0) > 0.002) or false
+  local hardImpact = (cC and cC.acceleration) and (((cC.acceleration.z or 0) + 0) < -2.4) or false
+  if hitDepth or hardImpact then animState.sonyCrashUntil = (STATE.timer or 0) + 0.65 end
+
+  local shockFrac = math.min(1.0, math.max(0, (animState.sonyCrashUntil or 0) - (STATE.timer or 0)) / 0.65)
+  local shakeX = (shockFrac > 0) and (math.sin((STATE.timer or 0) * 78.0) * 4.5 * shockFrac) or 0
+  local shakeY = (shockFrac > 0) and (math.cos((STATE.timer or 0) * 63.0) * 3.5 * shockFrac) or 0
+  local redFlash = (shockFrac > 0.45) and ((shockFrac - 0.45) / 0.55) or 0
+
+  local podPos, podEnd = vec2(x0 + 5, y0 + 5), vec2(x0 + podW, y0 + stripH - 5)
+  local podBorder = (redFlash > 0) and rgbm(0.98, 0.18, 0.26, 0.85) or rgbm(0.26, 0.68, 1.00, 0.62)
+  ui.drawRectFilled(podPos, podEnd, (redFlash > 0) and rgbm(0.12 * redFlash, 0.01, 0.03, 0.96) or rgbm(0.006, 0.012, 0.042, 0.96), 2)
+  ui.drawRect(podPos, podEnd, podBorder, 2, 1.0)
+  ui.drawLine(vec2(podEnd.x - 10, podPos.y), vec2(podEnd.x, podPos.y + 10), podBorder, 1.0)
+
+  local spinT, breath = (STATE.timer or 0) * 0.85, 0.5 + 0.5 * math.sin((STATE.timer or 0) * 1.05)
+  local isLive, lightsOn = (telRec.active and true or false), ((cC and cC.headlightsActive) and true or false)
+  local ax, ay, az = 0.38 + math.sin(spinT * 0.45) * 0.18 + shakeY * 0.08, spinT * 1.15 + shakeX * 0.08, 0.22 + shakeX * 0.05
+  local cx3, sx3, cy3, sy3, cz3, sz3 = math.cos(ax), math.sin(ax), math.cos(ay), math.sin(ay), math.cos(az), math.sin(az)
+
+  local pCx = podPos.x + (podEnd.x - podPos.x) * 0.5 + shakeX
+  local pCy = podPos.y + (podEnd.y - podPos.y) * 0.5 + shakeY - ((redFlash > 0) and 4 or 0)
+  local scaleR = math.min(podEnd.x - podPos.x, podEnd.y - podPos.y) * ((redFlash > 0) and 0.29 or 0.34)
+
+  local haloAlpha = (0.10 + breath * 0.07) + (isLive and 0.08 or 0) + (lightsOn and 0.14 or 0)
+  ui.drawCircleFilled(vec2(pCx, pCy), scaleR * (lightsOn and 1.38 or 1.18),
+    (redFlash > 0) and rgbm(0.95, 0.18, 0.24, 0.28 * redFlash) or (lightsOn and rgbm(0.42, 0.84, 1.00, haloAlpha) or rgbm(0.12, 0.42, 0.96, haloAlpha)), 18)
+  if lightsOn and redFlash <= 0 then
+    ui.drawCircleFilled(vec2(pCx, pCy), scaleR * 0.72, rgbm(0.78, 0.95, 1.00, 0.16 + breath * 0.06), 14)
+  end
+
+  for orb = 1, 3 do
+    local oAng = spinT * 1.4 + (orb - 1) * ((math.pi * 2) / 3)
+    if math.sin(oAng) < 0 then
+      ui.drawCircleFilled(vec2(pCx + math.cos(oAng) * (scaleR * 1.32), pCy + math.sin(oAng) * (scaleR * 0.42)), 2.2, rgbm(0.28, 0.72, 1.00, 0.45), 10)
+    end
+  end
+
+  local proj = {}
+  for idx, v in ipairs({ { 0, -1.25, 0 }, { 0, 1.25, 0 }, { 0.95, 0, 0 }, { 0, 0, 0.95 }, { -0.95, 0, 0 }, { 0, 0, -0.95 } }) do
+    local y1, z1 = v[2] * cx3 - v[3] * sx3, v[2] * sx3 + v[3] * cx3
+    local x2, z2 = v[1] * cy3 + z1 * sy3, -v[1] * sy3 + z1 * cy3
+    local x3, y3 = x2 * cz3 - y1 * sz3, x2 * sz3 + y1 * cz3
+    local persp = 3.0 / (3.0 - z2)
+    proj[idx] = { x = pCx + x3 * scaleR * persp, y = pCy + y3 * scaleR * persp, vx = x3, vy = y3, vz = z2 }
+  end
+
+  local lightBoost = lightsOn and 0.14 or 0.0
+  for _, f in ipairs({ { 1, 4, 3 }, { 1, 3, 6 }, { 1, 6, 5 }, { 1, 5, 4 }, { 2, 3, 4 }, { 2, 6, 3 }, { 2, 5, 6 }, { 2, 4, 5 } }) do
+    local p1, p2, p3 = proj[f[1]], proj[f[2]], proj[f[3]]
+    if ((p2.x - p1.x) * (p3.y - p1.y) - (p2.y - p1.y) * (p3.x - p1.x)) > 0 then
+      local shade = math.max(0.20, math.min(1.0, (-((p1.vx + p2.vx + p3.vx) / 3) * 0.45 - ((p1.vy + p2.vy + p3.vy) / 3) * 0.65 + ((p1.vz + p2.vz + p3.vz) / 3) * 0.60) * 0.55 + 0.52))
+      local fCol = (redFlash > 0) and rgbm(0.65 + shade * 0.35, 0.10 + shade * 0.18, 0.18 + shade * 0.22, 0.90)
+        or (isLive and rgbm(0.22 + shade * 0.60 + lightBoost, 0.54 + shade * 0.44 + lightBoost, 0.94 + shade * 0.06, 0.92)
+        or rgbm(0.06 + shade * 0.32 + lightBoost, 0.24 + shade * 0.46 + lightBoost, 0.68 + shade * 0.28, 0.84))
+      ui.pathClear(); ui.pathLineTo(vec2(p1.x, p1.y)); ui.pathLineTo(vec2(p2.x, p2.y)); ui.pathLineTo(vec2(p3.x, p3.y)); ui.pathFillConvex(fCol)
+      local edgeCol = (redFlash > 0) and rgbm(1.00, 0.48, 0.52, 0.85) or rgbm(math.min(1, 0.55 + shade * 0.45 + lightBoost), math.min(1, 0.85 + shade * 0.15 + lightBoost), 1.00, lightsOn and 0.92 or 0.72)
+      ui.drawLine(vec2(p1.x, p1.y), vec2(p2.x, p2.y), edgeCol, 1.0); ui.drawLine(vec2(p2.x, p2.y), vec2(p3.x, p3.y), edgeCol, 1.0); ui.drawLine(vec2(p3.x, p3.y), vec2(p1.x, p1.y), edgeCol, 1.0)
+    end
+  end
+
+  for orb = 1, 3 do
+    local oAng = spinT * 1.4 + (orb - 1) * ((math.pi * 2) / 3)
+    if math.sin(oAng) >= 0 then
+      local ox, oy = math.cos(oAng) * (scaleR * 1.32), math.sin(oAng) * (scaleR * 0.42)
+      ui.drawCircleFilled(vec2(pCx + ox, pCy + oy), 4.0, rgbm(0.24, 0.68, 1.00, 0.32), 10)
+      ui.drawCircleFilled(vec2(pCx + ox, pCy + oy), 2.3, rgbm(0.88, 0.97, 1.00, 0.95), 10)
+    end
+  end
+
+  if redFlash > 0.15 then
+    ui.pushFont(ui.Font.Small)
+    local errTxt = "DISC READ ERR"
+    ui.setCursor(vec2(podPos.x + math.max(3, math.floor(((podEnd.x - podPos.x) - ui.measureText(errTxt).x) * 0.5)), podEnd.y - ui.measureText(errTxt).y - 2))
+    ui.textColored(errTxt, rgbm(1.00, 0.34, 0.38, math.min(1.0, redFlash * 1.2)))
+    ui.popFont()
+  end
+end
+
 THEME_RENDERERS.sony = {
   hoverRate = 12,
   cascadeRate = 4.0,
@@ -5835,139 +5853,9 @@ THEME_RENDERERS.sony = {
     ui.drawRect(stPos, stPos + vec2(contentW, stripH), t.winBorder, 3, 1.2)
     ui.drawRectFilled(vec2(x0 + 2, y0 + 1), vec2(x0 + contentW - 2, y0 + 3), t.accent, 1)
 
-    -- Left Pod: PS2 64k-Demoscene 3D Flat-Shaded Crystal Polyhedron + Crash Shock Easter Egg
     local cC = STATE.getCar()
-    local hitDepth = (cC and cC.collisionDepth) and ((cC.collisionDepth + 0) > 0.002) or false
-    local hardImpact = (cC and cC.acceleration) and (((cC.acceleration.z or 0) + 0) < -2.4) or false
-    if hitDepth or hardImpact then
-      animState.sonyCrashUntil = (STATE.timer or 0) + 0.65
-    end
-    local shockRem = math.max(0, (animState.sonyCrashUntil or 0) - (STATE.timer or 0))
-    local shockFrac = math.min(1.0, shockRem / 0.65)
-    local shakeX = (shockFrac > 0) and (math.sin((STATE.timer or 0) * 78.0) * 4.5 * shockFrac) or 0
-    local shakeY = (shockFrac > 0) and (math.cos((STATE.timer or 0) * 63.0) * 3.5 * shockFrac) or 0
-    local redFlash = (shockFrac > 0.45) and ((shockFrac - 0.45) / 0.55) or 0
-
     local podW = math.max(82, stripH + 10)
-    local podPos = vec2(x0 + 5, y0 + 5)
-    local podEnd = vec2(x0 + podW, y0 + stripH - 5)
-    local podBorder = (redFlash > 0) and rgbm(0.98, 0.18, 0.26, 0.85) or rgbm(0.26, 0.68, 1.00, 0.62)
-    ui.drawRectFilled(podPos, podEnd, (redFlash > 0) and rgbm(0.12 * redFlash, 0.01, 0.03, 0.96) or rgbm(0.006, 0.012, 0.042, 0.96), 2)
-    ui.drawRect(podPos, podEnd, podBorder, 2, 1.0)
-    ui.drawLine(vec2(podEnd.x - 10, podPos.y), vec2(podEnd.x, podPos.y + 10), podBorder, 1.0)
-
-    local spinT = (STATE.timer or 0) * 0.85
-    local breath = 0.5 + 0.5 * math.sin((STATE.timer or 0) * 1.05)
-    local isLive = telRec.active and true or false
-    local lightsOn = (cC and cC.headlightsActive) and true or false
-    local ax = 0.38 + math.sin(spinT * 0.45) * 0.18 + shakeY * 0.08
-    local ay = spinT * 1.15 + shakeX * 0.08
-    local az = 0.22 + shakeX * 0.05
-    local cx3, sx3 = math.cos(ax), math.sin(ax)
-    local cy3, sy3 = math.cos(ay), math.sin(ay)
-    local cz3, sz3 = math.cos(az), math.sin(az)
-
-    local pCx = podPos.x + (podEnd.x - podPos.x) * 0.5 + shakeX
-    local pCy = podPos.y + (podEnd.y - podPos.y) * 0.5 + shakeY - ((redFlash > 0) and 4 or 0)
-    local scaleR = math.min(podEnd.x - podPos.x, podEnd.y - podPos.y) * ((redFlash > 0) and 0.29 or 0.34)
-
-    -- Subtle optical beam illumination when car headlights are active + calm 6s breath halo
-    local haloAlpha = (0.10 + breath * 0.07) + (isLive and 0.08 or 0) + (lightsOn and 0.14 or 0)
-    local haloCol = (redFlash > 0)
-      and rgbm(0.95, 0.18, 0.24, 0.28 * redFlash)
-      or (lightsOn and rgbm(0.42, 0.84, 1.00, haloAlpha) or rgbm(0.12, 0.42, 0.96, haloAlpha))
-    ui.drawCircleFilled(vec2(pCx, pCy), scaleR * (lightsOn and 1.38 or 1.18), haloCol, 18)
-    if lightsOn and redFlash <= 0 then
-      ui.drawCircleFilled(vec2(pCx, pCy), scaleR * 0.72, rgbm(0.78, 0.95, 1.00, 0.16 + breath * 0.06), 14)
-    end
-
-    -- 3 Serene PS2 BIOS Luminous Orbs orbiting on a tilted 3D ring behind & in front of the crystal
-    for orb = 1, 3 do
-      local oAng = spinT * 1.4 + (orb - 1) * ((math.pi * 2) / 3)
-      local ox = math.cos(oAng) * (scaleR * 1.32)
-      local oz = math.sin(oAng) * (scaleR * 1.32)
-      local oy = math.sin(oAng) * (scaleR * 0.42)
-      if oz < 0 then
-        ui.drawCircleFilled(vec2(pCx + ox, pCy + oy), 2.2, rgbm(0.28, 0.72, 1.00, 0.45), 10)
-      end
-    end
-
-    local rawVerts = {
-      {  0.0, -1.25,  0.0 },
-      {  0.0,  1.25,  0.0 },
-      {  0.95, 0.0,   0.0 },
-      {  0.0,  0.0,   0.95 },
-      { -0.95, 0.0,   0.0 },
-      {  0.0,  0.0,  -0.95 }
-    }
-    local proj = {}
-    for idx, v in ipairs(rawVerts) do
-      local x, y, z = v[1], v[2], v[3]
-      local y1 = y * cx3 - z * sx3
-      local z1 = y * sx3 + z * cx3
-      local x2 = x * cy3 + z1 * sy3
-      local z2 = -x * sy3 + z1 * cy3
-      local x3 = x2 * cz3 - y1 * sz3
-      local y3 = x2 * sz3 + y1 * cz3
-      local persp = 3.0 / (3.0 - z2)
-      proj[idx] = { x = pCx + x3 * scaleR * persp, y = pCy + y3 * scaleR * persp, z = z2, vx = x3, vy = y3, vz = z2 }
-    end
-
-    local faces = {
-      { 1, 4, 3 }, { 1, 3, 6 }, { 1, 6, 5 }, { 1, 5, 4 },
-      { 2, 3, 4 }, { 2, 6, 3 }, { 2, 5, 6 }, { 2, 4, 5 }
-    }
-    local lightBoost = lightsOn and 0.14 or 0.0
-    for _, f in ipairs(faces) do
-      local p1, p2, p3 = proj[f[1]], proj[f[2]], proj[f[3]]
-      local ux, uy = p2.x - p1.x, p2.y - p1.y
-      local vx, vy = p3.x - p1.x, p3.y - p1.y
-      if (ux * vy - uy * vx) > 0 then
-        local nx = (p1.vx + p2.vx + p3.vx) / 3
-        local ny = (p1.vy + p2.vy + p3.vy) / 3
-        local nz = (p1.vz + p2.vz + p3.vz) / 3
-        local shade = math.max(0.20, math.min(1.0, (-nx * 0.45 - ny * 0.65 + nz * 0.60) * 0.55 + 0.52))
-        local fCol = (redFlash > 0)
-          and rgbm(0.65 + shade * 0.35, 0.10 + shade * 0.18, 0.18 + shade * 0.22, 0.90)
-          or (isLive
-            and rgbm(0.22 + shade * 0.60 + lightBoost, 0.54 + shade * 0.44 + lightBoost, 0.94 + shade * 0.06, 0.92)
-            or  rgbm(0.06 + shade * 0.32 + lightBoost, 0.24 + shade * 0.46 + lightBoost, 0.68 + shade * 0.28, 0.84))
-        ui.pathClear()
-        ui.pathLineTo(vec2(p1.x, p1.y))
-        ui.pathLineTo(vec2(p2.x, p2.y))
-        ui.pathLineTo(vec2(p3.x, p3.y))
-        ui.pathFillConvex(fCol)
-        local edgeCol = (redFlash > 0)
-          and rgbm(1.00, 0.48, 0.52, 0.85)
-          or rgbm(math.min(1, 0.55 + shade * 0.45 + lightBoost), math.min(1, 0.85 + shade * 0.15 + lightBoost), 1.00, lightsOn and 0.92 or 0.72)
-        ui.drawLine(vec2(p1.x, p1.y), vec2(p2.x, p2.y), edgeCol, 1.0)
-        ui.drawLine(vec2(p2.x, p2.y), vec2(p3.x, p3.y), edgeCol, 1.0)
-        ui.drawLine(vec2(p3.x, p3.y), vec2(p1.x, p1.y), edgeCol, 1.0)
-      end
-    end
-
-    -- Foreground luminous BIOS orbs passing in front of the crystal
-    for orb = 1, 3 do
-      local oAng = spinT * 1.4 + (orb - 1) * ((math.pi * 2) / 3)
-      local ox = math.cos(oAng) * (scaleR * 1.32)
-      local oz = math.sin(oAng) * (scaleR * 1.32)
-      local oy = math.sin(oAng) * (scaleR * 0.42)
-      if oz >= 0 then
-        ui.drawCircleFilled(vec2(pCx + ox, pCy + oy), 4.0, rgbm(0.24, 0.68, 1.00, 0.32), 10)
-        ui.drawCircleFilled(vec2(pCx + ox, pCy + oy), 2.3, rgbm(0.88, 0.97, 1.00, 0.95), 10)
-      end
-    end
-
-    -- PS2 Red-Screen "DISC READ ERR" micro-label inside crystal viewer during impact shock
-    if redFlash > 0.15 then
-      ui.pushFont(ui.Font.Small)
-      local errTxt = "DISC READ ERR"
-      local eW = ui.measureText(errTxt).x
-      local eH = ui.measureText(errTxt).y
-      ui.setCursor(vec2(podPos.x + math.max(3, math.floor(((podEnd.x - podPos.x) - eW) * 0.5)), podEnd.y - eH - 2))
-      ui.textColored(errTxt, rgbm(1.00, 0.34, 0.38, math.min(1.0, redFlash * 1.2)))
-      ui.popFont()
-    end
+    UI.drawPs2CrystalPod(x0, y0, stripH, podW, cC)
 
     -- Right Side: Futuristic PS2 Chronometer + Emotion Engine Telemetry + 9 Crystal Splits
     local rx0 = x0 + podW + 8
@@ -6265,21 +6153,10 @@ function ENGINE.drawCornerSignature(winPos, winSize, t)
   ui.popFont()
 end
 
-function ENGINE.drawBootScreen(winPos, winSize, t, bootDur)
-  local p = animState.bootTimer / bootDur
-  local alpha = (p < 0.16) and (p / 0.16) or ((p > 0.84) and ((1.0 - p) / 0.16) or 1.0)
-  alpha = math.max(0, math.min(1, alpha))
-  local activeTid = uiStore.themeId or "wrc_dark"
-  local linkedStyle = (activeTid == "wrc_dark") and "modern" or activeTid
-  local bStyle = animState.previewBootStyle or (ENGINE.isBootLinkedToTheme() and linkedStyle or (uiStore.bootStyle or "modern"))
-  local pad = 12
-  local ix, iy = winPos.x + pad, winPos.y + pad
-  local iw, ih = math.max(120, winSize.x - pad * 2), math.max(90, winSize.y - pad * 2)
-  local cxMid = winPos.x + math.floor(winSize.x * 0.5)
-  local cyMid = winPos.y + math.floor(winSize.y * 0.5)
-  local bootBrand = "[RACE] HUD 2.0"
+ENGINE.BOOT_RENDERERS = {}
 
-  if bStyle == "alpine" then
+function ENGINE.BOOT_RENDERERS.alpine(winPos, winSize, t, p, alpha, ix, iy, iw, ih, cxMid, cyMid, bootBrand)
+
     local alpBlue = rgbm(0.16, 0.76, 1.00, alpha)
     local alpDeep = rgbm(0.05, 0.24, 0.46, alpha * 0.70)
     local alpWht  = rgbm(0.95, 0.98, 1.00, alpha)
@@ -6359,7 +6236,10 @@ function ENGINE.drawBootScreen(winPos, winSize, t, bootDur)
       local kx = ix + 12 + (k - 1) * (kW + 6)
       ui.drawRectFilled(vec2(kx, dinY + 3), vec2(kx + kW, dinY + 9), (k == 1) and alpAmb or alpBlue, 1)
     end
-  elseif bStyle == "motec" then
+end
+
+function ENGINE.BOOT_RENDERERS.motec(winPos, winSize, t, p, alpha, ix, iy, iw, ih, cxMid, cyMid, bootBrand)
+
     local lcdBg, lcdFg = rgbm(0.05, 0.08, 0.03, 0.96 * alpha), rgbm(0.68, 0.94, 0.24, alpha)
     local lcdMid, lcdDim = rgbm(0.38, 0.58, 0.14, alpha * 0.85), rgbm(0.15, 0.24, 0.07, alpha * 0.65)
     local slmAmb, slmRed = rgbm(1.00, 0.72, 0.14, alpha), rgbm(1.00, 0.24, 0.18, alpha)
@@ -6411,8 +6291,10 @@ function ENGINE.drawBootScreen(winPos, winSize, t, bootDur)
       ui.textColored(fKeys[k], activeK and lcdBg or lcdFg)
     end
     ui.popFont()
+end
 
-  elseif bStyle == "hks" then
+function ENGINE.BOOT_RENDERERS.hks(winPos, winSize, t, p, alpha, ix, iy, iw, ih, cxMid, cyMid, bootBrand)
+
     local hksPurp, hksMag = rgbm(0.62, 0.28, 0.98, alpha), rgbm(0.92, 0.18, 0.52, alpha)
     local hksCyn, hksLime, hksDim = rgbm(0.16, 0.90, 0.96, alpha), rgbm(0.74, 0.96, 0.20, alpha), rgbm(0.22, 0.11, 0.38, alpha * 0.65)
     ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.04, 0.02, 0.09, 0.95 * alpha), 2)
@@ -6464,7 +6346,10 @@ function ENGINE.drawBootScreen(winPos, winSize, t, bootDur)
     ui.setCursor(vec2(ix + 14, iy + ih - 20))
     ui.textColored("F-CON V PRO  |  EVC-IV  |  KNOCK AMP: ONLINE", hksPurp)
     ui.popFont()
-  elseif bStyle == "defi" then
+end
+
+function ENGINE.BOOT_RENDERERS.defi(winPos, winSize, t, p, alpha, ix, iy, iw, ih, cxMid, cyMid, bootBrand)
+
     local dWht, dAmb, dDim = rgbm(0.94, 0.95, 0.98, alpha), rgbm(1.00, 0.36, 0.14, alpha), rgbm(0.24, 0.26, 0.30, alpha * 0.75)
     ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.015, 0.015, 0.02, 0.96 * alpha), 2)
     ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), dDim, 2, 1.4)
@@ -6497,8 +6382,10 @@ function ENGINE.drawBootScreen(winPos, winSize, t, bootDur)
     ui.setCursor(vec2(ix + 14, iy + ih - 20))
     ui.textColored((p > 0.76 and p < 0.90) and ">> LINK BUS: ALL 6 SENSORS ONLINE <<" or "DEFI-LINK BUS // DAISY-CHAIN SELF-TEST", (p > 0.76 and p < 0.90) and dAmb or dDim)
     ui.popFont()
+end
 
-  elseif bStyle == "apexi" then
+function ENGINE.BOOT_RENDERERS.apexi(winPos, winSize, t, p, alpha, ix, iy, iw, ih, cxMid, cyMid, bootBrand)
+
     local apxRed, apxGlow, apxBright, apxDim = rgbm(0.94, 0.18, 0.24, alpha), rgbm(1.00, 0.36, 0.40, alpha), rgbm(0.96, 0.96, 0.98, alpha), rgbm(0.32, 0.22, 0.25, alpha * 0.75)
     ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.04, 0.03, 0.04, 0.95 * alpha), 3)
     ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), apxRed, 3, 1.4)
@@ -6545,7 +6432,10 @@ function ENGINE.drawBootScreen(winPos, winSize, t, bootDur)
       local sx, bh = ix + 14 + (b - 1) * (bW + 3), math.max(4, math.floor(math.pow(b / 20, 1.5) * 18))
       ui.drawRectFilled(vec2(sx, iy + ih - 8 - bh), vec2(sx + bW, iy + ih - 8), (b <= litBars) and ((b >= 17) and apxBright or apxRed) or apxDim, 1)
     end
-  elseif bStyle == "trip" then
+end
+
+function ENGINE.BOOT_RENDERERS.trip(winPos, winSize, t, p, alpha, ix, iy, iw, ih, cxMid, cyMid, bootBrand)
+
     local stOrg, stGlow, stDim, stRed, stGrn = rgbm(1.00, 0.46, 0.05, alpha), rgbm(1.00, 0.76, 0.28, alpha), rgbm(0.42, 0.18, 0.02, alpha * 0.55), rgbm(1.00, 0.22, 0.16, alpha), rgbm(0.32, 0.96, 0.44, alpha)
     ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.05, 0.025, 0.008, 0.95 * alpha), 3)
     ui.drawRect(vec2(ix, iy), vec2(ix + iw, iy + ih), stOrg, 3, 1.4)
@@ -6583,8 +6473,10 @@ function ENGINE.drawBootScreen(winPos, winSize, t, bootDur)
       ui.textColored(mRow, rgbm(1.00, 0.88, 0.62, rAlpha))
     end
     ui.popFont()
+end
 
-  elseif bStyle == "sony" then
+function ENGINE.BOOT_RENDERERS.sony(winPos, winSize, t, p, alpha, ix, iy, iw, ih, cxMid, cyMid, bootBrand)
+
     ui.pushClipRect(vec2(ix, iy), vec2(ix + iw, iy + ih), true)
     if p < 0.62 then
       -- STAGE 1: Slow Top-Down Hover Over Prominent Crystal Towers With Gentle Camera Twist -> Zoom Fade to Black
@@ -6686,8 +6578,9 @@ function ENGINE.drawBootScreen(winPos, winSize, t, bootDur)
       ui.popFont()
     end
     ui.popClipRect()
+end
 
-  else
+function ENGINE.BOOT_RENDERERS.modern(winPos, winSize, t, p, alpha, ix, iy, iw, ih, cxMid, cyMid, bootBrand)
     local ease = 1.0 - math.pow(1.0 - math.min(1, p * 1.4), 3)
     local acc, wht, mute = rgbm(t.accent.r, t.accent.g, t.accent.b, alpha), rgbm(t.titleText.r, t.titleText.g, t.titleText.b, alpha), rgbm(t.textMuted.r, t.textMuted.g, t.textMuted.b, alpha)
     ui.drawRectFilled(vec2(ix, iy), vec2(ix + iw, iy + ih), rgbm(0.04, 0.05, 0.07, 0.94 * alpha), 4)
@@ -6717,7 +6610,24 @@ function ENGINE.drawBootScreen(winPos, winSize, t, bootDur)
     ui.setCursor(vec2(cxMid - math.floor(ui.measureText(sub).x * 0.5), barY + 16))
     ui.textColored(sub, mute)
     ENGINE.popFontStyle()
-  end
+end
+
+function ENGINE.drawBootScreen(winPos, winSize, t, bootDur)
+  local p = animState.bootTimer / bootDur
+  local alpha = (p < 0.16) and (p / 0.16) or ((p > 0.84) and ((1.0 - p) / 0.16) or 1.0)
+  alpha = math.max(0, math.min(1, alpha))
+  local activeTid = uiStore.themeId or "wrc_dark"
+  local linkedStyle = (activeTid == "wrc_dark") and "modern" or activeTid
+  local bStyle = animState.previewBootStyle or (ENGINE.isBootLinkedToTheme() and linkedStyle or (uiStore.bootStyle or "modern"))
+  local pad = 12
+  local ix, iy = winPos.x + pad, winPos.y + pad
+  local iw, ih = math.max(120, winSize.x - pad * 2), math.max(90, winSize.y - pad * 2)
+  local cxMid = winPos.x + math.floor(winSize.x * 0.5)
+  local cyMid = winPos.y + math.floor(winSize.y * 0.5)
+  local bootBrand = "[RACE] HUD 2.0"
+  local renderer = ENGINE.BOOT_RENDERERS[bStyle] or ENGINE.BOOT_RENDERERS.modern
+  renderer(winPos, winSize, t, p, alpha, ix, iy, iw, ih, cxMid, cyMid, bootBrand)
+
 
 
 
@@ -7251,29 +7161,204 @@ function SOCIAL.openLicenseViewer(driverName, carId)
   end
 end
 
+function SOCIAL.drawLicenseLoading(ctx)
+  local t, p, wSz, rawP = ctx.t, ctx.p, ctx.wSz, ctx.rawP
+  local s1, w1 = pfpState.licStall or 0.45, 0.22
+  local prog = (rawP < s1) and ((rawP / s1) * 0.48)
+    or ((rawP < s1 + w1) and (0.48 + ((rawP - s1) / w1) * 0.03)
+    or (0.51 + ((rawP - (s1 + w1)) / math.max(0.05, 1.0 - (s1 + w1))) * 0.49))
+  prog = math.max(0, math.min(1, prog))
+  local steppedProg = (rawP >= 0.95) and 1.0 or (math.floor(prog * 12) / 12)
+  local pctInt = math.floor(prog * 100 + 0.5)
+
+  local bx, by, bw, bh = SOCIAL.licWinPos.x + 12, SOCIAL.licWinPos.y + 44, wSz.x - 24, wSz.y - 54
+  local barRad = math.max(0, t.radius - 2)
+  ui.drawRectFilled(vec2(bx, by), vec2(bx + bw, by + bh), t.cardBg, barRad)
+  ui.drawRect(vec2(bx, by), vec2(bx + bw, by + bh), t.winBorder, barRad, 1.1)
+
+  ui.drawRectFilled(vec2(bx + 8, by + 8), vec2(bx + bw - 8, by + 30), t.btnBg, 2)
+  ui.drawRect(vec2(bx + 8, by + 8), vec2(bx + bw - 8, by + 30), t.btnBorder, 2, 1.0)
+  ENGINE.pushFontStyle("small")
+  local urlSlug = string.gsub(string.lower(p.driver or "driver"), "[^%w_%-]", "_")
+  ui.setCursor(vec2(bx + 14, by + 13))
+  ui.textColored("Address:  http://dbworks.net" .. urlSlug .. ".htm", t.accent)
+
+  local bodyTop, bodyH = by + 38, bh - 68
+  ui.pushClipRect(vec2(bx + 8, bodyTop), vec2(bx + bw - 8, bodyTop + math.floor(bodyH * steppedProg)), true)
+  ui.drawRectFilled(vec2(bx + 10, bodyTop + 4), vec2(bx + 62, bodyTop + 56), t.btnBg, 2)
+  ui.drawRect(vec2(bx + 10, bodyTop + 4), vec2(bx + 62, bodyTop + 56), t.accent, 2, 1.0)
+  ui.setCursor(vec2(bx + 19, bodyTop + 24)); ui.textColored("[IMG]", t.textMuted)
+  ui.drawRectFilled(vec2(bx + 72, bodyTop + 10), vec2(bx + 230, bodyTop + 26), t.btnBg, 2)
+  ui.drawRectFilled(vec2(bx + 72, bodyTop + 34), vec2(bx + 300, bodyTop + 48), t.btnBg, 2)
+  local kpiW = math.floor((bw - 32) / 3)
+  for k = 0, 2 do ui.drawRectFilled(vec2(bx + 10 + k * (kpiW + 6), bodyTop + 66), vec2(bx + 10 + k * (kpiW + 6) + kpiW, bodyTop + 114), t.btnBg, 2) end
+  ui.drawRectFilled(vec2(bx + 10, bodyTop + 124), vec2(bx + bw - 10, bodyTop + 206), t.btnBg, 2)
+  local pillW = math.floor((bw - 38) / 4)
+  for d = 0, 3 do ui.drawRectFilled(vec2(bx + 10 + d * (pillW + 6), bodyTop + 214), vec2(bx + 10 + d * (pillW + 6) + pillW, bodyTop + 254), t.btnBg, 2) end
+  ui.popClipRect()
+
+  local stY = by + bh - 24
+  ui.drawLine(vec2(bx + 4, stY - 3), vec2(bx + bw - 4, stY - 3), t.btnBorder, 1.0)
+  local phaseTxt = (rawP < s1 * 0.6) and "Web site found. Waiting for reply..."
+    or ((rawP < s1 + w1) and string.format("(2 items remaining) Downloading picture avatar.jpg... (%d%%)", pctInt)
+    or ((rawP < 0.92) and string.format("(1 item remaining) Reading license_%s.htm... (%d%%)", urlSlug, pctInt) or "Done"))
+  ui.setCursor(vec2(bx + 10, stY)); ui.textColored(phaseTxt, t.textMuted)
+
+  local mW, mx0 = 96, bx + bw - 106
+  ui.drawRect(vec2(mx0, stY + 2), vec2(mx0 + mW, stY + 13), t.btnBorder, 1, 1.0)
+  local fillW = math.floor((mW - 4) * prog)
+  for seg = 0, fillW - 1, 6 do
+    ui.drawRectFilled(vec2(mx0 + 2 + seg, stY + 4), vec2(mx0 + 2 + math.min(fillW, seg + 4), stY + 11), t.accent, 0)
+  end
+  ENGINE.popFontStyle()
+end
+
+function SOCIAL.drawLicenseCompare(ctx)
+  local t, p, pX, cW, hW, lX, rX = ctx.t, ctx.p, ctx.pX, ctx.cW, ctx.hW, ctx.lX, ctx.rX
+  local me = SOCIAL.buildFallbackProfile(ctx.myName, STATE.selectedCarId)
+  local meStyle = SOCIAL.classifyDrivingStyle(me)
+  TEL.drawCardBox(pX, ctx.curY, cW, 114, "HEAD-TO-HEAD COMPARISON (YOU VS " .. string.upper(p.driver) .. ")", lX)
+  UI.drawPair(lX, ctx.curY + 20, hW, "Your Style:", meStyle, t.accent)
+  UI.drawPair(rX, ctx.curY + 20, hW, "Rival Style:", ctx.styleTag, t.titleText)
+  UI.drawPair(lX, ctx.curY + 36, hW, "Clean Runs:", tostring(me.runs) .. " vs " .. tostring(p.runs))
+  UI.drawPair(rX, ctx.curY + 36, hW, "Podiums:", tostring(me.podiums) .. " vs " .. tostring(p.podiums), t.gold)
+  UI.drawPair(lX, ctx.curY + 52, hW, "Full Throttle:", tostring(me.wot) .. "% vs " .. tostring(p.wot) .. "%")
+  UI.drawPair(rX, ctx.curY + 52, hW, "Braking:", tostring(me.brk) .. "% vs " .. tostring(p.brk) .. "%")
+  UI.drawPair(lX, ctx.curY + 68, hW, "Slide Time:", tostring(me.slide) .. "s vs " .. tostring(p.slide) .. "s")
+  UI.drawPair(rX, ctx.curY + 68, hW, "4-Wheel Air:", tostring(me.air) .. "s vs " .. tostring(p.air) .. "s")
+  UI.drawPair(lX, ctx.curY + 84, hW, "Max Lat G:", tostring(me.latG) .. "G vs " .. tostring(p.latG) .. "G")
+  UI.drawPair(rX, ctx.curY + 84, hW, "Avg Damage:", tostring(me.dmg) .. "% vs " .. tostring(p.dmg) .. "%")
+
+  ctx.curY = ctx.curY + 120
+  TEL.drawCardBox(pX, ctx.curY, cW, 72, "DYNAMIC STYLE & PACE VERDICT", lX)
+  ui.setCursor(vec2(lX, ctx.curY + 22))
+  ENGINE.pushFontStyle("small")
+  ui.textWrapped(SOCIAL.buildComparisonSummary(me, p), lX + cW - 16)
+  ENGINE.popFontStyle()
+  ctx.curY = ctx.curY + 78
+end
+
+function SOCIAL.drawLicenseProfile(ctx)
+  local t, p, pX, cW, inView, barRad = ctx.t, ctx.p, ctx.pX, ctx.cW, ctx.inView, ctx.barRad
+  if p.quote and p.quote ~= "" then
+    local qStripH = 26
+    local tr = ENGINE.getActiveThemeRenderer()
+    if ENGINE.isThemeFxEnabled() and tr and tr.quoteStrip then
+      tr.quoteStrip(vec2(pX, ctx.curY), vec2(cW, qStripH), p.quote, t)
+    else
+      ui.drawRectFilled(vec2(pX, ctx.curY), vec2(pX + cW, ctx.curY + qStripH), t.cardBg, barRad)
+      ui.drawRectFilled(vec2(pX, ctx.curY + 4), vec2(pX + 2.5, ctx.curY + qStripH - 4), t.accent, 1)
+      ENGINE.pushFontStyle("small")
+      local rawRq = p.quote
+      local rqDisp = "\"" .. rawRq .. "\""
+      while #rawRq > 1 and ui.measureText(rqDisp).x > (cW - 18) do
+        rawRq = string.sub(rawRq, 1, #rawRq - 1); rqDisp = "\"" .. rawRq .. "...\""
+      end
+      ui.setCursor(vec2(pX + 9, ctx.curY + math.max(2, math.floor((qStripH - ui.measureText("Ag").y) * 0.5))))
+      ui.textColored(rqDisp, t.textPrimary)
+      ENGINE.popFontStyle()
+    end
+    ctx.curY = ctx.curY + qStripH + 6
+  end
+
+  local rAvSz = 52
+  local hasRImg, nextRZoom = SOCIAL.drawAvatarBox(vec2(pX, ctx.curY), rAvSz, p.pfpUrl, pfpState.rivalZoomed, "rivalHoverAlpha", inView, t)
+  pfpState.rivalZoomed = hasRImg and nextRZoom or false
+
+  local rnX = pX + rAvSz + 10
+  local rGrade, rGradeCol = pfpState.getLicenseRank(p, t)
+  ENGINE.pushFontStyle("huge")
+  local rNameM = ui.measureText(p.driver)
+  local rNameY = ctx.curY + math.max(0, math.floor((rAvSz - rNameM.y) * 0.5))
+  ui.setCursor(vec2(rnX, rNameY)); ui.textColored(p.driver, t.titleText)
+  ENGINE.popFontStyle()
+
+  ENGINE.pushFontStyle("title")
+  local rRkTxt = "[" .. rGrade .. "]"
+  local rRkM = ui.measureText(rRkTxt)
+  if rnX + rNameM.x + 8 + rRkM.x <= pX + cW then
+    ui.setCursor(vec2(rnX + rNameM.x + 8, rNameY + math.max(0, math.floor((rNameM.y - rRkM.y) * 0.5))))
+    ui.textColored(rRkTxt, rGradeCol)
+  end
+  ENGINE.popFontStyle()
+  ctx.curY = ctx.curY + rAvSz + 6
+
+  local kpiW, kpiH = math.floor((cW - 12) / 3), 50
+  for idx, k in ipairs({
+    { num = tostring(p.stages or 0),  lbl = "STAGES",     col = t.titleText },
+    { num = tostring(p.runs or 0),    lbl = "CLEAN RUNS", col = t.accent },
+    { num = tostring(p.podiums or 0), lbl = "PODIUMS",    col = t.gold }
+  }) do
+    local kx = pX + (idx - 1) * (kpiW + 6)
+    ui.drawRectFilled(vec2(kx, ctx.curY), vec2(kx + kpiW, ctx.curY + kpiH), t.cardBg, barRad)
+    ui.drawRectFilled(vec2(kx, ctx.curY), vec2(kx + kpiW, ctx.curY + 2.5), k.col, 0)
+    ENGINE.pushFontStyle("title")
+    ui.setCursor(vec2(kx + math.floor((kpiW - ui.measureText(k.num).x) * 0.5), ctx.curY + 5)); ui.textColored(k.num, k.col)
+    ENGINE.popFontStyle()
+    ENGINE.pushFontStyle("small")
+    ui.setCursor(vec2(kx + math.floor((kpiW - ui.measureText(k.lbl).x) * 0.5), ctx.curY + 30)); ui.textColored(k.lbl, t.textMuted)
+    ENGINE.popFontStyle()
+  end
+  ctx.curY = ctx.curY + kpiH + 6
+
+  ui.drawRectFilled(vec2(pX, ctx.curY), vec2(pX + cW, ctx.curY + 24), t.cardBg, barRad)
+  ENGINE.pushFontStyle("small")
+  ui.setCursor(vec2(pX + 8, ctx.curY + 5)); ui.textColored("FAV: " .. (p.favCar or "Unknown"), t.titleText)
+  local pbBadge = "STAGE PB: " .. (p.bestRank or "--") .. " (" .. (p.bestTime or "--") .. ")"
+  ui.setCursor(vec2(pX + cW - ui.measureText(pbBadge).x - 8, ctx.curY + 5)); ui.textColored(pbBadge, t.accent)
+  ENGINE.popFontStyle()
+  ctx.curY = ctx.curY + 30
+
+  UI.drawAccentCard(pX, ctx.curY, cW, 86, t)
+  ENGINE.pushFontStyle("small"); ui.setCursor(vec2(pX + 10, ctx.curY + 4)); ui.textColored("DRIVING SIGNATURE", t.textMuted); ENGINE.popFontStyle()
+  ENGINE.pushFontStyle("title"); ui.setCursor(vec2(pX + 10, ctx.curY + 18)); ui.textColored(ctx.styleTag, t.accent); ENGINE.popFontStyle()
+  ENGINE.pushFontStyle("small")
+  ui.setCursor(vec2(pX + 10, ctx.curY + 41)); ui.textColored(ctx.styleDesc, t.textPrimary)
+  local wotPct, brkPct = math.max(0, math.min(100, p.wot or 0)), math.max(0, math.min(100, p.brk or 0))
+  local barX, barY, barW = pX + 10, ctx.curY + 60, cW - 20
+  ui.drawRectFilled(vec2(barX, barY), vec2(barX + barW, barY + 7), t.btnBg, 2)
+  if wotPct > 0 then ui.drawRectFilled(vec2(barX, barY), vec2(barX + math.floor(barW * (wotPct / 100)), barY + 7), t.gainText, 2) end
+  if brkPct > 0 then ui.drawRectFilled(vec2(barX + barW - math.floor(barW * (brkPct / 100)), barY), vec2(barX + barW, barY + 7), t.gapText, 2) end
+  ui.setCursor(vec2(barX, barY + 9)); ui.textColored(string.format("WOT: %d%%", wotPct), t.gainText)
+  local brkLbl = string.format("BRAKE: %d%%", brkPct)
+  ui.setCursor(vec2(barX + barW - ui.measureText(brkLbl).x, barY + 9)); ui.textColored(brkLbl, t.gapText)
+  ENGINE.popFontStyle()
+  ctx.curY = ctx.curY + 92
+
+  local detW = math.floor((cW - 18) / 4)
+  ENGINE.pushFontStyle("small")
+  for idx, d in ipairs({
+    { lbl = "AVG SLIDE",  val = tostring(p.slide or 0) .. " s" },
+    { lbl = "4W AIRTIME", val = tostring(p.air or 0) .. " s" },
+    { lbl = "PEAK LAT G", val = tostring(p.latG or 0) .. " G" },
+    { lbl = "AVG DAMAGE", val = tostring(p.dmg or 0) .. "%" }
+  }) do
+    local dx = pX + (idx - 1) * (detW + 6)
+    ui.drawRectFilled(vec2(dx, ctx.curY), vec2(dx + detW, ctx.curY + 42), t.cardBg, barRad)
+    ui.setCursor(vec2(dx + math.max(3, math.floor((detW - ui.measureText(d.lbl).x) * 0.5)), ctx.curY + 5)); ui.textColored(d.lbl, t.textMuted)
+    ui.setCursor(vec2(dx + math.max(3, math.floor((detW - ui.measureText(d.val).x) * 0.5)), ctx.curY + 21)); ui.textColored(d.val, t.textPrimary)
+  end
+  ENGINE.popFontStyle()
+  ctx.curY = ctx.curY + 46
+end
+
 function SOCIAL.drawLicenseViewerWindow()
   if not SOCIAL.licWinOpen or not SOCIAL.selectedLicenseProf then return end
   local t = ENGINE.getTheme()
   local p = SOCIAL.profByDriver[string.lower(SOCIAL.selectedLicenseProf.driver or "")] or SOCIAL.selectedLicenseProf
   SOCIAL.selectedLicenseProf = p
-  local dt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
-  pfpState.licLoadTimer = (pfpState.licLoadTimer or 99) + dt
+  pfpState.licLoadTimer = (pfpState.licLoadTimer or 99) + ((ac.getDeltaT and ac.getDeltaT()) or 0.016)
   local licDur = pfpState.licLoadDur or 1.8
   local isLicLoading = pfpState.licLoadTimer < licDur
   if not isLicLoading and pfpState.licPendingReq then
-    local reqDrv = pfpState.licPendingReq
-    pfpState.licPendingReq = nil
-    NET.requestDriverProfile(reqDrv, false)
+    local reqDrv = pfpState.licPendingReq; pfpState.licPendingReq = nil; NET.requestDriverProfile(reqDrv, false)
   end
   local myName = ac.getDriverName(0) or "Driver"
   local isSelf = (string.lower(p.driver or "") == string.lower(myName))
-  local wSz = vec2(456, 376)
-  local mp = ui.mousePos()
+  local wSz, mp = vec2(456, 376), ui.mousePos()
 
-  local inH = mp.x >= SOCIAL.licWinPos.x and mp.x <= (SOCIAL.licWinPos.x + wSz.x - 32) and mp.y >= SOCIAL.licWinPos.y and mp.y <= (SOCIAL.licWinPos.y + 28)
-  if inH and ui.mouseClicked(ui.MouseButton.Left) then
-    SOCIAL.licDragging = true
-    SOCIAL.licDragOffset = mp - SOCIAL.licWinPos
+  if mp.x >= SOCIAL.licWinPos.x and mp.x <= (SOCIAL.licWinPos.x + wSz.x - 32) and mp.y >= SOCIAL.licWinPos.y and mp.y <= (SOCIAL.licWinPos.y + 28) and ui.mouseClicked(ui.MouseButton.Left) then
+    SOCIAL.licDragging, SOCIAL.licDragOffset = true, mp - SOCIAL.licWinPos
   end
   if SOCIAL.licDragging then
     if ui.mouseDown(ui.MouseButton.Left) then SOCIAL.licWinPos = mp - SOCIAL.licDragOffset else SOCIAL.licDragging = false end
@@ -7282,448 +7367,159 @@ function SOCIAL.drawLicenseViewerWindow()
   ENGINE.drawWinFrame(SOCIAL.licWinPos, wSz)
   local styleTag, styleDesc = SOCIAL.classifyDrivingStyle(p)
   ui.setCursor(SOCIAL.licWinPos + vec2(12, 6))
-  ENGINE.pushFontStyle("title")
-  ui.textColored("[DRIVER LICENSE] " .. p.driver, t.accent)
-  ENGINE.popFontStyle()
+  ENGINE.pushFontStyle("title"); ui.textColored("[DRIVER LICENSE] " .. p.driver, t.accent); ENGINE.popFontStyle()
 
-  local subTxt = isLicLoading
-    and ("Opening http://dbworks.net/social" .. string.rep(".", (math.floor(STATE.timer * 3) % 3) + 1))
+  local subTxt = isLicLoading and ("Opening dbworks.net" .. string.rep(".", (math.floor(STATE.timer * 3) % 3) + 1))
     or (p.isServerSynced and "ALL-STAGE CAREER PROFILE" or "SYNCING CAREER PROFILE...")
   ui.setCursor(SOCIAL.licWinPos + vec2(12, 26))
-  ENGINE.pushFontStyle("small")
-  ui.textColored(subTxt, isLicLoading and t.accent or t.textMuted)
-  ENGINE.popFontStyle()
+  ENGINE.pushFontStyle("small"); ui.textColored(subTxt, isLicLoading and t.accent or t.textMuted); ENGINE.popFontStyle()
 
   if UI.drawBtn(SOCIAL.licWinPos + vec2(wSz.x - 32, 6), vec2(24, 20), "X", false, "small") then
-    SOCIAL.licWinOpen = false
-    pfpState.licPendingReq = nil
-    return
+    SOCIAL.licWinOpen = false; pfpState.licPendingReq = nil; return
   end
+
+  local ctx = SOCIAL._ctx
+  ctx.t, ctx.p, ctx.wSz, ctx.myName, ctx.styleTag, ctx.styleDesc = t, p, wSz, myName, styleTag, styleDesc
+  ctx.barRad = math.max(0, t.radius - 2)
 
   if isLicLoading then
-    local rawP = math.min(1, pfpState.licLoadTimer / licDur)
-    local s1 = pfpState.licStall or 0.45
-    local w1 = 0.22
-    local prog = (rawP < s1) and ((rawP / s1) * 0.48)
-      or ((rawP < s1 + w1) and (0.48 + ((rawP - s1) / w1) * 0.03)
-      or (0.51 + ((rawP - (s1 + w1)) / math.max(0.05, 1.0 - (s1 + w1))) * 0.49))
-    prog = math.max(0, math.min(1, prog))
-    local steppedProg = (rawP >= 0.95) and 1.0 or (math.floor(prog * 12) / 12)
-    local pctInt = math.floor(prog * 100 + 0.5)
-
-    local bx, by, bw, bh = SOCIAL.licWinPos.x + 12, SOCIAL.licWinPos.y + 44, wSz.x - 24, wSz.y - 54
-    local barRad = math.max(0, t.radius - 2)
-    ui.drawRectFilled(vec2(bx, by), vec2(bx + bw, by + bh), t.cardBg, barRad)
-    ui.drawRect(vec2(bx, by), vec2(bx + bw, by + bh), t.winBorder, barRad, 1.1)
-
-    -- IE 5.0 Address Bar
-    ui.drawRectFilled(vec2(bx + 8, by + 8), vec2(bx + bw - 8, by + 30), t.btnBg, 2)
-    ui.drawRect(vec2(bx + 8, by + 8), vec2(bx + bw - 8, by + 30), t.btnBorder, 2, 1.0)
-    ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(bx + 14, by + 13))
-    local urlSlug = string.gsub(string.lower(p.driver or "driver"), "[^%w_%-]", "_")
-    ui.textColored("Address:  http://dbworks.net/social/" .. urlSlug .. ".htm", t.accent)
-
-    -- Choppy Top-to-Bottom License Wireframe Reveal
-    local bodyTop = by + 38
-    local bodyH = bh - 68
-    local revealH = math.floor(bodyH * steppedProg)
-    ui.pushClipRect(vec2(bx + 8, bodyTop), vec2(bx + bw - 8, bodyTop + revealH), true)
-    ui.drawRectFilled(vec2(bx + 10, bodyTop + 4), vec2(bx + 62, bodyTop + 56), t.btnBg, 2)
-    ui.drawRect(vec2(bx + 10, bodyTop + 4), vec2(bx + 62, bodyTop + 56), t.accent, 2, 1.0)
-    ui.setCursor(vec2(bx + 19, bodyTop + 24))
-    ui.textColored("[IMG]", t.textMuted)
-    ui.drawRectFilled(vec2(bx + 72, bodyTop + 10), vec2(bx + 230, bodyTop + 26), t.btnBg, 2)
-    ui.drawRectFilled(vec2(bx + 72, bodyTop + 34), vec2(bx + 300, bodyTop + 48), t.btnBg, 2)
-    local kpiW = math.floor((bw - 32) / 3)
-    for k = 0, 2 do
-      local kx = bx + 10 + k * (kpiW + 6)
-      ui.drawRectFilled(vec2(kx, bodyTop + 66), vec2(kx + kpiW, bodyTop + 114), t.btnBg, 2)
-    end
-    ui.drawRectFilled(vec2(bx + 10, bodyTop + 124), vec2(bx + bw - 10, bodyTop + 206), t.btnBg, 2)
-    local pillW = math.floor((bw - 38) / 4)
-    for d = 0, 3 do
-      local dx = bx + 10 + d * (pillW + 6)
-      ui.drawRectFilled(vec2(dx, bodyTop + 214), vec2(dx + pillW, bodyTop + 254), t.btnBg, 2)
-    end
-    ui.popClipRect()
-
-    -- IE 5.0 Status Bar + Segmented Progress Meter
-    local stY = by + bh - 24
-    ui.drawLine(vec2(bx + 4, stY - 3), vec2(bx + bw - 4, stY - 3), t.btnBorder, 1.0)
-    local phaseTxt = (rawP < s1 * 0.6) and "Web site found. Waiting for reply..."
-      or ((rawP < s1 + w1) and string.format("(2 items remaining) Downloading picture avatar.jpg... (%d%%)", pctInt)
-      or ((rawP < 0.92) and string.format("(1 item remaining) Reading license_%s.htm... (%d%%)", urlSlug, pctInt)
-      or "Done"))
-    ui.setCursor(vec2(bx + 10, stY))
-    ui.textColored(phaseTxt, t.textMuted)
-
-    local mW = 96
-    local mx0 = bx + bw - mW - 10
-    ui.drawRect(vec2(mx0, stY + 2), vec2(mx0 + mW, stY + 13), t.btnBorder, 1, 1.0)
-    local fillW = math.floor((mW - 4) * prog)
-    for seg = 0, fillW - 1, 6 do
-      local segEnd = math.min(fillW, seg + 4)
-      ui.drawRectFilled(vec2(mx0 + 2 + seg, stY + 4), vec2(mx0 + 2 + segEnd, stY + 11), t.accent, 0)
-    end
-    ENGINE.popFontStyle()
+    ctx.rawP = math.min(1, pfpState.licLoadTimer / licDur)
+    SOCIAL.drawLicenseLoading(ctx)
     return
   end
 
-  local vTop = SOCIAL.licWinPos.y + 44
-  local vBot = SOCIAL.licWinPos.y + wSz.y - 8
+  local vTop, vBot = SOCIAL.licWinPos.y + 44, SOCIAL.licWinPos.y + wSz.y - 8
   local vH = vBot - vTop
   local inView = UI.isHovered(SOCIAL.licWinPos.x, vTop, wSz.x, vH)
-
   local pX, cW = SOCIAL.licWinPos.x + 12, wSz.x - 24
   local hW = math.floor((cW - 16) / 2)
-  local lX, rX = pX + 8, pX + hW + 14
-  local curY = vTop + 2 - SOCIAL.licScrollY
+  ctx.inView, ctx.pX, ctx.cW, ctx.hW, ctx.lX, ctx.rX, ctx.curY = inView, pX, cW, hW, pX + 8, pX + hW + 14, vTop + 2 - SOCIAL.licScrollY
 
   ui.pushClipRect(vec2(SOCIAL.licWinPos.x + 2, vTop), vec2(SOCIAL.licWinPos.x + wSz.x - 2, vBot), true)
-
   if not isSelf then
-    local cmpClicked = UI.drawBtn(vec2(pX, curY), vec2(math.floor(cW * 0.52), 22), SOCIAL.licCompareMode and "[x] Comparing vs You" or "Compare vs You", SOCIAL.licCompareMode, "small")
-    if cmpClicked then
-      SOCIAL.licCompareMode = not SOCIAL.licCompareMode
-      SOCIAL.licScrollY = 0
+    if UI.drawBtn(vec2(pX, ctx.curY), vec2(math.floor(cW * 0.52), 22), SOCIAL.licCompareMode and "[x] Comparing vs You" or "Compare vs You", SOCIAL.licCompareMode, "small") then
+      SOCIAL.licCompareMode = not SOCIAL.licCompareMode; SOCIAL.licScrollY = 0
       if SOCIAL.licCompareMode and not SOCIAL.myCachedProf then NET.requestDriverProfile(myName) end
     end
     local frNow = SOCIAL.isFriendDriver(p.driver)
-    if UI.drawBtn(vec2(pX + math.floor(cW * 0.54), curY), vec2(cW - math.floor(cW * 0.54), 22), frNow and "* Friend (Remove)" or "+ Add Friend", frNow, "small") then
+    if UI.drawBtn(vec2(pX + math.floor(cW * 0.54), ctx.curY), vec2(cW - math.floor(cW * 0.54), 22), frNow and "* Friend (Remove)" or "+ Add Friend", frNow, "small") then
       SOCIAL.toggleFriendDriver(p.driver)
     end
-    curY = curY + 28
+    ctx.curY = ctx.curY + 28
   end
 
-  if SOCIAL.licCompareMode and not isSelf then
-    local me = SOCIAL.buildFallbackProfile(myName, STATE.selectedCarId)
-    local meStyle = SOCIAL.classifyDrivingStyle(me)
-    TEL.drawCardBox(pX, curY, cW, 114, "HEAD-TO-HEAD COMPARISON (YOU VS " .. string.upper(p.driver) .. ")", lX)
-    UI.drawPair(lX, curY + 20, hW, "Your Style:", meStyle, t.accent)
-    UI.drawPair(rX, curY + 20, hW, "Rival Style:", styleTag, t.titleText)
-    UI.drawPair(lX, curY + 36, hW, "Clean Runs:", tostring(me.runs) .. " vs " .. tostring(p.runs))
-    UI.drawPair(rX, curY + 36, hW, "Podiums:", tostring(me.podiums) .. " vs " .. tostring(p.podiums), t.gold)
-    UI.drawPair(lX, curY + 52, hW, "Full Throttle:", tostring(me.wot) .. "% vs " .. tostring(p.wot) .. "%")
-    UI.drawPair(rX, curY + 52, hW, "Braking:", tostring(me.brk) .. "% vs " .. tostring(p.brk) .. "%")
-    UI.drawPair(lX, curY + 68, hW, "Slide Time:", tostring(me.slide) .. "s vs " .. tostring(p.slide) .. "s")
-    UI.drawPair(rX, curY + 68, hW, "4-Wheel Air:", tostring(me.air) .. "s vs " .. tostring(p.air) .. "s")
-    UI.drawPair(lX, curY + 84, hW, "Max Lat G:", tostring(me.latG) .. "G vs " .. tostring(p.latG) .. "G")
-    UI.drawPair(rX, curY + 84, hW, "Avg Damage:", tostring(me.dmg) .. "% vs " .. tostring(p.dmg) .. "%")
+  if SOCIAL.licCompareMode and not isSelf then SOCIAL.drawLicenseCompare(ctx) else SOCIAL.drawLicenseProfile(ctx) end
 
-    curY = curY + 120
-    TEL.drawCardBox(pX, curY, cW, 72, "DYNAMIC STYLE & PACE VERDICT", lX)
-    ui.setCursor(vec2(lX, curY + 22))
-    ENGINE.pushFontStyle("small")
-    ui.textWrapped(SOCIAL.buildComparisonSummary(me, p), lX + cW - 16)
-    ENGINE.popFontStyle()
-    curY = curY + 78
-  else
-    -- Xbox Live-style Driver Motto / Quote Strip (above PFP + Name + Rank)
-    if p.quote and p.quote ~= "" then
-      local qStripH = 26
-      local tr = ENGINE.getActiveThemeRenderer()
-      if ENGINE.isThemeFxEnabled() and tr and tr.quoteStrip then
-        tr.quoteStrip(vec2(pX, curY), vec2(cW, qStripH), p.quote, t)
-      else
-        ui.drawRectFilled(vec2(pX, curY), vec2(pX + cW, curY + qStripH), t.cardBg, barRad)
-        ui.drawRectFilled(vec2(pX, curY + 4), vec2(pX + 2.5, curY + qStripH - 4), t.accent, 1)
-        ENGINE.pushFontStyle("small")
-        local rawRq = p.quote
-        local rqDisp = "\"" .. rawRq .. "\""
-        while #rawRq > 1 and ui.measureText(rqDisp).x > (cW - 18) do
-          rawRq = string.sub(rawRq, 1, #rawRq - 1)
-          rqDisp = "\"" .. rawRq .. "...\""
-        end
-        ui.setCursor(vec2(pX + 9, curY + math.max(2, math.floor((qStripH - ui.measureText("Ag").y) * 0.5))))
-        ui.textColored(rqDisp, t.textPrimary)
-        ENGINE.popFontStyle()
-      end
-      curY = curY + qStripH + 6
-    end
-
-    -- Rival Hero Nameplate (PFP — Huge Name — Rank)
-    local rAvSz = 52
-    local hasRImg, nextRZoom = SOCIAL.drawAvatarBox(vec2(pX, curY), rAvSz, p.pfpUrl, pfpState.rivalZoomed, "rivalHoverAlpha", inView, t)
-    pfpState.rivalZoomed = hasRImg and nextRZoom or false
-
-    local rnX = pX + rAvSz + 10
-    local rGrade, rGradeCol = pfpState.getLicenseRank(p, t)
-    ENGINE.pushFontStyle("huge")
-    local rNameM = ui.measureText(p.driver)
-    local rNameY = curY + math.max(0, math.floor((rAvSz - rNameM.y) * 0.5))
-    ui.setCursor(vec2(rnX, rNameY))
-    ui.textColored(p.driver, t.titleText)
-    ENGINE.popFontStyle()
-
-    ENGINE.pushFontStyle("title")
-    local rRkTxt = "[" .. rGrade .. "]"
-    local rRkM = ui.measureText(rRkTxt)
-    local rRkX = rnX + rNameM.x + 8
-    if rRkX + rRkM.x <= pX + cW then
-      ui.setCursor(vec2(rRkX, rNameY + math.max(0, math.floor((rNameM.y - rRkM.y) * 0.5))))
-      ui.textColored(rRkTxt, rGradeCol)
-    end
-    ENGINE.popFontStyle()
-    curY = curY + rAvSz + 6
-
-    -- 1. HERO KPI TILES
-    local kpiW = math.floor((cW - 12) / 3)
-    local kpiH = 50
-    local kpis = {
-      { num = tostring(p.stages or 0),  lbl = "STAGES",     col = t.titleText },
-      { num = tostring(p.runs or 0),    lbl = "CLEAN RUNS", col = t.accent },
-      { num = tostring(p.podiums or 0), lbl = "PODIUMS",    col = t.gold }
-    }
-    for idx, k in ipairs(kpis) do
-      local kx = pX + (idx - 1) * (kpiW + 6)
-      ui.drawRectFilled(vec2(kx, curY), vec2(kx + kpiW, curY + kpiH), t.cardBg, barRad)
-      ui.drawRectFilled(vec2(kx, curY), vec2(kx + kpiW, curY + 2.5), k.col, 0)
-      ENGINE.pushFontStyle("title")
-      ui.setCursor(vec2(kx + math.floor((kpiW - ui.measureText(k.num).x) * 0.5), curY + 5))
-      ui.textColored(k.num, k.col)
-      ENGINE.popFontStyle()
-      ENGINE.pushFontStyle("small")
-      ui.setCursor(vec2(kx + math.floor((kpiW - ui.measureText(k.lbl).x) * 0.5), curY + 30))
-      ui.textColored(k.lbl, t.textMuted)
-      ENGINE.popFontStyle()
-    end
-    curY = curY + kpiH + 6
-
-    -- Favorite Machine & Stage PB
-    ui.drawRectFilled(vec2(pX, curY), vec2(pX + cW, curY + 24), t.cardBg, barRad)
-    ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(pX + 8, curY + 5))
-    ui.textColored("FAV: " .. (p.favCar or "Unknown"), t.titleText)
-    local pbBadge = "STAGE PB: " .. (p.bestRank or "--") .. " (" .. (p.bestTime or "--") .. ")"
-    ui.setCursor(vec2(pX + cW - ui.measureText(pbBadge).x - 8, curY + 5))
-    ui.textColored(pbBadge, t.accent)
-    ENGINE.popFontStyle()
-    curY = curY + 30
-
-    -- 2. DRIVING STYLE SIGNATURE + WOT/BRAKE BAR
-    UI.drawAccentCard(pX, curY, cW, 86, t)
-    ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(pX + 10, curY + 4))
-    ui.textColored("DRIVING SIGNATURE", t.textMuted)
-    ENGINE.popFontStyle()
-    ENGINE.pushFontStyle("title")
-    ui.setCursor(vec2(pX + 10, curY + 18))
-    ui.textColored(styleTag, t.accent)
-    ENGINE.popFontStyle()
-    ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(pX + 10, curY + 41))
-    ui.textColored(styleDesc, t.textPrimary)
-    local wotPct = math.max(0, math.min(100, p.wot or 0))
-    local brkPct = math.max(0, math.min(100, p.brk or 0))
-    local barX, barY, barW = pX + 10, curY + 60, cW - 20
-    ui.drawRectFilled(vec2(barX, barY), vec2(barX + barW, barY + 7), t.btnBg, 2)
-    if wotPct > 0 then ui.drawRectFilled(vec2(barX, barY), vec2(barX + math.floor(barW * (wotPct / 100)), barY + 7), t.gainText, 2) end
-    if brkPct > 0 then ui.drawRectFilled(vec2(barX + barW - math.floor(barW * (brkPct / 100)), barY), vec2(barX + barW, barY + 7), t.gapText, 2) end
-    ui.setCursor(vec2(barX, barY + 9))
-    ui.textColored(string.format("WOT: %d%%", wotPct), t.gainText)
-    local brkLbl = string.format("BRAKE: %d%%", brkPct)
-    ui.setCursor(vec2(barX + barW - ui.measureText(brkLbl).x, barY + 9))
-    ui.textColored(brkLbl, t.gapText)
-    ENGINE.popFontStyle()
-    curY = curY + 92
-
-    -- 3. 4 DETAIL PILLS
-    local detW = math.floor((cW - 18) / 4)
-    local details = {
-      { lbl = "AVG SLIDE",  val = tostring(p.slide or 0) .. " s" },
-      { lbl = "4W AIRTIME", val = tostring(p.air or 0) .. " s" },
-      { lbl = "PEAK LAT G", val = tostring(p.latG or 0) .. " G" },
-      { lbl = "AVG DAMAGE", val = tostring(p.dmg or 0) .. "%" }
-    }
-    ENGINE.pushFontStyle("small")
-    for idx, d in ipairs(details) do
-      local dx = pX + (idx - 1) * (detW + 6)
-      ui.drawRectFilled(vec2(dx, curY), vec2(dx + detW, curY + 42), t.cardBg, barRad)
-      ui.setCursor(vec2(dx + math.max(3, math.floor((detW - ui.measureText(d.lbl).x) * 0.5)), curY + 5))
-      ui.textColored(d.lbl, t.textMuted)
-      ui.setCursor(vec2(dx + math.max(3, math.floor((detW - ui.measureText(d.val).x) * 0.5)), curY + 21))
-      ui.textColored(d.val, t.textPrimary)
-    end
-    ENGINE.popFontStyle()
-    curY = curY + 46
-  end
-
-  local totalLicH = (curY + SOCIAL.licScrollY) - vTop
+  local totalLicH = (ctx.curY + SOCIAL.licScrollY) - vTop
   local maxLicScroll = math.max(0, totalLicH - vH)
   if inView and maxLicScroll > 0 and ui.mouseWheel then
     local mw = ui.mouseWheel()
     local wy = (type(mw) == "number") and mw or (mw and mw.y or 0)
-    if wy ~= 0 then
-      SOCIAL.licScrollY = math.max(0, math.min(maxLicScroll, SOCIAL.licScrollY - wy * 26))
-    end
+    if wy ~= 0 then SOCIAL.licScrollY = math.max(0, math.min(maxLicScroll, SOCIAL.licScrollY - wy * 26)) end
   end
   SOCIAL.licScrollY = math.max(0, math.min(maxLicScroll, SOCIAL.licScrollY))
   ui.popClipRect()
 
   if maxLicScroll > 0 then
-    local sbX = SOCIAL.licWinPos.x + wSz.x - 6
-    local thumbH = math.max(18, vH * (vH / totalLicH))
+    local sbX, thumbH = SOCIAL.licWinPos.x + wSz.x - 6, math.max(18, vH * (vH / totalLicH))
     local thumbY = vTop + (SOCIAL.licScrollY / maxLicScroll) * (vH - thumbH)
     ui.drawRectFilled(vec2(sbX, vTop), vec2(sbX + 3, vBot), t.cardBg, 2)
     ui.drawRectFilled(vec2(sbX, thumbY), vec2(sbX + 3, thumbY + thumbH), t.accent, 2)
   end
 end
 
-function SOCIAL.drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
-  local tr = ENGINE.getActiveThemeRenderer()
-  if ENGINE.isThemeFxEnabled() and tr and tr.socialPage then
-    tr.socialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
-    return
-  end
-  local inView = UI.isHovered(STATE.winPos.x, viewTop, winSize.x, viewH)
-  if inView and STATE.maxScrollY > 0 and ui.mouseWheel then
-    local mw = ui.mouseWheel()
-    local wy = (type(mw) == "number") and mw or (mw and mw.y or 0)
-    if wy ~= 0 then
-      STATE.scrollY = math.max(0, math.min(STATE.maxScrollY, STATE.scrollY - wy * 28))
-    end
-  end
-  STATE.scrollY = math.max(0, math.min(STATE.maxScrollY, STATE.scrollY))
+SOCIAL._ctx = {}
 
-  local sbPad = (STATE.maxScrollY > 0) and 8 or 0
-  local sx, sy, sw = STATE.winPos.x + 12, viewTop + 2 - STATE.scrollY, STATE.winWidth - 24 - sbPad
-  local barRad = math.max(0, t.radius - 2)
-  local smallBtnH = math.max(22, math.ceil(smallLineH) + 8)
-
-  local myName = ac.getDriverName(0) or "Driver"
-  local myCarId = (ac.getCarID and ac.getCarID(0)) or STATE.selectedCarId or ""
-  local myProf = SOCIAL.buildFallbackProfile(myName, myCarId)
-
-  -- Check server DDMMHHMM stamp & fetch own profile once per SOCIAL visit (never poll every 4s)
-  if not pfpState.socialStampChecked then
-    pfpState.socialStampChecked = true
-    pfpState.enqueue("!profchk|" .. myName)
-    if not myProf.isServerSynced then
-      NET.requestDriverProfile(myName, false)
-    end
-  end
-
-  -- Old-school IE 5.0 / 56k dial-up webpage progressive loading screen (1.7s - 4.0s master timer)
+function SOCIAL.drawDialupLoader(ctx)
+  local winSize, viewTop, viewH, t = ctx.winSize, ctx.viewTop, ctx.viewH, ctx.t
   local dtSoc = (ac.getDeltaT and ac.getDeltaT()) or 0.016
   pfpState.socialLoadTimer = (pfpState.socialLoadTimer or 99) + dtSoc
   local socDur = pfpState.socialLoadDur or 2.6
-  if pfpState.socialLoadTimer < socDur then
-    local rawP = math.min(1, pfpState.socialLoadTimer / socDur)
-    local s1 = pfpState.socialStall1 or 0.30
-    local s2 = pfpState.socialStall2 or 0.68
-    local w1, w2 = 0.14, 0.16
+  if pfpState.socialLoadTimer >= socDur then return false end
 
-    -- Piecewise burst-and-hang curve driven strictly by master rawP
-    local prog
-    if rawP < s1 then
-      prog = (rawP / s1) * 0.34
-    elseif rawP < s1 + w1 then
-      prog = 0.34 + ((rawP - s1) / w1) * 0.02
-    elseif rawP < s2 then
-      prog = 0.36 + ((rawP - (s1 + w1)) / math.max(0.05, s2 - (s1 + w1))) * 0.42
-    elseif rawP < s2 + w2 then
-      prog = 0.78 + ((rawP - s2) / w2) * 0.03
-    else
-      prog = 0.81 + ((rawP - (s2 + w2)) / math.max(0.04, 1.0 - (s2 + w2))) * 0.19
-    end
-    prog = math.max(0, math.min(1, prog))
+  local rawP = math.min(1, pfpState.socialLoadTimer / socDur)
+  local s1, s2 = pfpState.socialStall1 or 0.30, pfpState.socialStall2 or 0.68
+  local w1, w2 = 0.14, 0.16
+  local prog = (rawP < s1) and ((rawP / s1) * 0.34)
+    or ((rawP < s1 + w1) and (0.34 + ((rawP - s1) / w1) * 0.02)
+    or ((rawP < s2) and (0.36 + ((rawP - (s1 + w1)) / math.max(0.05, s2 - (s1 + w1))) * 0.42)
+    or ((rawP < s2 + w2) and (0.78 + ((rawP - s2) / w2) * 0.03)
+    or (0.81 + ((rawP - (s2 + w2)) / math.max(0.04, 1.0 - (s2 + w2))) * 0.19))))
+  prog = math.max(0, math.min(1, prog))
 
-    -- Quantize into 14 discrete scanline chunks so the wireframe loads in choppy dial-up bursts
-    local steppedProg = (rawP >= 0.96) and 1.0 or (math.floor(prog * 14) / 14)
-    local pctInt = math.floor(prog * 100 + 0.5)
+  local steppedProg = (rawP >= 0.96) and 1.0 or (math.floor(prog * 14) / 14)
+  local pctInt = math.floor(prog * 100 + 0.5)
+  local bx, by, bw, bh = STATE.winPos.x + 12, viewTop + 4, STATE.winWidth - 24, viewH - 12
+  local barRad = math.max(0, t.radius - 2)
+  ui.drawRectFilled(vec2(bx, by), vec2(bx + bw, by + bh), t.cardBg, barRad)
+  ui.drawRect(vec2(bx, by), vec2(bx + bw, by + bh), t.winBorder, barRad, 1.1)
 
-    local bx, by, bw, bh = STATE.winPos.x + 12, viewTop + 4, STATE.winWidth - 24, viewH - 12
-    local barRad = math.max(0, t.radius - 2)
-    ui.drawRectFilled(vec2(bx, by), vec2(bx + bw, by + bh), t.cardBg, barRad)
-    ui.drawRect(vec2(bx, by), vec2(bx + bw, by + bh), t.winBorder, barRad, 1.1)
+  ui.drawRectFilled(vec2(bx + 8, by + 8), vec2(bx + bw - 8, by + 30), t.btnBg, 2)
+  ui.drawRect(vec2(bx + 8, by + 8), vec2(bx + bw - 8, by + 30), t.btnBorder, 2, 1.0)
+  ENGINE.pushFontStyle("small")
+  ui.setCursor(vec2(bx + 14, by + 13))
+  ui.textColored("Address:  http://dbworks.net", t.accent)
 
-    -- Retro IE Address Bar
-    ui.drawRectFilled(vec2(bx + 8, by + 8), vec2(bx + bw - 8, by + 30), t.btnBg, 2)
-    ui.drawRect(vec2(bx + 8, by + 8), vec2(bx + bw - 8, by + 30), t.btnBorder, 2, 1.0)
-    ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(bx + 14, by + 13))
-    ui.textColored("Address:  http://dbworks.net/social", t.accent)
-
-    -- Stuttery Top-to-Bottom Skeleton Page Wireframe Reveal
-    local bodyTop = by + 38
-    local bodyH = bh - 68
-    local revealH = math.floor(bodyH * steppedProg)
-    ui.pushClipRect(vec2(bx + 8, bodyTop), vec2(bx + bw - 8, bodyTop + revealH), true)
-    ui.drawRectFilled(vec2(bx + 12, bodyTop + 4), vec2(bx + 68, bodyTop + 60), t.btnBg, 2)
-    ui.drawRect(vec2(bx + 12, bodyTop + 4), vec2(bx + 68, bodyTop + 60), t.accent, 2, 1.0)
-    ui.setCursor(vec2(bx + 22, bodyTop + 26))
-    ui.textColored("[IMG]", t.textMuted)
-    ui.drawRectFilled(vec2(bx + 78, bodyTop + 10), vec2(bx + 240, bodyTop + 26), t.btnBg, 2)
-    ui.drawRectFilled(vec2(bx + 78, bodyTop + 34), vec2(bx + 320, bodyTop + 48), t.btnBg, 2)
-    for k = 0, 2 do
-      local kx = bx + 12 + k * math.floor((bw - 36) / 3 + 6)
-      ui.drawRectFilled(vec2(kx, bodyTop + 70), vec2(kx + math.floor((bw - 36) / 3), bodyTop + 112), t.btnBg, 2)
-    end
-    for c = 0, 3 do
-      local cx = bx + 12 + c * math.floor((bw - 42) / 4 + 6)
-      ui.drawRectFilled(vec2(cx, bodyTop + 122), vec2(cx + math.floor((bw - 42) / 4), bodyTop + 186), t.btnBg, 2)
-    end
-    ui.popClipRect()
-
-    -- Authentic Internet Explorer Status Bar + Segmented Progress Meter
-    local stY = by + bh - 24
-    ui.drawLine(vec2(bx + 4, stY - 3), vec2(bx + bw - 4, stY - 3), t.btnBorder, 1.0)
-    local itemsLeft = math.max(0, 6 - math.floor(prog * 6))
-    local phaseTxt
-    if rawP < s1 * 0.55 then
-      phaseTxt = "Opening page http://dbworks.net/social/me.htm..."
-    elseif rawP < s1 + w1 then
-      phaseTxt = string.format("Web site found. Waiting for reply... (%d%%)", pctInt)
-    elseif rawP < s2 then
-      phaseTxt = string.format("(%d items remaining) Downloading picture avatar_drv.jpg...", itemsLeft)
-    elseif rawP < s2 + w2 then
-      phaseTxt = string.format("(%d items remaining) Reading table paddock_roster.htm... (%d%%)", itemsLeft, pctInt)
-    elseif rawP < 0.94 then
-      phaseTxt = string.format("(1 item remaining) Downloading license_card.xbm... (%d%%)", pctInt)
-    else
-      phaseTxt = "Done"
-    end
-    ui.setCursor(vec2(bx + 10, stY))
-    ui.textColored(phaseTxt, t.textMuted)
-
-    local mW = 114
-    local mx0 = bx + bw - mW - 10
-    ui.drawRect(vec2(mx0, stY + 2), vec2(mx0 + mW, stY + 13), t.btnBorder, 1, 1.0)
-    local fillW = math.floor((mW - 4) * prog)
-    for seg = 0, fillW - 1, 6 do
-      local segEnd = math.min(fillW, seg + 4)
-      ui.drawRectFilled(vec2(mx0 + 2 + seg, stY + 4), vec2(mx0 + 2 + segEnd, stY + 11), t.accent, 0)
-    end
-    ENGINE.popFontStyle()
-    UI.drawPageChrome(winSize, t)
-    return
+  local bodyTop, bodyH = by + 38, bh - 68
+  ui.pushClipRect(vec2(bx + 8, bodyTop), vec2(bx + bw - 8, bodyTop + math.floor(bodyH * steppedProg)), true)
+  ui.drawRectFilled(vec2(bx + 12, bodyTop + 4), vec2(bx + 68, bodyTop + 60), t.btnBg, 2)
+  ui.drawRect(vec2(bx + 12, bodyTop + 4), vec2(bx + 68, bodyTop + 60), t.accent, 2, 1.0)
+  ui.setCursor(vec2(bx + 22, bodyTop + 26))
+  ui.textColored("[IMG]", t.textMuted)
+  ui.drawRectFilled(vec2(bx + 78, bodyTop + 10), vec2(bx + 240, bodyTop + 26), t.btnBg, 2)
+  ui.drawRectFilled(vec2(bx + 78, bodyTop + 34), vec2(bx + 320, bodyTop + 48), t.btnBg, 2)
+  for k = 0, 2 do
+    local kx = bx + 12 + k * math.floor((bw - 36) / 3 + 6)
+    ui.drawRectFilled(vec2(kx, bodyTop + 70), vec2(kx + math.floor((bw - 36) / 3), bodyTop + 112), t.btnBg, 2)
   end
+  for c = 0, 3 do
+    local cx = bx + 12 + c * math.floor((bw - 42) / 4 + 6)
+    ui.drawRectFilled(vec2(cx, bodyTop + 122), vec2(cx + math.floor((bw - 42) / 4), bodyTop + 186), t.btnBg, 2)
+  end
+  ui.popClipRect()
+
+  local stY = by + bh - 24
+  ui.drawLine(vec2(bx + 4, stY - 3), vec2(bx + bw - 4, stY - 3), t.btnBorder, 1.0)
+  local itemsLeft = math.max(0, 6 - math.floor(prog * 6))
+  local phaseTxt = (rawP < s1 * 0.55) and "Opening page http://dbworks.net..."
+    or ((rawP < s1 + w1) and string.format("Web site found. Waiting for reply... (%d%%)", pctInt)
+    or ((rawP < s2) and string.format("(%d items remaining) Downloading picture avatar_drv.jpg...", itemsLeft)
+    or ((rawP < s2 + w2) and string.format("(%d items remaining) Reading table paddock_roster.htm... (%d%%)", itemsLeft, pctInt)
+    or ((rawP < 0.94) and string.format("(1 item remaining) Downloading license_card.xbm... (%d%%)", pctInt)
+    or "Done"))))
+  ui.setCursor(vec2(bx + 10, stY))
+  ui.textColored(phaseTxt, t.textMuted)
+
+  local mW, mx0 = 114, bx + bw - 124
+  ui.drawRect(vec2(mx0, stY + 2), vec2(mx0 + mW, stY + 13), t.btnBorder, 1, 1.0)
+  local fillW = math.floor((mW - 4) * prog)
+  for seg = 0, fillW - 1, 6 do
+    ui.drawRectFilled(vec2(mx0 + 2 + seg, stY + 4), vec2(mx0 + 2 + math.min(fillW, seg + 4), stY + 11), t.accent, 0)
+  end
+  ENGINE.popFontStyle()
+  UI.drawPageChrome(winSize, t)
+  return true
+end
+
+function SOCIAL.drawMyCard(ctx)
+  local sx, sy, sw, gap, smallLineH, inView, t = ctx.sx, ctx.sy, ctx.sw, ctx.gap, ctx.smallLineH, ctx.inView, ctx.t
+  local barRad, trSoc = ctx.barRad, ctx.trSoc
+  local myName, myProf = ctx.myName, ctx.myProf
   local styleTag, styleDesc = SOCIAL.classifyDrivingStyle(myProf)
   local licGrade, licGradeCol = pfpState.getLicenseRank(myProf, t)
 
-  ui.pushClipRect(vec2(STATE.winPos.x + 2, viewTop), vec2(STATE.winPos.x + winSize.x - 2, viewBot), true)
-  local trSoc = ENGINE.getActiveThemeRenderer()
-  if ENGINE.isThemeFxEnabled() and trSoc and trSoc.socialBg then
-    trSoc.socialBg(vec2(STATE.winPos.x + 12, viewTop), vec2(STATE.winWidth - 24, viewH), t)
-  end
-
-  -- 1. EMBEDDED FULL DRIVER LICENSE (MOTTO STRIP ABOVE HERO PFP — NAME — RANK)
   local avUrl = SOCIAL.getActiveMyAvatarUrl()
   local activeQuote = SOCIAL.getSavedCustomQuote()
   local hasMyQuote = (activeQuote ~= "")
   local qStripH = hasMyQuote and 26 or 0
   local qExtraH = hasMyQuote and (qStripH + gap) or 0
-  local photoSz = 56
-  local plateH = math.max(photoSz, 56)
+  local photoSz, plateH = 56, 56
   local editDrawerH = pfpState.editOpen and 54 or 0
   local kpiH, barH, sigH, detH = 48, 24, 84, 42
   local licCardH = qExtraH + plateH + editDrawerH + kpiH + barH + sigH + detH + (gap * 5) + 14
   UI.drawAccentCard(sx, sy, sw, licCardH, t)
 
-  local ix, iw = sx + 10, sw - 20
-  local curY = sy + 7
-
+  local ix, iw, curY = sx + 10, sw - 20, sy + 7
   if hasMyQuote then
     if ENGINE.isThemeFxEnabled() and trSoc and trSoc.quoteStrip then
       trSoc.quoteStrip(vec2(ix, curY), vec2(iw, qStripH), activeQuote, t)
@@ -7744,11 +7540,9 @@ function SOCIAL.drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLine
     curY = curY + qStripH + gap
   end
 
-  -- Left: Zoomable Avatar Box
   local hasImg, nextZoom = SOCIAL.drawAvatarBox(vec2(ix, curY), photoSz, avUrl, pfpState.myZoomed, "myHoverAlpha", inView, t)
   pfpState.myZoomed = hasImg and nextZoom or false
 
-  -- Right of PFP: [Huge Name + Title Rank + Edit Btn]
   local npX = ix + photoSz + 12
   ENGINE.pushFontStyle("small")
   local editLbl = pfpState.editOpen and "Close" or "Edit Card"
@@ -7762,19 +7556,15 @@ function SOCIAL.drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLine
   end
   ENGINE.popFontStyle()
 
-  local rightMaxX = ix + iw - editW - 8
   ENGINE.pushFontStyle("title")
   local hugeM = ui.measureText(myName)
   local nameRowY = curY + math.max(0, math.floor((plateH - hugeM.y) * 0.5))
   ui.setCursor(vec2(npX, nameRowY))
   ui.textColored(myName, t.titleText)
-  ENGINE.popFontStyle()
-
-  ENGINE.pushFontStyle("title")
   local rankBadge = "[" .. licGrade .. "]"
   local rkM = ui.measureText(rankBadge)
   local rkX = npX + hugeM.x + 10
-  if rkX + rkM.x <= rightMaxX then
+  if rkX + rkM.x <= (ix + iw - editW - 8) then
     ui.setCursor(vec2(rkX, nameRowY + math.max(0, math.floor((hugeM.y - rkM.y) * 0.5))))
     ui.textColored(rankBadge, licGradeCol)
   end
@@ -7787,125 +7577,99 @@ function SOCIAL.drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLine
     local p1 = vec2(ix, curY)
     ui.setCursor(p1)
     local u1 = ui.inputText("##pfpUrl", pfpState.inputDraft or "", ui.InputTextFlags.None, vec2(inpW, 22))
-    if u1 ~= nil then
-      pfpState.inputDraft = string.sub(string.gsub(u1, "[%c;|%s]", ""), 1, 80)
-    end
+    if u1 ~= nil then pfpState.inputDraft = string.sub(string.gsub(u1, "[%c;|%s]", ""), 1, 80) end
     if (pfpState.inputDraft or "") == "" then
-      ui.setCursor(p1 + vec2(6, 4))
-      ui.textColored("Paste any imgur.com link...", t.textMuted)
+      ui.setCursor(p1 + vec2(6, 4)); ui.textColored("Paste any imgur.com link...", t.textMuted)
     end
     local bx = ix + inpW + 4
     if UI.drawBtn(vec2(bx, curY), vec2(48, 22), "Paste", false, "small") then
       local clip = (ac.getClipboardText and ac.getClipboardText()) or ""
-      if clip ~= "" then
-        pfpState.inputDraft = string.sub(string.gsub(clip, "[%c;|%s]", ""), 1, 80)
-      end
+      if clip ~= "" then pfpState.inputDraft = string.sub(string.gsub(clip, "[%c;|%s]", ""), 1, 80) end
     end
     if UI.drawBtn(vec2(bx + 52, curY), vec2(46, 22), "Save", true, "small") then
-      SOCIAL.setSavedCustomProfile(pfpState.inputDraft, pfpState.quoteDraft)
-      pfpState.editOpen = false
+      SOCIAL.setSavedCustomProfile(pfpState.inputDraft, pfpState.quoteDraft); pfpState.editOpen = false
     end
     if UI.drawBtn(vec2(bx + 102, curY), vec2(78, 22), "Clear PFP", false, "small") then
-      pfpState.inputDraft = ""
-      pfpState.myZoomed = false
-      SOCIAL.setSavedCustomProfile("", pfpState.quoteDraft)
-      pfpState.editOpen = false
+      pfpState.inputDraft = ""; pfpState.myZoomed = false; SOCIAL.setSavedCustomProfile("", pfpState.quoteDraft); pfpState.editOpen = false
     end
-
     local p2 = vec2(ix, curY + 26)
     ui.setCursor(p2)
     local u2 = ui.inputText("##pfpQuote", pfpState.quoteDraft or "", ui.InputTextFlags.None, vec2(iw, 22))
-    if u2 ~= nil then
-      pfpState.quoteDraft = string.sub(string.gsub(u2, "[%c;|]", ""), 1, 42)
-    end
+    if u2 ~= nil then pfpState.quoteDraft = string.sub(string.gsub(u2, "[%c;|]", ""), 1, 42) end
     if (pfpState.quoteDraft or "") == "" then
-      ui.setCursor(p2 + vec2(6, 4))
-      ui.textColored("Driver quote (optional, max 42 chars)", t.textMuted)
+      ui.setCursor(p2 + vec2(6, 4)); ui.textColored("Driver quote (optional, max 42 chars)", t.textMuted)
     end
     ENGINE.popFontStyle()
     curY = curY + editDrawerH
   end
 
-  -- Row A: 3 Full-Width Hero KPI Tiles
   local kpiW = math.floor((iw - 12) / 3)
-  local kpis = {
+  for idx, k in ipairs({
     { num = tostring(myProf.stages or 0),  lbl = "STAGES",     col = t.titleText },
     { num = tostring(myProf.runs or 0),    lbl = "CLEAN RUNS", col = t.accent },
     { num = tostring(myProf.podiums or 0), lbl = "PODIUMS",    col = t.gold }
-  }
-  for idx, k in ipairs(kpis) do
+  }) do
     local kx = ix + (idx - 1) * (kpiW + 6)
     ui.drawRectFilled(vec2(kx, curY), vec2(kx + kpiW, curY + kpiH), t.btnBg, barRad)
     ui.drawRectFilled(vec2(kx, curY), vec2(kx + kpiW, curY + 2.5), k.col, 0)
     ENGINE.pushFontStyle("title")
-    ui.setCursor(vec2(kx + math.floor((kpiW - ui.measureText(k.num).x) * 0.5), curY + 5))
-    ui.textColored(k.num, k.col)
+    ui.setCursor(vec2(kx + math.floor((kpiW - ui.measureText(k.num).x) * 0.5), curY + 5)); ui.textColored(k.num, k.col)
     ENGINE.popFontStyle()
     ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(kx + math.floor((kpiW - ui.measureText(k.lbl).x) * 0.5), curY + 30))
-    ui.textColored(k.lbl, t.textMuted)
+    ui.setCursor(vec2(kx + math.floor((kpiW - ui.measureText(k.lbl).x) * 0.5), curY + 30)); ui.textColored(k.lbl, t.textMuted)
     ENGINE.popFontStyle()
   end
   curY = curY + kpiH + gap
 
-  -- Row B: Favorite Machine & Stage PB Strip
   ui.drawRectFilled(vec2(ix, curY), vec2(ix + iw, curY + barH), t.btnBg, barRad)
   ENGINE.pushFontStyle("small")
-  ui.setCursor(vec2(ix + 8, curY + 5))
-  ui.textColored("FAV: " .. (myProf.favCar or "Unknown"), t.titleText)
+  ui.setCursor(vec2(ix + 8, curY + 5)); ui.textColored("FAV: " .. (myProf.favCar or "Unknown"), t.titleText)
   local pbTxt = "STAGE PB: " .. (myProf.bestRank or "--") .. " (" .. (myProf.bestTime or "--") .. ")"
-  ui.setCursor(vec2(ix + iw - ui.measureText(pbTxt).x - 8, curY + 5))
-  ui.textColored(pbTxt, t.accent)
+  ui.setCursor(vec2(ix + iw - ui.measureText(pbTxt).x - 8, curY + 5)); ui.textColored(pbTxt, t.accent)
   ENGINE.popFontStyle()
   curY = curY + barH + gap
 
-  -- Row C: Driving Signature + WOT vs Brake Commit Bar
   ui.drawRectFilled(vec2(ix, curY), vec2(ix + iw, curY + sigH), t.btnBg, barRad)
   ENGINE.pushFontStyle("small")
-  ui.setCursor(vec2(ix + 8, curY + 4))
-  ui.textColored("DRIVING SIGNATURE", t.textMuted)
+  ui.setCursor(vec2(ix + 8, curY + 4)); ui.textColored("DRIVING SIGNATURE", t.textMuted)
   ENGINE.popFontStyle()
   ENGINE.pushFontStyle("title")
-  ui.setCursor(vec2(ix + 8, curY + 18))
-  ui.textColored(styleTag, t.accent)
+  ui.setCursor(vec2(ix + 8, curY + 18)); ui.textColored(styleTag, t.accent)
   ENGINE.popFontStyle()
   ENGINE.pushFontStyle("small")
-  ui.setCursor(vec2(ix + 8, curY + 41))
-  ui.textColored(styleDesc, t.textPrimary)
-  local wotPct = math.max(0, math.min(100, myProf.wot or 0))
-  local brkPct = math.max(0, math.min(100, myProf.brk or 0))
+  ui.setCursor(vec2(ix + 8, curY + 41)); ui.textColored(styleDesc, t.textPrimary)
+  local wotPct, brkPct = math.max(0, math.min(100, myProf.wot or 0)), math.max(0, math.min(100, myProf.brk or 0))
   local bX, bY, bW = ix + 8, curY + 61, iw - 16
   ui.drawRectFilled(vec2(bX, bY), vec2(bX + bW, bY + 7), t.cardBg, 2)
   if wotPct > 0 then ui.drawRectFilled(vec2(bX, bY), vec2(bX + math.floor(bW * (wotPct / 100)), bY + 7), t.gainText, 2) end
   if brkPct > 0 then ui.drawRectFilled(vec2(bX + bW - math.floor(bW * (brkPct / 100)), bY), vec2(bX + bW, bY + 7), t.gapText, 2) end
-  ui.setCursor(vec2(bX, bY + 9))
-  ui.textColored(string.format("WOT: %d%%", wotPct), t.gainText)
+  ui.setCursor(vec2(bX, bY + 9)); ui.textColored(string.format("WOT: %d%%", wotPct), t.gainText)
   local brkLbl = string.format("BRAKE: %d%%", brkPct)
-  ui.setCursor(vec2(bX + bW - ui.measureText(brkLbl).x, bY + 9))
-  ui.textColored(brkLbl, t.gapText)
+  ui.setCursor(vec2(bX + bW - ui.measureText(brkLbl).x, bY + 9)); ui.textColored(brkLbl, t.gapText)
   ENGINE.popFontStyle()
   curY = curY + sigH + gap
 
-  -- Row D: 4 Secondary Detail Cells
   local detW = math.floor((iw - 18) / 4)
-  local details = {
+  ENGINE.pushFontStyle("small")
+  for idx, d in ipairs({
     { lbl = "AVG SLIDE",  val = tostring(myProf.slide or 0) .. " s" },
     { lbl = "4W AIRTIME", val = tostring(myProf.air or 0) .. " s" },
     { lbl = "PEAK LAT G", val = tostring(myProf.latG or 0) .. " G" },
     { lbl = "AVG DAMAGE", val = tostring(myProf.dmg or 0) .. "%" }
-  }
-  ENGINE.pushFontStyle("small")
-  for idx, d in ipairs(details) do
+  }) do
     local dx = ix + (idx - 1) * (detW + 6)
     ui.drawRectFilled(vec2(dx, curY), vec2(dx + detW, curY + detH), t.btnBg, barRad)
-    ui.setCursor(vec2(dx + math.max(3, math.floor((detW - ui.measureText(d.lbl).x) * 0.5)), curY + 5))
-    ui.textColored(d.lbl, t.textMuted)
-    ui.setCursor(vec2(dx + math.max(3, math.floor((detW - ui.measureText(d.val).x) * 0.5)), curY + 21))
-    ui.textColored(d.val, t.textPrimary)
+    ui.setCursor(vec2(dx + math.max(3, math.floor((detW - ui.measureText(d.lbl).x) * 0.5)), curY + 5)); ui.textColored(d.lbl, t.textMuted)
+    ui.setCursor(vec2(dx + math.max(3, math.floor((detW - ui.measureText(d.val).x) * 0.5)), curY + 21)); ui.textColored(d.val, t.textPrimary)
   end
   ENGINE.popFontStyle()
-  -- 2. HORIZONTAL GRID OF OTHER DRIVERS' LICENSES
-  curY = sy + licCardH + gap
+  ctx.curY = sy + licCardH + gap
+end
+
+function SOCIAL.drawPaddockGrid(ctx)
+  local sx, sw, gap, smallLineH, t, barRad, inView, myName = ctx.sx, ctx.sw, ctx.gap, ctx.smallLineH, ctx.t, ctx.barRad, ctx.inView, ctx.myName
+  local curY = ctx.curY
+
   if not animState.cachedSocialDrivers or ((STATE.timer or 0) - (animState.lastSocialSync or -10)) >= 0.5 then
     animState.lastSocialSync = STATE.timer or 0
     local sim = ac.getSim()
@@ -7987,17 +7751,14 @@ function SOCIAL.drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLine
     ui.textColored("No other server drivers logged yet.", t.textMuted)
   else
     for idx, drv in ipairs(otherDrivers) do
-      local cIdx = (idx - 1) % cols
-      local rIdx = math.floor((idx - 1) / cols)
-      local cx = sx + 8 + cIdx * (cardW + gap)
-      local cy = gridY + rIdx * (cardH + gap)
+      local cIdx, rIdx = (idx - 1) % cols, math.floor((idx - 1) / cols)
+      local cx, cy = sx + 8 + cIdx * (cardW + gap), gridY + rIdx * (cardH + gap)
       local cPos, cSz = vec2(cx, cy), vec2(cardW, cardH)
       local hov = inView and UI.isHovered(cx, cy, cardW, cardH)
 
       ui.drawRectFilled(cPos, cPos + cSz, drv.isFriend and t.accentSoft or t.btnBg, barRad)
       ui.drawRect(cPos, cPos + cSz, hov and t.accent or (drv.isFriend and t.accent or t.btnBorder), barRad, (hov or drv.isFriend) and 1.2 or 1.0)
 
-      -- Online / Offline status dot (top-left) + Clean ASCII Friend Star toggle (top-right)
       ui.drawCircleFilled(vec2(cx + 10, cy + 12), 4.0, drv.isOnline and drv.statusCol or t.btnBorder, 10)
       local starPos = vec2(cx + cardW - 26, cy + 3)
       local starHov = inView and UI.isHovered(starPos.x, starPos.y, 22, 18)
@@ -8009,33 +7770,71 @@ function SOCIAL.drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLine
         SOCIAL.openLicenseViewer(drv.name, drv.carId)
       end
 
-      -- Centered 52x52 Contained Avatar Box (matches Rival License safe dimensions & 0.4s ready buffer)
       local cProf = SOCIAL.profByDriver[string.lower(drv.name)]
-      if not cProf and (drv.isOnline or idx <= 8) then
-        NET.requestDriverProfile(drv.name, false)
-      end
+      if not cProf and (drv.isOnline or idx <= 8) then NET.requestDriverProfile(drv.name, false) end
       SOCIAL.drawAvatarBox(vec2(cx + math.floor((cardW - 52) * 0.5), cy + 16), 52, cProf and cProf.pfpUrl or nil, false, "gridHover_" .. idx, false, t)
 
-      -- Centered Driver Name & Status Sub-label
       local dispName = (#drv.name > 14) and (string.sub(drv.name, 1, 12) .. "..") or drv.name
-      local nW = ui.measureText(dispName).x
-      ui.setCursor(vec2(cx + math.max(4, math.floor((cardW - nW) * 0.5)), cy + 72))
+      ui.setCursor(vec2(cx + math.max(4, math.floor((cardW - ui.measureText(dispName).x) * 0.5)), cy + 72))
       ui.textColored(dispName, (hov or drv.isOnline) and t.titleText or t.textPrimary)
 
       local stTxt = drv.isOnline and drv.status or "OFFLINE"
-      local sW = ui.measureText(stTxt).x
-      ui.setCursor(vec2(cx + math.max(4, math.floor((cardW - sW) * 0.5)), cy + 87))
+      ui.setCursor(vec2(cx + math.max(4, math.floor((cardW - ui.measureText(stTxt).x) * 0.5)), cy + 87))
       ui.textColored(stTxt, drv.isOnline and drv.statusCol or t.textMuted)
     end
   end
   ENGINE.popFontStyle()
+  ctx.curY = curY + feedCardH + gap
+end
 
-  curY = curY + feedCardH + gap
-  if UI.drawBtn(vec2(sx, curY), vec2(sw, btnH), "< Back to [RACE] MENU", true, "main") then
+function SOCIAL.drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
+  local tr = ENGINE.getActiveThemeRenderer()
+  if ENGINE.isThemeFxEnabled() and tr and tr.socialPage then
+    tr.socialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
+    return
+  end
+  local inView = UI.isHovered(STATE.winPos.x, viewTop, winSize.x, viewH)
+  if inView and STATE.maxScrollY > 0 and ui.mouseWheel then
+    local mw = ui.mouseWheel()
+    local wy = (type(mw) == "number") and mw or (mw and mw.y or 0)
+    if wy ~= 0 then STATE.scrollY = math.max(0, math.min(STATE.maxScrollY, STATE.scrollY - wy * 28)) end
+  end
+  STATE.scrollY = math.max(0, math.min(STATE.maxScrollY, STATE.scrollY))
+
+  local sbPad = (STATE.maxScrollY > 0) and 8 or 0
+  local sx, sy, sw = STATE.winPos.x + 12, viewTop + 2 - STATE.scrollY, STATE.winWidth - 24 - sbPad
+  local myName = ac.getDriverName(0) or "Driver"
+  local myCarId = (ac.getCarID and ac.getCarID(0)) or STATE.selectedCarId or ""
+  local myProf = SOCIAL.buildFallbackProfile(myName, myCarId)
+
+  if not pfpState.socialStampChecked then
+    pfpState.socialStampChecked = true
+    pfpState.enqueue("!profchk|" .. myName)
+    if not myProf.isServerSynced then NET.requestDriverProfile(myName, false) end
+  end
+
+  local ctx = SOCIAL._ctx
+  ctx.winSize, ctx.viewTop, ctx.viewBot, ctx.viewH = winSize, viewTop, viewBot, viewH
+  ctx.btnH, ctx.smallLineH, ctx.gap, ctx.t, ctx.trSoc = btnH, smallLineH, gap, t, tr
+  ctx.inView, ctx.sx, ctx.sy, ctx.sw = inView, sx, sy, sw
+  ctx.barRad = math.max(0, t.radius - 2)
+  ctx.myName, ctx.myProf = myName, myProf
+
+  if SOCIAL.drawDialupLoader(ctx) then return end
+
+  ui.pushClipRect(vec2(STATE.winPos.x + 2, viewTop), vec2(STATE.winPos.x + winSize.x - 2, viewBot), true)
+  if ENGINE.isThemeFxEnabled() and tr and tr.socialBg then
+    tr.socialBg(vec2(STATE.winPos.x + 12, viewTop), vec2(STATE.winWidth - 24, viewH), t)
+  end
+
+  SOCIAL.drawMyCard(ctx)
+  SOCIAL.drawPaddockGrid(ctx)
+
+  if UI.drawBtn(vec2(sx, ctx.curY), vec2(sw, btnH), "< Back to [RACE] MENU", true, "main") then
     UI.navigateToPage("menu")
   end
 
-  local totalH = (curY + btnH + 8 + STATE.scrollY) - viewTop
+  local totalH = (ctx.curY + btnH + 8 + STATE.scrollY) - viewTop
   STATE.maxScrollY = math.max(0, totalH - viewH)
   ui.popClipRect()
   STATE.scrollY = animState.drawScrollbar("main", STATE.winPos.x + winSize.x - 7, viewTop, viewBot, STATE.scrollY, STATE.maxScrollY, totalH, t)
@@ -8249,7 +8048,7 @@ function APPS.drawAppPopoutWindow(frameDt)
       local ctx = {
         theme = t, car = STATE.getCar(), sim = ac.getSim(), sendCmd = NET.sendCmd,
         pushFont = ENGINE.pushFontStyle, popFont = ENGINE.popFontStyle, drawBtn = UI.drawBtn, drawCard = UI.drawAccentCard,
-        back = function() APPS.appLoaderState.winOpen = false; activeAppletId = nil end
+        back = function() APPS.appLoaderState.winOpen = false; STATE.activeAppletId = nil end
       }
       pcall(entry.mod.drawUI, vec2(bx, by), vec2(bw, wSz.y - 46), frameDt or 0.016, ctx)
     else
@@ -9032,70 +8831,36 @@ function UI.drawFirmwarePage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, 
   UI.drawPageChrome(winSize, t)
 end
 
-function UI.drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, smallLineH, gap, t)
-  local tr = ENGINE.getActiveThemeRenderer()
-  local fxActive = ENGINE.isThemeFxEnabled() and (tr ~= nil)
-  local padX = STATE.winPos.x + 12
-  local barRad = math.max(0, t.radius - 2)
-  local mp = ui.mousePos()
-  local anyOptDrop = STATE.themeDropdownOpen or STATE.fontDropdownOpen or STATE.bootDropdownOpen
-  local inOptView = UI.isHovered(STATE.winPos.x, viewTop, winSize.x, viewH)
-  if (not anyOptDrop) and inOptView and STATE.maxScrollY > 0 and ui.mouseWheel then
-    local mw = ui.mouseWheel()
-    local wy = (type(mw) == "number") and mw or (mw and mw.y or 0)
-    if wy ~= 0 then
-      STATE.scrollY = math.max(0, math.min(STATE.maxScrollY, STATE.scrollY - wy * 28))
-    end
-  end
-  UI.drawPageChrome(winSize, t)
-  STATE.scrollY = math.max(0, math.min(STATE.maxScrollY, STATE.scrollY))
-  local sbPad = (STATE.maxScrollY > 0) and 8 or 0
+function UI.drawOptionsStepper(pos, sz, label, onPrev, onNext, smallBtnH, smallLineH, barRad, t, locked)
+  local fH = math.max(sz.y, smallBtnH)
+  local bW = fH
+  ui.drawRectFilled(pos, pos + vec2(sz.x, fH), t.btnBg, barRad)
+  ui.drawRect(pos, pos + vec2(sz.x, fH), t.btnBorder, barRad, 1)
+  if UI.drawBtn(pos, vec2(bW, fH), "<", false, "small") and not locked then onPrev() end
+  if UI.drawBtn(vec2(pos.x + sz.x - bW, pos.y), vec2(bW, fH), ">", false, "small") and not locked then onNext() end
+  ui.setCursor(vec2(pos.x + bW + 6, pos.y + math.max(2, math.floor((fH - smallLineH) * 0.5))))
+  ENGINE.pushFontStyle("small")
+  ui.textColored(label, t.textPrimary)
+  ENGINE.popFontStyle()
+end
 
-  ui.pushClipRect(vec2(STATE.winPos.x + 2, viewTop), vec2(STATE.winPos.x + winSize.x - 2, viewBot), true)
-  local customBounds = (fxActive and tr.optionsBounds) and tr.optionsBounds(STATE.winPos, winSize, viewTop, viewBot, viewH, t) or nil
-  local sx = (customBounds and customBounds.x) or padX
-  local sy = ((customBounds and customBounds.y) or (viewTop + 2)) - STATE.scrollY
-  local sw = ((customBounds and customBounds.w) or (STATE.winWidth - 24)) - sbPad
-  local backLbl = (customBounds and customBounds.backLabel) or "< Back to [RACE] MENU"
-
-  local function drawOptCard(cx, cy, cw, ch)
-    if fxActive and tr.optionsCard then
-      tr.optionsCard(cx, cy, cw, ch, t)
-    else
-      UI.drawAccentCard(cx, cy, cw, ch, t)
-    end
-  end
-
-  local curThemeId = uiStore.themeId or "wrc_dark"
-  local curFontId = uiStore.fontId or "sans"
-  local halfW = math.floor((sw - 6) / 2)
-
-  local function drawStepper(pos, sz, label, onPrev, onNext)
-    local fH = math.max(sz.y, smallBtnH)
-    local bW = fH
-    ui.drawRectFilled(pos, pos + vec2(sz.x, fH), t.btnBg, barRad)
-    ui.drawRect(pos, pos + vec2(sz.x, fH), t.btnBorder, barRad, 1)
-    if UI.drawBtn(pos, vec2(bW, fH), "<", false, "small") and not anyOptDrop then onPrev() end
-    if UI.drawBtn(vec2(pos.x + sz.x - bW, pos.y), vec2(bW, fH), ">", false, "small") and not anyOptDrop then onNext() end
-    ui.setCursor(vec2(pos.x + bW + 6, pos.y + math.max(2, math.floor((fH - smallLineH) * 0.5))))
-    ENGINE.pushFontStyle("small")
-    ui.textColored(label, t.textPrimary)
-    ENGINE.popFontStyle()
-  end
-
-  local cardHdrH = math.ceil(smallLineH) + 8
+function UI.drawOptionsThemeCard(ctx)
+  local sx, sy, sw, smallBtnH, smallLineH, gap, t, barRad = ctx.sx, ctx.sy, ctx.sw, ctx.smallBtnH, ctx.smallLineH, ctx.gap, ctx.t, ctx.barRad
+  local anyOptDrop, cardHdrH = ctx.anyOptDrop, ctx.cardHdrH
   local themeCardH = cardHdrH + (smallBtnH * 3) + (gap * 3) + 4
-  drawOptCard(sx, sy, sw, themeCardH)
+  ctx.drawOptCard(sx, sy, sw, themeCardH)
+
   local tx, tw = sx + 10, sw - 18
   local tHalf = math.floor((tw - 6) / 2)
+  ctx.tx, ctx.tw, ctx.tHalf = tx, tw, tHalf
 
   ui.setCursor(vec2(tx, sy + 4))
   ENGINE.pushFontStyle("small")
   ui.textColored("THEME & APPEARANCE", t.cardTitle)
   ENGINE.popFontStyle()
 
-  local bW = smallBtnH
-  local r1Y = sy + cardHdrH
+  local bW, r1Y = smallBtnH, sy + cardHdrH
+  local curThemeId = uiStore.themeId or "wrc_dark"
   local thName = (ENGINE.THEMES[curThemeId] and ENGINE.THEMES[curThemeId].name) or "[RACE] 2.0"
   local hasCachedRoms = (string.match(uiStore.finishSpMap or "", "_fwDl=([^;]*)") or "") ~= ""
   local purgeLbl = hasCachedRoms and "Purge ROMs" or "ROMs Clean"
@@ -9110,17 +8875,16 @@ function UI.drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, s
     ENGINE.clearDownloadedFirmwares()
   end
 
-  local r2Y = r1Y + smallBtnH + gap
+  local r2Y, curFontId = r1Y + smallBtnH + gap, uiStore.fontId or "sans"
   local fnPos, fnSz = vec2(tx, r2Y), vec2(tHalf, smallBtnH)
-  local fnCenterPos = vec2(fnPos.x + bW + 2, fnPos.y)
-  local fnCenterSz = vec2(fnSz.x - (bW * 2) - 4, fnSz.y)
+  ctx.fnPos, ctx.fnSz, ctx.curFontId = fnPos, fnSz, curFontId
   local fLabel = "Font: " .. ((ENGINE.FONTS[curFontId] and ENGINE.FONTS[curFontId].name) or "Modern Sans") .. (STATE.fontDropdownOpen and " [v]" or " [>]")
   if UI.drawBtn(fnPos, vec2(bW, fnSz.y), "<", false, "small") and not anyOptDrop then
     for i, fid in ipairs(ENGINE.FONT_ORDER) do
       if fid == curFontId then uiStore.fontId = ENGINE.FONT_ORDER[((i - 2) % #ENGINE.FONT_ORDER) + 1] break end
     end
   end
-  if UI.drawBtn(fnCenterPos, fnCenterSz, fLabel, STATE.fontDropdownOpen, "small") and (not STATE.themeDropdownOpen and not STATE.bootDropdownOpen) then
+  if UI.drawBtn(vec2(fnPos.x + bW + 2, fnPos.y), vec2(fnSz.x - (bW * 2) - 4, fnSz.y), fLabel, STATE.fontDropdownOpen, "small") and (not STATE.themeDropdownOpen and not STATE.bootDropdownOpen) then
     STATE.fontDropdownOpen = not STATE.fontDropdownOpen
   end
   if UI.drawBtn(vec2(fnPos.x + fnSz.x - bW, fnPos.y), vec2(bW, fnSz.y), ">", false, "small") and not anyOptDrop then
@@ -9129,23 +8893,21 @@ function UI.drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, s
     end
   end
 
-  local rSteps = { -1, 0, 4, 8 }
-  local radOverride = uiStore.cornerRadius or -1
+  local rSteps, radOverride = { -1, 0, 4, 8 }, uiStore.cornerRadius or -1
   local radLabel = (radOverride < 0) and ("Corners: Theme (" .. t.radius .. "px)") or ((radOverride == 0) and "Corners: Sharp (0px)" or ("Corners: " .. radOverride .. "px"))
-  drawStepper(vec2(tx + tHalf + 6, r2Y), vec2(tHalf, smallBtnH), radLabel, function()
+  UI.drawOptionsStepper(vec2(tx + tHalf + 6, r2Y), vec2(tHalf, smallBtnH), radLabel, function()
     for i, v in ipairs(rSteps) do if radOverride == v then uiStore.cornerRadius = rSteps[((i - 2) % #rSteps) + 1] break end end
   end, function()
     for i, v in ipairs(rSteps) do if radOverride == v then uiStore.cornerRadius = rSteps[(i % #rSteps) + 1] break end end
-  end)
+  end, smallBtnH, smallLineH, barRad, t, anyOptDrop)
 
-  local r3Y = r2Y + smallBtnH + gap
-  local accIdx = uiStore.accentIdx or 0
+  local r3Y, accIdx = r2Y + smallBtnH + gap, uiStore.accentIdx or 0
   local accName = (ENGINE.ACCENT_SWATCHES[accIdx + 1] and ENGINE.ACCENT_SWATCHES[accIdx + 1].name) or "Theme Default"
-  drawStepper(vec2(tx, r3Y), vec2(tHalf, smallBtnH), "Accent: " .. accName, function()
+  UI.drawOptionsStepper(vec2(tx, r3Y), vec2(tHalf, smallBtnH), "Accent: " .. accName, function()
     uiStore.accentIdx = (accIdx - 1) % #ENGINE.ACCENT_SWATCHES
   end, function()
     uiStore.accentIdx = (accIdx + 1) % #ENGINE.ACCENT_SWATCHES
-  end)
+  end, smallBtnH, smallLineH, barRad, t, anyOptDrop)
 
   local slPos, slSz = vec2(tx + tHalf + 6, r3Y), vec2(tHalf, smallBtnH)
   local opVal = math.max(0.10, math.min(1.0, uiStore.bgAlpha ~= nil and uiStore.bgAlpha or 0.88))
@@ -9160,36 +8922,22 @@ function UI.drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, s
   ui.textColored(string.format("Opacity: %d%%", math.floor(opVal * 100 + 0.5)), t.textPrimary)
   ENGINE.popFontStyle()
   if slHov and ui.mouseDown(ui.MouseButton.Left) then
-    local pct = math.max(0, math.min(1, (mp.x - slPos.x) / slSz.x))
-    uiStore.bgAlpha = 0.10 + pct * 0.90
+    uiStore.bgAlpha = 0.10 + math.max(0, math.min(1, (ctx.mp.x - slPos.x) / slSz.x)) * 0.90
   end
+  ctx.optY = sy + themeCardH + gap
+end
 
-  local optY = sy + themeCardH + gap
-  local scSteps = { 0.85, 1.0, 1.15, 1.30 }
-  local curSc = uiStore.uiScale or 1.0
-  drawStepper(vec2(sx, optY), vec2(halfW, smallBtnH), string.format("UI Scale: %d%%", math.floor(curSc * 100 + 0.5)), function()
-    for i, v in ipairs(scSteps) do if math.abs(curSc - v) < 0.04 then uiStore.uiScale = scSteps[((i - 2) % #scSteps) + 1] break end end
-  end, function()
-    for i, v in ipairs(scSteps) do if math.abs(curSc - v) < 0.04 then uiStore.uiScale = scSteps[(i % #scSteps) + 1] break end end
-  end)
-
-  local tmModes = { "compact", "medium", "large" }
-  local tmNames = { compact = "Compact", medium = "Medium", large = "Large" }
-  local curTm = uiStore.timerSize or "medium"
-  drawStepper(vec2(sx + halfW + 6, optY), vec2(halfW, smallBtnH), "Timer: " .. (tmNames[curTm] or "Medium"), function()
-    for i, m in ipairs(tmModes) do if m == curTm then uiStore.timerSize = tmModes[((i - 2) % #tmModes) + 1] break end end
-  end, function()
-    for i, m in ipairs(tmModes) do if m == curTm then uiStore.timerSize = tmModes[(i % #tmModes) + 1] break end end
-  end)
-
-  optY = optY + smallBtnH + gap
-  local animRows = 3
-  local animCardH = cardHdrH + (smallBtnH * animRows) + (gap * animRows) + 4
-  drawOptCard(sx, optY, sw, animCardH)
+function UI.drawOptionsAnimCard(ctx)
+  local sx, sw, tx, tw, tHalf = ctx.sx, ctx.sw, ctx.tx, ctx.tw, ctx.tHalf
+  local smallBtnH, gap, t, anyOptDrop, cardHdrH = ctx.smallBtnH, ctx.gap, ctx.t, ctx.anyOptDrop, ctx.cardHdrH
+  local optY = ctx.optY
+  local animCardH = cardHdrH + (smallBtnH * 3) + (gap * 3) + 4
+  ctx.drawOptCard(sx, optY, sw, animCardH)
   ui.setCursor(vec2(tx, optY + 4))
   ENGINE.pushFontStyle("small")
   ui.textColored("ANIMATIONS", t.cardTitle)
   ENGINE.popFontStyle()
+
   local aR1 = optY + cardHdrH
   if UI.drawBtn(vec2(tx, aR1), vec2(tHalf, smallBtnH), uiStore.animButtons and "[x] Buttons" or "[ ] Buttons", uiStore.animButtons, "small") and not anyOptDrop then
     uiStore.animButtons = not uiStore.animButtons
@@ -9198,6 +8946,7 @@ function UI.drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, s
     uiStore.animLb = not uiStore.animLb
     if uiStore.animLb then animState.lbReveal = 0 end
   end
+
   local aR2 = aR1 + smallBtnH + gap
   if UI.drawBtn(vec2(tx, aR2), vec2(tHalf, smallBtnH), uiStore.animTel and "[x] Telemetry" or "[ ] Telemetry", uiStore.animTel, "small") and not anyOptDrop then
     uiStore.animTel = not uiStore.animTel
@@ -9207,19 +8956,87 @@ function UI.drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, s
     uiStore.animBoot = not uiStore.animBoot
   end
   if UI.drawBtn(vec2(tx + tHalf + 10 + bootW, aR2), vec2(tHalf - bootW - 4, smallBtnH), "Play", false, "small") and not anyOptDrop then
-    animState.previewBootStyle = nil
-    animState.bootReturnPage = "options"
-    animState.bootTimer = 0
-    animState.bootDur = ENGINE.nextBootDuration()
+    animState.previewBootStyle, animState.bootReturnPage, animState.bootTimer, animState.bootDur = nil, "options", 0, ENGINE.nextBootDuration()
   end
+
   local aR3 = aR2 + smallBtnH + gap
   if UI.drawBtn(vec2(tx, aR3), vec2(tw, smallBtnH), uiStore.bootOnReopen and "[x] Replay Firmware Boot on Re-open" or "[ ] Replay Firmware Boot on Re-open", uiStore.bootOnReopen, "small") and not anyOptDrop then
     uiStore.bootOnReopen = not uiStore.bootOnReopen
   end
-  optY = optY + animCardH + gap
+  ctx.optY = optY + animCardH + gap
+end
 
-  local fxOn = ENGINE.isThemeFxEnabled()
-  local lsW = math.floor(sw * 0.58)
+function UI.drawOptionsDropdowns(ctx)
+  if not STATE.fontDropdownOpen then return end
+  local fnPos, fnSz, smallBtnH, barRad, t = ctx.fnPos, ctx.fnSz, ctx.smallBtnH, ctx.barRad, ctx.t
+  local mPos, mSize = vec2(fnPos.x, fnPos.y + fnSz.y + 2), vec2(fnSz.x, #ENGINE.FONT_ORDER * smallBtnH + 4)
+  ui.drawRectFilled(mPos, mPos + mSize, t.dropBg, barRad)
+  ui.drawRect(mPos, mPos + mSize, t.dropBorder, barRad, 1.2)
+  for idx, fid in ipairs(ENGINE.FONT_ORDER) do
+    if UI.drawBtn(vec2(mPos.x + 2, mPos.y + 2 + (idx - 1) * smallBtnH), vec2(mSize.x - 4, smallBtnH - 2), ENGINE.FONTS[fid].name, ctx.curFontId == fid, "small") then
+      uiStore.fontId = fid
+      STATE.fontDropdownOpen = false
+    end
+  end
+  if ui.mouseClicked(ui.MouseButton.Left) and not UI.isHovered(fnPos.x, fnPos.y, fnSz.x, fnSz.y) and not UI.isHovered(mPos.x, mPos.y, mSize.x, mSize.y) then
+    STATE.fontDropdownOpen = false
+  end
+end
+
+function UI.drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, smallLineH, gap, t)
+  local tr = ENGINE.getActiveThemeRenderer()
+  local fxActive = ENGINE.isThemeFxEnabled() and (tr ~= nil)
+  local padX, barRad, mp = STATE.winPos.x + 12, math.max(0, t.radius - 2), ui.mousePos()
+  local anyOptDrop = STATE.themeDropdownOpen or STATE.fontDropdownOpen or STATE.bootDropdownOpen
+  local inOptView = UI.isHovered(STATE.winPos.x, viewTop, winSize.x, viewH)
+  if (not anyOptDrop) and inOptView and STATE.maxScrollY > 0 and ui.mouseWheel then
+    local mw = ui.mouseWheel()
+    local wy = (type(mw) == "number") and mw or (mw and mw.y or 0)
+    if wy ~= 0 then STATE.scrollY = math.max(0, math.min(STATE.maxScrollY, STATE.scrollY - wy * 28)) end
+  end
+  UI.drawPageChrome(winSize, t)
+  STATE.scrollY = math.max(0, math.min(STATE.maxScrollY, STATE.scrollY))
+  local sbPad = (STATE.maxScrollY > 0) and 8 or 0
+
+  ui.pushClipRect(vec2(STATE.winPos.x + 2, viewTop), vec2(STATE.winPos.x + winSize.x - 2, viewBot), true)
+  local customBounds = (fxActive and tr.optionsBounds) and tr.optionsBounds(STATE.winPos, winSize, viewTop, viewBot, viewH, t) or nil
+  local sx = (customBounds and customBounds.x) or padX
+  local sy = ((customBounds and customBounds.y) or (viewTop + 2)) - STATE.scrollY
+  local sw = ((customBounds and customBounds.w) or (STATE.winWidth - 24)) - sbPad
+  local backLbl = (customBounds and customBounds.backLabel) or "< Back to [RACE] MENU"
+
+  local ctx = UI._ctx
+  ctx.sx, ctx.sy, ctx.sw, ctx.mp = sx, sy, sw, mp
+  ctx.btnH, ctx.smallBtnH, ctx.smallLineH, ctx.gap = btnH, smallBtnH, smallLineH, gap
+  ctx.t, ctx.barRad, ctx.anyOptDrop = t, barRad, anyOptDrop
+  ctx.cardHdrH = math.ceil(smallLineH) + 8
+  ctx.drawOptCard = function(cx, cy, cw, ch)
+    if fxActive and tr.optionsCard then tr.optionsCard(cx, cy, cw, ch, t) else UI.drawAccentCard(cx, cy, cw, ch, t) end
+  end
+
+  UI.drawOptionsThemeCard(ctx)
+
+  local optY, halfW = ctx.optY, math.floor((sw - 6) / 2)
+  local scSteps, curSc = { 0.85, 1.0, 1.15, 1.30 }, uiStore.uiScale or 1.0
+  UI.drawOptionsStepper(vec2(sx, optY), vec2(halfW, smallBtnH), string.format("UI Scale: %d%%", math.floor(curSc * 100 + 0.5)), function()
+    for i, v in ipairs(scSteps) do if math.abs(curSc - v) < 0.04 then uiStore.uiScale = scSteps[((i - 2) % #scSteps) + 1] break end end
+  end, function()
+    for i, v in ipairs(scSteps) do if math.abs(curSc - v) < 0.04 then uiStore.uiScale = scSteps[(i % #scSteps) + 1] break end end
+  end, smallBtnH, smallLineH, barRad, t, anyOptDrop)
+
+  local tmModes, tmNames = { "compact", "medium", "large" }, { compact = "Compact", medium = "Medium", large = "Large" }
+  local curTm = uiStore.timerSize or "medium"
+  UI.drawOptionsStepper(vec2(sx + halfW + 6, optY), vec2(halfW, smallBtnH), "Timer: " .. (tmNames[curTm] or "Medium"), function()
+    for i, m in ipairs(tmModes) do if m == curTm then uiStore.timerSize = tmModes[((i - 2) % #tmModes) + 1] break end end
+  end, function()
+    for i, m in ipairs(tmModes) do if m == curTm then uiStore.timerSize = tmModes[(i % #tmModes) + 1] break end end
+  end, smallBtnH, smallLineH, barRad, t, anyOptDrop)
+
+  ctx.optY = optY + smallBtnH + gap
+  UI.drawOptionsAnimCard(ctx)
+  optY = ctx.optY
+
+  local fxOn, lsW = ENGINE.isThemeFxEnabled(), math.floor(sw * 0.58)
   if UI.drawBtn(vec2(sx, optY), vec2(lsW, smallBtnH), uiStore.showLiveStrip and "[x] Live Time & Sectors" or "[ ] Live Time & Sectors", uiStore.showLiveStrip, "small") and not anyOptDrop then
     uiStore.showLiveStrip = not uiStore.showLiveStrip
   end
@@ -9248,143 +9065,24 @@ function UI.drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, s
     UI.navigateToPage("menu")
   end
 
-    local totalOptH = (optY + btnH + 8 + STATE.scrollY) - viewTop
+  local totalOptH = (optY + btnH + 8 + STATE.scrollY) - viewTop
   STATE.maxScrollY = math.max(0, totalOptH - viewH)
   ui.popClipRect()
 
-  if STATE.fontDropdownOpen then
-    local mPos, mSize = vec2(fnPos.x, fnPos.y + fnSz.y + 2), vec2(fnSz.x, #ENGINE.FONT_ORDER * smallBtnH + 4)
-    ui.drawRectFilled(mPos, mPos + mSize, t.dropBg, barRad)
-    ui.drawRect(mPos, mPos + mSize, t.dropBorder, barRad, 1.2)
-    for idx, fid in ipairs(ENGINE.FONT_ORDER) do
-      if UI.drawBtn(vec2(mPos.x + 2, mPos.y + 2 + (idx - 1) * smallBtnH), vec2(mSize.x - 4, smallBtnH - 2), ENGINE.FONTS[fid].name, curFontId == fid, "small") then
-        uiStore.fontId = fid
-        STATE.fontDropdownOpen = false
-      end
-    end
-    if ui.mouseClicked(ui.MouseButton.Left) and not UI.isHovered(fnPos.x, fnPos.y, fnSz.x, fnSz.y) and not UI.isHovered(mPos.x, mPos.y, mSize.x, mSize.y) then
-      STATE.fontDropdownOpen = false
-    end
-  end
-
+  UI.drawOptionsDropdowns(ctx)
   STATE.scrollY = animState.drawScrollbar("main", STATE.winPos.x + winSize.x - 7, viewTop, viewBot, STATE.scrollY, STATE.maxScrollY, totalOptH, t)
 end
 
-function UI.drawHudUI()
-  if not STATE.hudVisible then return end
-  local t = ENGINE.getTheme()
-  local gap = 6
+UI._ctx = {}
 
-  -- Measure active font metrics once per frame (zero hardcoded height guesses)
-  ENGINE.pushFontStyle("title")
-  local titleM = ui.measureText("[RACE] HUD")
-  ENGINE.popFontStyle()
-  ENGINE.pushFontStyle("main")
-  local mainLineH = ui.measureText("Ag").y
-  ENGINE.popFontStyle()
-  ENGINE.pushFontStyle("small")
-  local smallLineH = ui.measureText("Ag").y
-  ENGINE.popFontStyle()
-
-  local btnH = math.max(22, math.ceil(mainLineH) + 8)
-  local smallBtnH = math.max(22, math.ceil(smallLineH) + 8)
-  local rowH = math.max(20, math.ceil(mainLineH) + 6)
-  local hdrH = math.max(32, math.ceil(titleM.y) + 14)
-
-  local isByCar = (STATE.activeTab == "car")
-  local baseKey = isByCar and ("car_" .. STATE.selectedCarId) or ((STATE.selectedGroup ~= "") and ("grp_" .. STATE.selectedGroup) or "overall")
-  local key = baseKey .. (STATE.standingFilter and "_ss" or "")
-  local currentList = STATE.lists[key] or {}
-  local tSizeMode = uiStore.timerSize or "medium"
-  local minSafeW = (STATE.activePage == "social") and 620
-    or ((STATE.activePage == "options" or STATE.activePage == "firmware") and 600
-    or ((STATE.activePage ~= "hud") and 520 or 460))
-  local minSafeH = (STATE.activePage == "social" or STATE.activePage == "options" or STATE.activePage == "firmware") and math.max(360, hdrH + 64)
-    or ((STATE.activePage ~= "hud") and math.max(340, hdrH + 64) or (hdrH + 64))
-  if STATE.winWidth < minSafeW then
-    STATE.winWidth = minSafeW
-    uiStore.winW = STATE.winWidth
-  end
-  if STATE.customWinH and STATE.customWinH > 0 and STATE.customWinH < minSafeH then
-    STATE.customWinH = minSafeH
-    uiStore.winH = STATE.customWinH
-  end
-  local activeWinH = (STATE.customWinH and STATE.customWinH >= minSafeH) and STATE.customWinH or math.max(190, math.max(minSafeH, STATE.lastAutoBodyH))
-  local winSize = vec2(STATE.winWidth, activeWinH)
-  local mp = ui.mousePos()
-  
-  -- Bottom-right resize grip (enforces safe minimum size)
-  local inGrip = mp.x >= (STATE.winPos.x + winSize.x - 18) and mp.x <= (STATE.winPos.x + winSize.x)
-             and mp.y >= (STATE.winPos.y + winSize.y - 18) and mp.y <= (STATE.winPos.y + winSize.y)
-  if inGrip and ui.mouseClicked(ui.MouseButton.Left) then
-    STATE.resizing = true
-    STATE.resizeStartMouse = mp
-    STATE.resizeStartSize = vec2(STATE.winWidth, winSize.y)
-  end
-  if STATE.resizing then
-    if ui.mouseDown(ui.MouseButton.Left) then
-      local d = mp - STATE.resizeStartMouse
-      STATE.winWidth = math.max(minSafeW, STATE.resizeStartSize.x + d.x)
-      STATE.customWinH = math.max(minSafeH, STATE.resizeStartSize.y + d.y)
-      winSize = vec2(STATE.winWidth, STATE.customWinH)
-      uiStore.winW, uiStore.winH = STATE.winWidth, STATE.customWinH
-    else
-      STATE.resizing = false
-    end
-  end
-
-  -- Top header drag
-  local inHdr = not STATE.resizing and mp.x >= STATE.winPos.x and mp.x <= (STATE.winPos.x + winSize.x - 84)
-            and mp.y >= STATE.winPos.y and mp.y <= (STATE.winPos.y + hdrH)
-  if inHdr and ui.mouseClicked(ui.MouseButton.Left) then
-    STATE.dragging = true
-    STATE.dragOffset = mp - STATE.winPos
-  end
-  if STATE.dragging then
-    if ui.mouseDown(ui.MouseButton.Left) then
-      STATE.winPos = mp - STATE.dragOffset
-      uiStore.winX, uiStore.winY = STATE.winPos.x, STATE.winPos.y
-    else
-      STATE.dragging = false
-    end
-  end
-
-local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
-  local bootDur = animState.bootDur or 1.65
-  if animState.bootTimer < bootDur and (uiStore.animBoot or animState.previewBootStyle ~= nil) then
-    animState.bootTimer = animState.bootTimer + frameDt
-    if animState.bootTimer >= bootDur then
-      animState.previewBootStyle = nil
-      if animState.bootReturnPage then
-        STATE.activePage = animState.bootReturnPage
-        animState.bootReturnPage = nil
-      end
-    end
-  end
-
-  if uiStore.animLb and animState.lbReveal < 1.0 then
-    animState.lbReveal = math.min(1.0, animState.lbReveal + frameDt * 4.5)
-  elseif not uiStore.animLb then
-    animState.lbReveal = 1.0
-  end
-  
-    -- Main frame
-  ENGINE.drawWinFrame(STATE.winPos, winSize)
-
-    -- Optional 90s / WRC TV Automotive Dash Boot Sequence
-  if uiStore.animBoot and animState.bootTimer < bootDur then
-    ENGINE.drawBootScreen(STATE.winPos, winSize, t, bootDur)
-    return
-  end
-
-  -- Dynamic contextual title bar ([RACE] HUD / [RACE] MENU / sub-pages)
+function UI.drawHudHeader(ctx)
+  local t, winSize, hdrH, smallLineH, frameDt = ctx.t, ctx.winSize, ctx.hdrH, ctx.smallLineH, ctx.frameDt
   local activeTitleTxt = (STATE.activePage == "applet")
     and ("[RACE] " .. string.upper(STATE.activeAppletTitle ~= "" and STATE.activeAppletTitle or "APP"))
     or (UI.PAGE_TITLES[STATE.activePage] or "[RACE] HUD")
   ENGINE.pushFontStyle("title")
   local activeTitleM = ui.measureText(activeTitleTxt)
-  local titleY = STATE.winPos.y + math.max(5, math.floor((hdrH - activeTitleM.y) * 0.5))
-  ui.setCursor(vec2(STATE.winPos.x + 12, titleY))
+  ui.setCursor(vec2(STATE.winPos.x + 12, STATE.winPos.y + math.max(5, math.floor((hdrH - activeTitleM.y) * 0.5))))
   ui.textColored(activeTitleTxt, t.accent)
   ENGINE.popFontStyle()
 
@@ -9406,10 +9104,7 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
 
   local topBtnY = STATE.winPos.y + math.max(4, math.floor((hdrH - 20) * 0.5))
   local xClicked, xW = UI.drawBtn(vec2(STATE.winPos.x + winSize.x - 32, topBtnY), vec2(24, 20), "X", false, "small")
-  if xClicked then
-    STATE.hudVisible = false
-    return
-  end
+  if xClicked then STATE.hudVisible = false return true end
   local menuBtnPos, menuBtnSz = vec2(STATE.winPos.x + winSize.x - xW - 36, topBtnY), vec2(26, 20)
 
   local rightControlX = menuBtnPos.x
@@ -9424,26 +9119,20 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     local bClicked = UI.drawBtn(backPos, vec2(estBackW, 20), backLbl, false, "small")
     rightControlX = backPos.x
     if bClicked then
-      if STATE.activePage == "menu" then
-        UI.navigateToPage("hud")
-      elseif STATE.activePage == "applet" then
-        UI.navigateToPage("apps")
-      elseif STATE.activePage == "firmware" then
-        UI.navigateToPage("options")
-      else
-        UI.navigateToPage("menu")
-      end
+      if STATE.activePage == "menu" then UI.navigateToPage("hud")
+      elseif STATE.activePage == "applet" then UI.navigateToPage("apps")
+      elseif STATE.activePage == "firmware" then UI.navigateToPage("options")
+      else UI.navigateToPage("menu") end
     end
   end
+
   ENGINE.pushFontStyle("small")
   local verEndX = STATE.winPos.x + 24 + activeTitleM.x + ui.measureText(HUD_VERSION).x + (pfpState.isServerAdmin and (ui.measureText("[ADM]").x + 6) or 0)
   local hintTxt = "(Open/Close HUD shortcut: Alt+L)"
-  local hintW = ui.measureText(hintTxt).x
-  local hintX = rightControlX - hintW - 8
-  local tr = ENGINE.getActiveThemeRenderer()
+  local hintX = rightControlX - ui.measureText(hintTxt).x - 8
   local headerLeftEnd = verEndX
-  if tr and tr.header then
-    tr.header(STATE.winPos, winSize, hdrH, verEndX, (hintX > verEndX + 90) and hintX or rightControlX, t)
+  if ctx.tr and ctx.tr.header then
+    ctx.tr.header(STATE.winPos, winSize, hdrH, verEndX, (hintX > verEndX + 90) and hintX or rightControlX, t)
     headerLeftEnd = verEndX + 84
   end
   if STATE.activePage == "hud" and hintX > headerLeftEnd + 8 then
@@ -9456,261 +9145,188 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
   local optClicked = UI.drawBtn(menuBtnPos, menuBtnSz, "", inMenuTree, "small")
   local menuHov = UI.isHovered(menuBtnPos.x, menuBtnPos.y, menuBtnSz.x, menuBtnSz.y)
   local targetAnim = (menuHov or inMenuTree) and 1.0 or 0.0
-  if uiStore.animButtons then
-    STATE.menuHoverAnim = STATE.menuHoverAnim + (targetAnim - STATE.menuHoverAnim) * math.min(1, frameDt * 14)
-  else
-    STATE.menuHoverAnim = targetAnim
-  end
+  STATE.menuHoverAnim = uiStore.animButtons and (STATE.menuHoverAnim + (targetAnim - STATE.menuHoverAnim) * math.min(1, frameDt * 14)) or targetAnim
 
   local iconCol = (menuHov or inMenuTree) and t.titleText or t.textPrimary
-  local lx1 = menuBtnPos.x + 7
-  local fullW = (menuBtnSz.x - 14)
+  local lx1, fullW = menuBtnPos.x + 7, menuBtnSz.x - 14
   local lineScales = { 0.50 + 0.50 * STATE.menuHoverAnim, 0.75 + 0.25 * STATE.menuHoverAnim, 1.00 }
   for lineIdx = 1, 3 do
     local ly = menuBtnPos.y + 6 + (lineIdx - 1) * 4
     ui.drawLine(vec2(lx1, ly), vec2(lx1 + fullW * lineScales[lineIdx], ly), iconCol, 1.5)
   end
-  if optClicked then
-    UI.navigateToPage((STATE.activePage == "hud") and "menu" or "hud")
-  end
+  if optClicked then UI.navigateToPage((STATE.activePage == "hud") and "menu" or "hud") end
+  return false
+end
 
-  local viewTop = STATE.winPos.y + hdrH
-  local viewBot = math.max(viewTop + 40, STATE.winPos.y + winSize.y - 15)
-  local viewH = viewBot - viewTop
-  local padX = STATE.winPos.x + 12
-  local barRad = math.max(0, t.radius - 2)
+function UI.drawFilterTabs(ctx)
+  local tabX = ctx.padX
+  local ovClicked, ovW, ovH = UI.drawBtn(vec2(tabX, ctx.curY), vec2(74, ctx.btnH), "Overall", STATE.activeTab == "overall")
+  if ovClicked then STATE.activeTab = "overall"; STATE.carDropdownOpen = false; animState.lbReveal = 0 end
+  tabX = tabX + ovW + ctx.gap
 
-  if STATE.activePage ~= "hud" then
-    if STATE.activePage == "menu" then
-      UI.drawMenuPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, smallLineH, gap, t, tr)
-        elseif STATE.activePage == "options" then
-      UI.drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, smallLineH, gap, t)
-    elseif STATE.activePage == "firmware" then
-      UI.drawFirmwarePage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, smallLineH, gap, t)
-    elseif STATE.activePage == "social" then
-      SOCIAL.drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
-    elseif STATE.activePage == "apps" then
-      APPS.drawAppLoaderPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
-    elseif STATE.activePage == "track" then
-      UI.drawTrackInfoPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
-    elseif STATE.activePage == "help" then
-      UI.drawHelpPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
-    elseif STATE.activePage == "applet" then
-      APPS.drawExternalAppletPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, frameDt, t)
-    end
-    TEL.drawTelemetryWindow()
-    SOCIAL.drawLicenseViewerWindow()
-    APPS.drawAppPopoutWindow(frameDt)
-    SOCIAL.drawPfpZoomModal()
-    return
-  end
+  local carClicked, carW = UI.drawBtn(vec2(tabX, ctx.curY), vec2(74, ctx.btnH), "By Car", STATE.activeTab == "car")
+  if carClicked then STATE.activeTab = "car"; STATE.groupDropdownOpen = false; animState.lbReveal = 0 end
+  tabX = tabX + carW + ctx.gap
 
-  -- Outer HUD Scroll & Clip (allows shrinking HUD vertically past timer/splits without overflow)
-  local hudMaxScroll = animState.hudMaxScroll or 0
-  local anyDropdownOpen = STATE.groupDropdownOpen or STATE.carDropdownOpen
-  local inHudBody = UI.isHovered(STATE.winPos.x, viewTop, winSize.x, viewH)
-  animState.hudScrollY = math.max(0, math.min(hudMaxScroll, animState.hudScrollY or 0))
-  local outerSbPad = (hudMaxScroll > 0) and 7 or 0
-  local contentW = STATE.winWidth - 24 - outerSbPad
-  local curY = viewTop + 2 - animState.hudScrollY
-
-  ui.pushClipRect(vec2(STATE.winPos.x + 2, viewTop), vec2(STATE.winPos.x + winSize.x - 2, viewBot), true)
-
-  -- Section 1: Filter tabs (each button flows automatically after the previous one's measured width)
-  local tabX = padX
-  local ovClicked, ovW, ovH = UI.drawBtn(vec2(tabX, curY), vec2(74, btnH), "Overall", STATE.activeTab == "overall")
-  if ovClicked then
-    STATE.activeTab = "overall"
-    STATE.carDropdownOpen = false
-    animState.lbReveal = 0
-  end
-  tabX = tabX + ovW + gap
-
-  local carClicked, carW = UI.drawBtn(vec2(tabX, curY), vec2(74, btnH), "By Car", STATE.activeTab == "car")
-  if carClicked then
-    STATE.activeTab = "car"
-    STATE.groupDropdownOpen = false
-    animState.lbReveal = 0
-  end
-  tabX = tabX + carW + gap
-
-  local ssClicked = UI.drawBtn(vec2(tabX, curY), vec2(150, btnH), STATE.standingFilter and "[x] Launch Start Only" or "[ ] Launch Start Only", STATE.standingFilter)
-  if ssClicked then
+  if UI.drawBtn(vec2(tabX, ctx.curY), vec2(150, ctx.btnH), STATE.standingFilter and "[x] Launch Start Only" or "[ ] Launch Start Only", STATE.standingFilter) then
     STATE.standingFilter = not STATE.standingFilter
     animState.lbReveal = 0
   end
-  
-  curY = curY + ovH + gap
+  ctx.curY = ctx.curY + ovH + ctx.gap
+end
 
-  -- Section 2: Group / By-Car selector button
-  local ddPos, ddSize = vec2(padX, curY), vec2(contentW, btnH)
+function UI.drawStatusBar(ctx)
+  local t, padX, contentW, btnH, gap = ctx.t, ctx.padX, ctx.contentW, ctx.btnH, ctx.gap
+  local ddPos, ddSize = vec2(padX, ctx.curY), vec2(contentW, btnH)
   local selGrp = STATE.getCarGroupLabel(STATE.selectedCarId)
-  if not isByCar then
+  ctx.ddPos, ctx.ddSize, ctx.selGrp = ddPos, ddSize, selGrp
+
+  if not ctx.isByCar then
     local dispGrp = (STATE.selectedGroup ~= "") and STATE.selectedGroup or "All Rally"
     local gClicked, _, gH = UI.drawBtn(ddPos, ddSize, "Group: " .. dispGrp .. (STATE.groupDropdownOpen and " [v]" or " [>]"), STATE.groupDropdownOpen)
     if gClicked then STATE.groupDropdownOpen = not STATE.groupDropdownOpen end
-    curY = curY + gH + gap
+    ctx.curY = ctx.curY + gH + gap
   else
     local cClicked, _, cH = UI.drawBtn(ddPos, ddSize, "Car: " .. selGrp .. "  >  " .. STATE.getCarLabel(STATE.selectedCarId) .. (STATE.carDropdownOpen and " [v]" or " [>]"), STATE.carDropdownOpen)
     if cClicked then
       STATE.carDropdownOpen = not STATE.carDropdownOpen
       if STATE.carDropdownOpen then STATE.hoveredGroup = selGrp end
     end
-    curY = curY + cH + gap
+    ctx.curY = ctx.curY + cH + gap
   end
 
-  -- Section 3: Launch start status bar (height driven by measured small font height)
-  local barH = math.max(20, math.ceil(smallLineH) + 6)
-  local barTextY = curY + math.max(2, math.floor((barH - smallLineH) * 0.5))
-  local barPos, barSize = vec2(padX, curY), vec2(contentW, barH)
-  if tr and tr.launchBar then
-    tr.launchBar(barPos, barSize, smallLineH, t)
-    curY = curY + barH + gap
-  else
-  ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, barRad)
+  local barH = math.max(20, math.ceil(ctx.smallLineH) + 6)
+  local barTextY = ctx.curY + math.max(2, math.floor((barH - ctx.smallLineH) * 0.5))
+  local barPos, barSize = vec2(padX, ctx.curY), vec2(contentW, barH)
+  if ctx.tr and ctx.tr.launchBar then
+    ctx.tr.launchBar(barPos, barSize, ctx.smallLineH, t)
+    ctx.curY = ctx.curY + barH + gap
+    return
+  end
+
+  ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, ctx.barRad)
+  ENGINE.pushFontStyle("small")
   if telRec.desyncInvalid then
-    ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, barRad)
+    ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, ctx.barRad)
     ui.setCursor(vec2(barPos.x + 8, barTextY))
-    ENGINE.pushFontStyle("small")
     ui.textColored("[!] OUT OF SYNC — RETURN TO PITS TO RESET", rgbm(1, 0.95, 0.95, 1))
-    ENGINE.popFontStyle()
   elseif STATE.armDesynced then
-    ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, barRad)
+    ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, ctx.barRad)
     ui.setCursor(vec2(barPos.x + 8, barTextY))
-    ENGINE.pushFontStyle("small")
     ui.textColored("LAUNCH START: SERVER DESYNC - RE-ARM AT START!", rgbm(1, 0.95, 0.95, 1))
-    ENGINE.popFontStyle()
   elseif STATE.stageArmed then
-    ui.drawRectFilled(barPos, barPos + barSize, STATE.serverConfirmedArm and t.armedBg or t.syncingBg, barRad)
+    ui.drawRectFilled(barPos, barPos + barSize, STATE.serverConfirmedArm and t.armedBg or t.syncingBg, ctx.barRad)
     ui.setCursor(vec2(barPos.x + 8, barTextY))
-    ENGINE.pushFontStyle("small")
     ui.textColored(STATE.serverConfirmedArm and "SYNCED - LAUNCH START ARMED! GO!" or "LAUNCH START: SYNCING WITH SERVER...", rgbm(0.95, 1, 0.96, 1))
-    ENGINE.popFontStyle()
   elseif STATE.holdTimer > 0 then
     local pct = math.min(1, STATE.holdTimer / STATE.armDuration)
-    ui.drawRectFilled(barPos, barPos + vec2(barSize.x * pct, barSize.y), t.syncingBg, barRad)
+    ui.drawRectFilled(barPos, barPos + vec2(barSize.x * pct, barSize.y), t.syncingBg, ctx.barRad)
     ui.setCursor(vec2(barPos.x + 8, barTextY))
-    ENGINE.pushFontStyle("small")
     ui.textColored(string.format("LAUNCH START: ARMING... %d%%", math.floor(pct * 100)), rgbm(1, 0.96, 0.88, 1))
-    ENGINE.popFontStyle()
   else
     local cC = STATE.getCar()
     local spS = cC and string.format("sp: %.3f", cC.splinePosition) or "sp: ?"
     ui.setCursor(vec2(barPos.x + 8, barTextY))
-    ENGINE.pushFontStyle("small")
     ui.textColored("LAUNCH START: DISENGAGED (" .. spS .. " | Handbrake 1.5s at start line)", t.textMuted)
-    ENGINE.popFontStyle()
   end
-  curY = curY + barH + gap
-  end
-  -- Section 4: Optional Live Timer & Dynamic 9-Sector Strip (measured text bounds = zero overlap)
-  if uiStore.showLiveStrip then
-    if tr and tr.timerStrip then
-      local sH = tr.timerStrip(vec2(padX, curY), contentW, tSizeMode, t)
-      if not telRec.finishCalibrated then
-        local calH = math.max(22, math.ceil(smallLineH) + 8)
-        telRec.drawCalibrationStrip(padX + 4, curY + sH - calH - 3, contentW - 8, calH, t)
-      end
-      curY = curY + sH + gap
-    else
-    local liveMs = telRec.desyncInvalid and 0 or (telRec.active and (telRec.runElapsed * 1000) or STATE.lastRunTimeMs)
-    local stateLbl = telRec.desyncInvalid and "DESYNC" or (telRec.active and "LIVE" or (telRec.finishedRun and "FINISHED" or "READY"))
-    local stateCol = telRec.desyncInvalid and rgbm(1.0, 0.24, 0.24, 1.0) or (telRec.active and t.gainText or (telRec.finishedRun and t.gold or t.textMuted))
-    local timeStr = STATE.formatLiveTimer(liveMs)
+  ENGINE.popFontStyle()
+  ctx.curY = ctx.curY + barH + gap
+end
 
-    local timerRole = (tSizeMode == "large") and "huge" or ((tSizeMode == "medium") and "title" or "small")
-    ENGINE.pushFontStyle(timerRole)
-    local timerTextH = ui.measureText(timeStr).y
-    ENGINE.popFontStyle()
-
-    ENGINE.pushFontStyle("small")
-    local lblSize = ui.measureText("STAGE TIMER")
-    local badgeW = ui.measureText("[" .. stateLbl .. "]").x
-    local splitLineH = lblSize.y
-    ENGINE.popFontStyle()
-
-    local secTopOff = math.ceil(timerTextH) + 8
-    local bH = math.max(24, math.ceil(splitLineH * 2) + 6)
-    local stripH = secTopOff + bH + 6
-    local stPos, stSize = vec2(padX, curY), vec2(contentW, stripH)
-    ui.drawRectFilled(stPos, stPos + stSize, t.cardBg, barRad)
-
-    if tSizeMode == "large" then
-      ui.setCursor(stPos + vec2(8, 3))
-      ENGINE.pushFontStyle("huge")
-      ui.textColored(timeStr, stateCol)
-      ENGINE.popFontStyle()
-    elseif tSizeMode == "medium" then
-      local lblY = stPos.y + 4 + math.max(0, math.floor((timerTextH - splitLineH) * 0.5))
-      ui.setCursor(vec2(stPos.x + 8, lblY))
-      ENGINE.pushFontStyle("small")
-      ui.textColored("STAGE TIMER", t.textMuted)
-      ENGINE.popFontStyle()
-      ui.setCursor(vec2(stPos.x + 14 + lblSize.x, stPos.y + 4))
-      ENGINE.pushFontStyle("title")
-      ui.textColored(timeStr, stateCol)
-      ENGINE.popFontStyle()
-    else
-      ui.setCursor(stPos + vec2(8, 4))
-      ENGINE.pushFontStyle("small")
-      ui.textColored("STAGE TIMER: " .. timeStr, stateCol)
-      ENGINE.popFontStyle()
-    end
-
-    local badgeY = stPos.y + 4 + math.max(0, math.floor((timerTextH - splitLineH) * 0.5))
-    ENGINE.pushFontStyle(timerRole)
-    local defTimerW = ui.measureText(tSizeMode == "small" and ("STAGE TIMER: " .. timeStr) or timeStr).x
-    ENGINE.popFontStyle()
-    local defStartX = (tSizeMode == "medium") and (stPos.x + 20 + lblSize.x + defTimerW) or (stPos.x + 14 + defTimerW)
-    telRec.drawLiveCutPenalty(defStartX, badgeY, stPos.x + stSize.x - badgeW - 14)
-    ui.setCursor(vec2(stPos.x + stSize.x - badgeW - 10, badgeY))
-    ENGINE.pushFontStyle("small")
-    ui.textColored("[" .. stateLbl .. "]", stateCol)
-    ENGINE.popFontStyle()
-
-    local bY = stPos.y + secTopOff
+function UI.drawTimerStrip(ctx)
+  if not uiStore.showLiveStrip then return end
+  local t, padX, contentW, tSizeMode, gap = ctx.t, ctx.padX, ctx.contentW, ctx.tSizeMode, ctx.gap
+  if ctx.tr and ctx.tr.timerStrip then
+    local sH = ctx.tr.timerStrip(vec2(padX, ctx.curY), contentW, tSizeMode, t)
     if not telRec.finishCalibrated then
-      telRec.drawCalibrationStrip(stPos.x + 8, bY, stSize.x - 16, bH, t)
-    else
-      local pbSplits = STATE.refSectorsByBucket[string.lower(ac.getCarID(0) or "")]
-      local boxW = math.floor((stSize.x - 16 - 32) / 9)
-      local sRad = math.max(0, t.radius - 3)
-      local prevCum = 0
-      for s = 1, 9 do
-        local bx = stPos.x + 8 + (s - 1) * (boxW + 4)
-        local cum = telRec.sectors[s] or 0
-        local hit = cum > 0
-        local splitVal = hit and math.max(0, cum - prevCum) or 0
-        if hit then prevCum = cum end
-        local pbVal = (pbSplits and pbSplits[s] and pbSplits[s] > 0) and pbSplits[s] or nil
-        local delta = (hit and pbVal) and (splitVal - pbVal) or nil
-        local isF = true
-        if delta ~= nil and delta > 0.005 then isF = false end
-        local bg = not hit and t.secIdleBg or (isF and t.secFastBg or t.secSlowBg)
-        local tx = not hit and t.secIdleTx or (isF and t.secFastTx or t.secSlowTx)
-        local lbl = not hit and "--" or (delta and string.format("%+.2f", delta) or string.format("%.2f", splitVal))
-        ui.drawRectFilled(vec2(bx, bY), vec2(bx + boxW, bY + bH), bg, sRad)
-        ui.setCursor(vec2(bx + 4, bY + 2))
-        ENGINE.pushFontStyle("small")
-        ui.textColored("S" .. s, t.textMain)
-        ui.setCursor(vec2(bx + 4, bY + math.floor(bH * 0.48)))
-        ui.textColored(lbl, tx)
-        ENGINE.popFontStyle()
-      end
+      local calH = math.max(22, math.ceil(ctx.smallLineH) + 8)
+      telRec.drawCalibrationStrip(padX + 4, ctx.curY + sH - calH - 3, contentW - 8, calH, t)
     end
-    curY = curY + stripH + gap
-    end
+    ctx.curY = ctx.curY + sH + gap
+    return
   end
 
-  -- Section 5: Independent Scrollable Leaderboard Rows
-  local listTop = curY
+  local liveMs = telRec.desyncInvalid and 0 or (telRec.active and (telRec.runElapsed * 1000) or STATE.lastRunTimeMs)
+  local stateLbl = telRec.desyncInvalid and "DESYNC" or (telRec.active and "LIVE" or (telRec.finishedRun and "FINISHED" or "READY"))
+  local stateCol = telRec.desyncInvalid and rgbm(1.0, 0.24, 0.24, 1.0) or (telRec.active and t.gainText or (telRec.finishedRun and t.gold or t.textMuted))
+  local timeStr = STATE.formatLiveTimer(liveMs)
+
+  local timerRole = (tSizeMode == "large") and "huge" or ((tSizeMode == "medium") and "title" or "small")
+  ENGINE.pushFontStyle(timerRole)
+  local timerTextH = ui.measureText(timeStr).y
+  local defTimerW = ui.measureText(tSizeMode == "small" and ("STAGE TIMER: " .. timeStr) or timeStr).x
+  ENGINE.popFontStyle()
+
+  ENGINE.pushFontStyle("small")
+  local lblSize = ui.measureText("STAGE TIMER")
+  local badgeW = ui.measureText("[" .. stateLbl .. "]").x
+  local splitLineH = lblSize.y
+  ENGINE.popFontStyle()
+
+  local secTopOff = math.ceil(timerTextH) + 8
+  local bH = math.max(24, math.ceil(splitLineH * 2) + 6)
+  local stripH = secTopOff + bH + 6
+  local stPos, stSize = vec2(padX, ctx.curY), vec2(contentW, stripH)
+  ui.drawRectFilled(stPos, stPos + stSize, t.cardBg, ctx.barRad)
+
+  if tSizeMode == "large" then
+    ui.setCursor(stPos + vec2(8, 3))
+    ENGINE.pushFontStyle("huge"); ui.textColored(timeStr, stateCol); ENGINE.popFontStyle()
+  elseif tSizeMode == "medium" then
+    ui.setCursor(vec2(stPos.x + 8, stPos.y + 4 + math.max(0, math.floor((timerTextH - splitLineH) * 0.5))))
+    ENGINE.pushFontStyle("small"); ui.textColored("STAGE TIMER", t.textMuted); ENGINE.popFontStyle()
+    ui.setCursor(vec2(stPos.x + 14 + lblSize.x, stPos.y + 4))
+    ENGINE.pushFontStyle("title"); ui.textColored(timeStr, stateCol); ENGINE.popFontStyle()
+  else
+    ui.setCursor(stPos + vec2(8, 4))
+    ENGINE.pushFontStyle("small"); ui.textColored("STAGE TIMER: " .. timeStr, stateCol); ENGINE.popFontStyle()
+  end
+
+  local badgeY = stPos.y + 4 + math.max(0, math.floor((timerTextH - splitLineH) * 0.5))
+  local defStartX = (tSizeMode == "medium") and (stPos.x + 20 + lblSize.x + defTimerW) or (stPos.x + 14 + defTimerW)
+  telRec.drawLiveCutPenalty(defStartX, badgeY, stPos.x + stSize.x - badgeW - 14)
+  ui.setCursor(vec2(stPos.x + stSize.x - badgeW - 10, badgeY))
+  ENGINE.pushFontStyle("small"); ui.textColored("[" .. stateLbl .. "]", stateCol); ENGINE.popFontStyle()
+
+  local bY = stPos.y + secTopOff
+  if not telRec.finishCalibrated then
+    telRec.drawCalibrationStrip(stPos.x + 8, bY, stSize.x - 16, bH, t)
+  else
+    local pbSplits = STATE.refSectorsByBucket[string.lower(ac.getCarID(0) or "")]
+    local boxW, sRad, prevCum = math.floor((stSize.x - 48) / 9), math.max(0, t.radius - 3), 0
+    ENGINE.pushFontStyle("small")
+    for s = 1, 9 do
+      local bx = stPos.x + 8 + (s - 1) * (boxW + 4)
+      local cum = telRec.sectors[s] or 0
+      local hit = cum > 0
+      local splitVal = hit and math.max(0, cum - prevCum) or 0
+      if hit then prevCum = cum end
+      local pbVal = (pbSplits and pbSplits[s] and pbSplits[s] > 0) and pbSplits[s] or nil
+      local delta = (hit and pbVal) and (splitVal - pbVal) or nil
+      local isF = not (delta ~= nil and delta > 0.005)
+      ui.drawRectFilled(vec2(bx, bY), vec2(bx + boxW, bY + bH), not hit and t.secIdleBg or (isF and t.secFastBg or t.secSlowBg), sRad)
+      ui.setCursor(vec2(bx + 4, bY + 2)); ui.textColored("S" .. s, t.textMain)
+      ui.setCursor(vec2(bx + 4, bY + math.floor(bH * 0.48)))
+      ui.textColored(not hit and "--" or (delta and string.format("%+.2f", delta) or string.format("%.2f", splitVal)), not hit and t.secIdleTx or (isF and t.secFastTx or t.secSlowTx))
+    end
+    ENGINE.popFontStyle()
+  end
+  ctx.curY = ctx.curY + stripH + gap
+end
+
+function UI.drawLeaderboardRows(ctx)
+  local t, winSize, viewTop, viewBot, viewH = ctx.t, ctx.winSize, ctx.viewTop, ctx.viewBot, ctx.viewH
+  local padX, contentW, rowH, currentList, key = ctx.padX, ctx.contentW, ctx.rowH, ctx.currentList, ctx.key
+  local hudMaxScroll, anyDropdownOpen, outerSbPad = ctx.hudMaxScroll, ctx.anyDropdownOpen, ctx.outerSbPad
+
+  local listTop = ctx.curY
   local minListH = math.max(rowH * 2, 54)
   local listViewH = math.max(minListH, viewBot - listTop)
   local totalRowsH = math.max(1, #currentList) * rowH
   STATE.maxScrollY = math.max(0, totalRowsH - listViewH)
   local inListView = UI.isHovered(STATE.winPos.x, math.max(viewTop, listTop), winSize.x, math.max(1, math.min(viewBot, listTop + listViewH) - math.max(viewTop, listTop)))
 
-  if not anyDropdownOpen and inHudBody and ui.mouseWheel then
+  if not anyDropdownOpen and ctx.inHudBody and ui.mouseWheel then
     local mw = ui.mouseWheel()
     local wy = (type(mw) == "number") and mw or (mw and mw.y or 0)
     if wy ~= 0 then
@@ -9743,12 +9359,12 @@ local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
   local innerClipTop = math.max(viewTop, listTop)
   local innerClipBot = math.max(innerClipTop + 1, viewBot)
   ui.pushClipRect(vec2(STATE.winPos.x + 2, innerClipTop), vec2(STATE.winPos.x + winSize.x - 2 - outerSbPad, innerClipBot), true)
-if #currentList == 0 then
+
+  if #currentList == 0 then
     ui.setCursor(vec2(padX, listTop))
     ENGINE.pushFontStyle("main")
     if not STATE.lbReceived then
-      local dots = string.rep(".", (math.floor(STATE.timer * 3) % 3) + 1)
-      ui.textColored("Syncing leaderboards from server" .. dots, t.accent)
+      ui.textColored("Syncing leaderboards from server" .. string.rep(".", (math.floor(STATE.timer * 3) % 3) + 1), t.accent)
     else
       ui.textColored("No clean times recorded yet for this filter.", t.textMuted)
     end
@@ -9758,9 +9374,7 @@ if #currentList == 0 then
     for i, row in ipairs(currentList) do
       local y = listTop - STATE.scrollY + (i - 1) * rowH
       local rX, rY, rW, rH = STATE.winPos.x + 8, y - 2, listW + 8, rowH - 2
-      if i % 2 == 0 then
-        ui.drawRectFilled(vec2(rX, rY), vec2(rX + rW, rY + rH), t.rowAlt, 3)
-      end
+      if i % 2 == 0 then ui.drawRectFilled(vec2(rX, rY), vec2(rX + rW, rY + rH), t.rowAlt, 3) end
       if not anyDropdownOpen and inListView and UI.isHovered(rX, rY, rW, rH) then
         ui.drawRectFilled(vec2(rX, rY), vec2(rX + rW, rY + rH), t.rowHover, 3)
       end
@@ -9771,10 +9385,9 @@ if #currentList == 0 then
           TEL.winOpen = true
         end
         if reqKey ~= NET.lastStatKey then
-          local meta = { row = row, rank = i, firstMs = firstMs, standing = STATE.standingFilter }
           TEL.selectedRunStat = NET.makePlaceholderStat(row, i, firstMs, "Loading telemetry...")
           NET.lastStatKey = reqKey
-          NET.pendingInspectMeta = meta
+          NET.pendingInspectMeta = { row = row, rank = i, firstMs = firstMs, standing = STATE.standingFilter }
           NET.queuedStatReq = nil
           pfpState.queueCmd("!stat|" .. reqKey, true)
         end
@@ -9783,23 +9396,16 @@ if #currentList == 0 then
       local slideX = math.floor((1.0 - rowP) * 14)
       local col = (i == 1) and t.gold or ((i == 2) and t.silver or ((i == 3) and t.bronze or t.rankRest))
       ENGINE.pushFontStyle("main")
-      ui.setCursor(vec2(padX + slideX, y))
-      ui.textColored(row.rank .. " " .. row.driver, col)
-      ui.setCursor(vec2(cColX + slideX, y))
-      ui.textColored(row.car, t.textMuted)
+      ui.setCursor(vec2(padX + slideX, y)); ui.textColored(row.rank .. " " .. row.driver, col)
+      ui.setCursor(vec2(cColX + slideX, y)); ui.textColored(row.car, t.textMuted)
       local penTag = telRec.formatPenaltyShort(row.penMs, row.time)
       if hasAnyPen and penTag then
-        ui.setCursor(vec2(pColX + slideX, y))
-        ui.textColored(penTag, rgbm(1.0, 0.28, 0.28, 1.0))
+        ui.setCursor(vec2(pColX + slideX, y)); ui.textColored(penTag, rgbm(1.0, 0.28, 0.28, 1.0))
       end
-      ui.setCursor(vec2(tColX + slideX, y))
-      ui.textColored(row.time, col)
+      ui.setCursor(vec2(tColX + slideX, y)); ui.textColored(row.time, col)
       if i > 1 and firstMs then
         local rMs = STATE.parseLapTimeMs(row.time)
-        if rMs then
-          ui.setCursor(vec2(gColX + slideX, y))
-          ui.textColored(STATE.formatGapMs(rMs - firstMs), t.gapText)
-        end
+        if rMs then ui.setCursor(vec2(gColX + slideX, y)); ui.textColored(STATE.formatGapMs(rMs - firstMs), t.gapText) end
       end
       ENGINE.popFontStyle()
     end
@@ -9812,15 +9418,14 @@ if #currentList == 0 then
   animState.hudMaxScroll = math.max(0, totalHudContentH - viewH)
 
   if STATE.maxScrollY > 0 and innerClipBot > innerClipTop + 12 then
-    local innerSbX = STATE.winPos.x + winSize.x - 7 - outerSbPad
-    STATE.scrollY = animState.drawScrollbar("main", innerSbX, innerClipTop, innerClipBot, STATE.scrollY, STATE.maxScrollY, totalRowsH, t)
+    STATE.scrollY = animState.drawScrollbar("main", STATE.winPos.x + winSize.x - 7 - outerSbPad, innerClipTop, innerClipBot, STATE.scrollY, STATE.maxScrollY, totalRowsH, t)
   end
+  ctx.totalHudContentH = totalHudContentH
+end
 
-  ui.popClipRect()
-
-  if animState.hudMaxScroll > 0 then
-    animState.hudScrollY = animState.drawScrollbar("hud_outer", STATE.winPos.x + winSize.x - 6, viewTop, viewBot, animState.hudScrollY or 0, animState.hudMaxScroll, totalHudContentH, t)
-  end
+function UI.drawDropdownMenus(ctx)
+  local t, btnH, barRad = ctx.t, ctx.btnH, ctx.barRad
+  local ddPos, ddSize, isByCar, selGrp = ctx.ddPos, ctx.ddSize, ctx.isByCar, ctx.selGrp
 
   if not isByCar and STATE.groupDropdownOpen and #STATE.carOrder > 0 then
     local grpOrder = STATE.getGroupedCars()
@@ -9829,9 +9434,7 @@ if #currentList == 0 then
     ui.drawRect(mPos, mPos + mSize, t.dropBorder, barRad, 1.2)
     for idx, grp in ipairs(grpOrder) do
       if UI.drawBtn(vec2(mPos.x + 2, mPos.y + 2 + (idx - 1) * btnH), vec2(mSize.x - 4, btnH - 2), grp, STATE.selectedGroup == grp) then
-        STATE.selectedGroup = grp
-        STATE.groupDropdownOpen = false
-        STATE.scrollY = 0
+        STATE.selectedGroup = grp; STATE.groupDropdownOpen = false; STATE.scrollY = 0
       end
     end
   end
@@ -9842,43 +9445,32 @@ if #currentList == 0 then
       STATE.hoveredGroup = byGrp[selGrp] and selGrp or (grpOrder[1] or "")
     end
     local gW = math.max(150, math.floor(ddSize.x * 0.38))
-    local gPos = vec2(ddPos.x, ddPos.y + ddSize.y + 2)
-    local gSize = vec2(gW, #grpOrder * btnH + 4)
+    local gPos, gSize = vec2(ddPos.x, ddPos.y + ddSize.y + 2), vec2(gW, #grpOrder * btnH + 4)
     ui.drawRectFilled(gPos, gPos + gSize, t.dropBg, barRad)
     ui.drawRect(gPos, gPos + gSize, t.dropBorder, barRad, 1.2)
     for idx, grp in ipairs(grpOrder) do
-      local bPos = vec2(gPos.x + 2, gPos.y + 2 + (idx - 1) * btnH)
-      local bSz = vec2(gSize.x - 4, btnH - 2)
-      if UI.isHovered(bPos.x, bPos.y, bSz.x, bSz.y) then
-        STATE.hoveredGroup = grp
-      end
-      if UI.drawBtn(bPos, bSz, grp .. "  >", STATE.hoveredGroup == grp) then
-        STATE.hoveredGroup = grp
-      end
+      local bPos, bSz = vec2(gPos.x + 2, gPos.y + 2 + (idx - 1) * btnH), vec2(gSize.x - 4, btnH - 2)
+      if UI.isHovered(bPos.x, bPos.y, bSz.x, bSz.y) then STATE.hoveredGroup = grp end
+      if UI.drawBtn(bPos, bSz, grp .. "  >", STATE.hoveredGroup == grp) then STATE.hoveredGroup = grp end
     end
 
     local subCars = byGrp[STATE.hoveredGroup] or {}
     if #subCars > 0 then
-      local cW = ddSize.x - gW - 4
-      local cPos = vec2(gPos.x + gW + 4, gPos.y)
-      local cSize = vec2(cW, #subCars * btnH + 4)
+      local cPos, cSize = vec2(gPos.x + gW + 4, gPos.y), vec2(ddSize.x - gW - 4, #subCars * btnH + 4)
       ui.drawRectFilled(cPos, cPos + cSize, t.dropBg, barRad)
       ui.drawRect(cPos, cPos + cSize, t.dropBorder, barRad, 1.2)
       for idx, cid in ipairs(subCars) do
         if UI.drawBtn(vec2(cPos.x + 2, cPos.y + 2 + (idx - 1) * btnH), vec2(cSize.x - 4, btnH - 2), STATE.getCarLabel(cid), STATE.selectedCarId == cid) then
-          STATE.selectedCarId = cid
-          STATE.carDropdownOpen = false
-          STATE.scrollY = 0
+          STATE.selectedCarId = cid; STATE.carDropdownOpen = false; STATE.scrollY = 0
         end
       end
     end
   end
 
-  if anyDropdownOpen and ui.mouseClicked(ui.MouseButton.Left) and not UI.isHovered(ddPos.x, ddPos.y, ddSize.x, ddSize.y) then
+  if ctx.anyDropdownOpen and ui.mouseClicked(ui.MouseButton.Left) and not UI.isHovered(ddPos.x, ddPos.y, ddSize.x, ddSize.y) then
     local inMenu = false
     if not isByCar and STATE.groupDropdownOpen then
-      local grpOrder = STATE.getGroupedCars()
-      inMenu = UI.isHovered(ddPos.x, ddPos.y + ddSize.y + 2, ddSize.x, #grpOrder * btnH + 4)
+      inMenu = UI.isHovered(ddPos.x, ddPos.y + ddSize.y + 2, ddSize.x, #STATE.getGroupedCars() * btnH + 4)
     elseif isByCar and STATE.carDropdownOpen then
       local grpOrder, byGrp = STATE.getGroupedCars()
       local gW = math.max(150, math.floor(ddSize.x * 0.38))
@@ -9886,16 +9478,103 @@ if #currentList == 0 then
       inMenu = UI.isHovered(ddPos.x, ddPos.y + ddSize.y + 2, gW, #grpOrder * btnH + 4)
         or (#subCars > 0 and UI.isHovered(ddPos.x + gW + 4, ddPos.y + ddSize.y + 2, ddSize.x - gW - 4, #subCars * btnH + 4))
     end
-    if not inMenu then
-      STATE.groupDropdownOpen = false
-      STATE.carDropdownOpen = false
+    if not inMenu then STATE.groupDropdownOpen = false; STATE.carDropdownOpen = false end
+  end
+end
+
+function UI.drawHudUI()
+  if not STATE.hudVisible then return end
+  local t, gap = ENGINE.getTheme(), 6
+
+  ENGINE.pushFontStyle("title"); local titleM = ui.measureText("[RACE] HUD"); ENGINE.popFontStyle()
+  ENGINE.pushFontStyle("main");  local mainLineH = ui.measureText("Ag").y;     ENGINE.popFontStyle()
+  ENGINE.pushFontStyle("small"); local smallLineH = ui.measureText("Ag").y;    ENGINE.popFontStyle()
+
+  local btnH, smallBtnH = math.max(22, math.ceil(mainLineH) + 8), math.max(22, math.ceil(smallLineH) + 8)
+  local rowH, hdrH = math.max(20, math.ceil(mainLineH) + 6), math.max(32, math.ceil(titleM.y) + 14)
+
+  local isByCar = (STATE.activeTab == "car")
+  local baseKey = isByCar and ("car_" .. STATE.selectedCarId) or ((STATE.selectedGroup ~= "") and ("grp_" .. STATE.selectedGroup) or "overall")
+  local key = baseKey .. (STATE.standingFilter and "_ss" or "")
+
+  local minSafeW = (STATE.activePage == "social") and 620 or ((STATE.activePage == "options" or STATE.activePage == "firmware") and 600 or ((STATE.activePage ~= "hud") and 520 or 460))
+  local minSafeH = (STATE.activePage == "social" or STATE.activePage == "options" or STATE.activePage == "firmware") and math.max(360, hdrH + 64) or ((STATE.activePage ~= "hud") and math.max(340, hdrH + 64) or (hdrH + 64))
+  if STATE.winWidth < minSafeW then STATE.winWidth = minSafeW; uiStore.winW = STATE.winWidth end
+  if STATE.customWinH and STATE.customWinH > 0 and STATE.customWinH < minSafeH then STATE.customWinH = minSafeH; uiStore.winH = STATE.customWinH end
+  local winSize = vec2(STATE.winWidth, (STATE.customWinH and STATE.customWinH >= minSafeH) and STATE.customWinH or math.max(190, math.max(minSafeH, STATE.lastAutoBodyH)))
+  local mp = ui.mousePos()
+
+  if mp.x >= (STATE.winPos.x + winSize.x - 18) and mp.x <= (STATE.winPos.x + winSize.x) and mp.y >= (STATE.winPos.y + winSize.y - 18) and mp.y <= (STATE.winPos.y + winSize.y) and ui.mouseClicked(ui.MouseButton.Left) then
+    STATE.resizing, STATE.resizeStartMouse, STATE.resizeStartSize = true, mp, vec2(STATE.winWidth, winSize.y)
+  end
+  if STATE.resizing then
+    if ui.mouseDown(ui.MouseButton.Left) then
+      local d = mp - STATE.resizeStartMouse
+      STATE.winWidth, STATE.customWinH = math.max(minSafeW, STATE.resizeStartSize.x + d.x), math.max(minSafeH, STATE.resizeStartSize.y + d.y)
+      winSize = vec2(STATE.winWidth, STATE.customWinH)
+      uiStore.winW, uiStore.winH = STATE.winWidth, STATE.customWinH
+    else STATE.resizing = false end
+  end
+
+  if not STATE.resizing and mp.x >= STATE.winPos.x and mp.x <= (STATE.winPos.x + winSize.x - 84) and mp.y >= STATE.winPos.y and mp.y <= (STATE.winPos.y + hdrH) and ui.mouseClicked(ui.MouseButton.Left) then
+    STATE.dragging, STATE.dragOffset = true, mp - STATE.winPos
+  end
+  if STATE.dragging then
+    if ui.mouseDown(ui.MouseButton.Left) then STATE.winPos = mp - STATE.dragOffset; uiStore.winX, uiStore.winY = STATE.winPos.x, STATE.winPos.y else STATE.dragging = false end
+  end
+
+  local frameDt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
+  local bootDur = animState.bootDur or 1.65
+  if animState.bootTimer < bootDur and (uiStore.animBoot or animState.previewBootStyle ~= nil) then
+    animState.bootTimer = animState.bootTimer + frameDt
+    if animState.bootTimer >= bootDur then
+      animState.previewBootStyle = nil
+      if animState.bootReturnPage then STATE.activePage = animState.bootReturnPage; animState.bootReturnPage = nil end
     end
   end
-    UI.drawPageChrome(winSize, t)
-    TEL.drawTelemetryWindow()
-    SOCIAL.drawLicenseViewerWindow()
-    APPS.drawAppPopoutWindow(frameDt)
-    SOCIAL.drawPfpZoomModal()
+  animState.lbReveal = uiStore.animLb and math.min(1.0, animState.lbReveal + frameDt * 4.5) or 1.0
+
+  ENGINE.drawWinFrame(STATE.winPos, winSize)
+  if uiStore.animBoot and animState.bootTimer < bootDur then ENGINE.drawBootScreen(STATE.winPos, winSize, t, bootDur) return end
+
+  local tr = ENGINE.getActiveThemeRenderer()
+  local viewTop, viewBot = STATE.winPos.y + hdrH, math.max(STATE.winPos.y + hdrH + 40, STATE.winPos.y + winSize.y - 15)
+  local viewH, hudMaxScroll = viewBot - viewTop, animState.hudMaxScroll or 0
+  animState.hudScrollY = math.max(0, math.min(hudMaxScroll, animState.hudScrollY or 0))
+  local outerSbPad = (hudMaxScroll > 0) and 7 or 0
+
+  local ctx = UI._ctx
+  ctx.t, ctx.tr, ctx.gap, ctx.btnH, ctx.smallBtnH, ctx.rowH, ctx.hdrH, ctx.smallLineH = t, tr, gap, btnH, smallBtnH, rowH, hdrH, smallLineH
+  ctx.isByCar, ctx.key, ctx.currentList, ctx.tSizeMode = isByCar, key, STATE.lists[key] or {}, uiStore.timerSize or "medium"
+  ctx.winSize, ctx.frameDt, ctx.viewTop, ctx.viewBot, ctx.viewH = winSize, frameDt, viewTop, viewBot, viewH
+  ctx.padX, ctx.barRad, ctx.hudMaxScroll, ctx.anyDropdownOpen, ctx.outerSbPad = STATE.winPos.x + 12, math.max(0, t.radius - 2), hudMaxScroll, STATE.groupDropdownOpen or STATE.carDropdownOpen, outerSbPad
+  ctx.inHudBody, ctx.contentW, ctx.curY = UI.isHovered(STATE.winPos.x, viewTop, winSize.x, viewH), STATE.winWidth - 24 - outerSbPad, viewTop + 2 - animState.hudScrollY
+
+  if UI.drawHudHeader(ctx) then return end
+
+  if STATE.activePage ~= "hud" then
+    if STATE.activePage == "menu" then UI.drawMenuPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, smallLineH, gap, t, tr)
+    elseif STATE.activePage == "options" then UI.drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, smallLineH, gap, t)
+    elseif STATE.activePage == "firmware" then UI.drawFirmwarePage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, smallLineH, gap, t)
+    elseif STATE.activePage == "social" then SOCIAL.drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
+    elseif STATE.activePage == "apps" then APPS.drawAppLoaderPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
+    elseif STATE.activePage == "track" then UI.drawTrackInfoPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
+    elseif STATE.activePage == "help" then UI.drawHelpPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
+    elseif STATE.activePage == "applet" then APPS.drawExternalAppletPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, frameDt, t) end
+    TEL.drawTelemetryWindow(); SOCIAL.drawLicenseViewerWindow(); APPS.drawAppPopoutWindow(frameDt); SOCIAL.drawPfpZoomModal()
+    return
+  end
+
+  ui.pushClipRect(vec2(STATE.winPos.x + 2, viewTop), vec2(STATE.winPos.x + winSize.x - 2, viewBot), true)
+  UI.drawFilterTabs(ctx); UI.drawStatusBar(ctx); UI.drawTimerStrip(ctx); UI.drawLeaderboardRows(ctx)
+  ui.popClipRect()
+
+  if animState.hudMaxScroll > 0 then
+    animState.hudScrollY = animState.drawScrollbar("hud_outer", STATE.winPos.x + winSize.x - 6, viewTop, viewBot, animState.hudScrollY or 0, animState.hudMaxScroll, ctx.totalHudContentH, t)
+  end
+
+  UI.drawDropdownMenus(ctx); UI.drawPageChrome(winSize, t)
+  TEL.drawTelemetryWindow(); SOCIAL.drawLicenseViewerWindow(); APPS.drawAppPopoutWindow(frameDt); SOCIAL.drawPfpZoomModal()
 end
 
 return {
