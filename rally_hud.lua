@@ -9717,53 +9717,70 @@ function UI.drawHudUI()
   TEL.drawTelemetryWindow(); SOCIAL.drawLicenseViewerWindow(); APPS.drawAppPopoutWindow(frameDt); SOCIAL.drawPfpZoomModal()
 end
 
-function STATE.drawLine3DProjected(wA, wB, col)
-  if not ac.worldCoordinateToScreen then return end
-  local sA, sB = ac.worldCoordinateToScreen(wA), ac.worldCoordinateToScreen(wB)
-  if sA and sB and sA.z > 0 and sB.z > 0 and sA.z < 350 and sB.z < 350 then
-    ui.drawLine(vec2(sA.x, sA.y), vec2(sB.x, sB.y), col, 2.0)
-  end
+function STATE.emitQuad3D(p1, p2, p3, p4, col)
+  render.glSetColor(col)
+  render.glVertex(p1); render.glVertex(p2); render.glVertex(p3); render.glVertex(p4)
 end
 
-function STATE.drawGateArch3D(g, col, h)
-  if not g then return end
-  local rx, rz = -g.dirZ * (g.halfWidth or 12), g.dirX * (g.halfWidth or 12)
-  local pL0, pR0 = vec3(g.posX - rx, g.posY, g.posZ - rz), vec3(g.posX + rx, g.posY, g.posZ + rz)
-  local pL1, pR1 = vec3(pL0.x, pL0.y + h, pL0.z), vec3(pR0.x, pR0.y + h, pR0.z)
-  STATE.drawLine3DProjected(pL0, pL1, col); STATE.drawLine3DProjected(pR0, pR1, col)
-  STATE.drawLine3DProjected(pL1, pR1, col); STATE.drawLine3DProjected(pL0, pR0, col)
-  STATE.drawLine3DProjected(vec3(g.posX, g.posY + 0.5, g.posZ), vec3(g.posX + g.dirX * 3.5, g.posY + 0.5, g.posZ + g.dirZ * 3.5), col)
-end
+function STATE.drawVolumeBox3D(cx, cy, cz, dx, dz, hw, hl, h, fillCol, edgeCol)
+  local rx, rz, fx, fz = -dz * hw, dx * hw, dx * hl, dz * hl
+  local y0, y1 = cy - 0.25, cy + h
+  local b1, b2 = vec3(cx - rx - fx, y0, cz - rz - fz), vec3(cx + rx - fx, y0, cz + rz - fz)
+  local b3, b4 = vec3(cx + rx + fx, y0, cz + rz + fz), vec3(cx - rx + fx, y0, cz - rz + fz)
+  local t1, t2 = vec3(b1.x, y1, b1.z), vec3(b2.x, y1, b2.z)
+  local t3, t4 = vec3(b3.x, y1, b3.z), vec3(b4.x, y1, b4.z)
 
-function STATE.drawStartBox3D(b, col)
-  if not b then return end
-  local hw, hl = b.halfWidth or 12, b.halfLength or 4
-  local rx, rz, fx, fz = -b.dirZ * hw, b.dirX * hw, b.dirX * hl, b.dirZ * hl
-  local c1 = vec3(b.posX - rx - fx, b.posY + 0.15, b.posZ - rz - fz)
-  local c2 = vec3(b.posX + rx - fx, b.posY + 0.15, b.posZ + rz - fz)
-  local c3 = vec3(b.posX + rx + fx, b.posY + 0.15, b.posZ + rz + fz)
-  local c4 = vec3(b.posX - rx + fx, b.posY + 0.15, b.posZ - rz + fz)
-  STATE.drawLine3DProjected(c1, c2, col); STATE.drawLine3DProjected(c2, c3, col); STATE.drawLine3DProjected(c3, c4, col); STATE.drawLine3DProjected(c4, c1, col)
-  local top = vec3(0, 1.8, 0)
-  STATE.drawLine3DProjected(c1 + top, c2 + top, col); STATE.drawLine3DProjected(c2 + top, c3 + top, col); STATE.drawLine3DProjected(c3 + top, c4 + top, col); STATE.drawLine3DProjected(c4 + top, c1 + top, col)
-  STATE.drawLine3DProjected(c1, c1 + top, col); STATE.drawLine3DProjected(c2, c2 + top, col); STATE.drawLine3DProjected(c3, c3 + top, col); STATE.drawLine3DProjected(c4, c4 + top, col)
+  render.glBegin(render.GLPrimitiveType.Quads)
+  STATE.emitQuad3D(b1, b2, t2, t1, fillCol)
+  STATE.emitQuad3D(b2, b3, t3, t2, fillCol)
+  STATE.emitQuad3D(b3, b4, t4, t3, fillCol)
+  STATE.emitQuad3D(b4, b1, t1, t4, fillCol)
+  STATE.emitQuad3D(t1, t2, t3, t4, fillCol)
+  render.glEnd()
+
+  render.glBegin(render.GLPrimitiveType.Lines)
+  render.glSetColor(edgeCol)
+  render.glVertex(b1); render.glVertex(b2); render.glVertex(b2); render.glVertex(b3)
+  render.glVertex(b3); render.glVertex(b4); render.glVertex(b4); render.glVertex(b1)
+  render.glVertex(t1); render.glVertex(t2); render.glVertex(t2); render.glVertex(t3)
+  render.glVertex(t3); render.glVertex(t4); render.glVertex(t4); render.glVertex(t1)
+  render.glVertex(b1); render.glVertex(t1); render.glVertex(b2); render.glVertex(t2)
+  render.glVertex(b3); render.glVertex(t3); render.glVertex(b4); render.glVertex(t4)
+  local mid = vec3(cx, cy + 0.6, cz)
+  render.glVertex(mid); render.glVertex(vec3(cx + dx * (hl + 3.0), cy + 0.6, cz + dz * (hl + 3.0)))
+  render.glEnd()
 end
 
 function STATE.drawGates3D()
-  if not STATE.gates.debugDraw then return end
+  if not STATE.gates.debugDraw or not (render and render.glBegin) then return end
   local rt = STATE.gates.routes and STATE.gates.routes[STATE.routeId or "default"] or nil
   if not rt then return end
-  STATE.drawStartBox3D(rt.startBox, rgbm(1.0, 0.85, 0.15, 0.95))
-  STATE.drawGateArch3D(rt.startGate, rgbm(0.20, 0.95, 0.40, 0.95), 2.8)
-  STATE.drawGateArch3D(rt.finishGate, rgbm(1.0, 0.25, 0.30, 0.95), 2.8)
+
+  render.setBlendMode(render.BlendMode.AlphaBlend)
+  render.setCullMode(render.CullMode.None)
+  render.setDepthMode(render.DepthMode.ReadOnly)
+
+  if rt.startBox then
+    local b = rt.startBox
+    STATE.drawVolumeBox3D(b.posX, b.posY, b.posZ, b.dirX, b.dirZ, b.halfWidth or 12, b.halfLength or 4, 2.0,
+      rgbm(1.0, 0.85, 0.15, 0.22), rgbm(1.0, 0.90, 0.20, 0.95))
+  end
+  if rt.startGate then
+    local g = rt.startGate
+    STATE.drawVolumeBox3D(g.posX, g.posY, g.posZ, g.dirX, g.dirZ, g.halfWidth or 12, 0.35, 3.0,
+      rgbm(0.18, 0.95, 0.40, 0.26), rgbm(0.25, 1.0, 0.45, 0.95))
+  end
+  if rt.finishGate then
+    local g = rt.finishGate
+    STATE.drawVolumeBox3D(g.posX, g.posY, g.posZ, g.dirX, g.dirZ, g.halfWidth or 12, 0.35, 3.0,
+      rgbm(1.0, 0.22, 0.28, 0.26), rgbm(1.0, 0.30, 0.35, 0.95))
+  end
 end
 
 return {
   update = STATE.updateHud,
-  drawUI = function()
-    STATE.drawGates3D()
-    UI.drawHudUI()
-  end,
+  drawUI = UI.drawHudUI,
+  draw3D = STATE.drawGates3D,
   onChat = NET.onChatHud,
   setAdminToggle = function(fn)
     pfpState.toggleAdmin = fn
