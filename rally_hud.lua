@@ -1163,44 +1163,41 @@ function STATE.checkGate3DCrossing(prevPos, curPos, gate)
   return false
 end
 
-function STATE.readSceneGatePair(leftName, rightName, spHint)
-  local ok, gate = pcall(function()
-    if not ac.findNodes then return nil end
-    local nL, nR = ac.findNodes(leftName), ac.findNodes(rightName)
-    if not (nL and nR and #nL > 0 and #nR > 0) then return nil end
-    local pL, pR = nL[1]:getPosition(), nR[1]:getPosition()
-    if not (pL and pR) then return nil end
-    local cx, cy, cz = (pL.x + pR.x) * 0.5, (pL.y + pR.y) * 0.5, (pL.z + pR.z) * 0.5
-    local rx, rz = pR.x - pL.x, pR.z - pL.z
-    local span = math.sqrt(rx * rx + rz * rz)
-    if span < 1.0 then return nil end
-    local hw = math.max(3.0, span * 0.5)
-    local dx, dz = -rz / span, rx / span
-    local lk = nL[1].getLook and nL[1]:getLook() or nil
-    if lk and ((lk.x or 0) * dx + (lk.z or 0) * dz) < 0 then
-      dx, dz = -dx, -dz
-    elseif spHint and ac.trackProgressToWorldCoordinate then
-      local w0 = ac.trackProgressToWorldCoordinate((spHint - 0.0005) % 1.0)
-      local w1 = ac.trackProgressToWorldCoordinate((spHint + 0.0005) % 1.0)
-      if w0 and w1 and ((w1.x - w0.x) * dx + (w1.z - w0.z) * dz) < 0 then dx, dz = -dx, -dz end
+function STATE.projectSplineGateCsv(sp, fallbackCar)
+  if ac.trackProgressToWorldCoordinate then
+    local c = ac.trackProgressToWorldCoordinate(sp % 1.0)
+    local p0 = ac.trackProgressToWorldCoordinate((sp - 0.0005) % 1.0)
+    local p1 = ac.trackProgressToWorldCoordinate((sp + 0.0005) % 1.0)
+    if c and p0 and p1 then
+      local dx, dz = p1.x - p0.x, p1.z - p0.z
+      local len = math.sqrt(dx * dx + dz * dz)
+      if len > 0.001 then
+        return string.format("%.2f,%.2f,%.2f,%.3f,%.3f,12.0", c.x, c.y, c.z, dx / len, dz / len)
+      end
     end
-    return string.format("%.2f,%.2f,%.2f,%.3f,%.3f,%.1f", cx, cy, cz, dx, dz, hw)
-  end)
-  return ok and gate or nil
+  end
+  if fallbackCar and fallbackCar.position and fallbackCar.look then
+    local p, lk = fallbackCar.position, fallbackCar.look
+    local len = math.sqrt((lk.x or 0) * (lk.x or 0) + (lk.z or 0) * (lk.z or 0))
+    if len > 0.001 then
+      return string.format("%.2f,%.2f,%.2f,%.3f,%.3f,12.0", p.x, p.y, p.z, (lk.x or 0) / len, (lk.z or 0) / len)
+    end
+  end
+  return nil
 end
 
-function STATE.autoCaptureSceneGates()
-  if not STATE.gates.routesMissing or STATE.gates.autoCapturedSent then return end
+function STATE.tryAutoCaptureRoute(car)
+  if not STATE.gates.pendingAutoCapture or not STATE.gates.routesMissing or STATE.gates.autoCapturedSent then return end
+  if not telRec.finishCalibrated then return end
   local startSp = STATE.targetStartSp or 0
   local finSp = (STATE.learnedFinishSp and STATE.learnedFinishSp > 0.05) and STATE.learnedFinishSp or 1.0
-  local sCsv = STATE.readSceneGatePair("AC_AB_START_L", "AC_AB_START_R", startSp)
-    or STATE.readSceneGatePair("AC_TIME_0_L", "AC_TIME_0_R", startSp)
-  local fCsv = STATE.readSceneGatePair("AC_AB_FINISH_L", "AC_AB_FINISH_R", finSp)
-    or STATE.readSceneGatePair("AC_TIME_0_L", "AC_TIME_0_R", finSp)
+  local sCsv = STATE.projectSplineGateCsv(startSp, car)
+  local fCsv = STATE.projectSplineGateCsv(finSp, car)
   if sCsv and fCsv then
     local pkt = "!routeinit|default|" .. sCsv .. "|" .. fCsv
     if #pkt <= 190 then
       STATE.gates.autoCapturedSent = true
+      STATE.gates.pendingAutoCapture = false
       pfpState.queueCmd(pkt, false)
     end
   end
@@ -1645,6 +1642,7 @@ function STATE.updateHud(dt)
   end
 
   if not car then return end
+  STATE.tryAutoCaptureRoute(car)
 
   local sp = car.splinePosition
   local inPits = car.isInPit or car.isInPitlane
@@ -1980,7 +1978,7 @@ NET.CMD_HANDLERS = {
       STATE.gates.routes = {}
       STATE.gates.routesMissing = true
       STATE.gates.autoCapturedSent = false
-      STATE.autoCaptureSceneGates()
+      STATE.gates.pendingAutoCapture = true
     end
   end,
   ROUTE = function(payload)
@@ -9719,29 +9717,36 @@ function UI.drawHudUI()
   TEL.drawTelemetryWindow(); SOCIAL.drawLicenseViewerWindow(); APPS.drawAppPopoutWindow(frameDt); SOCIAL.drawPfpZoomModal()
 end
 
+function STATE.drawLine3DProjected(wA, wB, col)
+  if not ac.worldCoordinateToScreen then return end
+  local sA, sB = ac.worldCoordinateToScreen(wA), ac.worldCoordinateToScreen(wB)
+  if sA and sB and sA.z > 0 and sB.z > 0 and sA.z < 350 and sB.z < 350 then
+    ui.drawLine(vec2(sA.x, sA.y), vec2(sB.x, sB.y), col, 2.0)
+  end
+end
+
 function STATE.drawGateArch3D(g, col, h)
-  if not (g and render and render.debugLine) then return end
+  if not g then return end
   local rx, rz = -g.dirZ * (g.halfWidth or 12), g.dirX * (g.halfWidth or 12)
   local pL0, pR0 = vec3(g.posX - rx, g.posY, g.posZ - rz), vec3(g.posX + rx, g.posY, g.posZ + rz)
   local pL1, pR1 = vec3(pL0.x, pL0.y + h, pL0.z), vec3(pR0.x, pR0.y + h, pR0.z)
-  render.debugLine(pL0, pL1, col); render.debugLine(pR0, pR1, col); render.debugLine(pL1, pR1, col); render.debugLine(pL0, pR0, col)
-  local c0 = vec3(g.posX, g.posY + 0.5, g.posZ)
-  local c1 = vec3(g.posX + g.dirX * 3.5, g.posY + 0.5, g.posZ + g.dirZ * 3.5)
-  render.debugLine(c0, c1, col)
+  STATE.drawLine3DProjected(pL0, pL1, col); STATE.drawLine3DProjected(pR0, pR1, col)
+  STATE.drawLine3DProjected(pL1, pR1, col); STATE.drawLine3DProjected(pL0, pR0, col)
+  STATE.drawLine3DProjected(vec3(g.posX, g.posY + 0.5, g.posZ), vec3(g.posX + g.dirX * 3.5, g.posY + 0.5, g.posZ + g.dirZ * 3.5), col)
 end
 
 function STATE.drawStartBox3D(b, col)
-  if not (b and render and render.debugLine) then return end
+  if not b then return end
   local hw, hl = b.halfWidth or 12, b.halfLength or 4
   local rx, rz, fx, fz = -b.dirZ * hw, b.dirX * hw, b.dirX * hl, b.dirZ * hl
   local c1 = vec3(b.posX - rx - fx, b.posY + 0.15, b.posZ - rz - fz)
   local c2 = vec3(b.posX + rx - fx, b.posY + 0.15, b.posZ + rz - fz)
   local c3 = vec3(b.posX + rx + fx, b.posY + 0.15, b.posZ + rz + fz)
   local c4 = vec3(b.posX - rx + fx, b.posY + 0.15, b.posZ - rz + fz)
-  render.debugLine(c1, c2, col); render.debugLine(c2, c3, col); render.debugLine(c3, c4, col); render.debugLine(c4, c1, col)
+  STATE.drawLine3DProjected(c1, c2, col); STATE.drawLine3DProjected(c2, c3, col); STATE.drawLine3DProjected(c3, c4, col); STATE.drawLine3DProjected(c4, c1, col)
   local top = vec3(0, 1.8, 0)
-  render.debugLine(c1 + top, c2 + top, col); render.debugLine(c2 + top, c3 + top, col); render.debugLine(c3 + top, c4 + top, col); render.debugLine(c4 + top, c1 + top, col)
-  render.debugLine(c1, c1 + top, col); render.debugLine(c2, c2 + top, col); render.debugLine(c3, c3 + top, col); render.debugLine(c4, c4 + top, col)
+  STATE.drawLine3DProjected(c1 + top, c2 + top, col); STATE.drawLine3DProjected(c2 + top, c3 + top, col); STATE.drawLine3DProjected(c3 + top, c4 + top, col); STATE.drawLine3DProjected(c4 + top, c1 + top, col)
+  STATE.drawLine3DProjected(c1, c1 + top, col); STATE.drawLine3DProjected(c2, c2 + top, col); STATE.drawLine3DProjected(c3, c3 + top, col); STATE.drawLine3DProjected(c4, c4 + top, col)
 end
 
 function STATE.drawGates3D()
@@ -9755,8 +9760,10 @@ end
 
 return {
   update = STATE.updateHud,
-  drawUI = UI.drawHudUI,
-  draw3D = STATE.drawGates3D,
+  drawUI = function()
+    STATE.drawGates3D()
+    UI.drawHudUI()
+  end,
   onChat = NET.onChatHud,
   setAdminToggle = function(fn)
     pfpState.toggleAdmin = fn
