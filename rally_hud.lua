@@ -1129,6 +1129,47 @@ end
 
 STATE.loadSavedFinishSp()
 
+function STATE.parseGateCsv(csv)
+  local px, py, pz, dx, dz, hw = string.match(csv or "", "^([%-%.%d]+),([%-%.%d]+),([%-%.%d]+),([%-%.%d]+),([%-%.%d]+),([%-%.%d]+)$")
+  px, py, pz, dx, dz, hw = tonumber(px), tonumber(py), tonumber(pz), tonumber(dx), tonumber(dz), tonumber(hw)
+  if not (px and py and pz and dx and dz and hw) then return nil end
+  local len = math.sqrt(dx * dx + dz * dz)
+  if len < 0.001 then return nil end
+  return { posX = px, posY = py, posZ = pz, dirX = dx / len, dirZ = dz / len, halfWidth = hw }
+end
+
+function STATE.checkGate3DCrossing(prevPos, curPos, gate)
+  if not (prevPos and curPos and gate) then return false end
+  if math.abs(curPos.y - gate.posY) > 4.5 and math.abs(prevPos.y - gate.posY) > 4.5 then return false end
+  local d0 = (prevPos.x - gate.posX) * gate.dirX + (prevPos.z - gate.posZ) * gate.dirZ
+  local d1 = (curPos.x - gate.posX) * gate.dirX + (curPos.z - gate.posZ) * gate.dirZ
+  if d0 < 0 and d1 >= 0 then
+    local denom = d1 - d0
+    local frac = (denom > 0.00001) and (-d0 / denom) or 0.5
+    local ix = prevPos.x + (curPos.x - prevPos.x) * frac
+    local iz = prevPos.z + (curPos.z - prevPos.z) * frac
+    local rx, rz = -gate.dirZ, gate.dirX
+    local lat = math.abs((ix - gate.posX) * rx + (iz - gate.posZ) * rz)
+    return lat <= (gate.halfWidth or 12.0)
+  end
+  return false
+end
+
+function STATE.captureAndUploadDefaultRoute(car)
+  if not car or not STATE.gates.routesMissing or STATE.gates.autoCapturedSent then return end
+  local p, lk = car.position, car.look
+  if not (p and lk) then return end
+  local len = math.sqrt((lk.x or 0) * (lk.x or 0) + (lk.z or 0) * (lk.z or 0))
+  if len < 0.001 then return end
+  local dx, dz = (lk.x or 0) / len, (lk.z or 0) / len
+  local gCsv = string.format("%.2f,%.2f,%.2f,%.3f,%.3f,12.0", p.x, p.y, p.z, dx, dz)
+  local pkt = "!routeinit|default|" .. gCsv .. "|" .. gCsv
+  if #pkt <= 190 then
+    STATE.gates.autoCapturedSent = true
+    pfpState.queueCmd(pkt, true)
+  end
+end
+
 function STATE.parseLapTimeMs(s)
   if not s then return nil end
   local m, sc, ms = string.match(s, "^(%d+):(%d+)%.(%d+)$")
@@ -1590,13 +1631,25 @@ function STATE.updateHud(dt)
 
   local lapJustStarted = (lapMs > 0) and (STATE.prevLapMs == 0 or lapMs < STATE.prevLapMs)
   STATE.prevLapMs = lapMs
+  local curPos = car.position
+  local prevPos = STATE.prevCarPos
+  STATE.prevCarPos = curPos and vec3(curPos.x, curPos.y, curPos.z) or nil
+
+  if lapJustStarted and STATE.gates.routesMissing and not inPits then
+    STATE.captureAndUploadDefaultRoute(car)
+  end
+
+  local activeRoute = STATE.gates.routes and STATE.gates.routes[STATE.routeId or "default"] or nil
+  local crossed3DStart = activeRoute and STATE.checkGate3DCrossing(prevPos, curPos, activeRoute.startGate) or false
+  local crossed3DFinish = activeRoute and STATE.checkGate3DCrossing(prevPos, curPos, activeRoute.finishGate) or false
+
   local stepSp = (telRec.prevTrackSp ~= nil) and STATE.signedSplineDelta(sp, telRec.prevTrackSp) or 0
   telRec.prevTrackSp = sp
 
   if telRec.active and delta > STATE.startTolerance and delta < 0.5 then
     telRec.leftStartZone = true
   end
-  local startToStart = telRec.active and telRec.leftStartZone and inBox
+  local startToStart = (not activeRoute) and telRec.active and telRec.leftStartZone and inBox
 
   if inPits then
     telRec.desyncInvalid = false
@@ -1610,23 +1663,25 @@ function STATE.updateHud(dt)
     TEL.clearTelemetryData(false)
     STATE.lastRunTimeMs = 0
   elseif not telRec.finishedRun then
-    if lapJustStarted and not telRec.active then
+    local startTriggered = activeRoute and crossed3DStart or lapJustStarted
+    if startTriggered and not telRec.active then
       TEL.resetRecorder(car, STATE.stageArmed)
-      telRec.runElapsed = (lapJustStarted and lapMs > 0 and lapMs < 1500) and (lapMs / 1000.0) or 0
+      telRec.runElapsed = (not activeRoute and lapJustStarted and lapMs > 0 and lapMs < 1500) and (lapMs / 1000.0) or 0
       telRec.lastLapMs = lapMs
       STATE.lastRunTimeMs = 0
     elseif telRec.active then
       local finDelta = (telRec.finishCalibrated and STATE.learnedFinishSp) and STATE.signedSplineDelta(sp, STATE.learnedFinishSp) or -1
       local startFarFromFinish = math.abs(STATE.signedSplineDelta(STATE.learnedFinishSp or 1.0, STATE.targetStartSp or 0)) > 0.03
-      local crossedFinishLine = telRec.finishCalibrated and startFarFromFinish and telRec.runElapsed >= 10.0 and finDelta >= 0 and finDelta < 0.012
+      local crossedSplineFinish = (not activeRoute) and telRec.finishCalibrated and startFarFromFinish and telRec.runElapsed >= 10.0 and finDelta >= 0 and finDelta < 0.012
+      local crossedFinishLine = (activeRoute and crossed3DFinish and telRec.runElapsed >= 10.0) or crossedSplineFinish
       if crossedFinishLine and not telRec.sentForRun then
         STATE.lastRunTimeMs = math.floor(telRec.runElapsed * 1000 + 0.5)
-        STATE.saveLearnedFinishSp(sp)
+        if not activeRoute then STATE.saveLearnedFinishSp(sp) end
         TEL.sendRunTelemetry(car)
         TEL.clearTelemetryData(false)
         telRec.sentForRun = true
         telRec.finishedRun = true
-      elseif (not telRec.finishCalibrated) and (telRec.lastLapMs or 0) > 10000 then
+      elseif (not activeRoute) and (not telRec.finishCalibrated) and (telRec.lastLapMs or 0) > 10000 then
         if lapMs < (telRec.lastLapMs or 0) then
           telRec.frozenTimer = 1.0
         else
@@ -1885,6 +1940,24 @@ NET.CMD_HANDLERS = {
       if v and v > 0.05 and v <= 1.0 then STATE.saveLearnedFinishSp(v, true) end
     end
   end,
+  ROUTES = function(payload)
+    if payload == "ROUTES|NONE" then
+      STATE.gates.routes = {}
+      STATE.gates.routesMissing = true
+      STATE.gates.autoCapturedSent = false
+    end
+  end,
+  ROUTE = function(payload)
+    local rId, loopFlag, sCsv, fCsv = string.match(payload, "^ROUTE|([^|]+)|([01])|([^|]+)|([^|]+)$")
+    if rId and sCsv and fCsv then
+      local sg, fg = STATE.parseGateCsv(sCsv), STATE.parseGateCsv(fCsv)
+      if sg and fg then
+        STATE.gates.routes = STATE.gates.routes or {}
+        STATE.gates.routes[rId] = { routeId = rId, isLoop = (loopFlag == "1"), startGate = sg, finishGate = fg }
+        STATE.gates.routesMissing = false
+      end
+    end
+  end,
   SECS = function(payload)
     if not TEL.selectedRunStat then return end
     local sRaw = string.match(payload, "^SECS|(.*)$")
@@ -2075,7 +2148,7 @@ function NET.onChatHud(message, sender)
     return true
   end
   if clean == "!arm" or clean == "!disarm" or clean == "!syncarm" or clean == "!lb" or clean == "!mynum"
-     or string.sub(clean, 1, 5) == "!sms|" or string.sub(clean, 1, 8) == "!finish|"
+     or string.sub(clean, 1, 5) == "!sms|" or string.sub(clean, 1, 8) == "!finish|" or string.sub(clean, 1, 11) == "!routeinit|"
      or string.sub(clean, 1, 5) == "!tel|" or string.sub(clean, 1, 6) == "!tel1|" or string.sub(clean, 1, 6) == "!tel2|" or string.sub(clean, 1, 6) == "!stat|"
      or string.sub(clean, 1, 6) == "!prof|" or string.sub(clean, 1, 9) == "!profchk|"
      or string.sub(clean, 1, 9) == "!setprof|" or string.sub(clean, 1, 8) == "!setpfp|"
