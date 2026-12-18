@@ -238,18 +238,19 @@ end
 
 function ED.getMouseRay()
   local sim = ac.getSim and ac.getSim() or nil
-  local camPos = sim and sim.cameraPosition or nil
-  local camDir = sim and sim.cameraLook or nil
+  local camPos = (ac.getCameraPosition and ac.getCameraPosition()) or (sim and sim.cameraPosition) or nil
+  local camDir = (ac.getCameraForward and ac.getCameraForward()) or (sim and sim.cameraLook) or nil
   if not (camPos and camDir) then return nil, nil end
   local vSz = ED.mouse.winSize
   local mp = ED.mouse.pos
   local nx = ((mp.x / math.max(1, vSz.x)) - 0.5) * 2.0
   local ny = (0.5 - (mp.y / math.max(1, vSz.y))) * 2.0
-  local fovDeg = (sim and sim.cameraFOV and sim.cameraFOV > 10) and sim.cameraFOV or 56.0
+  local fovDeg = (ac.getCameraFOV and ac.getCameraFOV()) or (sim and sim.cameraFOV) or 56.0
+  if not fovDeg or fovDeg <= 5 or fovDeg >= 175 then fovDeg = 56.0 end
   local tanHalf = math.tan(math.rad(fovDeg) * 0.5)
   local aspect = vSz.x / math.max(1, vSz.y)
   local fwd = camDir:normalize()
-  local worldUp = (sim and sim.cameraUp) or vec3(0, 1, 0)
+  local worldUp = (ac.getCameraUp and ac.getCameraUp()) or (sim and sim.cameraUp) or vec3(0, 1, 0)
   local rgt = vec3(
     fwd.y * worldUp.z - fwd.z * worldUp.y,
     fwd.z * worldUp.x - fwd.x * worldUp.z,
@@ -969,7 +970,21 @@ function UI_ED.drawInspectorPanel(vSz)
   if UI_ED.btn(vec2(ix, y), vec2(tW, 22), "StartBox", (ED.selKind == "startBox") and "amber" or nil) then ED.selKind = "startBox"; CAM.focusOnTarget() end
   if UI_ED.btn(vec2(ix + tW + 4, y), vec2(tW, 22), "StartGate", (ED.selKind == "startGate") and "active" or nil) then ED.selKind = "startGate"; CAM.focusOnTarget() end
   if UI_ED.btn(vec2(ix + (tW + 4) * 2, y), vec2(iw - (tW + 4) * 2, 22), "FinishGate", (ED.selKind == "finishGate") and "danger" or nil) then ED.selKind = "finishGate"; CAM.focusOnTarget() end
-  y = y + 28
+  y = y + 25
+
+  if ED.selRouteId and ED.routes[ED.selRouteId] then
+    if UI_ED.btn(vec2(ix, y), vec2(iw, 20), "Delete Route [" .. ED.selRouteId .. "]", "danger") then
+      local delId = ED.selRouteId
+      ED.pushUndo()
+      ED.routes[delId] = nil
+      ED.queueCmd("!routedel|" .. delId)
+      local nextRt = next(ED.routes)
+      ED.selRouteId = nextRt or "default"
+      ED.selKind = "startBox"
+      ED.statusMsg = "Deleted route: " .. delId
+    end
+    y = y + 24
+  end
 
   ui.setCursor(vec2(ix, y)); ui.textColored("2. 3D CUT-EXCEPTION ZONES (BOX & RIBBON)", UI_ED.accent)
   y = y + 18
