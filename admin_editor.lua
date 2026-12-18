@@ -195,6 +195,7 @@ function CAM.update(dt)
     if ac.isKeyDown(ac.KeyIndex.S) then CAM.pivot.x = CAM.pivot.x - fwdX * panSpeed; CAM.pivot.z = CAM.pivot.z - fwdZ * panSpeed end
     if ac.isKeyDown(ac.KeyIndex.D) then CAM.pivot.x = CAM.pivot.x + rgtX * panSpeed; CAM.pivot.z = CAM.pivot.z + rgtZ * panSpeed end
     if ac.isKeyDown(ac.KeyIndex.A) then CAM.pivot.x = CAM.pivot.x - rgtX * panSpeed; CAM.pivot.z = CAM.pivot.z - rgtZ * panSpeed end
+    if inViewport and ac.isKeyDown(ac.KeyIndex.F) then CAM.focusOnTarget() end
     CAM.pivot.y = ED.snapPosToRoad(CAM.pivot.x, CAM.pivot.y, CAM.pivot.z)
 
     local horiz = math.cos(CAM.pitch) * CAM.dist
@@ -229,12 +230,11 @@ function CAM.update(dt)
   end
 end
 
-function ED.raycastCursorToRoad()
+function ED.getMouseRay()
   local sim = ac.getSim and ac.getSim() or nil
   local camPos = sim and sim.cameraPosition or nil
   local camDir = sim and sim.cameraLook or nil
-  if not (camPos and camDir) then return nil end
-
+  if not (camPos and camDir) then return nil, nil end
   local vSz = ui.windowSize and ui.windowSize() or vec2(1920, 1080)
   local mp = ui.mousePos()
   local nx = ((mp.x / math.max(1, vSz.x)) - 0.5) * 2.0
@@ -243,24 +243,48 @@ function ED.raycastCursorToRoad()
   local tanHalf = math.tan(math.rad(fovDeg) * 0.5)
   local aspect = vSz.x / math.max(1, vSz.y)
   local fwd = camDir:normalize()
-  local rgt = vec3(fwd.z, 0, -fwd.x)
+  local worldUp = (sim and sim.cameraUp) or vec3(0, 1, 0)
+  local rgt = vec3(
+    fwd.y * worldUp.z - fwd.z * worldUp.y,
+    fwd.z * worldUp.x - fwd.x * worldUp.z,
+    fwd.x * worldUp.y - fwd.y * worldUp.x
+  )
   if rgt:length() < 0.001 then rgt = vec3(1, 0, 0) else rgt = rgt:normalize() end
   local up = vec3(
     rgt.y * fwd.z - rgt.z * fwd.y,
     rgt.z * fwd.x - rgt.x * fwd.z,
     rgt.x * fwd.y - rgt.y * fwd.x
   ):normalize()
-  local rayDir = (fwd + rgt * (nx * tanHalf * aspect) + up * (ny * tanHalf)):normalize()
+  return camPos, (fwd + rgt * (nx * tanHalf * aspect) + up * (ny * tanHalf)):normalize()
+end
 
-  local groundY = (CAM.pivot and CAM.pivot.y) or (camPos.y - 1.5)
+function ED.raycastCursorToGround(planeY)
+  local rayPos, rayDir = ED.getMouseRay()
+  if not (rayPos and rayDir) then return nil, nil end
+  local flatFwd = vec3(rayDir.x, 0, rayDir.z)
+  if flatFwd:length() > 0.001 then flatFwd = flatFwd:normalize() else flatFwd = vec3(0, 0, 1) end
+
+  local tgt = ED.getSelectedTarget()
+  local groundY = planeY or (tgt and tgt.posY) or (CAM.pivot and CAM.pivot.y) or (rayPos.y - 1.5)
   if math.abs(rayDir.y) > 0.001 then
-    local t = (groundY - camPos.y) / rayDir.y
-    if t > 0 and t < 450.0 then
-      local hx, hz = camPos.x + rayDir.x * t, camPos.z + rayDir.z * t
-      return vec3(hx, ED.snapPosToRoad(hx, groundY, hz), hz), fwd
+    local t = (groundY - rayPos.y) / rayDir.y
+    if t > 0 and t < 500.0 then
+      local hx, hz = rayPos.x + rayDir.x * t, rayPos.z + rayDir.z * t
+      if not planeY and ED.snapY then
+        for _ = 1, 3 do
+          local roadY = ED.snapPosToRoad(hx, groundY, hz)
+          if math.abs(roadY - groundY) < 0.04 then break end
+          groundY = roadY
+          t = (groundY - rayPos.y) / rayDir.y
+          if t > 0 and t < 500.0 then
+            hx, hz = rayPos.x + rayDir.x * t, rayPos.z + rayDir.z * t
+          end
+        end
+      end
+      return vec3(hx, groundY, hz), flatFwd
     end
   end
-  return nil, fwd
+  return nil, flatFwd
 end
 
 function ED.saveAllToServer()
@@ -305,79 +329,224 @@ function ED.saveAllToServer()
   ED.statusMsg = "Queued (" .. #ED.txQueue .. " pkts)"
 end
 
-function ED.getVolumeHandles(tgt)
-  if not tgt then return {} end
-  if tgt.kind == "ribbon" and tgt.points then
-    local out = {}
-    for idx, p in ipairs(tgt.points) do
-      table.insert(out, { axis = "wp", wpIdx = idx, pos = vec3(p.x, p.y + 0.6, p.z), col = UI_ED.accent })
+function ED.closestRayAxis(rayPos, rayDir, axisOrigin, axisDir)
+  local w0 = rayPos - axisOrigin
+  local a = rayDir.x * rayDir.x + rayDir.y * rayDir.y + rayDir.z * rayDir.z
+  local b = rayDir.x * axisDir.x + rayDir.y * axisDir.y + rayDir.z * axisDir.z
+  local c = axisDir.x * axisDir.x + axisDir.y * axisDir.y + axisDir.z * axisDir.z
+  local d = rayDir.x * w0.x + rayDir.y * w0.y + rayDir.z * w0.z
+  local e = axisDir.x * w0.x + axisDir.y * w0.y + axisDir.z * w0.z
+  local denom = a * c - b * b
+  if denom < 0.0001 then return 0, 999 end
+  local sc = (b * e - c * d) / denom
+  local tc = (a * e - b * d) / denom
+  if sc < 0 then return tc, 999 end
+  local pRay = rayPos + rayDir * sc
+  local pAxis = axisOrigin + axisDir * tc
+  local dist = (pRay - pAxis):length()
+  return tc, dist
+end
+
+function ED.intersectRayPlaneY(rayPos, rayDir, planeY)
+  if math.abs(rayDir.y) < 0.0005 then return nil end
+  local t = (planeY - rayPos.y) / rayDir.y
+  if t <= 0 or t > 600.0 then return nil end
+  return rayPos + rayDir * t
+end
+
+function ED.intersectRayOBB(rayPos, rayDir, cx, cy, cz, dx, dz, hw, hl, h)
+  local rx, rz = -dz, dx
+  local ox, oy, oz = rayPos.x - cx, rayPos.y - (cy - 0.25), rayPos.z - cz
+  local px, py, pz = ox * rx + oz * rz, oy, ox * dx + oz * dz
+  local vx, vy, vz = rayDir.x * rx + rayDir.z * rz, rayDir.y, rayDir.x * dx + rayDir.z * dz
+  local tMin, tMax = 0.0, 600.0
+  local axes = {
+    { p = px, v = vx, minB = -hw, maxB = hw },
+    { p = py, v = vy, minB = 0.0, maxB = h + 0.25 },
+    { p = pz, v = vz, minB = -hl, maxB = hl }
+  }
+  for _, ax in ipairs(axes) do
+    if math.abs(ax.v) < 0.0001 then
+      if ax.p < ax.minB or ax.p > ax.maxB then return nil end
+    else
+      local t1 = (ax.minB - ax.p) / ax.v
+      local t2 = (ax.maxB - ax.p) / ax.v
+      if t1 > t2 then t1, t2 = t2, t1 end
+      if t1 > tMin then tMin = t1 end
+      if t2 < tMax then tMax = t2 end
+      if tMin > tMax then return nil end
     end
-    return out
   end
-  if not tgt.posX then return {} end
-  local cx, cy, cz = tgt.posX, tgt.posY, tgt.posZ
+  return tMin
+end
+
+function ED.pickGizmoPart(rayPos, rayDir, tgt)
+  if not (rayPos and rayDir and tgt) then return nil end
+  if tgt.kind == "ribbon" and tgt.points then
+    local bestD, bestIdx = 1.6, nil
+    for idx, p in ipairs(tgt.points) do
+      local _, d = ED.closestRayAxis(rayPos, rayDir, vec3(p.x, p.y, p.z), vec3(0, 1, 0))
+      local pt = vec3(p.x, p.y + 0.4, p.z)
+      local v = pt - rayPos
+      local proj = v.x * rayDir.x + v.y * rayDir.y + v.z * rayDir.z
+      if proj > 0 then
+        local perp = (v - rayDir * proj):length()
+        if perp < bestD then bestD, bestIdx = perp, idx end
+      end
+    end
+    return bestIdx and { axis = "wp", wpIdx = bestIdx } or nil
+  end
+  if not tgt.posX then return nil end
+
+  local pivot = vec3(tgt.posX, tgt.posY + 0.15, tgt.posZ)
   local dx, dz = tgt.dirX or 0, tgt.dirZ or 1
   local rx, rz = -dz, dx
   local hw = tgt.halfWidth or 12.0
   local hl = (ED.selKind == "startGate" or ED.selKind == "finishGate") and 0.4 or (tgt.halfLength or 4.0)
-  local hh = (tgt.halfHeight and (tgt.halfHeight * 2.0)) or 2.2
-  local handles = {
-    { axis = "left",  pos = vec3(cx - rx * hw, cy + 0.8, cz - rz * hw), col = rgbm(0.92, 0.28, 0.36, 1) },
-    { axis = "right", pos = vec3(cx + rx * hw, cy + 0.8, cz + rz * hw), col = rgbm(0.92, 0.28, 0.36, 1) },
-    { axis = "top",   pos = vec3(cx, cy + hh, cz),                       col = rgbm(0.24, 0.85, 0.46, 1) },
-    { axis = "yaw",   pos = vec3(cx + dx * (hl + 2.4), cy + 0.8, cz + dz * (hl + 2.4)), col = UI_ED.amber }
+  local fullH = (tgt.halfHeight and (tgt.halfHeight * 2.0)) or ((ED.selKind == "startBox") and 2.0 or 3.0)
+  local armLen = 3.6
+
+  -- 1. XZ Planar Move Quad (near pivot)
+  local pHit = ED.intersectRayPlaneY(rayPos, rayDir, pivot.y)
+  if pHit then
+    local lx, lz = pHit.x - pivot.x, pHit.z - pivot.z
+    if lx >= 0.35 and lx <= 1.55 and lz >= 0.35 and lz <= 1.55 then
+      return { axis = "move_xz", grabOffset = vec3(lx, 0, lz) }
+    end
+    -- 2. Horizontal Yaw Rotation Ring (radius ~ 2.9m around pivot)
+    local rDist = math.sqrt(lx * lx + lz * lz)
+    if math.abs(rDist - 2.9) <= 0.42 then
+      return { axis = "yaw", startAng = math.atan(lx, lz) }
+    end
+  end
+
+  -- 3. XYZ Translation Triad Arrows (Red X, Green Y, Blue Z)
+  local triad = {
+    { axis = "move_x", dir = vec3(1, 0, 0) },
+    { axis = "move_y", dir = vec3(0, 1, 0) },
+    { axis = "move_z", dir = vec3(0, 0, 1) }
+  }
+  local bestTriad, bestTriadDist = nil, 0.55
+  for _, tr in ipairs(triad) do
+    local tc, dist = ED.closestRayAxis(rayPos, rayDir, pivot, tr.dir)
+    if tc >= 0.25 and tc <= (armLen + 0.4) and dist < bestTriadDist then
+      bestTriadDist = dist
+      bestTriad = { axis = tr.axis, startT = tc }
+    end
+  end
+  if bestTriad then return bestTriad end
+
+  -- 4. Flush OBB Edge / Face Extrusion Grips (Left/Right Width, Front/Back Length, Top Height)
+  local wallY = tgt.posY + math.min(1.1, fullH * 0.5)
+  local grips = {
+    { axis = "left",  a = vec3(tgt.posX - rx * hw - dx * math.min(hl, 1.5), wallY, tgt.posZ - rz * hw - dz * math.min(hl, 1.5)),
+                      b = vec3(tgt.posX - rx * hw + dx * math.min(hl, 1.5), wallY, tgt.posZ - rz * hw + dz * math.min(hl, 1.5)) },
+    { axis = "right", a = vec3(tgt.posX + rx * hw - dx * math.min(hl, 1.5), wallY, tgt.posZ + rz * hw - dz * math.min(hl, 1.5)),
+                      b = vec3(tgt.posX + rx * hw + dx * math.min(hl, 1.5), wallY, tgt.posZ + rz * hw + dz * math.min(hl, 1.5)) }
   }
   if ED.selKind == "startBox" or ED.selKind == "cutBox" then
-    table.insert(handles, { axis = "front", pos = vec3(cx + dx * hl, cy + 0.8, cz + dz * hl), col = rgbm(0.22, 0.60, 1.0, 1) })
-    table.insert(handles, { axis = "back",  pos = vec3(cx - dx * hl, cy + 0.8, cz - dz * hl), col = rgbm(0.22, 0.60, 1.0, 1) })
+    table.insert(grips, { axis = "front", a = vec3(tgt.posX + dx * hl - rx * math.min(hw, 2.0), wallY, tgt.posZ + dz * hl - rz * math.min(hw, 2.0)),
+                                          b = vec3(tgt.posX + dx * hl + rx * math.min(hw, 2.0), wallY, tgt.posZ + dz * hl + rz * math.min(hw, 2.0)) })
+    table.insert(grips, { axis = "back",  a = vec3(tgt.posX - dx * hl - rx * math.min(hw, 2.0), wallY, tgt.posZ - dz * hl - rz * math.min(hw, 2.0)),
+                                          b = vec3(tgt.posX - dx * hl + rx * math.min(hw, 2.0), wallY, tgt.posZ - dz * hl + rz * math.min(hw, 2.0)) })
   end
-  return handles
+  if ED.selKind == "cutBox" then
+    table.insert(grips, { axis = "top", a = vec3(tgt.posX - rx * math.min(hw, 1.8), tgt.posY + fullH, tgt.posZ - rz * math.min(hw, 1.8)),
+                                        b = vec3(tgt.posX + rx * math.min(hw, 1.8), tgt.posY + fullH, tgt.posZ + rz * math.min(hw, 1.8)) })
+  end
+
+  local bestGrip, bestGripDist = nil, 0.65
+  for _, g in ipairs(grips) do
+    local seg = g.b - g.a
+    local sLen = seg:length()
+    if sLen > 0.01 then
+      local sDir = seg / sLen
+      local tc, dist = ED.closestRayAxis(rayPos, rayDir, g.a, sDir)
+      if tc >= -0.3 and tc <= (sLen + 0.3) and dist < bestGripDist then
+        bestGripDist = dist
+        bestGrip = { axis = g.axis }
+      end
+    end
+  end
+  return bestGrip
 end
 
-function ED.applyHandleDrag(tgt, hitPos)
+function ED.applyHandleDrag(tgt, rayPos, rayDir, groundHit)
   local h = ED.dragHandle
-  if not (h and tgt and hitPos) then return end
-  if h.axis == "wp" and tgt.points and tgt.points[h.wpIdx] then
-    local py = ED.snapPosToRoad(hitPos.x, hitPos.y, hitPos.z)
-    tgt.points[h.wpIdx] = { x = hitPos.x, y = py, z = hitPos.z }
+  if not (h and tgt and rayPos and rayDir) then return end
+  if h.axis == "wp" and tgt.points and tgt.points[h.wpIdx] and groundHit then
+    local py = ED.snapPosToRoad(groundHit.x, groundHit.y, groundHit.z)
+    tgt.points[h.wpIdx] = { x = groundHit.x, y = py, z = groundHit.z }
     ED.dirty = true
     return
   end
   local o = h.orig
-  local dx, dz = o.dirX, o.dirZ
-  local rx, rz = -dz, dx
-  local ox, oz = hitPos.x - o.posX, hitPos.z - o.posZ
-  if h.axis == "left" or h.axis == "right" then
-    local sign = (h.axis == "right") and 1 or -1
-    local edgeDist = math.max(1.5, (ox * rx + oz * rz) * sign)
-    local newHw = (o.halfWidth + edgeDist) * 0.5
-    local shift = (newHw - o.halfWidth) * sign
-    tgt.halfWidth = math.max(1.5, math.min(80.0, newHw))
-    tgt.posX = o.posX + rx * shift
-    tgt.posZ = o.posZ + rz * shift
-    tgt.posY = ED.snapPosToRoad(tgt.posX, tgt.posY, tgt.posZ)
-  elseif h.axis == "front" or h.axis == "back" then
-    local sign = (h.axis == "front") and 1 or -1
-    local edgeDist = math.max(1.0, (ox * dx + oz * dz) * sign)
-    local newHl = (o.halfLength + edgeDist) * 0.5
-    local shift = (newHl - o.halfLength) * sign
-    tgt.halfLength = math.max(1.0, math.min(120.0, newHl))
-    tgt.posX = o.posX + dx * shift
-    tgt.posZ = o.posZ + dz * shift
-    tgt.posY = ED.snapPosToRoad(tgt.posX, tgt.posY, tgt.posZ)
-  elseif h.axis == "top" then
-    local newH = math.max(1.0, math.min(20.0, (hitPos.y - o.posY) * 0.5))
-    tgt.halfHeight = newH
-  elseif h.axis == "yaw" then
-    local len = math.sqrt(ox * ox + oz * oz)
-    if len > 0.2 then
-      local ang = math.atan(ox, oz)
-      if ED.snapYaw then
-        local step = math.rad(15)
-        ang = math.floor((ang / step) + 0.5) * step
-      end
-      tgt.dirX, tgt.dirZ = math.sin(ang), math.cos(ang)
+  local pivot = vec3(o.posX, o.posY + 0.15, o.posZ)
+
+  if h.axis == "move_x" then
+    local tc = ED.closestRayAxis(rayPos, rayDir, pivot, vec3(1, 0, 0))
+    tgt.posX = o.posX + (tc - (h.startT or 0))
+    if ED.snapY then tgt.posY = ED.snapPosToRoad(tgt.posX, tgt.posY, tgt.posZ) end
+  elseif h.axis == "move_z" then
+    local tc = ED.closestRayAxis(rayPos, rayDir, pivot, vec3(0, 0, 1))
+    tgt.posZ = o.posZ + (tc - (h.startT or 0))
+    if ED.snapY then tgt.posY = ED.snapPosToRoad(tgt.posX, tgt.posY, tgt.posZ) end
+  elseif h.axis == "move_y" then
+    local tc = ED.closestRayAxis(rayPos, rayDir, pivot, vec3(0, 1, 0))
+    tgt.posY = o.posY + (tc - (h.startT or 0))
+  elseif h.axis == "move_xz" then
+    local pHit = ED.intersectRayPlaneY(rayPos, rayDir, pivot.y)
+    if pHit then
+      local off = h.grabOffset or vec3(0, 0, 0)
+      tgt.posX = pHit.x - off.x
+      tgt.posZ = pHit.z - off.z
+      if ED.snapY then tgt.posY = ED.snapPosToRoad(tgt.posX, tgt.posY, tgt.posZ) end
     end
+  elseif h.axis == "yaw" then
+    local pHit = ED.intersectRayPlaneY(rayPos, rayDir, pivot.y)
+    if pHit then
+      local ox, oz = pHit.x - o.posX, pHit.z - o.posZ
+      if math.sqrt(ox * ox + oz * oz) > 0.25 then
+        local origAng = math.atan(o.dirX or 0, o.dirZ or 1)
+        local curAng = math.atan(ox, oz)
+        local ang = origAng + (curAng - (h.startAng or curAng))
+        if ED.snapYaw and not ac.isKeyDown(ac.KeyIndex.Shift) then
+          local step = math.rad(15)
+          ang = math.floor((ang / step) + 0.5) * step
+        end
+        tgt.dirX, tgt.dirZ = math.sin(ang), math.cos(ang)
+      end
+    end
+  elseif h.axis == "left" or h.axis == "right" then
+    local pHit = ED.intersectRayPlaneY(rayPos, rayDir, o.posY)
+    if pHit then
+      local dx, dz = o.dirX, o.dirZ
+      local rx, rz = -dz, dx
+      local sign = (h.axis == "right") and 1 or -1
+      local edgeDist = math.max(1.5, ((pHit.x - o.posX) * rx + (pHit.z - o.posZ) * rz) * sign)
+      local newHw = math.max(1.5, math.min(80.0, (o.halfWidth + edgeDist) * 0.5))
+      local shift = (newHw - o.halfWidth) * sign
+      tgt.halfWidth = newHw
+      tgt.posX = o.posX + rx * shift
+      tgt.posZ = o.posZ + rz * shift
+      if ED.snapY then tgt.posY = ED.snapPosToRoad(tgt.posX, tgt.posY, tgt.posZ) end
+    end
+  elseif h.axis == "front" or h.axis == "back" then
+    local pHit = ED.intersectRayPlaneY(rayPos, rayDir, o.posY)
+    if pHit then
+      local dx, dz = o.dirX, o.dirZ
+      local sign = (h.axis == "front") and 1 or -1
+      local edgeDist = math.max(1.0, ((pHit.x - o.posX) * dx + (pHit.z - o.posZ) * dz) * sign)
+      local newHl = math.max(1.0, math.min(120.0, (o.halfLength + edgeDist) * 0.5))
+      local shift = (newHl - o.halfLength) * sign
+      tgt.halfLength = newHl
+      tgt.posX = o.posX + dx * shift
+      tgt.posZ = o.posZ + dz * shift
+      if ED.snapY then tgt.posY = ED.snapPosToRoad(tgt.posX, tgt.posY, tgt.posZ) end
+    end
+  elseif h.axis == "top" then
+    local tc = ED.closestRayAxis(rayPos, rayDir, vec3(o.posX, o.posY, o.posZ), vec3(0, 1, 0))
+    tgt.halfHeight = math.max(1.0, math.min(20.0, tc * 0.5))
   end
   ED.dirty = true
 end
@@ -499,12 +668,84 @@ function ED.draw3D()
   end
 
   local tgt = ED.getSelectedTarget()
-  for _, h in ipairs(ED.getVolumeHandles(tgt)) do
-    local isHot = (ED.hoveredAxis == h.axis and ED.hoveredWpIdx == h.wpIdx)
-      or (ED.dragHandle and ED.dragHandle.axis == h.axis and ED.dragHandle.wpIdx == h.wpIdx)
-    local sz = isHot and 0.55 or 0.38
-    ED.drawVolumeBox3D(h.pos.x, h.pos.y - sz * 0.5, h.pos.z, 0, 1, sz, sz, sz * 1.4,
-      h.col, isHot and rgbm(1, 1, 1, 1) or rgbm(0.1, 0.1, 0.1, 0.95))
+  if tgt and tgt.kind == "ribbon" and tgt.points then
+    for idx, p in ipairs(tgt.points) do
+      local isHot = (ED.hoveredAxis == "wp" and ED.hoveredWpIdx == idx)
+        or (ED.dragHandle and ED.dragHandle.axis == "wp" and ED.dragHandle.wpIdx == idx)
+      local sz = isHot and 0.45 or 0.30
+      ED.drawVolumeBox3D(p.x, p.y, p.z, 0, 1, sz, sz, 0.9,
+        isHot and rgbm(1, 1, 1, 0.85) or UI_ED.accent, rgbm(1, 1, 1, 0.95))
+    end
+  elseif tgt and tgt.posX then
+    local piv = vec3(tgt.posX, tgt.posY + 0.15, tgt.posZ)
+    local armLen = 3.6
+    local hotAx = (ED.dragHandle and ED.dragHandle.axis) or ED.hoveredAxis
+    local wht = rgbm(1, 1, 1, 1)
+
+    -- 1. XZ Planar Move Pad
+    local xzCol = (hotAx == "move_xz") and rgbm(1, 1, 1, 0.55) or rgbm(0.96, 0.78, 0.18, 0.32)
+    render.glBegin(render.GLPrimitiveType.Quads)
+    ED.emitQuad3D(
+      vec3(piv.x + 0.35, piv.y, piv.z + 0.35), vec3(piv.x + 1.55, piv.y, piv.z + 0.35),
+      vec3(piv.x + 1.55, piv.y, piv.z + 1.55), vec3(piv.x + 0.35, piv.y, piv.z + 1.55), xzCol)
+    render.glEnd()
+
+    -- 2. Horizontal Yaw Ring (24 segments)
+    local yawCol = (hotAx == "yaw") and wht or rgbm(0.96, 0.65, 0.14, 0.92)
+    render.glBegin(render.GLPrimitiveType.Lines)
+    render.glSetColor(yawCol)
+    local ringR = 2.9
+    for s = 0, 23 do
+      local a1, a2 = (s / 24) * math.pi * 2, ((s + 1) / 24) * math.pi * 2
+      render.glVertex(vec3(piv.x + math.sin(a1) * ringR, piv.y, piv.z + math.cos(a1) * ringR))
+      render.glVertex(vec3(piv.x + math.sin(a2) * ringR, piv.y, piv.z + math.cos(a2) * ringR))
+    end
+
+    -- 3. Traditional XYZ Axis Arrows (Red X, Green Y, Blue Z) + Arrowheads
+    local axesDraw = {
+      { id = "move_x", dir = vec3(1, 0, 0), p1 = vec3(0, 0, 1), p2 = vec3(0, 1, 0), col = rgbm(0.95, 0.24, 0.28, 1) },
+      { id = "move_y", dir = vec3(0, 1, 0), p1 = vec3(1, 0, 0), p2 = vec3(0, 0, 1), col = rgbm(0.24, 0.90, 0.44, 1) },
+      { id = "move_z", dir = vec3(0, 0, 1), p1 = vec3(1, 0, 0), p2 = vec3(0, 1, 0), col = rgbm(0.24, 0.62, 1.00, 1) }
+    }
+    for _, ax in ipairs(axesDraw) do
+      local tip = piv + ax.dir * armLen
+      local base = piv + ax.dir * (armLen - 0.55)
+      render.glSetColor((hotAx == ax.id) and wht or ax.col)
+      render.glVertex(piv); render.glVertex(tip)
+      for _, side in ipairs({ ax.p1, ax.p1 * -1, ax.p2, ax.p2 * -1 }) do
+        render.glVertex(tip); render.glVertex(base + side * 0.18)
+      end
+    end
+
+    -- 4. Flush Face-Extrusion Edge Grips on OBB Walls
+    local dx, dz = tgt.dirX or 0, tgt.dirZ or 1
+    local rx, rz = -dz, dx
+    local hw = tgt.halfWidth or 12.0
+    local hl = (ED.selKind == "startGate" or ED.selKind == "finishGate") and 0.4 or (tgt.halfLength or 4.0)
+    local fullH = (tgt.halfHeight and (tgt.halfHeight * 2.0)) or ((ED.selKind == "startBox") and 2.0 or 3.0)
+    local wallY = tgt.posY + math.min(1.1, fullH * 0.5)
+    local edgeGrips = {
+      { id = "left",  a = vec3(tgt.posX - rx * hw - dx * math.min(hl, 1.5), wallY, tgt.posZ - rz * hw - dz * math.min(hl, 1.5)),
+                      b = vec3(tgt.posX - rx * hw + dx * math.min(hl, 1.5), wallY, tgt.posZ - rz * hw + dz * math.min(hl, 1.5)), col = rgbm(1.0, 0.45, 0.45, 0.95) },
+      { id = "right", a = vec3(tgt.posX + rx * hw - dx * math.min(hl, 1.5), wallY, tgt.posZ + rz * hw - dz * math.min(hl, 1.5)),
+                      b = vec3(tgt.posX + rx * hw + dx * math.min(hl, 1.5), wallY, tgt.posZ + rz * hw + dz * math.min(hl, 1.5)), col = rgbm(1.0, 0.45, 0.45, 0.95) }
+    }
+    if ED.selKind == "startBox" or ED.selKind == "cutBox" then
+      table.insert(edgeGrips, { id = "front", a = vec3(tgt.posX + dx * hl - rx * math.min(hw, 2.0), wallY, tgt.posZ + dz * hl - rz * math.min(hw, 2.0)),
+                                              b = vec3(tgt.posX + dx * hl + rx * math.min(hw, 2.0), wallY, tgt.posZ + dz * hl + rz * math.min(hw, 2.0)), col = rgbm(0.45, 0.78, 1.0, 0.95) })
+      table.insert(edgeGrips, { id = "back",  a = vec3(tgt.posX - dx * hl - rx * math.min(hw, 2.0), wallY, tgt.posZ - dz * hl - rz * math.min(hw, 2.0)),
+                                              b = vec3(tgt.posX - dx * hl + rx * math.min(hw, 2.0), wallY, tgt.posZ - dz * hl + rz * math.min(hw, 2.0)), col = rgbm(0.45, 0.78, 1.0, 0.95) })
+    end
+    if ED.selKind == "cutBox" then
+      table.insert(edgeGrips, { id = "top", a = vec3(tgt.posX - rx * math.min(hw, 1.8), tgt.posY + fullH, tgt.posZ - rz * math.min(hw, 1.8)),
+                                            b = vec3(tgt.posX + rx * math.min(hw, 1.8), tgt.posY + fullH, tgt.posZ + rz * math.min(hw, 1.8)), col = rgbm(0.45, 0.96, 0.65, 0.95) })
+    end
+    for _, eg in ipairs(edgeGrips) do
+      render.glSetColor((hotAx == eg.id) and wht or eg.col)
+      render.glVertex(eg.a); render.glVertex(eg.b)
+      render.glVertex(eg.a + vec3(0, 0.18, 0)); render.glVertex(eg.b + vec3(0, 0.18, 0))
+    end
+    render.glEnd()
   end
 
   local hitPos = ED.raycastCursorToGround()
@@ -535,11 +776,53 @@ function UI_ED.btn(pos, sz, lbl, tone)
   return hov and ui.mouseClicked(ui.MouseButton.Left)
 end
 
+function ED.trySelectVolumeInViewport(rayPos, rayDir)
+  if not (rayPos and rayDir) then return false end
+  local bestT, bestSel = 600.0, nil
+  for rId, rt in pairs(ED.routes) do
+    if rt.startBox then
+      local b = rt.startBox
+      local t = ED.intersectRayOBB(rayPos, rayDir, b.posX, b.posY, b.posZ, b.dirX, b.dirZ, b.halfWidth or 12, b.halfLength or 4, 2.0)
+      if t and t < bestT then bestT, bestSel = t, { routeId = rId, kind = "startBox" } end
+    end
+    if rt.startGate then
+      local g = rt.startGate
+      local t = ED.intersectRayOBB(rayPos, rayDir, g.posX, g.posY, g.posZ, g.dirX, g.dirZ, g.halfWidth or 12, 0.8, 3.0)
+      if t and t < bestT then bestT, bestSel = t, { routeId = rId, kind = "startGate" } end
+    end
+    if rt.finishGate then
+      local g = rt.finishGate
+      local t = ED.intersectRayOBB(rayPos, rayDir, g.posX, g.posY, g.posZ, g.dirX, g.dirZ, g.halfWidth or 12, 0.8, 3.0)
+      if t and t < bestT then bestT, bestSel = t, { routeId = rId, kind = "finishGate" } end
+    end
+  end
+  for id, cb in pairs(ED.cutExp3D) do
+    if cb.kind == "box" and cb.posX then
+      local t = ED.intersectRayOBB(rayPos, rayDir, cb.posX, cb.posY, cb.posZ, cb.dirX, cb.dirZ, cb.halfWidth or 10, cb.halfLength or 10, (cb.halfHeight or 4) * 2.0)
+      if t and t < bestT then bestT, bestSel = t, { cutId = id, kind = "cutBox" } end
+    end
+  end
+  if bestSel then
+    if bestSel.cutId then
+      ED.selCutId = bestSel.cutId
+      ED.selKind = bestSel.kind
+      ED.statusMsg = "Selected CutBox #" .. tostring(bestSel.cutId)
+    else
+      ED.selRouteId = bestSel.routeId
+      ED.selKind = bestSel.kind
+      ED.statusMsg = "Selected " .. bestSel.routeId .. " / " .. bestSel.kind
+    end
+    return true
+  end
+  return false
+end
+
 function ED.updateHandles(hitPos)
   local tgt = ED.getSelectedTarget()
+  local rayPos, rayDir = ED.getMouseRay()
   if ED.dragHandle then
     if ui.mouseDown(ui.MouseButton.Left) then
-      if hitPos then ED.applyHandleDrag(tgt, hitPos) end
+      ED.applyHandleDrag(tgt, rayPos, rayDir, hitPos)
     else
       ED.dragHandle = nil
     end
@@ -547,17 +830,17 @@ function ED.updateHandles(hitPos)
   end
 
   ED.hoveredAxis, ED.hoveredWpIdx = nil, nil
-  if not (tgt and hitPos) then return false end
-  local bestDist, bestH = 2.2, nil
-  for _, h in ipairs(ED.getVolumeHandles(tgt)) do
-    local d = math.sqrt((hitPos.x - h.pos.x)^2 + (hitPos.z - h.pos.z)^2)
-    if d < bestDist then bestDist, bestH = d, h end
-  end
-  if bestH then
-    ED.hoveredAxis, ED.hoveredWpIdx = bestH.axis, bestH.wpIdx
+  local picked = ED.pickGizmoPart(rayPos, rayDir, tgt)
+  if picked then
+    ED.hoveredAxis, ED.hoveredWpIdx = picked.axis, picked.wpIdx
     if ui.mouseClicked(ui.MouseButton.Left) then
       ED.pushUndo()
-      ED.dragHandle = { axis = bestH.axis, wpIdx = bestH.wpIdx, orig = ED.deepCopy(tgt) }
+      picked.orig = ED.deepCopy(tgt)
+      ED.dragHandle = picked
+      return true
+    end
+  elseif ED.toolMode == "select" and ui.mouseClicked(ui.MouseButton.Left) then
+    if ED.trySelectVolumeInViewport(rayPos, rayDir) then
       return true
     end
   end
@@ -578,7 +861,7 @@ function UI_ED.drawTopToolbar(vSz)
   local camLbl = not CAM.active and "Cam: Off" or (CAM.mode == "orbit" and "Cam: RTS" or "Cam: Fly")
   if UI_ED.btn(vec2(x, 5), vec2(84, 24), camLbl, CAM.active and "active" or nil) then
     if not CAM.active then
-      CAM.focusOnTarget(st)
+      CAM.focusOnTarget()
       CAM.mode = "orbit"
       CAM.active = true
     elseif CAM.mode == "orbit" then
@@ -673,6 +956,7 @@ function UI_ED.drawInspectorPanel(vSz)
     }
     ED.selRouteId = ED.newRouteDraft; ED.selKind = "startBox"; CAM.focusOnTarget()
   end
+  y = y + 25
 
   -- Route trigger volume buttons
   local tW = math.floor((iw - 8) / 3)
