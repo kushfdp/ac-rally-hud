@@ -1795,18 +1795,34 @@ function STATE.updateHud(dt)
       STATE.lastRunTimeMs = 0
     elseif telRec.active then
       local cps = activeRoute and activeRoute.checkpoints or nil
+      local cpPenMs = telRec.missedCpPenaltyMs or 15000
       if cps and #cps > 0 then
         local curIdx = telRec.nextCpIdx or 1
-        if curIdx <= #cps and STATE.checkGate3DCrossing(prevPos, curPos, cps[curIdx]) then
-          telRec.nextCpIdx = curIdx + 1
+        for checkIdx = curIdx, #cps do
+          if STATE.checkGate3DCrossing(prevPos, curPos, cps[checkIdx]) then
+            local skipped = checkIdx - curIdx
+            if skipped > 0 then
+              telRec.cutPenaltyMs = (telRec.cutPenaltyMs or 0) + (skipped * cpPenMs)
+              telRec.cutJumpCount = (telRec.cutJumpCount or 0) + skipped
+            end
+            telRec.nextCpIdx = checkIdx + 1
+            break
+          end
         end
       end
-      local allCpsPassed = (not cps) or (#cps == 0) or ((telRec.nextCpIdx or 1) > #cps)
       local finDelta = (telRec.finishCalibrated and STATE.learnedFinishSp) and STATE.signedSplineDelta(sp, STATE.learnedFinishSp) or -1
       local startFarFromFinish = math.abs(STATE.signedSplineDelta(STATE.learnedFinishSp or 1.0, STATE.targetStartSp or 0)) > 0.03
       local crossedSplineFinish = (not activeRoute) and telRec.finishCalibrated and startFarFromFinish and telRec.runElapsed >= 10.0 and finDelta >= 0 and finDelta < 0.012
-      local crossedFinishLine = (activeRoute and crossed3DFinish and allCpsPassed and telRec.runElapsed >= 10.0) or crossedSplineFinish
+      local crossedFinishLine = (activeRoute and crossed3DFinish and telRec.runElapsed >= 10.0) or crossedSplineFinish
       if crossedFinishLine and not telRec.sentForRun then
+        if activeRoute and cps and #cps > 0 then
+          local remMissed = (#cps - (telRec.nextCpIdx or 1) + 1)
+          if remMissed > 0 then
+            telRec.cutPenaltyMs = (telRec.cutPenaltyMs or 0) + (remMissed * cpPenMs)
+            telRec.cutJumpCount = (telRec.cutJumpCount or 0) + remMissed
+            telRec.nextCpIdx = #cps + 1
+          end
+        end
         STATE.lastRunTimeMs = math.floor(telRec.runElapsed * 1000 + 0.5)
         if not activeRoute then STATE.saveLearnedFinishSp(sp) end
         TEL.sendRunTelemetry(car)
