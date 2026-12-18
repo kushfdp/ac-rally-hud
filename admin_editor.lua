@@ -94,29 +94,6 @@ function ED.applyUndoRedo(fromStack, toStack)
   ED.statusMsg = "History restored"
 end
 
-function ED.getMouseRay()
-  local sim = ac.getSim and ac.getSim() or nil
-  local camPos = sim and sim.cameraPosition or nil
-  local camDir = sim and sim.cameraLook or nil
-  if not (camPos and camDir) then return nil, nil end
-  local vSz = ui.windowSize and ui.windowSize() or vec2(1920, 1080)
-  local mp = ui.mousePos()
-  local nx = ((mp.x / math.max(1, vSz.x)) - 0.5) * 2.0
-  local ny = (0.5 - (mp.y / math.max(1, vSz.y))) * 2.0
-  local fovDeg = (sim and sim.cameraFOV and sim.cameraFOV > 10) and sim.cameraFOV or 56.0
-  local tanHalf = math.tan(math.rad(fovDeg) * 0.5)
-  local aspect = vSz.x / math.max(1, vSz.y)
-  local fwd = camDir:normalize()
-  local rgt = vec3(fwd.z, 0, -fwd.x)
-  if rgt:length() < 0.001 then rgt = vec3(1, 0, 0) else rgt = rgt:normalize() end
-  local up = vec3(
-    rgt.y * fwd.z - rgt.z * fwd.y,
-    rgt.z * fwd.x - rgt.x * fwd.z,
-    rgt.x * fwd.y - rgt.y * fwd.x
-  ):normalize()
-  return camPos, (fwd + rgt * (nx * tanHalf * aspect) + up * (ny * tanHalf)):normalize()
-end
-
 function ED.snapPosToRoad(x, y, z)
   if not ED.snapY then return y end
   local snappedY = y
@@ -218,7 +195,6 @@ function CAM.update(dt)
     if ac.isKeyDown(ac.KeyIndex.S) then CAM.pivot.x = CAM.pivot.x - fwdX * panSpeed; CAM.pivot.z = CAM.pivot.z - fwdZ * panSpeed end
     if ac.isKeyDown(ac.KeyIndex.D) then CAM.pivot.x = CAM.pivot.x + rgtX * panSpeed; CAM.pivot.z = CAM.pivot.z + rgtZ * panSpeed end
     if ac.isKeyDown(ac.KeyIndex.A) then CAM.pivot.x = CAM.pivot.x - rgtX * panSpeed; CAM.pivot.z = CAM.pivot.z - rgtZ * panSpeed end
-    if inViewport and ac.isKeyDown(ac.KeyIndex.F) then CAM.focusOnTarget() end
     CAM.pivot.y = ED.snapPosToRoad(CAM.pivot.x, CAM.pivot.y, CAM.pivot.z)
 
     local horiz = math.cos(CAM.pitch) * CAM.dist
@@ -253,33 +229,38 @@ function CAM.update(dt)
   end
 end
 
-function ED.raycastCursorToGround(planeY)
-  local rayPos, rayDir = ED.getMouseRay()
-  if not (rayPos and rayDir) then return nil, nil end
-  local flatFwd = vec3(rayDir.x, 0, rayDir.z)
-  if flatFwd:length() > 0.001 then flatFwd = flatFwd:normalize() else flatFwd = vec3(0, 0, 1) end
+function ED.raycastCursorToRoad()
+  local sim = ac.getSim and ac.getSim() or nil
+  local camPos = sim and sim.cameraPosition or nil
+  local camDir = sim and sim.cameraLook or nil
+  if not (camPos and camDir) then return nil end
 
-  local tgt = ED.getSelectedTarget()
-  local groundY = planeY or (tgt and tgt.posY) or (CAM.pivot and CAM.pivot.y) or (rayPos.y - 1.5)
+  local vSz = ui.windowSize and ui.windowSize() or vec2(1920, 1080)
+  local mp = ui.mousePos()
+  local nx = ((mp.x / math.max(1, vSz.x)) - 0.5) * 2.0
+  local ny = (0.5 - (mp.y / math.max(1, vSz.y))) * 2.0
+  local fovDeg = (sim and sim.cameraFOV and sim.cameraFOV > 10) and sim.cameraFOV or 56.0
+  local tanHalf = math.tan(math.rad(fovDeg) * 0.5)
+  local aspect = vSz.x / math.max(1, vSz.y)
+  local fwd = camDir:normalize()
+  local rgt = vec3(fwd.z, 0, -fwd.x)
+  if rgt:length() < 0.001 then rgt = vec3(1, 0, 0) else rgt = rgt:normalize() end
+  local up = vec3(
+    rgt.y * fwd.z - rgt.z * fwd.y,
+    rgt.z * fwd.x - rgt.x * fwd.z,
+    rgt.x * fwd.y - rgt.y * fwd.x
+  ):normalize()
+  local rayDir = (fwd + rgt * (nx * tanHalf * aspect) + up * (ny * tanHalf)):normalize()
+
+  local groundY = (CAM.pivot and CAM.pivot.y) or (camPos.y - 1.5)
   if math.abs(rayDir.y) > 0.001 then
-    local t = (groundY - rayPos.y) / rayDir.y
-    if t > 0 and t < 500.0 then
-      local hx, hz = rayPos.x + rayDir.x * t, rayPos.z + rayDir.z * t
-      if not planeY and ED.snapY then
-        for _ = 1, 2 do
-          local roadY = ED.snapPosToRoad(hx, groundY, hz)
-          if math.abs(roadY - groundY) < 0.05 then break end
-          groundY = roadY
-          t = (groundY - rayPos.y) / rayDir.y
-          if t > 0 and t < 500.0 then
-            hx, hz = rayPos.x + rayDir.x * t, rayPos.z + rayDir.z * t
-          end
-        end
-      end
-      return vec3(hx, groundY, hz), flatFwd
+    local t = (groundY - camPos.y) / rayDir.y
+    if t > 0 and t < 450.0 then
+      local hx, hz = camPos.x + rayDir.x * t, camPos.z + rayDir.z * t
+      return vec3(hx, ED.snapPosToRoad(hx, groundY, hz), hz), fwd
     end
   end
-  return nil, flatFwd
+  return nil, fwd
 end
 
 function ED.saveAllToServer()
@@ -597,7 +578,7 @@ function UI_ED.drawTopToolbar(vSz)
   local camLbl = not CAM.active and "Cam: Off" or (CAM.mode == "orbit" and "Cam: RTS" or "Cam: Fly")
   if UI_ED.btn(vec2(x, 5), vec2(84, 24), camLbl, CAM.active and "active" or nil) then
     if not CAM.active then
-      CAM.focusOnTarget()
+      CAM.focusOnTarget(st)
       CAM.mode = "orbit"
       CAM.active = true
     elseif CAM.mode == "orbit" then
@@ -692,7 +673,6 @@ function UI_ED.drawInspectorPanel(vSz)
     }
     ED.selRouteId = ED.newRouteDraft; ED.selKind = "startBox"; CAM.focusOnTarget()
   end
-  y = y + 25
 
   -- Route trigger volume buttons
   local tW = math.floor((iw - 8) / 3)
