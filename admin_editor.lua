@@ -355,7 +355,7 @@ function ED.applyHandleDrag(st, tgt, hitPos)
   elseif h.axis == "yaw" then
     local len = math.sqrt(ox * ox + oz * oz)
     if len > 0.2 then
-      local ang = math.atan2(ox, oz)
+      local ang = math.atan(ox, oz)
       if ED.snapYaw then
         local step = math.rad(15)
         ang = math.floor((ang / step) + 0.5) * step
@@ -765,7 +765,7 @@ function UI_ED.drawSelectedProperties(st, ix, y, iw, maxBotY)
       function() tgt.posZ = tgt.posZ + stp; tgt.posY = ED.snapPosToRoad(tgt.posX, tgt.posY, tgt.posZ) end)
     y = y + 22
 
-    local yawDeg = math.deg(math.atan2(tgt.dirX or 0, tgt.dirZ or 1))
+    local yawDeg = math.deg(math.atan(tgt.dirX or 0, tgt.dirZ or 1))
     UI_ED.drawNudgeRow(st, ix, y, iw, "Yaw:", string.format("%.1f deg", yawDeg),
       function() local r = math.rad(yawDeg - (ED.snapYaw and 15 or 2)); tgt.dirX, tgt.dirZ = math.sin(r), math.cos(r) end,
       function() local r = math.rad(yawDeg + (ED.snapYaw and 15 or 2)); tgt.dirX, tgt.dirZ = math.sin(r), math.cos(r) end)
@@ -827,11 +827,9 @@ function ED.drawUI(hudMod)
   local st = bridge and bridge.state or nil
   if not st then return end
   local vSz = ui.windowSize and ui.windowSize() or vec2(1920, 1080)
-  ui.beginTransparentWindow("##race_spatial_editor", vec2(0, 0), vSz, true)
   UI_ED.drawHandleOverlay(st, vSz)
   UI_ED.drawTopToolbar(bridge, st, vSz)
   UI_ED.drawInspectorPanel(bridge, st, vSz)
-  ui.endTransparentWindow()
 end
 
 function ED.onChat(msg, sender)
