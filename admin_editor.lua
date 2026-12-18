@@ -12,8 +12,9 @@ local ED = {
   snapY = true,
   snapYaw = true,
   nudgeStep = 1.0,
-  selKind = "startBox",    -- "startBox" | "startGate" | "finishGate" | "cutBox" | "cutRibbon"
+  selKind = "startBox",    -- "startBox" | "startGate" | "finishGate" | "checkpoint" | "cutBox" | "cutRibbon"
   selRouteId = "default",
+  selCpIdx = 1,
   selCutId = nil,
   selWpIdx = nil,
   newRouteDraft = "sprint_2",
@@ -129,7 +130,11 @@ function ED.getSelectedTarget()
     return ED.selCutId and ED.cutExp3D[ED.selCutId] or nil, nil
   end
   local rt = ED.routes[ED.selRouteId]
-  return rt and rt[ED.selKind] or nil, rt
+  if not rt then return nil, nil end
+  if ED.selKind == "checkpoint" then
+    return (rt.checkpoints and rt.checkpoints[ED.selCpIdx]) or nil, rt
+  end
+  return rt[ED.selKind] or nil, rt
 end
 
 function CAM.focusOnTarget()
@@ -311,6 +316,25 @@ function ED.saveAllToServer()
       local sb = rt.startBox
       local bCsv = string.format("%.2f,%.2f,%.2f,%.3f,%.3f,%.1f,%.1f", sb.posX, sb.posY, sb.posZ, sb.dirX, sb.dirZ, sb.halfWidth or 12, sb.halfLength or 4)
       ED.queueCmd(string.format("!routebox|%s|%s", ED.selRouteId, bCsv))
+    end
+    local cps = rt.checkpoints or {}
+    if #cps == 0 then
+      ED.queueCmd(string.format("!routecp|%s|clear", ED.selRouteId))
+    else
+      local chunks, cur, curLen = {}, {}, 20 + #ED.selRouteId
+      for _, cp in ipairs(cps) do
+        local tok = string.format("%.2f,%.2f,%.2f,%.3f,%.3f,%.1f", cp.posX, cp.posY, cp.posZ, cp.dirX, cp.dirZ, cp.halfWidth or 12)
+        if curLen + #tok + 1 > 180 and #cur > 0 then
+          table.insert(chunks, table.concat(cur, ";"))
+          cur, curLen = {}, 20 + #ED.selRouteId
+        end
+        table.insert(cur, tok)
+        curLen = curLen + #tok + 1
+      end
+      if #cur > 0 then table.insert(chunks, table.concat(cur, ";")) end
+      for cIdx, body in ipairs(chunks) do
+        ED.queueCmd(string.format("!routecp|%s|%d/%d|%s", ED.selRouteId, cIdx, #chunks, body))
+      end
     end
   end
 
@@ -770,6 +794,13 @@ function ED.draw3D()
       ED.drawVolumeBox3D(g.posX, g.posY, g.posZ, g.dirX, g.dirZ, g.halfWidth or 12, 0.35, 3.0,
         rgbm(1.0, 0.22, 0.28, sel and 0.38 or 0.18), sel and rgbm(1, 1, 1, 1) or rgbm(1.0, 0.25, 0.30, 0.85))
     end
+    if rt.checkpoints then
+      for idx, cp in ipairs(rt.checkpoints) do
+        local sel = (isSelRt and ED.selKind == "checkpoint" and ED.selCpIdx == idx)
+        ED.drawVolumeBox3D(cp.posX, cp.posY, cp.posZ, cp.dirX, cp.dirZ, cp.halfWidth or 12, 0.35, 2.8,
+          rgbm(1.0, 0.62, 0.12, sel and 0.40 or 0.20), sel and rgbm(1, 1, 1, 1) or rgbm(1.0, 0.72, 0.20, 0.90))
+      end
+    end
   end
 
   for id, cb in pairs(ED.cutExp3D) do
@@ -937,6 +968,12 @@ function ED.trySelectVolumeInViewport(rayPos, rayDir)
       local t = ED.intersectRayOBB(rayPos, rayDir, g.posX, g.posY, g.posZ, g.dirX, g.dirZ, g.halfWidth or 12, 0.8, 3.0)
       if t and t < bestT then bestT, bestSel = t, { routeId = rId, kind = "finishGate" } end
     end
+    if rt.checkpoints then
+      for idx, cp in ipairs(rt.checkpoints) do
+        local t = ED.intersectRayOBB(rayPos, rayDir, cp.posX, cp.posY, cp.posZ, cp.dirX, cp.dirZ, cp.halfWidth or 12, 0.8, 2.8)
+        if t and t < bestT then bestT, bestSel = t, { routeId = rId, kind = "checkpoint", cpIdx = idx } end
+      end
+    end
   end
   for id, cb in pairs(ED.cutExp3D) do
     if cb.kind == "box" and cb.posX then
@@ -952,7 +989,8 @@ function ED.trySelectVolumeInViewport(rayPos, rayDir)
     else
       ED.selRouteId = bestSel.routeId
       ED.selKind = bestSel.kind
-      ED.statusMsg = "Selected " .. bestSel.routeId .. " / " .. bestSel.kind
+      if bestSel.cpIdx then ED.selCpIdx = bestSel.cpIdx end
+      ED.statusMsg = "Selected " .. bestSel.routeId .. " / " .. bestSel.kind .. (bestSel.cpIdx and (" #" .. bestSel.cpIdx) or "")
     end
     return true
   end
@@ -1113,7 +1151,41 @@ function UI_ED.drawInspectorPanel(vSz)
   if UI_ED.btn(vec2(ix + (tW + 4) * 2, y), vec2(iw - (tW + 4) * 2, 22), "FinishGate", (ED.selKind == "finishGate") and "danger" or nil) then ED.selKind = "finishGate"; CAM.focusOnTarget() end
   y = y + 25
 
-  if ED.selRouteId and ED.routes[ED.selRouteId] then
+  local curRt = ED.selRouteId and ED.routes[ED.selRouteId] or nil
+  if curRt then
+    curRt.checkpoints = curRt.checkpoints or {}
+    local halfW = math.floor((iw - 4) / 2)
+    if UI_ED.btn(vec2(ix, y), vec2(halfW, 20), "+ Add CP (#" .. (#curRt.checkpoints + 1) .. ")", "amber") then
+      ED.pushUndo()
+      local hitPos, fwd = ED.raycastCursorToGround()
+      local p = hitPos or CAM.pivot
+      local dx, dz = (fwd and fwd.x) or 0, (fwd and fwd.z) or 1
+      table.insert(curRt.checkpoints, { posX = p.x, posY = p.y, posZ = p.z, dirX = dx, dirZ = dz, halfWidth = 12.0 })
+      ED.selKind = "checkpoint"
+      ED.selCpIdx = #curRt.checkpoints
+      ED.statusMsg = "Added Checkpoint #" .. ED.selCpIdx
+    end
+    if UI_ED.btn(vec2(ix + halfW + 4, y), vec2(iw - halfW - 4, 20), "Del CP", (#curRt.checkpoints > 0 and ED.selKind == "checkpoint") and "danger" or nil) then
+      if #curRt.checkpoints > 0 and ED.selKind == "checkpoint" and curRt.checkpoints[ED.selCpIdx] then
+        ED.pushUndo()
+        table.remove(curRt.checkpoints, ED.selCpIdx)
+        ED.selCpIdx = math.max(1, math.min(#curRt.checkpoints, ED.selCpIdx))
+        if #curRt.checkpoints == 0 then ED.selKind = "startBox" end
+        ED.statusMsg = "Deleted checkpoint"
+      end
+    end
+    y = y + 23
+    if #curRt.checkpoints > 0 then
+      local cpx = ix
+      for idx = 1, #curRt.checkpoints do
+        if UI_ED.btn(vec2(cpx, y), vec2(46, 19), "CP#" .. idx, (ED.selKind == "checkpoint" and ED.selCpIdx == idx) and "amber" or nil) then
+          ED.selKind = "checkpoint"; ED.selCpIdx = idx; CAM.focusOnTarget()
+        end
+        cpx = cpx + 50
+        if cpx + 46 > ix + iw then cpx = ix; y = y + 22 end
+      end
+      y = y + 23
+    end
     if UI_ED.btn(vec2(ix, y), vec2(iw, 20), "Delete Route [" .. ED.selRouteId .. "]", "danger") then
       local delId = ED.selRouteId
       ED.pushUndo()
@@ -1343,14 +1415,24 @@ function ED.onChat(msg, sender)
       local sg, fg = ED.parseGateCsv(sCsv), ED.parseGateCsv(fCsv)
       if rId and sg and fg then
         local prev = ED.routes[rId]
-        ED.routes[rId] = { routeId = rId, isLoop = (lf == "1"), startBox = prev and prev.startBox or nil, startGate = sg, finishGate = fg }
+        ED.routes[rId] = { routeId = rId, isLoop = (lf == "1"), startBox = prev and prev.startBox or nil, startGate = sg, finishGate = fg, checkpoints = {} }
       end
     elseif string.sub(p, 1, 9) == "ROUTEBOX|" then
       local rId, bCsv = string.match(p, "^ROUTEBOX|([^|]+)|([^|]+)$")
       local sb = ED.parseGateCsv(bCsv)
       if rId and sb then
-        local prev = ED.routes[rId] or { routeId = rId, isLoop = false }
+        local prev = ED.routes[rId] or { routeId = rId, isLoop = false, checkpoints = {} }
         prev.startBox = sb; ED.routes[rId] = prev
+      end
+    elseif string.sub(p, 1, 8) == "ROUTECP|" then
+      local rId, partSpec, listCsv = string.match(p, "^ROUTECP|([^|]+)|([^|]+)|([^|]+)$")
+      if rId and listCsv and ED.routes[rId] then
+        local rt = ED.routes[rId]
+        if string.sub(partSpec, 1, 2) == "1/" or not rt.checkpoints then rt.checkpoints = {} end
+        for cpCsv in string.gmatch(listCsv, "([^;]+)") do
+          local g = ED.parseGateCsv(cpCsv)
+          if g then table.insert(rt.checkpoints, g) end
+        end
       end
     elseif p == "CUTEXP3D|NONE" or p == "CUTEXP3D|CLEAR" then ED.cutExp3D = {}
     elseif string.sub(p, 1, 13) == "CUTEXP3D|BOX|" then
