@@ -1789,14 +1789,23 @@ function STATE.updateHud(dt)
     local startTriggered = activeRoute and crossed3DStart or lapJustStarted
     if startTriggered and not telRec.active then
       TEL.resetRecorder(car, STATE.stageArmed)
+      telRec.nextCpIdx = 1
       telRec.runElapsed = (not activeRoute and lapJustStarted and lapMs > 0 and lapMs < 1500) and (lapMs / 1000.0) or 0
       telRec.lastLapMs = lapMs
       STATE.lastRunTimeMs = 0
     elseif telRec.active then
+      local cps = activeRoute and activeRoute.checkpoints or nil
+      if cps and #cps > 0 then
+        local curIdx = telRec.nextCpIdx or 1
+        if curIdx <= #cps and STATE.checkGate3DCrossing(prevPos, curPos, cps[curIdx]) then
+          telRec.nextCpIdx = curIdx + 1
+        end
+      end
+      local allCpsPassed = (not cps) or (#cps == 0) or ((telRec.nextCpIdx or 1) > #cps)
       local finDelta = (telRec.finishCalibrated and STATE.learnedFinishSp) and STATE.signedSplineDelta(sp, STATE.learnedFinishSp) or -1
       local startFarFromFinish = math.abs(STATE.signedSplineDelta(STATE.learnedFinishSp or 1.0, STATE.targetStartSp or 0)) > 0.03
       local crossedSplineFinish = (not activeRoute) and telRec.finishCalibrated and startFarFromFinish and telRec.runElapsed >= 10.0 and finDelta >= 0 and finDelta < 0.012
-      local crossedFinishLine = (activeRoute and crossed3DFinish and telRec.runElapsed >= 10.0) or crossedSplineFinish
+      local crossedFinishLine = (activeRoute and crossed3DFinish and allCpsPassed and telRec.runElapsed >= 10.0) or crossedSplineFinish
       if crossedFinishLine and not telRec.sentForRun then
         STATE.lastRunTimeMs = math.floor(telRec.runElapsed * 1000 + 0.5)
         if not activeRoute then STATE.saveLearnedFinishSp(sp) end
@@ -2121,7 +2130,7 @@ NET.CMD_HANDLERS = {
       if sg and fg then
         STATE.gates.routes = STATE.gates.routes or {}
         local prev = STATE.gates.routes[rId]
-        STATE.gates.routes[rId] = { routeId = rId, isLoop = (loopFlag == "1"), startBox = prev and prev.startBox or nil, startGate = sg, finishGate = fg }
+        STATE.gates.routes[rId] = { routeId = rId, isLoop = (loopFlag == "1"), startBox = prev and prev.startBox or nil, startGate = sg, finishGate = fg, checkpoints = {} }
         STATE.gates.routesMissing = false
       end
     end
@@ -2132,9 +2141,23 @@ NET.CMD_HANDLERS = {
       local sb = STATE.parseGateCsv(bCsv)
       if sb then
         STATE.gates.routes = STATE.gates.routes or {}
-        local prev = STATE.gates.routes[rId] or { routeId = rId, isLoop = false }
+        local prev = STATE.gates.routes[rId] or { routeId = rId, isLoop = false, checkpoints = {} }
         prev.startBox = sb
         STATE.gates.routes[rId] = prev
+      end
+    end
+  end,
+  ROUTECP = function(payload)
+    local rId, partSpec, listCsv = string.match(payload, "^ROUTECP|([^|]+)|([^|]+)|([^|]+)$")
+    if rId and listCsv then
+      STATE.gates.routes = STATE.gates.routes or {}
+      local prev = STATE.gates.routes[rId]
+      if prev then
+        if string.sub(partSpec, 1, 2) == "1/" or not prev.checkpoints then prev.checkpoints = {} end
+        for cpCsv in string.gmatch(listCsv, "([^;]+)") do
+          local g = STATE.parseGateCsv(cpCsv)
+          if g then table.insert(prev.checkpoints, g) end
+        end
       end
     end
   end,
@@ -2338,7 +2361,8 @@ function NET.onChatHud(message, sender)
   if clean == "!arm" or clean == "!disarm" or clean == "!syncarm" or clean == "!lb" or clean == "!mynum"
      or string.sub(clean, 1, 5) == "!sms|" or string.sub(clean, 1, 8) == "!finish|"
      or string.sub(clean, 1, 11) == "!routeinit|" or string.sub(clean, 1, 10) == "!routebox|"
-     or string.sub(clean, 1, 11) == "!routeedit|" or string.sub(clean, 1, 10) == "!routedel|"
+     or string.sub(clean, 1, 11) == "!routeedit|" or string.sub(clean, 1, 9) == "!routecp|"
+     or string.sub(clean, 1, 10) == "!routedel|"
      or string.sub(clean, 1, 10) == "!cutexp3d|"
      or string.sub(clean, 1, 5) == "!tel|" or string.sub(clean, 1, 6) == "!tel1|" or string.sub(clean, 1, 6) == "!tel2|" or string.sub(clean, 1, 6) == "!stat|"
      or string.sub(clean, 1, 6) == "!prof|" or string.sub(clean, 1, 9) == "!profchk|"
@@ -9917,6 +9941,13 @@ function STATE.drawGates3D()
     local g = rt.finishGate
     STATE.drawVolumeBox3D(g.posX, g.posY, g.posZ, g.dirX, g.dirZ, g.halfWidth or 12, 0.35, 3.0,
       rgbm(1.0, 0.22, 0.28, 0.26), rgbm(1.0, 0.30, 0.35, 0.95))
+  end
+  if rt.checkpoints then
+    for idx, cp in ipairs(rt.checkpoints) do
+      local isNext = telRec.active and ((telRec.nextCpIdx or 1) == idx)
+      STATE.drawVolumeBox3D(cp.posX, cp.posY, cp.posZ, cp.dirX, cp.dirZ, cp.halfWidth or 12, 0.35, 2.8,
+        rgbm(1.0, 0.62, 0.12, isNext and 0.36 or 0.18), isNext and rgbm(1, 1, 1, 1) or rgbm(1.0, 0.72, 0.20, 0.92))
+    end
   end
   if STATE.gates.cutExp3D then
     for _, cb in pairs(STATE.gates.cutExp3D) do
