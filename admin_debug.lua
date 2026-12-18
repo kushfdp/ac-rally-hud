@@ -19,7 +19,6 @@ local dbgOffset, dbgResizeStart, dbgResizeOrig = vec2(0, 0), vec2(0, 0), vec2(68
 local keyCd = 0
 
 local lastTel1Sent, lastTel2Sent, lastHudPkt, lastReloadStatus = "None yet", "None yet", "Waiting...", "Synced"
-local toggleEditorFn = nil
 local lastUpdateClock = os.clock()
 local pktLog = {}
 local pktFilter = "ALL" -- ALL | TX | RX | WARN
@@ -385,7 +384,11 @@ local function drawDbg(hudMod, meta)
   end
 
   if drawTermBtn(vec2(x0 + w - 232, tabY), vec2(74, 21), "[3D_EDIT]", "active") then
-    if toggleEditorFn then toggleEditorFn() else execChatCmd("!editor") end
+    if ac.broadcastSharedEvent then
+      ac.broadcastSharedEvent("race.editor.toggle", {})
+    else
+      execChatCmd("!editor")
+    end
   end
   if drawTermBtn(vec2(x0 + w - 154, tabY), vec2(70, 21), "[SYNC_LB]", "amber") then
     execChatCmd("!lb")
@@ -935,7 +938,6 @@ return {
   drawUI = drawDbg,
   onChat = onChatDbg,
   setReloadStatus = setReloadStatus,
-  setEditorToggle = function(fn) toggleEditorFn = fn end,
   toggleDbg = function() dbgVisible = not dbgVisible end
 }
 
