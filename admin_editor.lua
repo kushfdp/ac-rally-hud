@@ -53,7 +53,7 @@ function ED.parseGateCsv(csv)
   if #p < 6 then return nil end
   local len = math.sqrt(p[4] * p[4] + p[5] * p[5])
   if len < 0.001 then return nil end
-  return { posX = p[1], posY = p[2], posZ = p[3], dirX = p[4] / len, dirZ = p[5] / len, halfWidth = p[6], halfLength = p[7] or 4.0 }
+  return { posX = p[1], posY = p[2], posZ = p[3], dirX = p[4] / len, dirZ = p[5] / len, halfWidth = p[6], halfLength = p[7] or 4.0, penaltySec = p[7] or 15.0 }
 end
 
 local CAM = {
@@ -323,7 +323,7 @@ function ED.saveAllToServer()
     else
       local chunks, cur, curLen = {}, {}, 20 + #ED.selRouteId
       for _, cp in ipairs(cps) do
-        local tok = string.format("%.2f,%.2f,%.2f,%.3f,%.3f,%.1f", cp.posX, cp.posY, cp.posZ, cp.dirX, cp.dirZ, cp.halfWidth or 12)
+        local tok = string.format("%.2f,%.2f,%.2f,%.3f,%.3f,%.1f,%.1f", cp.posX, cp.posY, cp.posZ, cp.dirX, cp.dirZ, cp.halfWidth or 12, cp.penaltySec or 15.0)
         if curLen + #tok + 1 > 180 and #cur > 0 then
           table.insert(chunks, table.concat(cur, ";"))
           cur, curLen = {}, 20 + #ED.selRouteId
@@ -1345,6 +1345,13 @@ function UI_ED.drawSelectedProperties(ix, y, iw, maxBotY)
       function() tgt.halfWidth = math.max(1.5, (tgt.halfWidth or 12) - stp) end,
       function() tgt.halfWidth = math.min(80.0, (tgt.halfWidth or 12) + stp) end)
     y = y + 22
+  end
+
+  if ED.selKind == "checkpoint" and y + 24 <= maxBotY then
+    UI_ED.drawNudgeRow(ix, y, iw, "Miss Penalty:", string.format("+%.1f s", tgt.penaltySec or 15.0),
+      function() tgt.penaltySec = math.max(0.0, (tgt.penaltySec or 15.0) - stp) end,
+      function() tgt.penaltySec = math.min(300.0, (tgt.penaltySec or 15.0) + stp) end)
+    y = y + 24
   end
 
   if (ED.selKind == "startBox" or ED.selKind == "cutBox") and y + 24 <= maxBotY then
