@@ -783,12 +783,33 @@ function TEL.getCarFuelLiters(car)
   return f
 end
 
+function STATE.isInsideRibbon3D(pos, rib)
+  if not (pos and rib and rib.points and #rib.points >= 2) then return false end
+  local halfW = (rib.width or 8.0) * 0.5
+  local maxSq = halfW * halfW
+  local pts = rib.points
+  for i = 1, #pts - 1 do
+    local a, b = pts[i], pts[i + 1]
+    if math.abs(pos.y - a.y) <= 4.5 or math.abs(pos.y - b.y) <= 4.5 then
+      local vx, vz = b.x - a.x, b.z - a.z
+      local wx, wz = pos.x - a.x, pos.z - a.z
+      local lenSq = vx * vx + vz * vz
+      local t = (lenSq > 0.0001) and math.max(0, math.min(1, (wx * vx + wz * vz) / lenSq)) or 0
+      local dx, dz = pos.x - (a.x + vx * t), pos.z - (a.z + vz * t)
+      if (dx * dx + dz * dz) <= maxSq then return true end
+    end
+  end
+  return false
+end
+
 function telRec.isCutExempt(sp, prevPos, curPos)
-  local boxes3D = STATE.gates.cutExp3D
-  if boxes3D and next(boxes3D) ~= nil then
-    for _, b in pairs(boxes3D) do
-      if STATE.isInsideBox3D(prevPos, b) or STATE.isInsideBox3D(curPos, b) then
-        return true
+  local items3D = STATE.gates.cutExp3D
+  if items3D and next(items3D) ~= nil then
+    for _, item in pairs(items3D) do
+      if item.kind == "ribbon" then
+        if STATE.isInsideRibbon3D(prevPos, item) or STATE.isInsideRibbon3D(curPos, item) then return true end
+      else
+        if STATE.isInsideBox3D(prevPos, item) or STATE.isInsideBox3D(curPos, item) then return true end
       end
     end
     return false
@@ -2034,17 +2055,33 @@ NET.CMD_HANDLERS = {
       STATE.gates.cutExp3D = {}
       return
     end
-    local idStr, csv = string.match(payload, "^CUTEXP3D|(%d+)|([^|]+)$")
-    if idStr and csv then
+    local bId, bCsv = string.match(payload, "^CUTEXP3D|BOX|(%d+)|([^|]+)$")
+    if bId and bCsv then
       local p = {}
-      for tok in string.gmatch(csv, "([^,]+)") do table.insert(p, tonumber(tok)) end
+      for tok in string.gmatch(bCsv, "([^,]+)") do table.insert(p, tonumber(tok)) end
       if #p >= 8 then
         local len = math.sqrt(p[4] * p[4] + p[5] * p[5])
         if len >= 0.001 then
-          STATE.gates.cutExp3D[tonumber(idStr)] = {
-            id = tonumber(idStr), posX = p[1], posY = p[2], posZ = p[3],
+          STATE.gates.cutExp3D[tonumber(bId)] = {
+            id = tonumber(bId), kind = "box", posX = p[1], posY = p[2], posZ = p[3],
             dirX = p[4] / len, dirZ = p[5] / len, halfWidth = p[6], halfLength = p[7], halfHeight = p[8]
           }
+        end
+      end
+      return
+    end
+    local rId, rW, partSpec, ptsCsv = string.match(payload, "^CUTEXP3D|RIB|(%d+)|([%d%.]+)|([^|]+)|([^|]+)$")
+    if rId and ptsCsv then
+      local idNum = tonumber(rId)
+      local item = STATE.gates.cutExp3D[idNum]
+      if not item or item.kind ~= "ribbon" or string.sub(partSpec, 1, 2) == "1/" then
+        item = { id = idNum, kind = "ribbon", width = tonumber(rW) or 8.0, points = {} }
+        STATE.gates.cutExp3D[idNum] = item
+      end
+      for ptTok in string.gmatch(ptsCsv, "([^;]+)") do
+        local px, py, pz = string.match(ptTok, "^([%-%.%d]+),([%-%.%d]+),([%-%.%d]+)$")
+        if px and py and pz then
+          table.insert(item.points, { x = tonumber(px), y = tonumber(py), z = tonumber(pz) })
         end
       end
     end
@@ -2299,7 +2336,10 @@ function NET.onChatHud(message, sender)
     return true
   end
   if clean == "!arm" or clean == "!disarm" or clean == "!syncarm" or clean == "!lb" or clean == "!mynum"
-     or string.sub(clean, 1, 5) == "!sms|" or string.sub(clean, 1, 8) == "!finish|" or string.sub(clean, 1, 11) == "!routeinit|" or string.sub(clean, 1, 10) == "!routebox|"
+     or string.sub(clean, 1, 5) == "!sms|" or string.sub(clean, 1, 8) == "!finish|"
+     or string.sub(clean, 1, 11) == "!routeinit|" or string.sub(clean, 1, 10) == "!routebox|"
+     or string.sub(clean, 1, 11) == "!routeedit|" or string.sub(clean, 1, 10) == "!routedel|"
+     or string.sub(clean, 1, 10) == "!cutexp3d|"
      or string.sub(clean, 1, 5) == "!tel|" or string.sub(clean, 1, 6) == "!tel1|" or string.sub(clean, 1, 6) == "!tel2|" or string.sub(clean, 1, 6) == "!stat|"
      or string.sub(clean, 1, 6) == "!prof|" or string.sub(clean, 1, 9) == "!profchk|"
      or string.sub(clean, 1, 9) == "!setprof|" or string.sub(clean, 1, 8) == "!setpfp|"
@@ -9880,8 +9920,21 @@ function STATE.drawGates3D()
   end
   if STATE.gates.cutExp3D then
     for _, cb in pairs(STATE.gates.cutExp3D) do
-      STATE.drawVolumeBox3D(cb.posX, cb.posY, cb.posZ, cb.dirX, cb.dirZ, cb.halfWidth or 10, cb.halfLength or 10, (cb.halfHeight or 4) * 2.0,
-        rgbm(0.15, 0.85, 1.0, 0.20), rgbm(0.20, 0.92, 1.0, 0.90))
+      if cb.kind == "ribbon" and cb.points and #cb.points >= 2 then
+        local hw = (cb.width or 8.0) * 0.5
+        for i = 1, #cb.points - 1 do
+          local a, b = cb.points[i], cb.points[i + 1]
+          local dx, dz = b.x - a.x, b.z - a.z
+          local segLen = math.sqrt(dx * dx + dz * dz)
+          if segLen > 0.1 then
+            STATE.drawVolumeBox3D((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, (a.z + b.z) * 0.5, dx / segLen, dz / segLen, hw, segLen * 0.5, 1.6,
+              rgbm(0.15, 0.85, 1.0, 0.18), rgbm(0.20, 0.92, 1.0, 0.90))
+          end
+        end
+      else
+        STATE.drawVolumeBox3D(cb.posX, cb.posY, cb.posZ, cb.dirX, cb.dirZ, cb.halfWidth or 10, cb.halfLength or 10, (cb.halfHeight or 4) * 2.0,
+          rgbm(0.15, 0.85, 1.0, 0.20), rgbm(0.20, 0.92, 1.0, 0.90))
+      end
     end
   end
 end
@@ -9893,6 +9946,13 @@ return {
   onChat = NET.onChatHud,
   setAdminToggle = function(fn)
     pfpState.toggleAdmin = fn
+  end,
+  getEditorBridge = function()
+    return {
+      state = STATE,
+      queueCmd = pfpState.queueCmd,
+      drawVolumeBox3D = STATE.drawVolumeBox3D
+    }
   end,
   toggleHud = function()
     STATE.hudVisible = not STATE.hudVisible
