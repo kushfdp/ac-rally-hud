@@ -416,18 +416,18 @@ function ED.pickGizmoPart(rayPos, rayDir, tgt)
   local hw = tgt.halfWidth or 12.0
   local hl = (ED.selKind == "startGate" or ED.selKind == "finishGate") and 0.4 or (tgt.halfLength or 4.0)
   local fullH = (tgt.halfHeight and (tgt.halfHeight * 2.0)) or ((ED.selKind == "startBox") and 2.0 or 3.0)
-  local armLen = 3.6
+  local armLen = ED.GIZMO.armLen
 
   -- 1. XZ Planar Move Quad (near pivot)
   local pHit = ED.intersectRayPlaneY(rayPos, rayDir, pivot.y)
   if pHit then
     local lx, lz = pHit.x - pivot.x, pHit.z - pivot.z
-    if lx >= 0.35 and lx <= 1.55 and lz >= 0.35 and lz <= 1.55 then
+    if lx >= 0.25 and lx <= 1.05 and lz >= 0.25 and lz <= 1.05 then
       return { axis = "move_xz", grabOffset = vec3(lx, 0, lz) }
     end
-    -- 2. Horizontal Yaw Rotation Ring (radius ~ 2.9m around pivot)
+    -- 2. Horizontal Yaw Rotation Ring
     local rDist = math.sqrt(lx * lx + lz * lz)
-    if math.abs(rDist - 2.9) <= 0.42 then
+    if math.abs(rDist - ED.GIZMO.ringR) <= 0.35 then
       return { axis = "yaw", startAng = math.atan(lx, lz) }
     end
   end
@@ -599,9 +599,9 @@ function ED.emitQuad3D(p1, p2, p3, p4, col)
   render.glVertex(p1); render.glVertex(p2); render.glVertex(p3); render.glVertex(p4)
 end
 
-function ED.drawVolumeBox3D(cx, cy, cz, dx, dz, hw, hl, h, fillCol, edgeCol)
+function ED.drawVolumeBox3D(cx, cy, cz, dx, dz, hw, hl, h, fillCol, edgeCol, noArrow)
   local rx, rz, fx, fz = -dz * hw, dx * hw, dx * hl, dz * hl
-  local y0, y1 = cy - 0.25, cy + h
+  local y0, y1 = noArrow and cy or (cy - 0.25), cy + h
   local b1, b2 = vec3(cx - rx - fx, y0, cz - rz - fz), vec3(cx + rx - fx, y0, cz + rz - fz)
   local b3, b4 = vec3(cx + rx + fx, y0, cz + rz + fz), vec3(cx - rx + fx, y0, cz - rz + fz)
   local t1, t2 = vec3(b1.x, y1, b1.z), vec3(b2.x, y1, b2.z)
@@ -618,7 +618,9 @@ function ED.drawVolumeBox3D(cx, cy, cz, dx, dz, hw, hl, h, fillCol, edgeCol)
   render.glVertex(t3); render.glVertex(t4); render.glVertex(t4); render.glVertex(t1)
   render.glVertex(b1); render.glVertex(t1); render.glVertex(b2); render.glVertex(t2)
   render.glVertex(b3); render.glVertex(t3); render.glVertex(b4); render.glVertex(t4)
-  render.glVertex(vec3(cx, cy + 0.6, cz)); render.glVertex(vec3(cx + dx * (hl + 3.0), cy + 0.6, cz + dz * (hl + 3.0)))
+  if not noArrow then
+    render.glVertex(vec3(cx, cy + 0.6, cz)); render.glVertex(vec3(cx + dx * (hl + 3.0), cy + 0.6, cz + dz * (hl + 3.0)))
+  end
   render.glEnd()
 end
 
@@ -684,8 +686,8 @@ function ED.draw3D()
 end
 
 ED.GIZMO = {
-  armLen = 3.6,
-  ringR = 2.9,
+  armLen = 2.2,
+  ringR = 1.9,
   wht = rgbm(1, 1, 1, 1),
   colX = rgbm(0.95, 0.22, 0.28, 0.95),
   colY = rgbm(0.22, 0.92, 0.42, 0.95),
@@ -698,24 +700,24 @@ ED.GIZMO = {
 function ED.GIZMO.drawCursorCrosshair(hitPos)
   if not hitPos then return end
   local c = ED.GIZMO.colCursor
-  ED.drawVolumeBox3D(hitPos.x, hitPos.y + 0.05, hitPos.z, 1, 0, 0.03, 0.65, 0.05, c, c)
-  ED.drawVolumeBox3D(hitPos.x, hitPos.y + 0.05, hitPos.z, 0, 1, 0.03, 0.65, 0.05, c, c)
+  ED.drawVolumeBox3D(hitPos.x, hitPos.y + 0.03, hitPos.z, 1, 0, 0.015, 0.36, 0.02, c, c, true)
+  ED.drawVolumeBox3D(hitPos.x, hitPos.y + 0.03, hitPos.z, 0, 1, 0.015, 0.36, 0.02, c, c, true)
 end
 
 function ED.GIZMO.drawTriad(ctx)
   local g, px, py, pz, hot = ED.GIZMO, ctx.px, ctx.py, ctx.pz, ctx.hotAx
   local arm, wht = g.armLen, g.wht
-  ED.drawVolumeBox3D(px + 0.95, py, pz + 0.95, 0, 1, 0.58, 0.58, 0.06,
-    (hot == "move_xz") and rgbm(1, 1, 1, 0.65) or rgbm(0.96, 0.78, 0.18, 0.42), wht)
+  ED.drawVolumeBox3D(px + 0.65, py, pz + 0.65, 0, 1, 0.38, 0.38, 0.03,
+    (hot == "move_xz") and rgbm(1, 1, 1, 0.65) or rgbm(0.96, 0.78, 0.18, 0.42), wht, true)
   local cX = (hot == "move_x") and wht or g.colX
   local cY = (hot == "move_y") and wht or g.colY
   local cZ = (hot == "move_z") and wht or g.colZ
-  ED.drawVolumeBox3D(px + arm * 0.5, py, pz, 1, 0, 0.06, arm * 0.5, 0.10, cX, cX)
-  ED.drawVolumeBox3D(px + arm, py - 0.08, pz, 1, 0, 0.22, 0.26, 0.26, cX, wht)
-  ED.drawVolumeBox3D(px, py + 0.25, pz, 0, 1, 0.06, 0.06, arm, cY, cY)
-  ED.drawVolumeBox3D(px, py + arm, pz, 0, 1, 0.22, 0.22, 0.35, cY, wht)
-  ED.drawVolumeBox3D(px, py, pz + arm * 0.5, 0, 1, 0.06, arm * 0.5, 0.10, cZ, cZ)
-  ED.drawVolumeBox3D(px, py - 0.08, pz + arm, 0, 1, 0.22, 0.26, 0.26, cZ, wht)
+  ED.drawVolumeBox3D(px + arm * 0.5, py, pz, 1, 0, 0.03, arm * 0.5, 0.05, cX, cX, true)
+  ED.drawVolumeBox3D(px + arm, py - 0.04, pz, 1, 0, 0.11, 0.15, 0.13, cX, wht, true)
+  ED.drawVolumeBox3D(px, py, pz, 0, 1, 0.03, 0.03, arm, cY, cY, true)
+  ED.drawVolumeBox3D(px, py + arm, pz, 0, 1, 0.11, 0.11, 0.22, cY, wht, true)
+  ED.drawVolumeBox3D(px, py, pz + arm * 0.5, 0, 1, 0.03, arm * 0.5, 0.05, cZ, cZ, true)
+  ED.drawVolumeBox3D(px, py - 0.04, pz + arm, 0, 1, 0.11, 0.15, 0.13, cZ, wht, true)
 end
 
 function ED.GIZMO.drawYawRing(ctx)
@@ -727,7 +729,7 @@ function ED.GIZMO.drawYawRing(ctx)
     local x2, z2 = ctx.px + math.sin(a2) * g.ringR, ctx.pz + math.cos(a2) * g.ringR
     local sl = math.sqrt((x2 - x1)^2 + (z2 - z1)^2)
     if sl > 0.01 then
-      ED.drawVolumeBox3D((x1 + x2) * 0.5, ctx.py, (z1 + z2) * 0.5, (x2 - x1) / sl, (z2 - z1) / sl, 0.05, sl * 0.5, 0.08, col, col)
+      ED.drawVolumeBox3D((x1 + x2) * 0.5, ctx.py, (z1 + z2) * 0.5, (x2 - x1) / sl, (z2 - z1) / sl, 0.025, sl * 0.5, 0.04, col, col, true)
     end
   end
 end
@@ -739,15 +741,15 @@ function ED.GIZMO.drawWallGrips(ctx)
   local hw = tgt.halfWidth or 12.0
   local hl = (ED.selKind == "startGate" or ED.selKind == "finishGate") and 0.4 or (tgt.halfLength or 4.0)
   local fullH = (tgt.halfHeight and (tgt.halfHeight * 2.0)) or ((ED.selKind == "startBox") and 2.0 or 3.0)
-  local wy = tgt.posY + math.min(1.0, fullH * 0.45)
-  ED.drawVolumeBox3D(tgt.posX - rx * hw, wy, tgt.posZ - rz * hw, dx, dz, 0.08, math.min(hl, 1.4), 0.22, (hot == "left") and wht or rgbm(1, 0.35, 0.4, 0.95), wht)
-  ED.drawVolumeBox3D(tgt.posX + rx * hw, wy, tgt.posZ + rz * hw, dx, dz, 0.08, math.min(hl, 1.4), 0.22, (hot == "right") and wht or rgbm(1, 0.35, 0.4, 0.95), wht)
+  local wy = tgt.posY + math.min(0.9, fullH * 0.45)
+  ED.drawVolumeBox3D(tgt.posX - rx * hw, wy, tgt.posZ - rz * hw, dx, dz, 0.04, math.min(hl, 1.2), 0.12, (hot == "left") and wht or rgbm(1, 0.35, 0.4, 0.95), wht, true)
+  ED.drawVolumeBox3D(tgt.posX + rx * hw, wy, tgt.posZ + rz * hw, dx, dz, 0.04, math.min(hl, 1.2), 0.12, (hot == "right") and wht or rgbm(1, 0.35, 0.4, 0.95), wht, true)
   if ED.selKind == "startBox" or ED.selKind == "cutBox" then
-    ED.drawVolumeBox3D(tgt.posX + dx * hl, wy, tgt.posZ + dz * hl, rx, rz, 0.08, math.min(hw, 1.8), 0.22, (hot == "front") and wht or rgbm(0.35, 0.72, 1, 0.95), wht)
-    ED.drawVolumeBox3D(tgt.posX - dx * hl, wy, tgt.posZ - dz * hl, rx, rz, 0.08, math.min(hw, 1.8), 0.22, (hot == "back") and wht or rgbm(0.35, 0.72, 1, 0.95), wht)
+    ED.drawVolumeBox3D(tgt.posX + dx * hl, wy, tgt.posZ + dz * hl, rx, rz, 0.04, math.min(hw, 1.5), 0.12, (hot == "front") and wht or rgbm(0.35, 0.72, 1, 0.95), wht, true)
+    ED.drawVolumeBox3D(tgt.posX - dx * hl, wy, tgt.posZ - dz * hl, rx, rz, 0.04, math.min(hw, 1.5), 0.12, (hot == "back") and wht or rgbm(0.35, 0.72, 1, 0.95), wht, true)
   end
   if ED.selKind == "cutBox" then
-    ED.drawVolumeBox3D(tgt.posX, tgt.posY + fullH, tgt.posZ, rx, rz, 0.08, math.min(hw, 1.8), 0.16, (hot == "top") and wht or rgbm(0.35, 0.96, 0.62, 0.95), wht)
+    ED.drawVolumeBox3D(tgt.posX, tgt.posY + fullH, tgt.posZ, rx, rz, 0.04, math.min(hw, 1.5), 0.10, (hot == "top") and wht or rgbm(0.35, 0.96, 0.62, 0.95), wht, true)
   end
 end
 
