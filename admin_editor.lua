@@ -95,18 +95,12 @@ function ED.applyUndoRedo(fromStack, toStack)
 end
 
 function ED.getMouseRay()
-  local mp = ui.mousePos()
-  if render and render.createMouseRay then
-    local ok, ray = pcall(render.createMouseRay, mp)
-    if ok and ray and ray.pos and ray.dir then
-      return ray.pos, ray.dir:normalize()
-    end
-  end
   local sim = ac.getSim and ac.getSim() or nil
   local camPos = sim and sim.cameraPosition or nil
   local camDir = sim and sim.cameraLook or nil
   if not (camPos and camDir) then return nil, nil end
   local vSz = ui.windowSize and ui.windowSize() or vec2(1920, 1080)
+  local mp = ui.mousePos()
   local nx = ((mp.x / math.max(1, vSz.x)) - 0.5) * 2.0
   local ny = (0.5 - (mp.y / math.max(1, vSz.y))) * 2.0
   local fovDeg = (sim and sim.cameraFOV and sim.cameraFOV > 10) and sim.cameraFOV or 56.0
@@ -127,13 +121,6 @@ function ED.snapPosToRoad(x, y, z)
   if not ED.snapY then return y end
   local snappedY = y
   pcall(function()
-    if physics and physics.raycastTrack then
-      local dist = physics.raycastTrack(vec3(x, y + 18.0, z), vec3(0, -1, 0), 45.0)
-      if dist and dist > 0 and dist < 45.0 then
-        snappedY = (y + 18.0) - dist
-        return
-      end
-    end
     if ac.worldCoordinateToTrackProgress and ac.trackProgressToWorldCoordinate then
       local sp = ac.worldCoordinateToTrackProgress(vec3(x, y, z))
       if sp and sp >= 0 and sp <= 1 then
@@ -272,21 +259,24 @@ function ED.raycastCursorToGround(planeY)
   local flatFwd = vec3(rayDir.x, 0, rayDir.z)
   if flatFwd:length() > 0.001 then flatFwd = flatFwd:normalize() else flatFwd = vec3(0, 0, 1) end
 
-  if not planeY and physics and physics.raycastTrack then
-    local ok, dist = pcall(physics.raycastTrack, rayPos, rayDir, 500.0)
-    if ok and dist and dist > 0 and dist < 500.0 then
-      return rayPos + rayDir * dist, flatFwd
-    end
-  end
-
   local tgt = ED.getSelectedTarget()
   local groundY = planeY or (tgt and tgt.posY) or (CAM.pivot and CAM.pivot.y) or (rayPos.y - 1.5)
   if math.abs(rayDir.y) > 0.001 then
     local t = (groundY - rayPos.y) / rayDir.y
     if t > 0 and t < 500.0 then
       local hx, hz = rayPos.x + rayDir.x * t, rayPos.z + rayDir.z * t
-      local hy = planeY or ED.snapPosToRoad(hx, groundY, hz)
-      return vec3(hx, hy, hz), flatFwd
+      if not planeY and ED.snapY then
+        for _ = 1, 2 do
+          local roadY = ED.snapPosToRoad(hx, groundY, hz)
+          if math.abs(roadY - groundY) < 0.05 then break end
+          groundY = roadY
+          t = (groundY - rayPos.y) / rayDir.y
+          if t > 0 and t < 500.0 then
+            hx, hz = rayPos.x + rayDir.x * t, rayPos.z + rayDir.z * t
+          end
+        end
+      end
+      return vec3(hx, groundY, hz), flatFwd
     end
   end
   return nil, flatFwd
