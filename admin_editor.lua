@@ -20,6 +20,7 @@ local ED = {
   routes = {},
   cutExp3D = {},
   draftPts = {},
+  spanPtA = nil,
   undoStack = {},
   redoStack = {},
   txQueue = {},
@@ -563,9 +564,130 @@ function ED.applyHandleDrag(tgt, rayPos, rayDir, groundHit)
   ED.dirty = true
 end
 
+ED.TOOLS = {}
+
+function ED.TOOLS.alignToRoadTangent(tgt)
+  if not (tgt and tgt.posX) then return false end
+  local ok, dx, dz = pcall(function()
+    if not (ac.worldCoordinateToTrackProgress and ac.trackProgressToWorldCoordinate) then return nil end
+    local sp = ac.worldCoordinateToTrackProgress(vec3(tgt.posX, tgt.posY, tgt.posZ))
+    if not sp or sp < 0 or sp > 1 then return nil end
+    local c = ac.trackProgressToWorldCoordinate(sp)
+    if not c or ((c.x - tgt.posX)^2 + (c.z - tgt.posZ)^2) > (35.0 * 35.0) then return nil end
+    local p0 = ac.trackProgressToWorldCoordinate((sp - 0.0005) % 1.0)
+    local p1 = ac.trackProgressToWorldCoordinate((sp + 0.0005) % 1.0)
+    if not (p0 and p1) then return nil end
+    local vx, vz = p1.x - p0.x, p1.z - p0.z
+    local len = math.sqrt(vx * vx + vz * vz)
+    if len < 0.001 then return nil end
+    return vx / len, vz / len
+  end)
+  if ok and dx and dz then
+    tgt.dirX, tgt.dirZ = dx, dz
+    return true
+  end
+  return false
+end
+
+function ED.TOOLS.syncStartBoxBehindGate(rt)
+  if not (rt and rt.startGate) then return false end
+  local sg = rt.startGate
+  local offset = 5.5
+  local bx = sg.posX - sg.dirX * offset
+  local bz = sg.posZ - sg.dirZ * offset
+  local by = ED.snapPosToRoad(bx, sg.posY, bz)
+  rt.startBox = {
+    posX = bx, posY = by, posZ = bz,
+    dirX = sg.dirX, dirZ = sg.dirZ,
+    halfWidth = sg.halfWidth or 12.0,
+    halfLength = 4.0
+  }
+  return true
+end
+
+function ED.TOOLS.getRouteDiagnostics(rt)
+  if not rt then return nil, false end
+  local sg, fg, sb = rt.startGate, rt.finishGate, rt.startBox
+  if not (sg and fg) then return "Incomplete route gates", true end
+  local spanM = math.sqrt((fg.posX - sg.posX)^2 + (fg.posZ - sg.posZ)^2)
+  local spanStr = (spanM >= 1000) and string.format("%.2f km", spanM / 1000.0) or string.format("%d m", math.floor(spanM + 0.5))
+  if sb then
+    local relFwd = (sb.posX - sg.posX) * sg.dirX + (sb.posZ - sg.posZ) * sg.dirZ
+    if relFwd > -0.5 then
+      return "WARN: StartBox is ahead of StartGate!", true
+    end
+    if math.abs(relFwd) < ((sb.halfLength or 4.0) + 0.5) then
+      return "WARN: StartBox overlaps StartGate!", true
+    end
+  end
+  return string.format("Direct Span: %s  |  %s", spanStr, rt.isLoop and "Loop" or "P2P"), false
+end
+
+function ED.TOOLS.drawGhostPreviews(hitPos)
+  if not hitPos then return end
+  if ED.toolMode == "span_gate" and ED.spanPtA then
+    local a, b = ED.spanPtA, hitPos
+    local rx, rz = b.x - a.x, b.z - a.z
+    local span = math.sqrt(rx * rx + rz * rz)
+    if span > 0.2 then
+      local nx, nz = rx / span, rz / span
+      local dx, dz = nz, -nx
+      local hl = (ED.selKind == "startBox" or ED.selKind == "cutBox") and 4.0 or 0.35
+      ED.drawVolumeBox3D((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, (a.z + b.z) * 0.5, dx, dz, span * 0.5, hl, 2.4,
+        rgbm(0.22, 0.85, 0.55, 0.28), rgbm(1, 1, 1, 0.95))
+    end
+  elseif ED.toolMode == "paint_ribbon" and #ED.draftPts >= 1 then
+    local a, b = ED.draftPts[#ED.draftPts], hitPos
+    local dx, dz = b.x - a.x, b.z - a.z
+    local segLen = math.sqrt(dx * dx + dz * dz)
+    if segLen > 0.2 then
+      ED.drawVolumeBox3D((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, (a.z + b.z) * 0.5, dx / segLen, dz / segLen, 4.0, segLen * 0.5, 1.4,
+        rgbm(0.96, 0.65, 0.14, 0.22), rgbm(1.0, 0.85, 0.35, 0.85), true)
+    end
+  end
+end
+
 function ED.handleViewportClick(hitPos, fwd)
   if not hitPos then return end
-  if ED.toolMode == "place_gate" then
+  if ED.toolMode == "span_gate" then
+    local py = ED.snapPosToRoad(hitPos.x, hitPos.y, hitPos.z)
+    if not ED.spanPtA then
+      ED.spanPtA = { x = hitPos.x, y = py, z = hitPos.z }
+      ED.statusMsg = "Span Pt 1 set — click opposite road edge"
+      return
+    end
+    local a = ED.spanPtA
+    local rx, rz = hitPos.x - a.x, hitPos.z - a.z
+    local span = math.sqrt(rx * rx + rz * rz)
+    if span < 1.5 then
+      ED.statusMsg = "Span too narrow (< 1.5m) — click wider"
+      return
+    end
+    ED.pushUndo()
+    local nx, nz = rx / span, rz / span
+    local dx, dz = nz, -nx
+    if (dx * (fwd.x or 0) + dz * (fwd.z or 1)) < 0 then dx, dz = -dx, -dz end
+    local mx, mz = (a.x + hitPos.x) * 0.5, (a.z + hitPos.z) * 0.5
+    local my = ED.snapPosToRoad(mx, (a.y + py) * 0.5, mz)
+    local hw = math.max(1.5, math.min(80.0, span * 0.5))
+    if ED.selKind == "cutBox" then
+      local nextId = 1
+      while ED.cutExp3D[nextId] do nextId = nextId + 1 end
+      ED.cutExp3D[nextId] = {
+        id = nextId, kind = "box", posX = mx, posY = my, posZ = mz,
+        dirX = dx, dirZ = dz, halfWidth = hw, halfLength = 6.0, halfHeight = 4.0
+      }
+      ED.selCutId = nextId
+    else
+      local tgt = ED.getSelectedTarget()
+      if tgt and tgt.posX then
+        tgt.posX, tgt.posY, tgt.posZ, tgt.dirX, tgt.dirZ, tgt.halfWidth = mx, my, mz, dx, dz, hw
+      end
+    end
+    ED.spanPtA = nil
+    ED.toolMode = "select"
+    ED.statusMsg = string.format("Spanned %s (%.1fm wide)", ED.selKind, hw * 2.0)
+  elseif ED.toolMode == "place_gate" then
     ED.pushUndo()
     local py = ED.snapPosToRoad(hitPos.x, hitPos.y, hitPos.z)
     local len = math.sqrt((fwd.x or 0)^2 + (fwd.z or 1)^2)
@@ -681,8 +803,10 @@ function ED.draw3D()
     end
   end
 
+  local hitPos = ED.raycastCursorToGround()
+  ED.TOOLS.drawGhostPreviews(hitPos)
   ED.GIZMO.draw(ED.getSelectedTarget())
-  ED.GIZMO.drawCursorCrosshair(ED.raycastCursorToGround())
+  ED.GIZMO.drawCursorCrosshair(hitPos)
 end
 
 ED.GIZMO = {
@@ -891,15 +1015,21 @@ function UI_ED.drawTopToolbar(vSz)
   end
   x = x + 90
 
-  if UI_ED.btn(vec2(x, 5), vec2(78, 24), "Select", ED.toolMode == "select" and "active" or nil) then
-    ED.toolMode = "select"; ED.draftPts = {}
+  if UI_ED.btn(vec2(x, 5), vec2(68, 24), "Select", ED.toolMode == "select" and "active" or nil) then
+    ED.toolMode = "select"; ED.draftPts = {}; ED.spanPtA = nil
   end
-  x = x + 82
+  x = x + 72
 
-  if UI_ED.btn(vec2(x, 5), vec2(86, 24), "Place Obj", ED.toolMode == "place_gate" and "active" or nil) then
-    ED.toolMode = "place_gate"
+  if UI_ED.btn(vec2(x, 5), vec2(80, 24), "2-Pt Span", ED.toolMode == "span_gate" and "amber" or nil) then
+    ED.toolMode = "span_gate"; ED.spanPtA = nil; ED.draftPts = {}
+    ED.statusMsg = "Click left curb, then right curb to span " .. ED.selKind
   end
-  x = x + 90
+  x = x + 84
+
+  if UI_ED.btn(vec2(x, 5), vec2(82, 24), "Place Obj", ED.toolMode == "place_gate" and "active" or nil) then
+    ED.toolMode = "place_gate"; ED.spanPtA = nil
+  end
+  x = x + 86
 
   if UI_ED.btn(vec2(x, 5), vec2(96, 24), "Paint Ribbon", ED.toolMode == "paint_ribbon" and "amber" or nil) then
     ED.toolMode = "paint_ribbon"; ED.draftPts = {}
@@ -1001,13 +1131,23 @@ function UI_ED.drawInspectorPanel(vSz)
   y = y + 18
   local hW = math.floor((iw - 4) / 2)
   if UI_ED.btn(vec2(ix, y), vec2(hW, 21), "+ Add CutBox", "active") then ED.selKind = "cutBox"; ED.toolMode = "place_gate"; ED.statusMsg = "Click on road to place CutBox" end
-  if #ED.draftPts >= 2 then
-    if UI_ED.btn(vec2(ix + hW + 4, y), vec2(iw - hW - 4, 21), "Finish Ribbon (" .. #ED.draftPts .. ")", "amber") then
-      ED.pushUndo()
-      local nextId = 1
-      while ED.cutExp3D[nextId] do nextId = nextId + 1 end
-      ED.cutExp3D[nextId] = { id = nextId, kind = "ribbon", width = 8.0, points = ED.deepCopy(ED.draftPts) }
-      ED.selKind = "cutRibbon"; ED.selCutId = nextId; ED.draftPts = {}; ED.toolMode = "select"; ED.statusMsg = "Created CutRibbon #" .. nextId
+  if #ED.draftPts >= 1 then
+    local finW = math.floor((iw - hW - 8) * 0.68)
+    local undoW = (iw - hW - 8) - finW
+    if #ED.draftPts >= 2 then
+      if UI_ED.btn(vec2(ix + hW + 4, y), vec2(finW, 21), "Finish (" .. #ED.draftPts .. ")", "amber") then
+        ED.pushUndo()
+        local nextId = 1
+        while ED.cutExp3D[nextId] do nextId = nextId + 1 end
+        ED.cutExp3D[nextId] = { id = nextId, kind = "ribbon", width = 8.0, points = ED.deepCopy(ED.draftPts) }
+        ED.selKind = "cutRibbon"; ED.selCutId = nextId; ED.draftPts = {}; ED.toolMode = "select"; ED.statusMsg = "Created CutRibbon #" .. nextId
+      end
+    else
+      UI_ED.btn(vec2(ix + hW + 4, y), vec2(finW, 21), "1 pt set...", nil)
+    end
+    if UI_ED.btn(vec2(ix + hW + 8 + finW, y), vec2(undoW, 21), "Undo Pt", nil) then
+      table.remove(ED.draftPts)
+      ED.statusMsg = "Ribbon points: " .. #ED.draftPts
     end
   else
     if UI_ED.btn(vec2(ix + hW + 4, y), vec2(iw - hW - 4, 21), "+ Paint Ribbon", "amber") then ED.selKind = "cutRibbon"; ED.toolMode = "paint_ribbon"; ED.draftPts = {} end
@@ -1058,7 +1198,44 @@ function UI_ED.drawSelectedProperties(ix, y, iw, maxBotY)
     end
   end
   if UI_ED.btn(vec2(ix + hW + 4, y), vec2(iw - hW - 4, 21), "Focus Camera", nil) then CAM.focusOnTarget() end
-  y = y + 25
+  y = y + 24
+
+  if tgt.posX then
+    if UI_ED.btn(vec2(ix, y), vec2(hW, 20), "Flip 180 deg", nil) then
+      ED.pushUndo()
+      tgt.dirX, tgt.dirZ = -(tgt.dirX or 0), -(tgt.dirZ or 1)
+      ED.statusMsg = "Flipped direction 180 deg"
+    end
+    if UI_ED.btn(vec2(ix + hW + 4, y), vec2(iw - hW - 4, 20), "Align to Road", nil) then
+      ED.pushUndo()
+      if ED.TOOLS.alignToRoadTangent(tgt) then
+        ED.statusMsg = "Aligned perpendicular to road"
+      else
+        ED.statusMsg = "Road spline out of range (>35m)"
+      end
+    end
+    y = y + 23
+  end
+
+  if rt then
+    if UI_ED.btn(vec2(ix, y), vec2(hW, 20), "Sync StartBox", "amber") then
+      ED.pushUndo()
+      if ED.TOOLS.syncStartBoxBehindGate(rt) then ED.statusMsg = "StartBox placed 5.5m behind StartGate" end
+    end
+    if UI_ED.btn(vec2(ix + hW + 4, y), vec2(iw - hW - 4, 20), "Finish = Start", nil) and rt.startGate and rt.finishGate then
+      ED.pushUndo()
+      local sg = rt.startGate
+      rt.finishGate = { posX = sg.posX, posY = sg.posY, posZ = sg.posZ, dirX = sg.dirX, dirZ = sg.dirZ, halfWidth = sg.halfWidth }
+      rt.isLoop = true
+      ED.statusMsg = "Closed circuit loop (Finish = Start)"
+    end
+    y = y + 23
+    local diagTxt, isWarn = ED.TOOLS.getRouteDiagnostics(rt)
+    if diagTxt then
+      ui.setCursor(vec2(ix, y)); ui.textColored(diagTxt, isWarn and UI_ED.amber or UI_ED.green)
+      y = y + 17
+    end
+  end
 
   local sW = math.floor((iw - 8) / 3)
   for i, sVal in ipairs({ 0.1, 1.0, 5.0 }) do
