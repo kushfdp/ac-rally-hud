@@ -119,20 +119,33 @@ function CAM.focusOnTarget(st)
 end
 
 function CAM.release()
-  if CAM.grabbed and ac.grabCamera then
-    pcall(function() ac.grabCamera(false) end)
+  if CAM.grabbed then
+    pcall(function()
+      if ac.grabCamera then ac.grabCamera(false) end
+      if ac.setCurrentCamera and ac.CameraMode and CAM.prevCamMode then
+        ac.setCurrentCamera(CAM.prevCamMode)
+      end
+    end)
   end
   CAM.grabbed = false
+  CAM.active = false
 end
 
 function CAM.update(dt)
-  if not ED.visible then
-    CAM.release()
+  if not (ED.visible and CAM.active) then
+    if CAM.grabbed then CAM.release() end
     return
   end
-  if ac.grabCamera and not CAM.grabbed then
-    local ok = pcall(function() ac.grabCamera(true) end)
-    if ok then CAM.grabbed = true end
+  if not CAM.grabbed then
+    pcall(function()
+      local sim = ac.getSim and ac.getSim() or nil
+      if sim and sim.cameraMode then CAM.prevCamMode = sim.cameraMode end
+      if ac.setCurrentCamera and ac.CameraMode and ac.CameraMode.Free then
+        ac.setCurrentCamera(ac.CameraMode.Free)
+      end
+      if ac.grabCamera then ac.grabCamera(true) end
+      CAM.grabbed = true
+    end)
   end
   if not CAM.grabbed then return end
 
@@ -522,13 +535,17 @@ function UI_ED.drawTopToolbar(bridge, st, vSz)
   ui.popFont()
 
   local x = 212
-  if UI_ED.btn(vec2(x, 5), vec2(84, 24), CAM.mode == "orbit" and "Cam: RTS" or "Cam: Fly", "active") then
-    CAM.mode = (CAM.mode == "orbit") and "fly" or "orbit"
-    if CAM.mode == "orbit" then
-      local hit = ED.raycastCursorToRoad()
-      if hit then CAM.pivot = hit else CAM.focusOnTarget(st) end
-    else
+  local camLbl = not CAM.active and "Cam: Off" or (CAM.mode == "orbit" and "Cam: RTS" or "Cam: Fly")
+  if UI_ED.btn(vec2(x, 5), vec2(84, 24), camLbl, CAM.active and "active" or nil) then
+    if not CAM.active then
+      CAM.focusOnTarget(st)
+      CAM.mode = "orbit"
+      CAM.active = true
+    elseif CAM.mode == "orbit" then
+      CAM.mode = "fly"
       CAM.flyPos = CAM.pivot + vec3(0, 12, -12)
+    else
+      CAM.release()
     end
   end
   x = x + 90
@@ -794,22 +811,33 @@ function ED.update(dt, hudMod)
   end
 end
 
+function ED.setVisible(state, hudMod)
+  ED.visible = state and true or false
+  if ED.visible then
+    local bridge = (hudMod and hudMod.getEditorBridge) and hudMod.getEditorBridge() or nil
+    if bridge and bridge.state then CAM.focusOnTarget(bridge.state) end
+  else
+    CAM.release()
+  end
+end
+
 function ED.drawUI(hudMod)
   if not (ED.visible and hudMod and hudMod.getEditorBridge) then return end
   local bridge = hudMod.getEditorBridge()
   local st = bridge and bridge.state or nil
   if not st then return end
   local vSz = ui.windowSize and ui.windowSize() or vec2(1920, 1080)
+  ui.beginTransparentWindow("##race_spatial_editor", vec2(0, 0), vSz, true)
   UI_ED.drawHandleOverlay(st, vSz)
   UI_ED.drawTopToolbar(bridge, st, vSz)
   UI_ED.drawInspectorPanel(bridge, st, vSz)
+  ui.endTransparentWindow()
 end
 
 function ED.onChat(msg, sender)
   local clean = string.lower(string.gsub(msg or "", "^%s*(.-)%s*$", "%1"))
   if clean == "!editor" then
-    ED.visible = not ED.visible
-    if not ED.visible then CAM.release() end
+    ED.setVisible(not ED.visible, nil)
     return true
   end
   return false
@@ -820,8 +848,7 @@ return {
   drawUI = ED.drawUI,
   draw3D = ED.draw3D,
   onChat = ED.onChat,
-  toggleEditor = function()
-    ED.visible = not ED.visible
-    if not ED.visible then CAM.release() end
+  toggleEditor = function(hudMod)
+    ED.setVisible(not ED.visible, hudMod)
   end
 }
