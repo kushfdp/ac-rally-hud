@@ -85,8 +85,8 @@ end
 
 function ED.snapPosToRoad(x, y, z)
   if not ED.snapY or not (physics and physics.raycastTrack) then return y end
-  local hitDist = physics.raycastTrack(vec3(x, y + 12.0, z), vec3(0, -1, 0), 35.0)
-  if hitDist and hitDist > 0 and hitDist < 35.0 then
+  local ok, hitDist = pcall(physics.raycastTrack, vec3(x, y + 12.0, z), vec3(0, -1, 0), 35.0)
+  if ok and type(hitDist) == "number" and hitDist > 0 and hitDist < 35.0 then
     return (y + 12.0) - hitDist
   end
   return y
@@ -215,17 +215,18 @@ function CAM.update(dt)
 end
 
 function ED.raycastCursorToRoad()
-  if not (physics and physics.raycastTrack and ac.getCameraPosition and ac.getCameraDirection) then return nil end
+  if not (ac.getCameraPosition and ac.getCameraDirection) then return nil end
   local camPos = ac.getCameraPosition()
   local camDir = ac.getCameraDirection()
   if not (camPos and camDir) then return nil end
-  -- Project mouse offset from screen center using camera FOV
+
   local vSz = ui.windowSize and ui.windowSize() or vec2(1920, 1080)
   local mp = ui.mousePos()
   local nx = ((mp.x / math.max(1, vSz.x)) - 0.5) * 2.0
   local ny = (0.5 - (mp.y / math.max(1, vSz.y))) * 2.0
-  local fovRad = math.rad((ac.getCameraFOV and ac.getCameraFOV()) or 56.0)
-  local tanHalf = math.tan(fovRad * 0.5)
+  local fovDeg = 56.0
+  pcall(function() if ac.getCameraFOV then fovDeg = ac.getCameraFOV() or 56.0 end end)
+  local tanHalf = math.tan(math.rad(fovDeg) * 0.5)
   local aspect = vSz.x / math.max(1, vSz.y)
   local fwd = camDir:normalize()
   local rgt = vec3(fwd.z, 0, -fwd.x)
@@ -236,9 +237,23 @@ function ED.raycastCursorToRoad()
     rgt.x * fwd.y - rgt.y * fwd.x
   ):normalize()
   local rayDir = (fwd + rgt * (nx * tanHalf * aspect) + up * (ny * tanHalf)):normalize()
-  local hitDist = physics.raycastTrack(camPos, rayDir, 450.0)
-  if hitDist and hitDist > 0 and hitDist < 450.0 then
-    return camPos + rayDir * hitDist, fwd
+
+  if physics and physics.raycastTrack then
+    local ok, hitDist = pcall(physics.raycastTrack, camPos, rayDir, 450.0)
+    if ok and type(hitDist) == "number" and hitDist > 0 and hitDist < 450.0 then
+      return camPos + rayDir * hitDist, fwd
+    end
+  end
+
+  -- Horizontal ground-plane fallback at current target/car elevation
+  local tgt = ED.getSelectedTarget and nil or nil
+  local groundY = (CAM.pivot and CAM.pivot.y) or (camPos.y - 2.0)
+  if math.abs(rayDir.y) > 0.001 then
+    local t = (groundY - camPos.y) / rayDir.y
+    if t > 0 and t < 450.0 then
+      local hx, hz = camPos.x + rayDir.x * t, camPos.z + rayDir.z * t
+      return vec3(hx, ED.snapPosToRoad(hx, groundY, hz), hz), fwd
+    end
   end
   return nil, fwd
 end
