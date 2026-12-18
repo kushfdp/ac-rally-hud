@@ -221,17 +221,16 @@ function CAM.update(dt)
 end
 
 function ED.raycastCursorToRoad()
-  if not (ac.getCameraPosition and ac.getCameraDirection) then return nil end
-  local camPos = ac.getCameraPosition()
-  local camDir = ac.getCameraDirection()
+  local sim = ac.getSim and ac.getSim() or nil
+  local camPos = sim and sim.cameraPosition or nil
+  local camDir = sim and sim.cameraLook or nil
   if not (camPos and camDir) then return nil end
 
   local vSz = ui.windowSize and ui.windowSize() or vec2(1920, 1080)
   local mp = ui.mousePos()
   local nx = ((mp.x / math.max(1, vSz.x)) - 0.5) * 2.0
   local ny = (0.5 - (mp.y / math.max(1, vSz.y))) * 2.0
-  local fovDeg = 56.0
-  pcall(function() if ac.getCameraFOV then fovDeg = ac.getCameraFOV() or 56.0 end end)
+  local fovDeg = (sim and sim.cameraFOV and sim.cameraFOV > 10) and sim.cameraFOV or 56.0
   local tanHalf = math.tan(math.rad(fovDeg) * 0.5)
   local aspect = vSz.x / math.max(1, vSz.y)
   local fwd = camDir:normalize()
