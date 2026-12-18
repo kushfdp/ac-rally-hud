@@ -111,7 +111,12 @@ function ED.snapPosToRoad(x, y, z)
       local sp = ac.worldCoordinateToTrackProgress(vec3(x, y, z))
       if sp and sp >= 0 and sp <= 1 then
         local w = ac.trackProgressToWorldCoordinate(sp)
-        if w and math.abs(w.y - y) < 25.0 then snappedY = w.y end
+        if w then
+          local latSq = (w.x - x) * (w.x - x) + (w.z - z) * (w.z - z)
+          if latSq < (35.0 * 35.0) and math.abs(w.y - y) < 35.0 then
+            snappedY = w.y
+          end
+        end
       end
     end
   end)
@@ -684,43 +689,40 @@ function ED.draw3D()
         isHot and rgbm(1, 1, 1, 0.85) or UI_ED.accent, rgbm(1, 1, 1, 0.95))
     end
   elseif tgt and tgt.posX then
-    local piv = vec3(tgt.posX, tgt.posY + 0.15, tgt.posZ)
+    local piv = vec3(tgt.posX, tgt.posY + 0.25, tgt.posZ)
     local armLen = 3.6
     local hotAx = (ED.dragHandle and ED.dragHandle.axis) or ED.hoveredAxis
     local wht = rgbm(1, 1, 1, 1)
 
-    -- 1. XZ Planar Move Pad
-    local xzCol = (hotAx == "move_xz") and rgbm(1, 1, 1, 0.55) or rgbm(0.96, 0.78, 0.18, 0.32)
-    render.glBegin(render.GLPrimitiveType.Quads)
-    ED.emitQuad3D(
-      vec3(piv.x + 0.35, piv.y, piv.z + 0.35), vec3(piv.x + 1.55, piv.y, piv.z + 0.35),
-      vec3(piv.x + 1.55, piv.y, piv.z + 1.55), vec3(piv.x + 0.35, piv.y, piv.z + 1.55), xzCol)
-    render.glEnd()
+    -- 1. XZ Planar Move Pad (flat ground tile)
+    local xzCol = (hotAx == "move_xz") and rgbm(1, 1, 1, 0.65) or rgbm(0.96, 0.78, 0.18, 0.42)
+    ED.drawVolumeBox3D(piv.x + 0.95, piv.y, piv.z + 0.95, 0, 1, 0.58, 0.58, 0.06, xzCol, wht)
 
-    -- 2. Horizontal Yaw Ring (24 segments)
-    local yawCol = (hotAx == "yaw") and wht or rgbm(0.96, 0.65, 0.14, 0.92)
-    render.glBegin(render.GLPrimitiveType.Lines)
-    render.glSetColor(yawCol)
+    -- 2. Traditional 3D XYZ Translation Arrows (Red X, Green Y, Blue Z) + Arrowhead Tips
+    local cX = (hotAx == "move_x") and wht or rgbm(0.95, 0.22, 0.28, 0.95)
+    local cY = (hotAx == "move_y") and wht or rgbm(0.22, 0.92, 0.42, 0.95)
+    local cZ = (hotAx == "move_z") and wht or rgbm(0.22, 0.62, 1.00, 0.95)
+    -- Red X shaft + tip
+    ED.drawVolumeBox3D(piv.x + armLen * 0.5, piv.y, piv.z, 1, 0, 0.06, armLen * 0.5, 0.10, cX, cX)
+    ED.drawVolumeBox3D(piv.x + armLen, piv.y - 0.08, piv.z, 1, 0, 0.22, 0.26, 0.26, cX, wht)
+    -- Green Y shaft + tip
+    ED.drawVolumeBox3D(piv.x, piv.y + 0.25, piv.z, 0, 1, 0.06, 0.06, armLen, cY, cY)
+    ED.drawVolumeBox3D(piv.x, piv.y + armLen, piv.z, 0, 1, 0.22, 0.22, 0.35, cY, wht)
+    -- Blue Z shaft + tip
+    ED.drawVolumeBox3D(piv.x, piv.y, piv.z + armLen * 0.5, 0, 1, 0.06, armLen * 0.5, 0.10, cZ, cZ)
+    ED.drawVolumeBox3D(piv.x, piv.y - 0.08, piv.z + armLen, 0, 1, 0.22, 0.26, 0.26, cZ, wht)
+
+    -- 3. Full 360-deg Horizontal Yaw Ring (24 volumetric segments)
+    local yawCol = (hotAx == "yaw") and wht or rgbm(0.96, 0.65, 0.14, 0.90)
     local ringR = 2.9
     for s = 0, 23 do
       local a1, a2 = (s / 24) * math.pi * 2, ((s + 1) / 24) * math.pi * 2
-      render.glVertex(vec3(piv.x + math.sin(a1) * ringR, piv.y, piv.z + math.cos(a1) * ringR))
-      render.glVertex(vec3(piv.x + math.sin(a2) * ringR, piv.y, piv.z + math.cos(a2) * ringR))
-    end
-
-    -- 3. Traditional XYZ Axis Arrows (Red X, Green Y, Blue Z) + Arrowheads
-    local axesDraw = {
-      { id = "move_x", dir = vec3(1, 0, 0), p1 = vec3(0, 0, 1), p2 = vec3(0, 1, 0), col = rgbm(0.95, 0.24, 0.28, 1) },
-      { id = "move_y", dir = vec3(0, 1, 0), p1 = vec3(1, 0, 0), p2 = vec3(0, 0, 1), col = rgbm(0.24, 0.90, 0.44, 1) },
-      { id = "move_z", dir = vec3(0, 0, 1), p1 = vec3(1, 0, 0), p2 = vec3(0, 1, 0), col = rgbm(0.24, 0.62, 1.00, 1) }
-    }
-    for _, ax in ipairs(axesDraw) do
-      local tip = piv + ax.dir * armLen
-      local base = piv + ax.dir * (armLen - 0.55)
-      render.glSetColor((hotAx == ax.id) and wht or ax.col)
-      render.glVertex(piv); render.glVertex(tip)
-      for _, side in ipairs({ ax.p1, ax.p1 * -1, ax.p2, ax.p2 * -1 }) do
-        render.glVertex(tip); render.glVertex(base + side * 0.18)
+      local p1 = vec3(piv.x + math.sin(a1) * ringR, piv.y, piv.z + math.cos(a1) * ringR)
+      local p2 = vec3(piv.x + math.sin(a2) * ringR, piv.y, piv.z + math.cos(a2) * ringR)
+      local sdx, sdz = p2.x - p1.x, p2.z - p1.z
+      local sl = math.sqrt(sdx * sdx + sdz * sdz)
+      if sl > 0.01 then
+        ED.drawVolumeBox3D((p1.x + p2.x) * 0.5, piv.y, (p1.z + p2.z) * 0.5, sdx / sl, sdz / sl, 0.05, sl * 0.5, 0.08, yawCol, yawCol)
       end
     end
 
@@ -730,36 +732,26 @@ function ED.draw3D()
     local hw = tgt.halfWidth or 12.0
     local hl = (ED.selKind == "startGate" or ED.selKind == "finishGate") and 0.4 or (tgt.halfLength or 4.0)
     local fullH = (tgt.halfHeight and (tgt.halfHeight * 2.0)) or ((ED.selKind == "startBox") and 2.0 or 3.0)
-    local wallY = tgt.posY + math.min(1.1, fullH * 0.5)
-    local edgeGrips = {
-      { id = "left",  a = vec3(tgt.posX - rx * hw - dx * math.min(hl, 1.5), wallY, tgt.posZ - rz * hw - dz * math.min(hl, 1.5)),
-                      b = vec3(tgt.posX - rx * hw + dx * math.min(hl, 1.5), wallY, tgt.posZ - rz * hw + dz * math.min(hl, 1.5)), col = rgbm(1.0, 0.45, 0.45, 0.95) },
-      { id = "right", a = vec3(tgt.posX + rx * hw - dx * math.min(hl, 1.5), wallY, tgt.posZ + rz * hw - dz * math.min(hl, 1.5)),
-                      b = vec3(tgt.posX + rx * hw + dx * math.min(hl, 1.5), wallY, tgt.posZ + rz * hw + dz * math.min(hl, 1.5)), col = rgbm(1.0, 0.45, 0.45, 0.95) }
-    }
+    local wallY = tgt.posY + math.min(1.0, fullH * 0.45)
+    local gripLenW = math.min(hl, 1.4)
+    local gripLenL = math.min(hw, 1.8)
+    ED.drawVolumeBox3D(tgt.posX - rx * hw, wallY, tgt.posZ - rz * hw, dx, dz, 0.08, gripLenW, 0.22, (hotAx == "left") and wht or rgbm(1.0, 0.35, 0.40, 0.95), wht)
+    ED.drawVolumeBox3D(tgt.posX + rx * hw, wallY, tgt.posZ + rz * hw, dx, dz, 0.08, gripLenW, 0.22, (hotAx == "right") and wht or rgbm(1.0, 0.35, 0.40, 0.95), wht)
     if ED.selKind == "startBox" or ED.selKind == "cutBox" then
-      table.insert(edgeGrips, { id = "front", a = vec3(tgt.posX + dx * hl - rx * math.min(hw, 2.0), wallY, tgt.posZ + dz * hl - rz * math.min(hw, 2.0)),
-                                              b = vec3(tgt.posX + dx * hl + rx * math.min(hw, 2.0), wallY, tgt.posZ + dz * hl + rz * math.min(hw, 2.0)), col = rgbm(0.45, 0.78, 1.0, 0.95) })
-      table.insert(edgeGrips, { id = "back",  a = vec3(tgt.posX - dx * hl - rx * math.min(hw, 2.0), wallY, tgt.posZ - dz * hl - rz * math.min(hw, 2.0)),
-                                              b = vec3(tgt.posX - dx * hl + rx * math.min(hw, 2.0), wallY, tgt.posZ - dz * hl + rz * math.min(hw, 2.0)), col = rgbm(0.45, 0.78, 1.0, 0.95) })
+      ED.drawVolumeBox3D(tgt.posX + dx * hl, wallY, tgt.posZ + dz * hl, rx, rz, 0.08, gripLenL, 0.22, (hotAx == "front") and wht or rgbm(0.35, 0.72, 1.0, 0.95), wht)
+      ED.drawVolumeBox3D(tgt.posX - dx * hl, wallY, tgt.posZ - dz * hl, rx, rz, 0.08, gripLenL, 0.22, (hotAx == "back") and wht or rgbm(0.35, 0.72, 1.0, 0.95), wht)
     end
     if ED.selKind == "cutBox" then
-      table.insert(edgeGrips, { id = "top", a = vec3(tgt.posX - rx * math.min(hw, 1.8), tgt.posY + fullH, tgt.posZ - rz * math.min(hw, 1.8)),
-                                            b = vec3(tgt.posX + rx * math.min(hw, 1.8), tgt.posY + fullH, tgt.posZ + rz * math.min(hw, 1.8)), col = rgbm(0.45, 0.96, 0.65, 0.95) })
+      ED.drawVolumeBox3D(tgt.posX, tgt.posY + fullH, tgt.posZ, rx, rz, 0.08, gripLenL, 0.16, (hotAx == "top") and wht or rgbm(0.35, 0.96, 0.62, 0.95), wht)
     end
-    for _, eg in ipairs(edgeGrips) do
-      render.glSetColor((hotAx == eg.id) and wht or eg.col)
-      render.glVertex(eg.a); render.glVertex(eg.b)
-      render.glVertex(eg.a + vec3(0, 0.18, 0)); render.glVertex(eg.b + vec3(0, 0.18, 0))
-    end
-    render.glEnd()
   end
 
   local hitPos = ED.raycastCursorToGround()
   if hitPos then
-    ED.drawVolumeBox3D(hitPos.x, hitPos.y, hitPos.z, 0, 1, 0.5, 0.5, 1.0, rgbm(0.22, 0.60, 1.0, 0.35), rgbm(0.45, 0.80, 1.0, 1.0))
+    local cCol = rgbm(0.35, 0.85, 1.0, 0.95)
+    ED.drawVolumeBox3D(hitPos.x, hitPos.y + 0.05, hitPos.z, 1, 0, 0.03, 0.65, 0.05, cCol, cCol)
+    ED.drawVolumeBox3D(hitPos.x, hitPos.y + 0.05, hitPos.z, 0, 1, 0.03, 0.65, 0.05, cCol, cCol)
   end
-end
 
 function UI_ED.isHov(x, y, w, h)
   local mp = ui.mousePos()
