@@ -1185,7 +1185,7 @@ function STATE.parseGateCsv(csv)
   if #p < 6 then return nil end
   local len = math.sqrt(p[4] * p[4] + p[5] * p[5])
   if len < 0.001 then return nil end
-  return { posX = p[1], posY = p[2], posZ = p[3], dirX = p[4] / len, dirZ = p[5] / len, halfWidth = p[6], halfLength = p[7] or 4.0 }
+  return { posX = p[1], posY = p[2], posZ = p[3], dirX = p[4] / len, dirZ = p[5] / len, halfWidth = p[6], halfLength = p[7] or 4.0, penaltySec = p[7] or 15.0 }
 end
 
 function STATE.isInsideBox3D(pos, box)
@@ -1795,33 +1795,38 @@ function STATE.updateHud(dt)
       STATE.lastRunTimeMs = 0
     elseif telRec.active then
       local cps = activeRoute and activeRoute.checkpoints or nil
-      local cpPenMs = telRec.missedCpPenaltyMs or 15000
+      local isRallyPenMode = (STATE.mode == "STAGE")
       if cps and #cps > 0 then
         local curIdx = telRec.nextCpIdx or 1
-        for checkIdx = curIdx, #cps do
-          if STATE.checkGate3DCrossing(prevPos, curPos, cps[checkIdx]) then
-            local skipped = checkIdx - curIdx
-            if skipped > 0 then
-              telRec.cutPenaltyMs = (telRec.cutPenaltyMs or 0) + (skipped * cpPenMs)
-              telRec.cutJumpCount = (telRec.cutJumpCount or 0) + skipped
+        if isRallyPenMode then
+          for checkIdx = curIdx, #cps do
+            if STATE.checkGate3DCrossing(prevPos, curPos, cps[checkIdx]) then
+              for mIdx = curIdx, checkIdx - 1 do
+                local addMs = math.floor(((cps[mIdx] and cps[mIdx].penaltySec) or 15.0) * 1000 + 0.5)
+                telRec.cutPenaltyMs = (telRec.cutPenaltyMs or 0) + addMs
+                telRec.cutJumpCount = (telRec.cutJumpCount or 0) + 1
+              end
+              telRec.nextCpIdx = checkIdx + 1
+              break
             end
-            telRec.nextCpIdx = checkIdx + 1
-            break
           end
+        elseif curIdx <= #cps and STATE.checkGate3DCrossing(prevPos, curPos, cps[curIdx]) then
+          telRec.nextCpIdx = curIdx + 1
         end
       end
+      local allCpsPassed = (not cps) or (#cps == 0) or ((telRec.nextCpIdx or 1) > #cps)
       local finDelta = (telRec.finishCalibrated and STATE.learnedFinishSp) and STATE.signedSplineDelta(sp, STATE.learnedFinishSp) or -1
       local startFarFromFinish = math.abs(STATE.signedSplineDelta(STATE.learnedFinishSp or 1.0, STATE.targetStartSp or 0)) > 0.03
       local crossedSplineFinish = (not activeRoute) and telRec.finishCalibrated and startFarFromFinish and telRec.runElapsed >= 10.0 and finDelta >= 0 and finDelta < 0.012
-      local crossedFinishLine = (activeRoute and crossed3DFinish and telRec.runElapsed >= 10.0) or crossedSplineFinish
+      local crossedFinishLine = (activeRoute and crossed3DFinish and (isRallyPenMode or allCpsPassed) and telRec.runElapsed >= 10.0) or crossedSplineFinish
       if crossedFinishLine and not telRec.sentForRun then
-        if activeRoute and cps and #cps > 0 then
-          local remMissed = (#cps - (telRec.nextCpIdx or 1) + 1)
-          if remMissed > 0 then
-            telRec.cutPenaltyMs = (telRec.cutPenaltyMs or 0) + (remMissed * cpPenMs)
-            telRec.cutJumpCount = (telRec.cutJumpCount or 0) + remMissed
-            telRec.nextCpIdx = #cps + 1
+        if isRallyPenMode and activeRoute and cps and #cps > 0 then
+          for mIdx = (telRec.nextCpIdx or 1), #cps do
+            local addMs = math.floor(((cps[mIdx] and cps[mIdx].penaltySec) or 15.0) * 1000 + 0.5)
+            telRec.cutPenaltyMs = (telRec.cutPenaltyMs or 0) + addMs
+            telRec.cutJumpCount = (telRec.cutJumpCount or 0) + 1
           end
+          telRec.nextCpIdx = #cps + 1
         end
         STATE.lastRunTimeMs = math.floor(telRec.runElapsed * 1000 + 0.5)
         if not activeRoute then STATE.saveLearnedFinishSp(sp) end
