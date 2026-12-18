@@ -29,7 +29,16 @@ local ED = {
   hoveredWpIdx = nil,
   lastMouse = nil,
   panelPos = nil,
-  panelW = 310
+  panelW = 310,
+  mouse = {
+    pos = vec2(0, 0),
+    winSize = vec2(1920, 1080),
+    wheel = 0,
+    lDown = false,
+    lClicked = false,
+    rDown = false,
+    mDown = false
+  }
 }
 
 function ED.queueCmd(pkt)
@@ -164,19 +173,16 @@ function CAM.update(dt)
   end
   if not CAM.grabbed then return end
 
-  local mp = ui.mousePos()
+  local mp = ED.mouse.pos
   local dMouse = ED.lastMouse and (mp - ED.lastMouse) or vec2(0, 0)
-  ED.lastMouse = mp
+  ED.lastMouse = vec2(mp.x, mp.y)
 
-  local vSz = ui.windowSize and ui.windowSize() or vec2(1920, 1080)
   local inPanel = ED.panelPos and mp.x >= ED.panelPos.x and mp.x <= (ED.panelPos.x + ED.panelW)
   local inViewport = (not inPanel) and mp.y > 38
-
-  local mw = ui.mouseWheel and ui.mouseWheel() or 0
-  local wy = (type(mw) == "number") and mw or (mw and mw.y or 0)
+  local wy = ED.mouse.wheel or 0
 
   if CAM.mode == "orbit" then
-    if inViewport and ui.mouseDown(ui.MouseButton.Right) then
+    if inViewport and ED.mouse.rDown then
       CAM.yaw = CAM.yaw - dMouse.x * 0.006
       CAM.pitch = math.max(0.18, math.min(1.45, CAM.pitch + dMouse.y * 0.006))
     end
@@ -186,7 +192,7 @@ function CAM.update(dt)
     local panSpeed = math.max(8.0, CAM.dist * 0.85) * dt
     local fwdX, fwdZ = -math.sin(CAM.yaw), -math.cos(CAM.yaw)
     local rgtX, rgtZ = math.cos(CAM.yaw), -math.sin(CAM.yaw)
-    if inViewport and ui.mouseDown(ui.MouseButton.Middle) then
+    if inViewport and ED.mouse.mDown then
       local mScale = CAM.dist * 0.0018
       CAM.pivot.x = CAM.pivot.x - (rgtX * dMouse.x - fwdX * dMouse.y) * mScale
       CAM.pivot.z = CAM.pivot.z - (rgtZ * dMouse.x - fwdZ * dMouse.y) * mScale
@@ -208,7 +214,7 @@ function CAM.update(dt)
     if ac.setCameraPosition then ac.setCameraPosition(camPos) end
     if ac.setCameraDirection then ac.setCameraDirection(dir) end
   else
-    if inViewport and ui.mouseDown(ui.MouseButton.Right) then
+    if inViewport and ED.mouse.rDown then
       CAM.flyYaw = CAM.flyYaw - dMouse.x * 0.005
       CAM.flyPitch = math.max(-1.45, math.min(1.45, CAM.flyPitch - dMouse.y * 0.005))
     end
@@ -235,8 +241,8 @@ function ED.getMouseRay()
   local camPos = sim and sim.cameraPosition or nil
   local camDir = sim and sim.cameraLook or nil
   if not (camPos and camDir) then return nil, nil end
-  local vSz = ui.windowSize and ui.windowSize() or vec2(1920, 1080)
-  local mp = ui.mousePos()
+  local vSz = ED.mouse.winSize
+  local mp = ED.mouse.pos
   local nx = ((mp.x / math.max(1, vSz.x)) - 0.5) * 2.0
   local ny = (0.5 - (mp.y / math.max(1, vSz.y))) * 2.0
   local fovDeg = (sim and sim.cameraFOV and sim.cameraFOV > 10) and sim.cameraFOV or 56.0
@@ -821,7 +827,7 @@ function ED.updateHandles(hitPos)
   local tgt = ED.getSelectedTarget()
   local rayPos, rayDir = ED.getMouseRay()
   if ED.dragHandle then
-    if ui.mouseDown(ui.MouseButton.Left) then
+    if ED.mouse.lDown then
       ED.applyHandleDrag(tgt, rayPos, rayDir, hitPos)
     else
       ED.dragHandle = nil
@@ -833,13 +839,13 @@ function ED.updateHandles(hitPos)
   local picked = ED.pickGizmoPart(rayPos, rayDir, tgt)
   if picked then
     ED.hoveredAxis, ED.hoveredWpIdx = picked.axis, picked.wpIdx
-    if ui.mouseClicked(ui.MouseButton.Left) then
+    if ED.mouse.lClicked then
       ED.pushUndo()
       picked.orig = ED.deepCopy(tgt)
       ED.dragHandle = picked
       return true
     end
-  elseif ED.toolMode == "select" and ui.mouseClicked(ui.MouseButton.Left) then
+  elseif ED.toolMode == "select" and ED.mouse.lClicked then
     if ED.trySelectVolumeInViewport(rayPos, rayDir) then
       return true
     end
@@ -1089,22 +1095,32 @@ function ED.update(dt)
   end
   CAM.update(dt)
   if not ED.visible then return end
-  local mp = ui.mousePos()
+  local mp = ED.mouse.pos
   local inPanel = ED.panelPos and mp.x >= ED.panelPos.x and mp.x <= (ED.panelPos.x + ED.panelW)
   if (not inPanel) and mp.y > 38 then
     local hitPos, fwd = ED.raycastCursorToGround()
     local consumed = ED.updateHandles(hitPos)
-    if (not consumed) and hitPos and ui.mouseClicked(ui.MouseButton.Left) then
+    if (not consumed) and hitPos and ED.mouse.lClicked then
       ED.handleViewportClick(hitPos, fwd)
     end
-  elseif ED.dragHandle and not ui.mouseDown(ui.MouseButton.Left) then
+  elseif ED.dragHandle and not ED.mouse.lDown then
     ED.dragHandle = nil
   end
+  ED.mouse.lClicked = false
+  ED.mouse.wheel = 0
 end
 
 function ED.drawUI()
   if not ED.visible then return end
   local vSz = ui.windowSize and ui.windowSize() or vec2(1920, 1080)
+  ED.mouse.pos = ui.mousePos()
+  ED.mouse.winSize = vSz
+  local mw = ui.mouseWheel and ui.mouseWheel() or 0
+  ED.mouse.wheel = (type(mw) == "number") and mw or (mw and mw.y or 0)
+  ED.mouse.lDown = ui.mouseDown(ui.MouseButton.Left)
+  if ui.mouseClicked(ui.MouseButton.Left) then ED.mouse.lClicked = true end
+  ED.mouse.rDown = ui.mouseDown(ui.MouseButton.Right)
+  ED.mouse.mDown = ui.mouseDown(ui.MouseButton.Middle)
   UI_ED.drawTopToolbar(vSz)
   UI_ED.drawInspectorPanel(vSz)
 end
