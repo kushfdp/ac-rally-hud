@@ -9947,13 +9947,6 @@ return {
   setAdminToggle = function(fn)
     pfpState.toggleAdmin = fn
   end,
-  getEditorBridge = function()
-    return {
-      state = STATE,
-      queueCmd = pfpState.queueCmd,
-      drawVolumeBox3D = STATE.drawVolumeBox3D
-    }
-  end,
   toggleHud = function()
     STATE.hudVisible = not STATE.hudVisible
     if STATE.hudVisible and uiStore.bootOnReopen then
