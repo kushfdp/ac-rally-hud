@@ -1,944 +1,824 @@
 -- ============================================================================
--- [ROOT@DBWORKS-OVNI // KERNEL_TTY0] — HACKER STEWARD & DIAGNOSTIC CONSOLE
--- Version: v1.6.2-admin
+-- [RACE] 3D WORLD SPATIAL EDITOR (admin_editor.lua) — v1.7.3-edit (Standalone)
+-- Isolated [SCRIPT_2] Viewport Toolbox: Orbit RTS / Free-Fly + Hammer Handles
 -- ============================================================================
-local ADM_VER = "v1.6.2-admin"
-local admStore = ac.storage({
-  dbgX = 30, dbgY = 460, dbgW = 680, dbgH = 460,
-  tab = "sys",
-  cliHist = ""
-})
-local hudFinStore = ac.storage({ finishSpMap = "" })
-
-local dbgVisible = false
-local dbgTab = admStore.tab or "sys"
-local dbgPos = vec2(admStore.dbgX or 30, admStore.dbgY or 460)
-local dbgSize = vec2(math.max(580, admStore.dbgW or 680), math.max(380, admStore.dbgH or 460))
-local dbgDragging, dbgResizing = false, false
-local dbgOffset, dbgResizeStart, dbgResizeOrig = vec2(0, 0), vec2(0, 0), vec2(680, 460)
-local keyCd = 0
-
-local lastTel1Sent, lastTel2Sent, lastHudPkt, lastReloadStatus = "None yet", "None yet", "Waiting...", "Synced"
-local lastUpdateClock = os.clock()
-local pktLog = {}
-local pktFilter = "ALL" -- ALL | TX | RX | WARN
-local pktFrozen = false
-local pktScroll = 0
-local pktSelectedIdx = 0
-local copyToastUntil = 0
-local copyToastMsg = ""
-
--- Command Deck & CLI State
-local cliInput = ""
-local cliHistory = {}
-local cliHistIdx = 0
-local startSpDraft = ""
-local finishSpDraft = ""
-local cutGraceDraft = "8.0"
-local cutRateDraft = "0.35"
-local expIdDraft = "1"
-local expFromDraft = "0.0000"
-local expToDraft = "0.0500"
-local adminPwDraft = ""
-
--- Steward DB_PURGE State
-local admRunsList = {}
-local admRunsStatus = "Click [QUERY_DB] to load stage runs"
-local armedWipeKey = nil
-local runsScroll = 0
-
-local C = {
-  bg        = rgbm(0.016, 0.028, 0.020, 0.95),
-  panel     = rgbm(0.028, 0.048, 0.034, 0.94),
-  panelAlt  = rgbm(0.036, 0.062, 0.044, 0.94),
-  border    = rgbm(0.10, 0.62, 0.30, 0.85),
-  borderDim = rgbm(0.07, 0.34, 0.18, 0.72),
-  green     = rgbm(0.10, 1.00, 0.43, 1.00),
-  greenSoft = rgbm(0.10, 1.00, 0.43, 0.16),
-  amber     = rgbm(1.00, 0.72, 0.18, 1.00),
-  amberSoft = rgbm(1.00, 0.72, 0.18, 0.18),
-  red       = rgbm(1.00, 0.18, 0.30, 1.00),
-  redSoft   = rgbm(1.00, 0.18, 0.30, 0.22),
-  cyan      = rgbm(0.20, 0.92, 0.96, 1.00),
-  text      = rgbm(0.84, 0.98, 0.88, 1.00),
-  muted     = rgbm(0.42, 0.66, 0.50, 0.95),
-  scanline  = rgbm(0.00, 0.00, 0.00, 0.16)
+local ED = {
+  visible = false,
+  dirty = false,
+  statusMsg = "Ready",
+  toolMode = "select",     -- "select" | "place_gate" | "paint_ribbon"
+  snapY = true,
+  snapYaw = true,
+  nudgeStep = 1.0,
+  selKind = "startBox",    -- "startBox" | "startGate" | "finishGate" | "cutBox" | "cutRibbon"
+  selRouteId = "default",
+  selCutId = nil,
+  newRouteDraft = "sprint_2",
+  routes = {},
+  cutExp3D = {},
+  draftPts = {},
+  undoStack = {},
+  redoStack = {},
+  txQueue = {},
+  txCooldown = 0,
+  dragHandle = nil,
+  lastMouse = nil,
+  panelPos = nil,
+  panelW = 310
 }
 
-local function setToast(msg)
-  copyToastMsg = msg
-  copyToastUntil = os.clock() + 2.4
+local CAM = {
+  active = false,
+  grabbed = false,
+  prevCamMode = nil,
+  mode = "orbit",          -- "orbit" | "fly"
+  pivot = vec3(0, 0, 0),
+  yaw = 0.6,
+  pitch = 0.65,
+  dist = 24.0,
+  flyPos = vec3(0, 15, 0),
+  flyYaw = 0.0,
+  flyPitch = -0.35,
+  flySpeed = 28.0
+}
+
+local UI_ED = {
+  bg        = rgbm(0.095, 0.105, 0.125, 0.95),
+  header    = rgbm(0.125, 0.138, 0.165, 0.98),
+  card      = rgbm(0.115, 0.128, 0.152, 0.94),
+  border    = rgbm(0.220, 0.245, 0.295, 0.90),
+  accent    = rgbm(0.220, 0.596, 1.000, 1.00),
+  accentDim = rgbm(0.220, 0.596, 1.000, 0.22),
+  amber     = rgbm(0.960, 0.650, 0.140, 1.00),
+  amberDim  = rgbm(0.960, 0.650, 0.140, 0.22),
+  green     = rgbm(0.240, 0.850, 0.460, 1.00),
+  red       = rgbm(0.920, 0.280, 0.360, 1.00),
+  text      = rgbm(0.910, 0.930, 0.960, 1.00),
+  muted     = rgbm(0.560, 0.600, 0.680, 0.95)
+}
+
+function ED.queueCmd(pkt)
+  if not pkt or pkt == "" or #pkt > 190 then return end
+  table.insert(ED.txQueue, pkt)
 end
 
-local function copyToClipboard(txt, label)
-  if not txt or txt == "" then return end
-  local ok = pcall(function()
-    if ac.setClipboardText then ac.setClipboardText(txt) end
-  end)
-  if ok then
-    setToast("COPIED TO CLIPBOARD: " .. (label or (tostring(#txt) .. "B")))
-  else
-    setToast("CLIPBOARD API UNAVAILABLE")
-  end
+function ED.deepCopy(t)
+  if type(t) ~= "table" then return t end
+  local out = {}
+  for k, v in pairs(t) do out[k] = ED.deepCopy(v) end
+  return out
 end
 
-local function pushLog(dir, rawMsg, warn)
-  if pktFrozen then return end
-  local ts = string.format("%.1fs", os.clock())
-  local bytes = #rawMsg
-  local isOver = (bytes > 190) or (warn == true)
-  table.insert(pktLog, 1, {
-    ts = ts,
-    dir = dir, -- "TX" | "RX" | "SYS"
-    bytes = bytes,
-    raw = rawMsg,
-    warn = isOver
+function ED.pushUndo()
+  table.insert(ED.undoStack, {
+    routes = ED.deepCopy(ED.routes),
+    cutExp3D = ED.deepCopy(ED.cutExp3D)
   })
-  if #pktLog > 150 then table.remove(pktLog) end
+  if #ED.undoStack > 25 then table.remove(ED.undoStack, 1) end
+  ED.redoStack = {}
+  ED.dirty = true
 end
 
-local function setReloadStatus(st)
-  lastReloadStatus = tostring(st or "Unknown")
-  if string.sub(lastReloadStatus, 1, 3) ~= "ERR" then
-    lastUpdateClock = os.clock()
+function ED.applyUndoRedo(fromStack, toStack)
+  if #fromStack == 0 then return end
+  table.insert(toStack, {
+    routes = ED.deepCopy(ED.routes),
+    cutExp3D = ED.deepCopy(ED.cutExp3D)
+  })
+  local snap = table.remove(fromStack)
+  ED.routes = snap.routes
+  ED.cutExp3D = snap.cutExp3D
+  ED.dirty = true
+  ED.statusMsg = "History restored"
+end
+function ED.parseGateCsv(csv)
+  local p = {}
+  for tok in string.gmatch(csv or "", "([^,]+)") do table.insert(p, tonumber(tok)) end
+  if #p < 6 then return nil end
+  local len = math.sqrt(p[4] * p[4] + p[5] * p[5])
+  if len < 0.001 then return nil end
+  return { posX = p[1], posY = p[2], posZ = p[3], dirX = p[4] / len, dirZ = p[5] / len, halfWidth = p[6], halfLength = p[7] or 4.0 }
+end
+
+function ED.snapPosToRoad(x, y, z)
+  if not ED.snapY then return y end
+  local snappedY = y
+  pcall(function()
+    if ac.worldCoordinateToTrackProgress and ac.trackProgressToWorldCoordinate then
+      local sp = ac.worldCoordinateToTrackProgress(vec3(x, y, z))
+      if sp and sp >= 0 and sp <= 1 then
+        local w = ac.trackProgressToWorldCoordinate(sp)
+        if w and math.abs(w.y - y) < 25.0 then snappedY = w.y end
+      end
+    end
+  end)
+  return snappedY
+end
+
+function ED.getSelectedTarget()
+  if ED.selKind == "cutBox" or ED.selKind == "cutRibbon" then
+    return ED.selCutId and ED.cutExp3D[ED.selCutId] or nil, nil
   end
-  pushLog("SYS", "HOT_RELOAD -> " .. lastReloadStatus, string.sub(lastReloadStatus, 1, 3) == "ERR")
+  local rt = ED.routes[ED.selRouteId]
+  if not rt then return nil, nil end
+  return rt[ED.selKind], rt
 end
 
-local function execChatCmd(cmd)
-  if not cmd or cmd == "" then return end
-  local clean = string.gsub(cmd, "^%s*(.-)%s*$", "%1")
-  if clean == "" then return end
-  if #clean > 190 then
-    setToast("BLOCKED: PACKET EXCEEDS 190B (" .. #clean .. "B)")
+function CAM.focusOnTarget()
+  local tgt = ED.getSelectedTarget()
+  if tgt and tgt.posX then
+    CAM.pivot = vec3(tgt.posX, tgt.posY, tgt.posZ)
+  elseif tgt and tgt.points and tgt.points[1] then
+    local p = tgt.points[1]
+    CAM.pivot = vec3(p.x, p.y, p.z)
+  else
+    local car = ac.getCar(0)
+    if car and car.position then
+      CAM.pivot = vec3(car.position.x, car.position.y, car.position.z)
+    end
+  end
+  CAM.flyPos = CAM.pivot + vec3(0, 14, -14)
+end
+
+function CAM.release()
+  if CAM.grabbed then
+    pcall(function()
+      if ac.grabCamera then ac.grabCamera(false) end
+      if ac.setCurrentCamera and ac.CameraMode and CAM.prevCamMode then
+        ac.setCurrentCamera(CAM.prevCamMode)
+      end
+    end)
+  end
+  CAM.grabbed = false
+  CAM.active = false
+end
+
+function CAM.update(dt)
+  if not (ED.visible and CAM.active) then
+    if CAM.grabbed then CAM.release() end
     return
   end
-  table.insert(cliHistory, 1, clean)
-  if #cliHistory > 25 then table.remove(cliHistory) end
-  cliHistIdx = 0
-  ac.sendChatMessage(clean)
-  setToast("EXEC -> " .. string.sub(clean, 1, 44))
+  if not CAM.grabbed then
+    pcall(function()
+      local sim = ac.getSim and ac.getSim() or nil
+      if sim and sim.cameraMode then CAM.prevCamMode = sim.cameraMode end
+      if ac.setCurrentCamera and ac.CameraMode and ac.CameraMode.Free then
+        ac.setCurrentCamera(ac.CameraMode.Free)
+      end
+      if ac.grabCamera then ac.grabCamera(true) end
+      CAM.grabbed = true
+    end)
+  end
+  if not CAM.grabbed then return end
+
+  local mp = ui.mousePos()
+  local dMouse = ED.lastMouse and (mp - ED.lastMouse) or vec2(0, 0)
+  ED.lastMouse = mp
+  local inPanel = ED.panelPos and mp.x >= ED.panelPos.x and mp.x <= (ED.panelPos.x + ED.panelW)
+  local inViewport = (not inPanel) and mp.y > 38
+  local mw = ui.mouseWheel and ui.mouseWheel() or 0
+  local wy = (type(mw) == "number") and mw or (mw and mw.y or 0)
+
+  if CAM.mode == "orbit" then
+    if inViewport and ui.mouseDown(ui.MouseButton.Right) then
+      CAM.yaw = CAM.yaw - dMouse.x * 0.006
+      CAM.pitch = math.max(0.18, math.min(1.45, CAM.pitch + dMouse.y * 0.006))
+    end
+    if inViewport and wy ~= 0 then
+      CAM.dist = math.max(4.0, math.min(260.0, CAM.dist * (wy > 0 and 0.88 or 1.14)))
+    end
+    local panSpeed = math.max(8.0, CAM.dist * 0.85) * dt
+    local fwdX, fwdZ = -math.sin(CAM.yaw), -math.cos(CAM.yaw)
+    local rgtX, rgtZ = math.cos(CAM.yaw), -math.sin(CAM.yaw)
+    if inViewport and ui.mouseDown(ui.MouseButton.Middle) then
+      local mScale = CAM.dist * 0.0018
+      CAM.pivot.x = CAM.pivot.x - (rgtX * dMouse.x - fwdX * dMouse.y) * mScale
+      CAM.pivot.z = CAM.pivot.z - (rgtZ * dMouse.x - fwdZ * dMouse.y) * mScale
+    end
+    if ac.isKeyDown(ac.KeyIndex.W) then CAM.pivot.x = CAM.pivot.x + fwdX * panSpeed; CAM.pivot.z = CAM.pivot.z + fwdZ * panSpeed end
+    if ac.isKeyDown(ac.KeyIndex.S) then CAM.pivot.x = CAM.pivot.x - fwdX * panSpeed; CAM.pivot.z = CAM.pivot.z - fwdZ * panSpeed end
+    if ac.isKeyDown(ac.KeyIndex.D) then CAM.pivot.x = CAM.pivot.x + rgtX * panSpeed; CAM.pivot.z = CAM.pivot.z + rgtZ * panSpeed end
+    if ac.isKeyDown(ac.KeyIndex.A) then CAM.pivot.x = CAM.pivot.x - rgtX * panSpeed; CAM.pivot.z = CAM.pivot.z - rgtZ * panSpeed end
+    CAM.pivot.y = ED.snapPosToRoad(CAM.pivot.x, CAM.pivot.y, CAM.pivot.z)
+
+    local horiz = math.cos(CAM.pitch) * CAM.dist
+    local camPos = vec3(CAM.pivot.x + math.sin(CAM.yaw) * horiz, CAM.pivot.y + math.sin(CAM.pitch) * CAM.dist, CAM.pivot.z + math.cos(CAM.yaw) * horiz)
+    local dir = (CAM.pivot - camPos):normalize()
+    if ac.setCameraPosition then ac.setCameraPosition(camPos) end
+    if ac.setCameraDirection then ac.setCameraDirection(dir) end
+  else
+    if inViewport and ui.mouseDown(ui.MouseButton.Right) then
+      CAM.flyYaw = CAM.flyYaw - dMouse.x * 0.005
+      CAM.flyPitch = math.max(-1.45, math.min(1.45, CAM.flyPitch - dMouse.y * 0.005))
+    end
+    if inViewport and wy ~= 0 then
+      CAM.flySpeed = math.max(4.0, math.min(160.0, CAM.flySpeed * (wy > 0 and 1.18 or 0.85)))
+    end
+    local cp = math.cos(CAM.flyPitch)
+    local look = vec3(-math.sin(CAM.flyYaw) * cp, math.sin(CAM.flyPitch), -math.cos(CAM.flyYaw) * cp):normalize()
+    local rgt = vec3(math.cos(CAM.flyYaw), 0, -math.sin(CAM.flyYaw))
+    local spd = CAM.flySpeed * (ac.isKeyDown(ac.KeyIndex.Shift) and 2.5 or 1.0) * dt
+    if ac.isKeyDown(ac.KeyIndex.W) then CAM.flyPos = CAM.flyPos + look * spd end
+    if ac.isKeyDown(ac.KeyIndex.S) then CAM.flyPos = CAM.flyPos - look * spd end
+    if ac.isKeyDown(ac.KeyIndex.D) then CAM.flyPos = CAM.flyPos + rgt * spd end
+    if ac.isKeyDown(ac.KeyIndex.A) then CAM.flyPos = CAM.flyPos - rgt * spd end
+    if ac.isKeyDown(ac.KeyIndex.E) then CAM.flyPos.y = CAM.flyPos.y + spd end
+    if ac.isKeyDown(ac.KeyIndex.Q) then CAM.flyPos.y = CAM.flyPos.y - spd end
+    if ac.setCameraPosition then ac.setCameraPosition(CAM.flyPos) end
+    if ac.setCameraDirection then ac.setCameraDirection(look) end
+  end
 end
 
-local function getTrackKeySafe()
-  local id = "default"
-  pcall(function()
-    if ac.getTrackID then id = ac.getTrackID() or "default" end
-  end)
-  return string.gsub(id, "[^%w_%-]", "_")
+function ED.raycastCursorToGround()
+  local sim = ac.getSim and ac.getSim() or nil
+  local camPos = sim and sim.cameraPosition or nil
+  local camDir = sim and sim.cameraLook or nil
+  if not (camPos and camDir) then return nil end
+  local vSz = ui.windowSize and ui.windowSize() or vec2(1920, 1080)
+  local mp = ui.mousePos()
+  local nx = ((mp.x / math.max(1, vSz.x)) - 0.5) * 2.0
+  local ny = (0.5 - (mp.y / math.max(1, vSz.y))) * 2.0
+  local fovDeg = (sim and sim.cameraFOV and sim.cameraFOV > 10) and sim.cameraFOV or 56.0
+  local tanHalf = math.tan(math.rad(fovDeg) * 0.5)
+  local aspect = vSz.x / math.max(1, vSz.y)
+  local fwd = camDir:normalize()
+  local rgt = vec3(fwd.z, 0, -fwd.x)
+  if rgt:length() < 0.001 then rgt = vec3(1, 0, 0) else rgt = rgt:normalize() end
+  local up = vec3(rgt.y * fwd.z - rgt.z * fwd.y, rgt.z * fwd.x - rgt.x * fwd.z, rgt.x * fwd.y - rgt.y * fwd.x):normalize()
+  local rayDir = (fwd + rgt * (nx * tanHalf * aspect) + up * (ny * tanHalf)):normalize()
+  local groundY = (CAM.pivot and CAM.pivot.y) or (camPos.y - 1.5)
+  if math.abs(rayDir.y) > 0.001 then
+    local t = (groundY - camPos.y) / rayDir.y
+    if t > 0 and t < 450.0 then
+      local hx, hz = camPos.x + rayDir.x * t, camPos.z + rayDir.z * t
+      return vec3(hx, ED.snapPosToRoad(hx, groundY, hz), hz), fwd
+    end
+  end
+  return nil, fwd
 end
 
-local function getStoredFinishSpline()
-  local tk = getTrackKeySafe()
-  local val = string.match(hudFinStore.finishSpMap or "", tk .. "=([%d%.]+)")
-  local num = tonumber(val)
-  if num and num > 0.05 and num <= 1.0 then return num end
-  return nil
+function ED.saveAllToServer()
+  local rt = ED.routes[ED.selRouteId]
+  if rt and rt.startGate and rt.finishGate then
+    local sg, fg = rt.startGate, rt.finishGate
+    local sCsv = string.format("%.2f,%.2f,%.2f,%.3f,%.3f,%.1f", sg.posX, sg.posY, sg.posZ, sg.dirX, sg.dirZ, sg.halfWidth or 12)
+    local fCsv = string.format("%.2f,%.2f,%.2f,%.3f,%.3f,%.1f", fg.posX, fg.posY, fg.posZ, fg.dirX, fg.dirZ, fg.halfWidth or 12)
+    local loopFlag = rt.isLoop and "1" or "0"
+    ED.queueCmd(string.format("!routeedit|%s|%s|%s|%s", ED.selRouteId, loopFlag, sCsv, fCsv))
+    if rt.startBox then
+      local sb = rt.startBox
+      local bCsv = string.format("%.2f,%.2f,%.2f,%.3f,%.3f,%.1f,%.1f", sb.posX, sb.posY, sb.posZ, sb.dirX, sb.dirZ, sb.halfWidth or 12, sb.halfLength or 4)
+      ED.queueCmd(string.format("!routebox|%s|%s", ED.selRouteId, bCsv))
+    end
+  end
+
+  ED.queueCmd("!cutexp3d|begin")
+  for id, item in pairs(ED.cutExp3D) do
+    if item.kind == "ribbon" and item.points and #item.points >= 2 then
+      local chunks, cur, curLen = {}, {}, 28
+      for _, p in ipairs(item.points) do
+        local tok = string.format("%.1f,%.1f,%.1f", p.x, p.y, p.z)
+        if curLen + #tok + 1 > 175 and #cur > 0 then
+          table.insert(chunks, table.concat(cur, ";"))
+          cur, curLen = {}, 28
+        end
+        table.insert(cur, tok)
+        curLen = curLen + #tok + 1
+      end
+      if #cur > 0 then table.insert(chunks, table.concat(cur, ";")) end
+      for cIdx, body in ipairs(chunks) do
+        ED.queueCmd(string.format("!cutexp3d|rib|%d|%.1f|%d/%d|%s", id, item.width or 8.0, cIdx, #chunks, body))
+      end
+    else
+      local csv = string.format("%.2f,%.2f,%.2f,%.2f,%.2f,%.1f,%.1f,%.1f",
+        item.posX, item.posY, item.posZ, item.dirX, item.dirZ, item.halfWidth or 10, item.halfLength or 10, item.halfHeight or 4)
+      ED.queueCmd(string.format("!cutexp3d|box|%d|%s", id, csv))
+    end
+  end
+  ED.queueCmd("!cutexp3d|commit")
+  ED.dirty = false
+  ED.statusMsg = "Queued (" .. #ED.txQueue .. " pkts)"
 end
 
-local function isHov(x, y, w, h)
+function ED.getVolumeHandles(tgt)
+  if not tgt then return {} end
+  if tgt.kind == "ribbon" and tgt.points then
+    local out = {}
+    for idx, p in ipairs(tgt.points) do
+      table.insert(out, { axis = "wp", wpIdx = idx, pos = vec3(p.x, p.y + 0.6, p.z), col = UI_ED.accent })
+    end
+    return out
+  end
+  if not tgt.posX then return {} end
+  local cx, cy, cz = tgt.posX, tgt.posY, tgt.posZ
+  local dx, dz = tgt.dirX or 0, tgt.dirZ or 1
+  local rx, rz = -dz, dx
+  local hw = tgt.halfWidth or 12.0
+  local hl = (ED.selKind == "startGate" or ED.selKind == "finishGate") and 0.4 or (tgt.halfLength or 4.0)
+  local hh = (tgt.halfHeight and (tgt.halfHeight * 2.0)) or 2.2
+  local handles = {
+    { axis = "left",  pos = vec3(cx - rx * hw, cy + 0.8, cz - rz * hw), col = UI_ED.red },
+    { axis = "right", pos = vec3(cx + rx * hw, cy + 0.8, cz + rz * hw), col = UI_ED.red },
+    { axis = "top",   pos = vec3(cx, cy + hh, cz),                       col = UI_ED.green },
+    { axis = "yaw",   pos = vec3(cx + dx * (hl + 2.4), cy + 0.8, cz + dz * (hl + 2.4)), col = UI_ED.amber }
+  }
+  if ED.selKind == "startBox" or ED.selKind == "cutBox" then
+    table.insert(handles, { axis = "front", pos = vec3(cx + dx * hl, cy + 0.8, cz + dz * hl), col = UI_ED.accent })
+    table.insert(handles, { axis = "back",  pos = vec3(cx - dx * hl, cy + 0.8, cz - dz * hl), col = UI_ED.accent })
+  end
+  return handles
+end
+
+function ED.applyHandleDrag(tgt, hitPos)
+  local h = ED.dragHandle
+  if not (h and tgt and hitPos) then return end
+  if h.axis == "wp" and tgt.points and tgt.points[h.wpIdx] then
+    tgt.points[h.wpIdx] = { x = hitPos.x, y = ED.snapPosToRoad(hitPos.x, hitPos.y, hitPos.z), z = hitPos.z }
+    ED.dirty = true
+    return
+  end
+  local o = h.orig
+  local dx, dz = o.dirX, o.dirZ
+  local rx, rz = -dz, dx
+  local ox, oz = hitPos.x - o.posX, hitPos.z - o.posZ
+  if h.axis == "left" or h.axis == "right" then
+    local sign = (h.axis == "right") and 1 or -1
+    local newHw = (o.halfWidth + math.max(1.5, (ox * rx + oz * rz) * sign)) * 0.5
+    local shift = (newHw - o.halfWidth) * sign
+    tgt.halfWidth = math.max(1.5, math.min(80.0, newHw))
+    tgt.posX, tgt.posZ = o.posX + rx * shift, o.posZ + rz * shift
+    tgt.posY = ED.snapPosToRoad(tgt.posX, tgt.posY, tgt.posZ)
+  elseif h.axis == "front" or h.axis == "back" then
+    local sign = (h.axis == "front") and 1 or -1
+    local newHl = (o.halfLength + math.max(1.0, (ox * dx + oz * dz) * sign)) * 0.5
+    local shift = (newHl - o.halfLength) * sign
+    tgt.halfLength = math.max(1.0, math.min(120.0, newHl))
+    tgt.posX, tgt.posZ = o.posX + dx * shift, o.posZ + dz * shift
+    tgt.posY = ED.snapPosToRoad(tgt.posX, tgt.posY, tgt.posZ)
+  elseif h.axis == "top" then
+    tgt.halfHeight = math.max(1.0, math.min(20.0, (hitPos.y - o.posY) * 0.5))
+  elseif h.axis == "yaw" then
+    if math.sqrt(ox * ox + oz * oz) > 0.2 then
+      local ang = math.atan(ox, oz)
+      if ED.snapYaw then ang = math.floor((ang / math.rad(15)) + 0.5) * math.rad(15) end
+      tgt.dirX, tgt.dirZ = math.sin(ang), math.cos(ang)
+    end
+  end
+  ED.dirty = true
+end
+
+function ED.handleViewportClick(hitPos, fwd)
+  if not hitPos then return end
+  if ED.toolMode == "place_gate" then
+    ED.pushUndo()
+    local py = ED.snapPosToRoad(hitPos.x, hitPos.y, hitPos.z)
+    local len = math.sqrt((fwd.x or 0)^2 + (fwd.z or 1)^2)
+    local dx, dz = (len > 0.001) and (fwd.x / len) or 0, (len > 0.001) and (fwd.z / len) or 1
+    if ED.selKind == "cutBox" then
+      local nextId = 1
+      while ED.cutExp3D[nextId] do nextId = nextId + 1 end
+      ED.cutExp3D[nextId] = {
+        id = nextId, kind = "box", posX = hitPos.x, posY = py, posZ = hitPos.z,
+        dirX = dx, dirZ = dz, halfWidth = 8.0, halfLength = 8.0, halfHeight = 4.0
+      }
+      ED.selCutId = nextId
+      ED.statusMsg = "Placed CutBox #" .. nextId
+    else
+      local tgt = ED.getSelectedTarget()
+      if tgt and tgt.posX then
+        tgt.posX, tgt.posY, tgt.posZ, tgt.dirX, tgt.dirZ = hitPos.x, py, hitPos.z, dx, dz
+        ED.statusMsg = "Moved " .. ED.selKind
+      end
+    end
+    ED.toolMode = "select"
+  elseif ED.toolMode == "paint_ribbon" then
+    table.insert(ED.draftPts, { x = hitPos.x, y = ED.snapPosToRoad(hitPos.x, hitPos.y, hitPos.z), z = hitPos.z })
+    ED.statusMsg = string.format("Ribbon point #%d added", #ED.draftPts)
+  end
+end
+function ED.emitQuad3D(p1, p2, p3, p4, col)
+  render.glSetColor(col)
+  render.glVertex(p1); render.glVertex(p2); render.glVertex(p3); render.glVertex(p4)
+end
+
+function ED.drawVolumeBox3D(cx, cy, cz, dx, dz, hw, hl, h, fillCol, edgeCol)
+  local rx, rz, fx, fz = -dz * hw, dx * hw, dx * hl, dz * hl
+  local y0, y1 = cy - 0.25, cy + h
+  local b1, b2 = vec3(cx - rx - fx, y0, cz - rz - fz), vec3(cx + rx - fx, y0, cz + rz - fz)
+  local b3, b4 = vec3(cx + rx + fx, y0, cz + rz + fz), vec3(cx - rx + fx, y0, cz - rz + fz)
+  local t1, t2 = vec3(b1.x, y1, b1.z), vec3(b2.x, y1, b2.z)
+  local t3, t4 = vec3(b3.x, y1, b3.z), vec3(b4.x, y1, b4.z)
+
+  render.glBegin(render.GLPrimitiveType.Quads)
+  ED.emitQuad3D(b1, b2, t2, t1, fillCol)
+  ED.emitQuad3D(b2, b3, t3, t2, fillCol)
+  ED.emitQuad3D(b3, b4, t4, t3, fillCol)
+  ED.emitQuad3D(b4, b1, t1, t4, fillCol)
+  ED.emitQuad3D(t1, t2, t3, t4, fillCol)
+  render.glEnd()
+
+  render.glBegin(render.GLPrimitiveType.Lines)
+  render.glSetColor(edgeCol)
+  render.glVertex(b1); render.glVertex(b2); render.glVertex(b2); render.glVertex(b3)
+  render.glVertex(b3); render.glVertex(b4); render.glVertex(b4); render.glVertex(b1)
+  render.glVertex(t1); render.glVertex(t2); render.glVertex(t2); render.glVertex(t3)
+  render.glVertex(t3); render.glVertex(t4); render.glVertex(t4); render.glVertex(t1)
+  render.glVertex(b1); render.glVertex(t1); render.glVertex(b2); render.glVertex(t2)
+  render.glVertex(b3); render.glVertex(t3); render.glVertex(b4); render.glVertex(t4)
+  render.glVertex(vec3(cx, cy + 0.6, cz))
+  render.glVertex(vec3(cx + dx * (hl + 3.0), cy + 0.6, cz + dz * (hl + 3.0)))
+  render.glEnd()
+end
+
+function ED.draw3D()
+  if not ED.visible or not (render and render.glBegin) then return end
+  render.setBlendMode(render.BlendMode.AlphaBlend)
+  render.setCullMode(render.CullMode.None)
+  render.setDepthMode(render.DepthMode.ReadOnly)
+
+  for rId, rt in pairs(ED.routes) do
+    local isSelRt = (rId == ED.selRouteId)
+    if rt.startBox then
+      local b, sel = rt.startBox, (isSelRt and ED.selKind == "startBox")
+      ED.drawVolumeBox3D(b.posX, b.posY, b.posZ, b.dirX, b.dirZ, b.halfWidth or 12, b.halfLength or 4, 2.0,
+        rgbm(1.0, 0.85, 0.15, sel and 0.34 or 0.16), sel and rgbm(1, 1, 1, 1) or rgbm(1.0, 0.85, 0.15, 0.85))
+    end
+    if rt.startGate then
+      local g, sel = rt.startGate, (isSelRt and ED.selKind == "startGate")
+      ED.drawVolumeBox3D(g.posX, g.posY, g.posZ, g.dirX, g.dirZ, g.halfWidth or 12, 0.35, 3.0,
+        rgbm(0.18, 0.95, 0.40, sel and 0.38 or 0.18), sel and rgbm(1, 1, 1, 1) or rgbm(0.20, 0.95, 0.40, 0.85))
+    end
+    if rt.finishGate then
+      local g, sel = rt.finishGate, (isSelRt and ED.selKind == "finishGate")
+      ED.drawVolumeBox3D(g.posX, g.posY, g.posZ, g.dirX, g.dirZ, g.halfWidth or 12, 0.35, 3.0,
+        rgbm(1.0, 0.22, 0.28, sel and 0.38 or 0.18), sel and rgbm(1, 1, 1, 1) or rgbm(1.0, 0.25, 0.30, 0.85))
+    end
+  end
+
+  for id, cb in pairs(ED.cutExp3D) do
+    local sel = (ED.selCutId == id)
+    if cb.kind == "ribbon" and cb.points and #cb.points >= 2 then
+      local hw = (cb.width or 8.0) * 0.5
+      for i = 1, #cb.points - 1 do
+        local a, b = cb.points[i], cb.points[i + 1]
+        local dx, dz = b.x - a.x, b.z - a.z
+        local segLen = math.sqrt(dx * dx + dz * dz)
+        if segLen > 0.1 then
+          ED.drawVolumeBox3D((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, (a.z + b.z) * 0.5, dx / segLen, dz / segLen, hw, segLen * 0.5, 1.6,
+            rgbm(0.15, 0.85, 1.0, sel and 0.34 or 0.16), sel and rgbm(1, 1, 1, 1) or rgbm(0.20, 0.92, 1.0, 0.85))
+        end
+      end
+    elseif cb.posX then
+      ED.drawVolumeBox3D(cb.posX, cb.posY, cb.posZ, cb.dirX, cb.dirZ, cb.halfWidth or 10, cb.halfLength or 10, (cb.halfHeight or 4) * 2.0,
+        rgbm(0.15, 0.85, 1.0, sel and 0.34 or 0.16), sel and rgbm(1, 1, 1, 1) or rgbm(0.20, 0.92, 1.0, 0.85))
+    end
+  end
+
+  for i = 1, #ED.draftPts - 1 do
+    local a, b = ED.draftPts[i], ED.draftPts[i + 1]
+    local dx, dz = b.x - a.x, b.z - a.z
+    local segLen = math.sqrt(dx * dx + dz * dz)
+    if segLen > 0.1 then
+      ED.drawVolumeBox3D((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, (a.z + b.z) * 0.5, dx / segLen, dz / segLen, 4.0, segLen * 0.5, 1.4,
+        rgbm(0.96, 0.65, 0.14, 0.30), rgbm(1.0, 0.80, 0.25, 0.95))
+    end
+  end
+
+  local hitPos = ED.raycastCursorToGround()
+  if hitPos then
+    ED.drawVolumeBox3D(hitPos.x, hitPos.y, hitPos.z, 0, 1, 0.6, 0.6, 1.2, rgbm(0.22, 0.60, 1.0, 0.35), rgbm(0.45, 0.80, 1.0, 1.0))
+  end
+end
+
+function UI_ED.isHov(x, y, w, h)
   local mp = ui.mousePos()
   return mp.x >= x and mp.x <= (x + w) and mp.y >= y and mp.y <= (y + h)
 end
 
-local function drawTermBtn(pos, sz, lbl, tone)
-  local hov = isHov(pos.x, pos.y, sz.x, sz.y)
-  local bg, bd, tx = C.panel, C.borderDim, C.text
-  if tone == "active" then
-    bg, bd, tx = C.greenSoft, C.green, C.green
-  elseif tone == "danger" then
-    bg, bd, tx = C.redSoft, C.red, C.red
-  elseif tone == "amber" then
-    bg, bd, tx = C.amberSoft, C.amber, C.amber
-  elseif hov then
-    bg, bd, tx = C.panelAlt, C.green, C.green
-  end
-  ui.drawRectFilled(pos, pos + sz, bg, 2)
-  ui.drawRect(pos, pos + sz, bd, 2, (tone == "active" or tone == "danger" or hov) and 1.2 or 1.0)
+function UI_ED.btn(pos, sz, lbl, tone)
+  local hov = UI_ED.isHov(pos.x, pos.y, sz.x, sz.y)
+  local bg, bd, tx = UI_ED.card, UI_ED.border, UI_ED.text
+  if tone == "active" then bg, bd, tx = UI_ED.accentDim, UI_ED.accent, UI_ED.accent
+  elseif tone == "amber" then bg, bd, tx = UI_ED.amberDim, UI_ED.amber, UI_ED.amber
+  elseif tone == "danger" then bg, bd, tx = rgbm(0.92, 0.28, 0.36, 0.22), UI_ED.red, UI_ED.red
+  elseif hov then bd, tx = UI_ED.accent, UI_ED.accent end
+  ui.drawRectFilled(pos, pos + sz, bg, 3)
+  ui.drawRect(pos, pos + sz, bd, 3, (tone == "active" or hov) and 1.2 or 1.0)
   ui.pushFont(ui.Font.Small)
   local m = ui.measureText(lbl)
-  ui.setCursor(pos + vec2(math.max(5, math.floor((sz.x - m.x) * 0.5)), math.max(2, math.floor((sz.y - m.y) * 0.5))))
+  ui.setCursor(pos + vec2(math.max(4, math.floor((sz.x - m.x) * 0.5)), math.max(2, math.floor((sz.y - m.y) * 0.5))))
   ui.textColored(lbl, tx)
   ui.popFont()
   return hov and ui.mouseClicked(ui.MouseButton.Left)
 end
 
-local function wrapLines(text, maxChars)
-  local out = {}
-  local str = tostring(text or "")
-  if #str == 0 then return { "" } end
-  local step = math.max(24, maxChars)
-  local i = 1
-  while i <= #str do
-    table.insert(out, string.sub(str, i, i + step - 1))
-    i = i + step
+function UI_ED.drawHandleOverlay()
+  if not ac.worldCoordinateToScreen then return end
+  local tgt = ED.getSelectedTarget()
+  local handles = ED.getVolumeHandles(tgt)
+  local mp = ui.mousePos()
+
+  if ED.dragHandle then
+    if ui.mouseDown(ui.MouseButton.Left) then
+      local hitPos = ED.raycastCursorToGround()
+      if hitPos then ED.applyHandleDrag(tgt, hitPos) end
+    else
+      ED.dragHandle = nil
+    end
   end
-  return out
+
+  for _, h in ipairs(handles) do
+    local sp = ac.worldCoordinateToScreen(h.pos)
+    if sp and sp.z > 0 and sp.z < 350 then
+      local p2 = vec2(sp.x, sp.y)
+      local hov = math.sqrt((mp.x - p2.x)^2 + (mp.y - p2.y)^2) <= 11
+      ui.drawCircleFilled(p2, hov and 7.5 or 5.5, hov and rgbm(1, 1, 1, 1) or h.col, 14)
+      ui.drawCircle(p2, hov and 8.5 or 6.5, rgbm(0, 0, 0, 0.85), 14, 1.3)
+      if hov and not ED.dragHandle and ui.mouseClicked(ui.MouseButton.Left) then
+        ED.pushUndo()
+        ED.dragHandle = { axis = h.axis, wpIdx = h.wpIdx, orig = ED.deepCopy(tgt) }
+      end
+    end
+  end
 end
 
-local function onChatDbg(msg, sender)
-  if not msg or msg == "" then return false end
-  local trimmed = string.gsub(msg, "^%s*(.-)%s*$", "%1")
-  local low = string.lower(trimmed)
+function UI_ED.drawTopToolbar(vSz)
+  local barH = 34
+  ui.drawRectFilled(vec2(0, 0), vec2(vSz.x, barH), UI_ED.header, 0)
+  ui.drawLine(vec2(0, barH), vec2(vSz.x, barH), UI_ED.border, 1.2)
+  ui.pushFont(ui.Font.Main)
+  ui.setCursor(vec2(12, 7)); ui.textColored("[RACE] 3D SPATIAL EDITOR", UI_ED.accent)
+  ui.popFont()
 
-  if low == "!debug" then
-    dbgVisible = not dbgVisible
-    return true
+  local x = 212
+  local camLbl = not CAM.active and "Cam: Off" or (CAM.mode == "orbit" and "Cam: RTS" or "Cam: Fly")
+  if UI_ED.btn(vec2(x, 5), vec2(84, 24), camLbl, CAM.active and "active" or nil) then
+    if not CAM.active then CAM.focusOnTarget(); CAM.mode = "orbit"; CAM.active = true
+    elseif CAM.mode == "orbit" then CAM.mode = "fly"; CAM.flyPos = CAM.pivot + vec3(0, 12, -12)
+    else CAM.release() end
+  end
+  x = x + 90
+
+  if UI_ED.btn(vec2(x, 5), vec2(78, 24), "Select", ED.toolMode == "select" and "active" or nil) then ED.toolMode = "select"; ED.draftPts = {} end
+  x = x + 82
+  if UI_ED.btn(vec2(x, 5), vec2(86, 24), "Place Obj", ED.toolMode == "place_gate" and "active" or nil) then ED.toolMode = "place_gate" end
+  x = x + 90
+  if UI_ED.btn(vec2(x, 5), vec2(96, 24), "Paint Ribbon", ED.toolMode == "paint_ribbon" and "amber" or nil) then ED.toolMode = "paint_ribbon"; ED.draftPts = {} end
+  x = x + 102
+  if UI_ED.btn(vec2(x, 5), vec2(74, 24), ED.snapY and "[x] Snap Y" or "[ ] Snap Y", ED.snapY and "active" or nil) then ED.snapY = not ED.snapY end
+  x = x + 78
+  if UI_ED.btn(vec2(x, 5), vec2(72, 24), ED.snapYaw and "[x] 15 deg" or "[ ] 15 deg", ED.snapYaw and "active" or nil) then ED.snapYaw = not ED.snapYaw end
+  x = x + 78
+  if UI_ED.btn(vec2(x, 5), vec2(56, 24), "Undo", nil) then ED.applyUndoRedo(ED.undoStack, ED.redoStack) end
+  x = x + 60
+  if UI_ED.btn(vec2(x, 5), vec2(56, 24), "Redo", nil) then ED.applyUndoRedo(ED.redoStack, ED.undoStack) end
+  x = x + 64
+  if UI_ED.btn(vec2(x, 5), vec2(114, 24), ED.dirty and "SAVE & SYNC *" or "Save & Sync", ED.dirty and "amber" or "active") then ED.saveAllToServer() end
+  if UI_ED.btn(vec2(vSz.x - 74, 5), vec2(64, 24), "Exit [X]", "danger") then ED.visible = false; CAM.release() end
+end
+
+function UI_ED.drawNudgeRow(ix, y, iw, label, valStr, onMinus, onPlus)
+  ui.setCursor(vec2(ix, y + 3)); ui.textColored(label, UI_ED.muted)
+  ui.setCursor(vec2(ix + 88, y + 3)); ui.textColored(valStr, UI_ED.text)
+  local bW = 24
+  if UI_ED.btn(vec2(ix + iw - (bW * 2) - 4, y), vec2(bW, 20), "-", nil) then ED.pushUndo(); onMinus() end
+  if UI_ED.btn(vec2(ix + iw - bW, y), vec2(bW, 20), "+", nil) then ED.pushUndo(); onPlus() end
+end
+function UI_ED.drawInspectorPanel(vSz)
+  local px, py, pw, ph = vSz.x - ED.panelW - 10, 44, ED.panelW, vSz.y - 54
+  ED.panelPos = vec2(px, py)
+  ui.drawRectFilled(vec2(px, py), vec2(px + pw, py + ph), UI_ED.bg, 4)
+  ui.drawRect(vec2(px, py), vec2(px + pw, py + ph), UI_ED.border, 4, 1.2)
+
+  local ix, iw, y = px + 10, pw - 20, py + 10
+  ui.pushFont(ui.Font.Small)
+  ui.setCursor(vec2(ix, y)); ui.textColored("1. ROUTE & TRIGGER OUTLINER", UI_ED.accent)
+  y = y + 18
+
+  local rx = ix
+  for rId, _ in pairs(ED.routes) do
+    local bw = math.min(110, math.max(58, ui.measureText(rId).x + 14))
+    if UI_ED.btn(vec2(rx, y), vec2(bw, 20), rId, (ED.selRouteId == rId) and "active" or nil) then
+      ED.selRouteId = rId; ED.selKind = "startBox"; CAM.focusOnTarget()
+    end
+    rx = rx + bw + 4
+    if rx + 60 > ix + iw then break end
+  end
+  y = y + 26
+
+  ui.setCursor(vec2(ix, y))
+  local nIn = ui.inputText("##newRouteId", ED.newRouteDraft, ui.InputTextFlags.None, vec2(iw - 84, 20))
+  if nIn ~= nil then ED.newRouteDraft = string.gsub(nIn, "[^%w_%-]", "_") end
+  if UI_ED.btn(vec2(ix + iw - 80, y), vec2(80, 20), "+ New Route", "active") and ED.newRouteDraft ~= "" then
+    ED.pushUndo()
+    local car = ac.getCar(0)
+    local p = (car and car.position) or CAM.pivot
+    ED.routes[ED.newRouteDraft] = {
+      routeId = ED.newRouteDraft, isLoop = false,
+      startBox = { posX = p.x, posY = p.y, posZ = p.z, dirX = 0, dirZ = 1, halfWidth = 12, halfLength = 4 },
+      startGate = { posX = p.x, posY = p.y, posZ = p.z + 5, dirX = 0, dirZ = 1, halfWidth = 12 },
+      finishGate = { posX = p.x, posY = p.y, posZ = p.z + 50, dirX = 0, dirZ = 1, halfWidth = 12 }
+    }
+    ED.selRouteId = ED.newRouteDraft; ED.selKind = "startBox"; CAM.focusOnTarget()
+  end
+  y = y + 26
+
+  local tW = math.floor((iw - 8) / 3)
+  if UI_ED.btn(vec2(ix, y), vec2(tW, 22), "StartBox", (ED.selKind == "startBox") and "amber" or nil) then ED.selKind = "startBox"; CAM.focusOnTarget() end
+  if UI_ED.btn(vec2(ix + tW + 4, y), vec2(tW, 22), "StartGate", (ED.selKind == "startGate") and "active" or nil) then ED.selKind = "startGate"; CAM.focusOnTarget() end
+  if UI_ED.btn(vec2(ix + (tW + 4) * 2, y), vec2(iw - (tW + 4) * 2, 22), "FinishGate", (ED.selKind == "finishGate") and "danger" or nil) then ED.selKind = "finishGate"; CAM.focusOnTarget() end
+  y = y + 28
+
+  ui.setCursor(vec2(ix, y)); ui.textColored("2. 3D CUT-EXCEPTION ZONES", UI_ED.accent)
+  y = y + 18
+  local hW = math.floor((iw - 4) / 2)
+  if UI_ED.btn(vec2(ix, y), vec2(hW, 21), "+ Add CutBox", "active") then ED.selKind = "cutBox"; ED.toolMode = "place_gate" end
+  if #ED.draftPts >= 2 then
+    if UI_ED.btn(vec2(ix + hW + 4, y), vec2(iw - hW - 4, 21), "Finish Ribbon (" .. #ED.draftPts .. ")", "amber") then
+      ED.pushUndo()
+      local nextId = 1
+      while ED.cutExp3D[nextId] do nextId = nextId + 1 end
+      ED.cutExp3D[nextId] = { id = nextId, kind = "ribbon", width = 8.0, points = ED.deepCopy(ED.draftPts) }
+      ED.selKind = "cutRibbon"; ED.selCutId = nextId; ED.draftPts = {}; ED.toolMode = "select"
+    end
+  else
+    if UI_ED.btn(vec2(ix + hW + 4, y), vec2(iw - hW - 4, 21), "+ Paint Ribbon", "amber") then ED.selKind = "cutRibbon"; ED.toolMode = "paint_ribbon"; ED.draftPts = {} end
+  end
+  y = y + 25
+
+  local cx = ix
+  for id, cb in pairs(ED.cutExp3D) do
+    local tag = (cb.kind == "ribbon" and "Rib#" or "Box#") .. tostring(id)
+    if UI_ED.btn(vec2(cx, y), vec2(58, 20), tag, (ED.selCutId == id) and "active" or nil) then
+      ED.selCutId = id; ED.selKind = (cb.kind == "ribbon") and "cutRibbon" or "cutBox"; CAM.focusOnTarget()
+    end
+    cx = cx + 62
+    if cx + 58 > ix + iw then cx = ix; y = y + 23 end
+  end
+  y = y + 26
+
+  UI_ED.drawSelectedProperties(ix, y, iw, py + ph - 26)
+  ui.setCursor(vec2(ix, py + ph - 20)); ui.textColored(ED.statusMsg, UI_ED.muted)
+  ui.popFont()
+end
+
+function UI_ED.drawSelectedProperties(ix, y, iw, maxBotY)
+  local tgt, rt = ED.getSelectedTarget()
+  ui.setCursor(vec2(ix, y)); ui.textColored("3. INSPECTOR (" .. string.upper(ED.selKind) .. ")", UI_ED.accent)
+  y = y + 18
+  if not tgt then ui.setCursor(vec2(ix, y)); ui.textColored("No trigger selected.", UI_ED.muted); return end
+
+  local hW = math.floor((iw - 4) / 2)
+  if UI_ED.btn(vec2(ix, y), vec2(hW, 21), "Snap to Car", "active") then
+    local car = ac.getCar(0)
+    if car and car.position and car.look and tgt.posX then
+      ED.pushUndo()
+      local p, lk = car.position, car.look
+      local len = math.sqrt((lk.x or 0)^2 + (lk.z or 1)^2)
+      tgt.posX, tgt.posY, tgt.posZ = p.x, ED.snapPosToRoad(p.x, p.y, p.z), p.z
+      if len > 0.001 then tgt.dirX, tgt.dirZ = (lk.x or 0) / len, (lk.z or 1) / len end
+      CAM.focusOnTarget()
+    end
+  end
+  if UI_ED.btn(vec2(ix + hW + 4, y), vec2(iw - hW - 4, 21), "Focus Camera", nil) then CAM.focusOnTarget() end
+  y = y + 25
+
+  local sW = math.floor((iw - 8) / 3)
+  for i, sVal in ipairs({ 0.1, 1.0, 5.0 }) do
+    if UI_ED.btn(vec2(ix + (i - 1) * (sW + 4), y), vec2(sW, 19), string.format("Step %.1fm", sVal), (ED.nudgeStep == sVal) and "amber" or nil) then ED.nudgeStep = sVal end
+  end
+  y = y + 24
+
+  if tgt.kind == "ribbon" then
+    UI_ED.drawNudgeRow(ix, y, iw, "Width:", string.format("%.1f m", tgt.width or 8.0),
+      function() tgt.width = math.max(2.0, (tgt.width or 8.0) - ED.nudgeStep) end,
+      function() tgt.width = math.min(50.0, (tgt.width or 8.0) + ED.nudgeStep) end)
+    y = y + 24
+    if UI_ED.btn(vec2(ix, y), vec2(iw, 21), "Delete CutRibbon #" .. tostring(ED.selCutId), "danger") then
+      ED.pushUndo(); ED.cutExp3D[ED.selCutId] = nil; ED.selCutId = nil
+    end
+    return
   end
 
-  if string.sub(low, 1, 6) == "!tel1|" then
-    lastTel1Sent = string.format("%dB (%s...)", #trimmed, string.sub(trimmed, 1, 20))
-    pushLog("TX", trimmed, #trimmed > 190)
-  elseif string.sub(low, 1, 6) == "!tel2|" then
-    lastTel2Sent = string.format("%dB (%s...)", #trimmed, string.sub(trimmed, 1, 20))
-    pushLog("TX", trimmed, #trimmed > 190)
-  elseif string.sub(low, 1, 5) == "!tel|" then
-    lastTel1Sent = string.format("LEGACY %dB", #trimmed)
-    pushLog("TX", trimmed, #trimmed > 186)
-  elseif string.sub(low, 1, 1) == "!" or string.sub(low, 1, 9) == "/setstart" or string.sub(low, 1, 10) == "/setfinish"
-      or string.sub(low, 1, 8) == "/cutrule" or string.sub(low, 1, 7) == "/cutexp" then
-    pushLog("TX", trimmed, #trimmed > 190)
-  elseif string.sub(trimmed, 1, 5) == "[HUD]" then
-    lastHudPkt = trimmed
-    local payload = string.sub(trimmed, 6)
-    if string.sub(payload, 1, 14) == "ADMRUNS|CLEAR|" then
-      local cnt = string.match(payload, "^ADMRUNS|CLEAR|(%d+)") or "0"
-      admRunsList = {}
-      armedWipeKey = nil
-      runsScroll = 0
-      admRunsStatus = "LOADED " .. cnt .. " RUNS ON " .. getTrackKeySafe()
-    elseif string.sub(payload, 1, 12) == "ADMRUNS|ROW|" then
-      local idxS, guidS, drv, carId, msS, tStr, penS, cutsS, ssS =
-        string.match(payload, "^ADMRUNS|ROW|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)$")
-      if idxS and guidS then
-        table.insert(admRunsList, {
-          idx = tonumber(idxS) or (#admRunsList + 1),
-          guid = guidS,
-          driver = drv,
-          carId = carId,
-          lapMs = tonumber(msS) or 0,
-          timeStr = tStr,
-          penMs = tonumber(penS) or 0,
-          cuts = tonumber(cutsS) or 0,
-          ss = (ssS == "1")
-        })
+  local stp = ED.nudgeStep
+  if y + 130 <= maxBotY then
+    UI_ED.drawNudgeRow(ix, y, iw, "Pos X:", string.format("%.2f", tgt.posX),
+      function() tgt.posX = tgt.posX - stp; tgt.posY = ED.snapPosToRoad(tgt.posX, tgt.posY, tgt.posZ) end,
+      function() tgt.posX = tgt.posX + stp; tgt.posY = ED.snapPosToRoad(tgt.posX, tgt.posY, tgt.posZ) end)
+    y = y + 22
+    UI_ED.drawNudgeRow(ix, y, iw, "Pos Y:", string.format("%.2f", tgt.posY), function() tgt.posY = tgt.posY - stp end, function() tgt.posY = tgt.posY + stp end)
+    y = y + 22
+    UI_ED.drawNudgeRow(ix, y, iw, "Pos Z:", string.format("%.2f", tgt.posZ),
+      function() tgt.posZ = tgt.posZ - stp; tgt.posY = ED.snapPosToRoad(tgt.posX, tgt.posY, tgt.posZ) end,
+      function() tgt.posZ = tgt.posZ + stp; tgt.posY = ED.snapPosToRoad(tgt.posX, tgt.posY, tgt.posZ) end)
+    y = y + 22
+    local yawDeg = math.deg(math.atan(tgt.dirX or 0, tgt.dirZ or 1))
+    UI_ED.drawNudgeRow(ix, y, iw, "Yaw:", string.format("%.1f deg", yawDeg),
+      function() local r = math.rad(yawDeg - (ED.snapYaw and 15 or 2)); tgt.dirX, tgt.dirZ = math.sin(r), math.cos(r) end,
+      function() local r = math.rad(yawDeg + (ED.snapYaw and 15 or 2)); tgt.dirX, tgt.dirZ = math.sin(r), math.cos(r) end)
+    y = y + 22
+    UI_ED.drawNudgeRow(ix, y, iw, "HalfWidth:", string.format("%.1f m", tgt.halfWidth or 12),
+      function() tgt.halfWidth = math.max(1.5, (tgt.halfWidth or 12) - stp) end,
+      function() tgt.halfWidth = math.min(80.0, (tgt.halfWidth or 12) + stp) end)
+    y = y + 22
+  end
+
+  if (ED.selKind == "startBox" or ED.selKind == "cutBox") and y + 24 <= maxBotY then
+    UI_ED.drawNudgeRow(ix, y, iw, "HalfLength:", string.format("%.1f m", tgt.halfLength or 4),
+      function() tgt.halfLength = math.max(1.0, (tgt.halfLength or 4) - stp) end,
+      function() tgt.halfLength = math.min(120.0, (tgt.halfLength or 4) + stp) end)
+    y = y + 24
+  end
+
+  if ED.selKind == "cutBox" and y + 24 <= maxBotY then
+    if UI_ED.btn(vec2(ix, y), vec2(iw, 21), "Delete CutBox #" .. tostring(ED.selCutId), "danger") then ED.pushUndo(); ED.cutExp3D[ED.selCutId] = nil; ED.selCutId = nil end
+  elseif rt and y + 24 <= maxBotY then
+    if UI_ED.btn(vec2(ix, y), vec2(iw, 21), rt.isLoop and "Route Type: Loop (Circuit)" or "Route Type: Point-to-Point", "active") then ED.pushUndo(); rt.isLoop = not rt.isLoop end
+  end
+end
+
+function ED.update(dt)
+  if ED.txCooldown > 0 then
+    ED.txCooldown = ED.txCooldown - dt
+  elseif #ED.txQueue > 0 then
+    local pkt = table.remove(ED.txQueue, 1)
+    if pkt and #pkt <= 190 then ED.txCooldown = 1.65; ac.sendChatMessage(pkt) end
+  end
+  CAM.update(dt)
+  if not ED.visible then return end
+  local mp = ui.mousePos()
+  local inPanel = ED.panelPos and mp.x >= ED.panelPos.x and mp.x <= (ED.panelPos.x + ED.panelW)
+  if (not inPanel) and mp.y > 38 and not ED.dragHandle and ui.mouseClicked(ui.MouseButton.Left) then
+    local hitPos, fwd = ED.raycastCursorToGround()
+    if hitPos then ED.handleViewportClick(hitPos, fwd) end
+  end
+end
+
+function ED.drawUI()
+  if not ED.visible then return end
+  local vSz = ui.windowSize and ui.windowSize() or vec2(1920, 1080)
+  UI_ED.drawHandleOverlay()
+  UI_ED.drawTopToolbar(vSz)
+  UI_ED.drawInspectorPanel(vSz)
+end
+
+function ED.onChat(msg, sender)
+  local trimmed = string.gsub(msg or "", "^%s*(.-)%s*$", "%1")
+  if string.lower(trimmed) == "!editor" then
+    ED.visible = not ED.visible
+    if ED.visible then CAM.focusOnTarget(); ED.queueCmd("!lb") else CAM.release() end
+    return true
+  end
+  if string.sub(trimmed, 1, 5) == "[HUD]" then
+    local p = string.sub(trimmed, 6)
+    if p == "ROUTES|NONE" then ED.routes = {}
+    elseif string.sub(p, 1, 6) == "ROUTE|" then
+      local rId, lf, sCsv, fCsv = string.match(p, "^ROUTE|([^|]+)|([01])|([^|]+)|([^|]+)$")
+      local sg, fg = ED.parseGateCsv(sCsv), ED.parseGateCsv(fCsv)
+      if rId and sg and fg then
+        local prev = ED.routes[rId]
+        ED.routes[rId] = { routeId = rId, isLoop = (lf == "1"), startBox = prev and prev.startBox or nil, startGate = sg, finishGate = fg }
       end
-    elseif string.sub(payload, 1, 11) == "ADMDEL|OK|" then
-      admRunsStatus = "PURGED RUN -> RE-SYNCED"
-      armedWipeKey = nil
-      execChatCmd("!adm_runs")
+    elseif string.sub(p, 1, 9) == "ROUTEBOX|" then
+      local rId, bCsv = string.match(p, "^ROUTEBOX|([^|]+)|([^|]+)$")
+      local sb = ED.parseGateCsv(bCsv)
+      if rId and sb then
+        local prev = ED.routes[rId] or { routeId = rId, isLoop = false }
+        prev.startBox = sb; ED.routes[rId] = prev
+      end
+    elseif p == "CUTEXP3D|NONE" or p == "CUTEXP3D|CLEAR" then ED.cutExp3D = {}
+    elseif string.sub(p, 1, 13) == "CUTEXP3D|BOX|" then
+      local bId, bCsv = string.match(p, "^CUTEXP3D|BOX|(%d+)|([^|]+)$")
+      local g = ED.parseGateCsv(bCsv)
+      if bId and g then
+        local toks = {}; for tk in string.gmatch(bCsv, "([^,]+)") do table.insert(toks, tonumber(tk)) end
+        ED.cutExp3D[tonumber(bId)] = { id = tonumber(bId), kind = "box", posX = g.posX, posY = g.posY, posZ = g.posZ, dirX = g.dirX, dirZ = g.dirZ, halfWidth = g.halfWidth, halfLength = g.halfLength, halfHeight = toks[8] or 4.0 }
+      end
+    elseif string.sub(p, 1, 13) == "CUTEXP3D|RIB|" then
+      local rId, rW, partSpec, ptsCsv = string.match(p, "^CUTEXP3D|RIB|(%d+)|([%d%.]+)|([^|]+)|([^|]+)$")
+      if rId and ptsCsv then
+        local idNum = tonumber(rId)
+        local item = ED.cutExp3D[idNum]
+        if not item or item.kind ~= "ribbon" or string.sub(partSpec, 1, 2) == "1/" then
+          item = { id = idNum, kind = "ribbon", width = tonumber(rW) or 8.0, points = {} }; ED.cutExp3D[idNum] = item
+        end
+        for ptTok in string.gmatch(ptsCsv, "([^;]+)") do
+          local px, py, pz = string.match(ptTok, "^([%-%.%d]+),([%-%.%d]+),([%-%.%d]+)$")
+          if px and py and pz then table.insert(item.points, { x = tonumber(px), y = tonumber(py), z = tonumber(pz) }) end
+        end
+      end
     end
-    pushLog("RX", trimmed, #trimmed > 190)
   end
   return false
 end
 
-local function updateDbg(dt)
-  if keyCd > 0 then keyCd = keyCd - dt end
-  if ac.isKeyDown(ac.KeyIndex.Menu) and ac.isKeyDown(ac.KeyIndex.D) and keyCd <= 0 then
-    dbgVisible = not dbgVisible
-    keyCd = 0.35
-  end
-end
-
-local function fitText(str, maxW)
-  local s = tostring(str or "")
-  if maxW <= 12 or ui.measureText(s).x <= maxW then return s end
-  while #s > 1 and ui.measureText(s .. "..").x > maxW do
-    s = string.sub(s, 1, #s - 1)
-  end
-  return s .. ".."
-end
-
-local function drawKV(x, y, valX, k, v, vCol, maxRightX)
-  ui.pushFont(ui.Font.Small)
-  ui.setCursor(vec2(x, y))
-  ui.textColored(k, C.muted)
-  local disp = tostring(v)
-  if maxRightX then
-    disp = fitText(disp, maxRightX - valX - 6)
-  end
-  ui.setCursor(vec2(valX, y))
-  ui.textColored(disp, vCol or C.text)
-  ui.popFont()
-end
-
-local function drawSubBox(x, y, w, h, title, accentCol)
-  local acCol = accentCol or C.border
-  ui.drawRectFilled(vec2(x, y), vec2(x + w, y + h), C.panel, 2)
-  ui.drawRect(vec2(x, y), vec2(x + w, y + h), C.borderDim, 2, 1.0)
-  ui.drawRectFilled(vec2(x, y), vec2(x + w, y + 2), acCol, 0)
-  ui.pushFont(ui.Font.Small)
-  ui.setCursor(vec2(x + 8, y + 4))
-  ui.textColored(title, acCol)
-  ui.popFont()
-end
-
-local function drawDbg(hudMod, meta)
-  if not dbgVisible then return end
-  meta = meta or {}
-  local mp = ui.mousePos()
-  local x0, y0, w, h = dbgPos.x, dbgPos.y, dbgSize.x, dbgSize.y
-
-  local inGrip = mp.x >= (x0 + w - 16) and mp.x <= (x0 + w) and mp.y >= (y0 + h - 16) and mp.y <= (y0 + h)
-  if inGrip and ui.mouseClicked(ui.MouseButton.Left) then
-    dbgResizing = true
-    dbgResizeStart = mp
-    dbgResizeOrig = vec2(w, h)
-  end
-  if dbgResizing then
-    if ui.mouseDown(ui.MouseButton.Left) then
-      local d = mp - dbgResizeStart
-      w = math.max(580, math.floor(dbgResizeOrig.x + d.x))
-      h = math.max(380, math.floor(dbgResizeOrig.y + d.y))
-      dbgSize = vec2(w, h)
-      admStore.dbgW, admStore.dbgH = w, h
-    else
-      dbgResizing = false
-    end
-  end
-
-  local inHdr = not dbgResizing and mp.x >= x0 and mp.x <= (x0 + w - 34) and mp.y >= y0 and mp.y <= (y0 + 26)
-  if inHdr and ui.mouseClicked(ui.MouseButton.Left) then
-    dbgDragging = true
-    dbgOffset = mp - dbgPos
-  end
-  if dbgDragging then
-    if ui.mouseDown(ui.MouseButton.Left) then
-      dbgPos = mp - dbgOffset
-      x0, y0 = dbgPos.x, dbgPos.y
-      admStore.dbgX, admStore.dbgY = x0, y0
-    else
-      dbgDragging = false
-    end
-  end
-
-  ui.drawRectFilled(vec2(x0, y0), vec2(x0 + w, y0 + h), C.bg, 3)
-  for sy = y0 + 4, y0 + h - 4, 4 do
-    ui.drawLine(vec2(x0 + 2, sy), vec2(x0 + w - 2, sy), C.scanline, 1.0)
-  end
-  ui.drawRect(vec2(x0, y0), vec2(x0 + w, y0 + h), C.border, 3, 1.4)
-  ui.drawRectFilled(vec2(x0 + 1, y0 + 1), vec2(x0 + w - 1, y0 + 24), rgbm(0.03, 0.11, 0.06, 0.96), 2)
-
-  local blink = ((math.floor(os.clock() * 2.5) % 2) == 0) and "_" or " "
-  ui.pushFont(ui.Font.Main)
-  ui.setCursor(vec2(x0 + 10, y0 + 4))
-  ui.textColored("[ROOT@DBWORKS-OVNI // KERNEL_TTY0]" .. blink, C.green)
-  ui.popFont()
-
-  ui.pushFont(ui.Font.Small)
-  local verStr = ADM_VER .. " | UID=0(STEWARD)"
-  local verW = ui.measureText(verStr).x
-  ui.setCursor(vec2(x0 + w - verW - 36, y0 + 6))
-  ui.textColored(verStr, C.muted)
-  ui.popFont()
-
-  if drawTermBtn(vec2(x0 + w - 28, y0 + 3), vec2(22, 18), "X", "danger") then
-    dbgVisible = false
-    return
-  end
-
-  local car, sim = ac.getCar(0), ac.getSim()
-  local st = (hudMod and hudMod.getDebug) and hudMod.getDebug() or {}
-  local rec = st.rec or {}
-  local finSp = getStoredFinishSpline()
-
-  -- Live Telemetry Status Ribbon (auto-clamped to window width)
-  local ribY = y0 + 28
-  ui.drawRectFilled(vec2(x0 + 8, ribY), vec2(x0 + w - 8, ribY + 20), C.panel, 2)
-  ui.drawRect(vec2(x0 + 8, ribY), vec2(x0 + w - 8, ribY + 20), C.borderDim, 2, 1.0)
-  ui.pushFont(ui.Font.Small)
-  local tkName = getTrackKeySafe()
-  local finBadge = finSp and string.format("FIN:%.4f", finSp) or (rec.finishCalibrated and "FIN:CAL" or "FIN:NONE")
-  local gateBadge = st.armed and "GATE:ARMED" or "GATE:IDLE"
-  local ribTxt = string.format("STAGE:%s | START:%.4f | %s | %s | BUF:%d/150",
-    tkName, st.startSp or 0, finBadge, gateBadge, #pktLog)
-  ui.setCursor(vec2(x0 + 14, ribY + 3))
-  ui.textColored(fitText(ribTxt, w - 28), rec.desyncInvalid and C.red or C.cyan)
-  ui.popFont()
-
-  -- Navigation Tabs + Global Action Keys (scales dynamically with window width)
-  local tabY = y0 + 52
-  local tabs = {
-    { id = "sys",  lbl = "01:SYS_MON",    short = "01:SYS" },
-    { id = "cmd",  lbl = "02:ROOT_CMD",   short = "02:CMD" },
-    { id = "runs", lbl = "03:DB_PURGE",   short = "03:DB" },
-    { id = "ffi",  lbl = "04:FFI_PROBE",  short = "04:FFI" },
-    { id = "wire", lbl = "05:WIRE_SNIFF", short = "05:WIRE" }
-  }
-  local actW = 226
-  local tabsAreaW = w - 16 - actW - 6
-  local tw = math.floor((tabsAreaW - (#tabs - 1) * 4) / #tabs)
-  local useShort = tw < 86
-  local tx = x0 + 8
-  for _, tb in ipairs(tabs) do
-    local lbl = useShort and ("[" .. tb.short .. "]") or ("[" .. tb.lbl .. "]")
-    if drawTermBtn(vec2(tx, tabY), vec2(tw, 21), lbl, (dbgTab == tb.id) and "active" or nil) then
-      dbgTab = tb.id
-      admStore.tab = dbgTab
-      if dbgTab == "runs" and #admRunsList == 0 then
-        execChatCmd("!adm_runs")
-      end
-    end
-    tx = tx + tw + 4
-  end
-
-  if drawTermBtn(vec2(x0 + w - 232, tabY), vec2(74, 21), "[3D_EDIT]", "active") then
-    if ac.broadcastSharedEvent then
-      ac.broadcastSharedEvent("race.editor.toggle", {})
-    else
-      execChatCmd("!editor")
-    end
-  end
-  if drawTermBtn(vec2(x0 + w - 154, tabY), vec2(70, 21), "[SYNC_LB]", "amber") then
-    execChatCmd("!lb")
-  end
-  if drawTermBtn(vec2(x0 + w - 80, tabY), vec2(72, 21), "[!RELOAD]", "danger") then
-    execChatCmd("!reload")
-  end
-
-  local bodyTop = tabY + 26
-  if os.clock() < copyToastUntil then
-    ui.drawRectFilled(vec2(x0 + 8, bodyTop), vec2(x0 + w - 8, bodyTop + 18), C.greenSoft, 2)
-    ui.drawRect(vec2(x0 + 8, bodyTop), vec2(x0 + w - 8, bodyTop + 18), C.green, 2, 1.0)
-    ui.pushFont(ui.Font.Small)
-    ui.setCursor(vec2(x0 + 14, bodyTop + 2))
-    ui.textColored(">> " .. copyToastMsg, C.green)
-    ui.popFont()
-    bodyTop = bodyTop + 22
-  end
-
-  local bx, by, bw, bh = x0 + 8, bodyTop, w - 16, (y0 + h - 10) - bodyTop
-
-  -- ==========================================================================
-  -- TAB 01: SYS_MON (Kernel Telemetry, Anti-Exploit Watchdog & Cut Daemon)
-  -- ==========================================================================
-  if dbgTab == "sys" then
-    local halfW = math.floor((bw - 8) / 2)
-    local topBoxH = math.max(134, math.floor((bh - 8) * 0.50))
-    local stepL = math.max(15, math.floor((topBoxH - 24) / 6))
-    local lMaxX = bx + halfW
-    drawSubBox(bx, by, halfW, topBoxH, "KERNEL & GITHUB LIVE-RELOAD DAEMON", C.green)
-    local ago = math.max(0, math.floor(os.clock() - lastUpdateClock))
-    local nextStr = meta.nextPoll and (tostring(meta.nextPoll) .. "s") or "auto"
-    local yL = by + 21
-    drawKV(bx + 8, yL, bx + 106, "GitHub Sync:", string.format("%s (%ds ago | next:%s)", lastReloadStatus, ago, nextStr),
-      string.sub(lastReloadStatus, 1, 3) == "ERR" and C.red or C.green, lMaxX)
-    yL = yL + stepL
-    drawKV(bx + 8, yL, bx + 106, "HUD Core:", hudMod and ("ONLINE (" .. tostring(meta.hudBytes or 0) .. " B)") or "OFFLINE",
-      hudMod and C.green or C.red, lMaxX)
-    yL = yL + stepL
-    drawKV(bx + 8, yL, bx + 106, "LB Buckets:", string.format("Ov:%d | SS:%d | Cars:%d", st.rows or 0, st.rowsSs or 0, st.cars or 0), C.text, lMaxX)
-    yL = yL + stepL
-    drawKV(bx + 8, yL, bx + 106, "Last !tel1:", lastTel1Sent, C.amber, lMaxX)
-    yL = yL + stepL
-    drawKV(bx + 8, yL, bx + 106, "Last !tel2:", lastTel2Sent, C.amber, lMaxX)
-    yL = yL + stepL
-    drawKV(bx + 8, yL, bx + 106, "Recorder:", rec.lastTelStatus or (rec.active and "ACTIVE" or "STANDBY"), C.cyan, lMaxX)
-
-    local rx = bx + halfW + 8
-    local rMaxX = rx + halfW
-    drawSubBox(rx, by, halfW, topBoxH, "TIMING & ANTI-EXPLOIT WATCHDOG", rec.desyncInvalid and C.red or C.cyan)
-    local yR = by + 21
-    local desyncActive = rec.desyncInvalid == true
-    drawKV(rx + 8, yR, rx + 114, "START->START:", desyncActive and "LOCKED [DESYNC]" or "ARMED_OK", desyncActive and C.red or C.green, rMaxX)
-    yR = yR + stepL
-    drawKV(rx + 8, yR, rx + 114, "LeftStartZone:", tostring(rec.leftStartZone or false), rec.leftStartZone and C.amber or C.muted, rMaxX)
-    yR = yR + stepL
-    drawKV(rx + 8, yR, rx + 114, "Launch Gate:", string.format("arm=%s | srv=%s | %.1fs", tostring(st.armed), tostring(st.confirmed), st.hold or 0), C.text, rMaxX)
-    yR = yR + stepL
-    local zHold = rec.savedZeroTo100 or rec.zeroTo100 or st.armedZeroTo100
-    drawKV(rx + 8, yR, rx + 114, "0-100 Hold:", zHold and string.format("%.2fs (lazy=%s)", zHold, tostring(rec.savedLaunchActive or false)) or "Waiting...", C.amber, rMaxX)
-    yR = yR + stepL
-    drawKV(rx + 8, yR, rx + 114, "Finish Sync:", string.format("cal=%s | srvNeeds=%s", tostring(rec.finishCalibrated or false), tostring(rec.serverNeedsFinish or false)),
-      rec.finishCalibrated and C.green or C.amber, rMaxX)
-    if desyncActive then
-      if drawTermBtn(vec2(rx + 8, by + topBoxH - 23), vec2(halfW - 16, 19), "[OVERRIDE: CLEAR DESYNC]", "danger") then
-        rec.desyncInvalid = false
-        rec.leftStartZone = false
-        setToast("CLEARED LOCAL TIMING DESYNC LOCKOUT")
-      end
-    end
-
-    local botY = by + topBoxH + 8
-    local botH = bh - topBoxH - 8
-    local stepB = math.max(15, math.floor((botH - 24) / 5))
-    local bMaxX = bx + bw
-    drawSubBox(bx, botY, bw, botH, "RALLY CUT PENALTY DAEMON & SPLINE MONITOR", C.amber)
-    local exCount = 0
-    if rec.cutExceptions then
-      for _ in pairs(rec.cutExceptions) do exCount = exCount + 1 end
-    end
-    local spNow = car and (car.splinePosition or 0) or 0
-    local inPit = car and (car.isInPit or car.isInPitlane) or false
-    local penSec = (rec.cutPenaltyMs or 0) / 1000.0
-    local yB = botY + 21
-    drawKV(bx + 8, yB, bx + 142, "Active Cut Rule:", string.format("Grace = %.1fm  |  Penalty = %.2fs/m", rec.cutGraceM or 8.0, rec.cutSecPerM or 0.35), C.amber, bMaxX)
-    yB = yB + stepB
-    drawKV(bx + 8, yB, bx + 142, "Cut Exceptions:", string.format("%d zone(s) loaded  |  InExemptNow = %s", exCount, tostring(rec.isCutExempt and rec.isCutExempt(spNow) or false)), C.cyan, bMaxX)
-    yB = yB + stepB
-    drawKV(bx + 8, yB, bx + 142, "Current Run Cuts:", string.format("%d jump(s)  |  Penalty = +%.2fs (%d ms)", rec.cutJumpCount or 0, penSec, rec.cutPenaltyMs or 0),
-      penSec > 0 and C.red or C.green, bMaxX)
-    yB = yB + stepB
-    drawKV(bx + 8, yB, bx + 142, "Vehicle Spline:", string.format("sp = %.4f  |  start = %.4f  |  finish = %s  |  inPit = %s",
-      spNow, st.startSp or 0, finSp and string.format("%.4f", finSp) or "UNSET", tostring(inPit)), C.text, bMaxX)
-    yB = yB + stepB
-    drawKV(bx + 8, yB, bx + 142, "Latest [HUD] RX:", lastHudPkt, C.muted, bMaxX)
-
-  -- ==========================================================================
-  -- TAB 02: ROOT_CMD (Interactive Steward Command Deck & Live CLI)
-  -- ==========================================================================
-  elseif dbgTab == "cmd" then
-    local remH = bh - 18
-    local b1H = math.max(72, math.floor(remH * 0.24))
-    local b2H = math.max(94, math.floor(remH * 0.33))
-    local b3H = math.max(50, math.floor(remH * 0.19))
-    local b4H = math.max(52, remH - b1H - b2H - b3H)
-    local curY = by
-
-    drawSubBox(bx, curY, bw, b1H, "01 // STAGE SPLINE CALIBRATION (/setstart & /setfinish)", C.green)
-    local spNow = car and (car.splinePosition or 0) or 0
-    local spNowStr = string.format("%.4f", spNow)
-    local r1Y, capW = curY + 20, math.floor((bw - 156) / 2)
-    ui.pushFont(ui.Font.Small)
-    ui.setCursor(vec2(bx + 8, r1Y + 3))
-    ui.textColored("LIVE SP: " .. spNowStr, C.cyan)
-    ui.popFont()
-    if drawTermBtn(vec2(bx + 144, r1Y), vec2(capW, 20), "[CAP -> /setstart " .. spNowStr .. "]", "active") then
-      execChatCmd("/setstart " .. spNowStr)
-    end
-    if drawTermBtn(vec2(bx + 148 + capW, r1Y), vec2(bw - 156 - capW, 20), "[CAP -> /setfinish " .. spNowStr .. "]", "amber") then
-      execChatCmd("/setfinish " .. spNowStr)
-    end
-
-    local r2Y, halfCmdW = curY + math.max(44, b1H - 27), math.floor((bw - 24) / 2)
-    ui.pushFont(ui.Font.Small)
-    ui.setCursor(vec2(bx + 8, r2Y + 3))
-    ui.textColored("Start:", C.muted)
-    local sInpW = math.max(52, halfCmdW - 134)
-    ui.setCursor(vec2(bx + 50, r2Y))
-    local sIn = ui.inputText("##admStartSp", startSpDraft, ui.InputTextFlags.None, vec2(sInpW, 21))
-    if sIn ~= nil then startSpDraft = sIn end
-    if drawTermBtn(vec2(bx + 54 + sInpW, r2Y), vec2(78, 21), "SET_START", "active") and startSpDraft ~= "" then
-      execChatCmd("/setstart " .. startSpDraft)
-    end
-
-    local rx2 = bx + halfCmdW + 16
-    ui.setCursor(vec2(rx2, r2Y + 3))
-    ui.textColored("Finish:", C.muted)
-    local fInpW = math.max(52, halfCmdW - 142)
-    ui.setCursor(vec2(rx2 + 48, r2Y))
-    local fIn = ui.inputText("##admFinSp", finishSpDraft, ui.InputTextFlags.None, vec2(fInpW, 21))
-    if fIn ~= nil then finishSpDraft = fIn end
-    if drawTermBtn(vec2(rx2 + 52 + fInpW, r2Y), vec2(84, 21), "SET_FINISH", "amber") and finishSpDraft ~= "" then
-      execChatCmd("/setfinish " .. finishSpDraft)
-    end
-    ui.popFont()
-    curY = curY + b1H + 6
-
-    drawSubBox(bx, curY, bw, b2H, "02 // RALLY CUT PENALTY DAEMON (/cutrule & /cutexp)", C.amber)
-    local cr1Y = curY + 21
-    ui.pushFont(ui.Font.Small)
-    ui.setCursor(vec2(bx + 8, cr1Y + 3))
-    ui.textColored("Grace:", C.muted)
-    ui.setCursor(vec2(bx + 50, cr1Y))
-    local gIn = ui.inputText("##cutGrace", cutGraceDraft, ui.InputTextFlags.None, vec2(46, 21))
-    if gIn ~= nil then cutGraceDraft = gIn end
-
-    ui.setCursor(vec2(bx + 102, cr1Y + 3))
-    ui.textColored("Sec/m:", C.muted)
-    ui.setCursor(vec2(bx + 144, cr1Y))
-    local rIn = ui.inputText("##cutRate", cutRateDraft, ui.InputTextFlags.None, vec2(46, 21))
-    if rIn ~= nil then cutRateDraft = rIn end
-
-    local crArea, crX = bw - 202, bx + 196
-    local crW = math.floor((crArea - 12) / 4)
-    if drawTermBtn(vec2(crX, cr1Y), vec2(crW, 21), "SET_MAP", "amber") then
-      execChatCmd("/cutrule " .. cutGraceDraft .. " " .. cutRateDraft)
-    end
-    if drawTermBtn(vec2(crX + crW + 4, cr1Y), vec2(crW, 21), "DEFAULT", nil) then
-      execChatCmd("/cutrule default " .. cutGraceDraft .. " " .. cutRateDraft)
-    end
-    if drawTermBtn(vec2(crX + (crW + 4) * 2, cr1Y), vec2(crW, 21), "RESET", "danger") then
-      execChatCmd("/cutrule reset")
-    end
-    if drawTermBtn(vec2(crX + (crW + 4) * 3, cr1Y), vec2(crArea - (crW + 4) * 3, 21), "SHOW", nil) then
-      execChatCmd("/cutrule show")
-    end
-
-    local cr2Y = curY + math.floor(b2H * 0.48)
-    ui.setCursor(vec2(bx + 8, cr2Y + 3))
-    ui.textColored("Id:", C.muted)
-    ui.setCursor(vec2(bx + 28, cr2Y))
-    local eId = ui.inputText("##expId", expIdDraft, ui.InputTextFlags.None, vec2(28, 21))
-    if eId ~= nil then expIdDraft = eId end
-
-    ui.setCursor(vec2(bx + 62, cr2Y + 3))
-    ui.textColored("From:", C.muted)
-    ui.setCursor(vec2(bx + 98, cr2Y))
-    local eFr = ui.inputText("##expFrom", expFromDraft, ui.InputTextFlags.None, vec2(56, 21))
-    if eFr ~= nil then expFromDraft = eFr end
-
-    ui.setCursor(vec2(bx + 160, cr2Y + 3))
-    ui.textColored("To:", C.muted)
-    ui.setCursor(vec2(bx + 182, cr2Y))
-    local eTo = ui.inputText("##expTo", expToDraft, ui.InputTextFlags.None, vec2(56, 21))
-    if eTo ~= nil then expToDraft = eTo end
-
-    local exArea, exX = bw - 250, bx + 244
-    local exW = math.floor((exArea - 8) / 3)
-    if drawTermBtn(vec2(exX, cr2Y), vec2(exW, 21), "ADD_ZONE", "active") then
-      execChatCmd("/cutexp " .. expIdDraft .. " " .. expFromDraft .. " " .. expToDraft)
-    end
-    if drawTermBtn(vec2(exX + exW + 4, cr2Y), vec2(exW, 21), "DEL_ZONE", "danger") then
-      execChatCmd("/cutexp " .. expIdDraft .. " delete")
-    end
-    if drawTermBtn(vec2(exX + (exW + 4) * 2, cr2Y), vec2(exArea - (exW + 4) * 2, 21), "LIST", nil) then
-      execChatCmd("/cutexp list")
-    end
-
-    local cr3Y, capHalf = curY + b2H - 23, math.floor((bw - 20) / 2)
-    if drawTermBtn(vec2(bx + 8, cr3Y), vec2(capHalf, 19), "[CAPTURE CURRENT SP -> FROM]", nil) then
-      expFromDraft = spNowStr
-    end
-    if drawTermBtn(vec2(bx + 12 + capHalf, cr3Y), vec2(bw - 20 - capHalf, 19), "[CAPTURE CURRENT SP -> TO]", nil) then
-      expToDraft = spNowStr
-    end
-    ui.popFont()
-    curY = curY + b2H + 6
-
-    drawSubBox(bx, curY, bw, b3H, "03 // SYSTEM & AUTHENTICATION OPS", C.cyan)
-    local sysY = curY + math.max(21, math.floor((b3H - 21) * 0.5) + 4)
-    ui.pushFont(ui.Font.Small)
-    ui.setCursor(vec2(bx + 8, sysY + 3))
-    ui.textColored("/admin:", C.muted)
-    local pwW = math.max(72, math.floor(bw * 0.17))
-    ui.setCursor(vec2(bx + 54, sysY))
-    local pwIn = ui.inputText("##admPw", adminPwDraft, ui.InputTextFlags.Password, vec2(pwW, 21))
-    if pwIn ~= nil then adminPwDraft = pwIn end
-    local qStart = bx + 58 + pwW
-    local qArea = (bx + bw - 8) - qStart
-    local qBtnW = math.floor((qArea - 20) / 6)
-    if drawTermBtn(vec2(qStart, sysY), vec2(qBtnW, 21), "AUTH", "active") and adminPwDraft ~= "" then
-      execChatCmd("/admin " .. adminPwDraft)
-      adminPwDraft = ""
-    end
-    if drawTermBtn(vec2(qStart + qBtnW + 4, sysY), vec2(qBtnW, 21), "!syncarm", nil) then execChatCmd("!syncarm") end
-    if drawTermBtn(vec2(qStart + (qBtnW + 4) * 2, sysY), vec2(qBtnW, 21), "!mynum", nil) then execChatCmd("!mynum") end
-    if drawTermBtn(vec2(qStart + (qBtnW + 4) * 3, sysY), vec2(qBtnW, 21), "!adm_runs", "amber") then
-      dbgTab = "runs"; admStore.tab = "runs"; execChatCmd("!adm_runs")
-    end
-    if drawTermBtn(vec2(qStart + (qBtnW + 4) * 4, sysY), vec2(qBtnW, 21), "!reload", nil) then execChatCmd("!reload") end
-    if drawTermBtn(vec2(qStart + (qBtnW + 4) * 5, sysY), vec2(qArea - (qBtnW + 4) * 5, 21), "/reloadall", "danger") then execChatCmd("/reloadall") end
-    ui.popFont()
-    curY = curY + b3H + 6
-
-    drawSubBox(bx, curY, bw, b4H, "04 // RAW KERNEL COMMAND PROMPT (TYPE ANY / OR ! COMMAND)", C.green)
-    local cliY = curY + math.max(22, math.floor((b4H - 22) * 0.5) + 4)
-    ui.pushFont(ui.Font.Small)
-    ui.setCursor(vec2(bx + 8, cliY + 3))
-    ui.textColored("root@ac:~#", C.green)
-    local inpW = bw - 210
-    ui.setCursor(vec2(bx + 82, cliY))
-    local cIn = ui.inputText("##rawCli", cliInput, ui.InputTextFlags.None, vec2(inpW, 22))
-    if cIn ~= nil then cliInput = cIn end
-    if isHov(bx + 82, cliY, inpW, 22) and ac.isKeyDown(ac.KeyIndex.Return) and keyCd <= 0 and cliInput ~= "" then
-      execChatCmd(cliInput)
-      cliInput = ""
-      keyCd = 0.25
-    end
-    if drawTermBtn(vec2(bx + 86 + inpW, cliY), vec2(58, 22), "EXEC", "active") and cliInput ~= "" then
-      execChatCmd(cliInput)
-      cliInput = ""
-    end
-    if drawTermBtn(vec2(bx + 148 + inpW, cliY), vec2(54, 22), "PASTE", nil) then
-      pcall(function()
-        if ac.getClipboardText then cliInput = ac.getClipboardText() or "" end
-      end)
-    end
-    ui.popFont()
-
-  -- ==========================================================================
-  -- TAB 03: DB_PURGE (Steward Stage Run Audit & Deletion — LapData/.json)
-  -- ==========================================================================
-  elseif dbgTab == "runs" then
-    drawSubBox(bx, by, bw, bh, "STEWARD DATABASE AUDIT // LapData/" .. getTrackKeySafe() .. ".json", C.red)
-    if drawTermBtn(vec2(bx + 8, by + 20), vec2(118, 21), "[QUERY_DB (!adm_runs)]", "active") then
-      execChatCmd("!adm_runs")
-    end
-    ui.pushFont(ui.Font.Small)
-    ui.setCursor(vec2(bx + 134, by + 23))
-    ui.textColored(admRunsStatus, C.amber)
-    ui.popFont()
-
-    local listTop = by + 46
-    local listH = bh - 52
-    local rowH = 22
-    local visRows = math.max(1, math.floor(listH / rowH))
-    local maxRunScr = math.max(0, #admRunsList - visRows)
-    if isHov(bx, listTop, bw, listH) and maxRunScr > 0 and ui.mouseWheel then
-      local mw = ui.mouseWheel()
-      local wy = (type(mw) == "number") and mw or (mw and mw.y or 0)
-      if wy ~= 0 then runsScroll = math.max(0, math.min(maxRunScr, runsScroll - (wy > 0 and 1 or -1))) end
-    end
-    runsScroll = math.max(0, math.min(maxRunScr, runsScroll))
-
-    ui.pushFont(ui.Font.Small)
-    if #admRunsList == 0 then
-      ui.setCursor(vec2(bx + 10, listTop + 8))
-      ui.textColored(fitText("No runs loaded. Click [QUERY_DB (!adm_runs)] to fetch stage records.", bw - 20), C.muted)
-    else
-      local rowMaxW = bw - 168
-      for r = 1, visRows do
-        local idx = runsScroll + r
-        local item = admRunsList[idx]
-        if not item then break end
-        local ry = listTop + (r - 1) * rowH
-        local rKey = item.guid .. "|" .. tostring(item.lapMs) .. "|" .. item.carId
-        local isArmed = (armedWipeKey == rKey)
-        ui.drawRectFilled(vec2(bx + 6, ry), vec2(bx + bw - 6, ry + rowH - 2), isArmed and C.redSoft or ((r % 2 == 0) and C.panelAlt or C.bg), 2)
-        local penStr = (item.penMs > 0) and string.format(" [+%0.2fs/%dc]", item.penMs / 1000.0, item.cuts) or ""
-        local ssStr = item.ss and " [SS]" or ""
-        local rowTxt = string.format("#%02d | %s | %s | %s%s%s",
-          item.idx, item.driver, item.carId, item.timeStr, penStr, ssStr)
-        ui.setCursor(vec2(bx + 10, ry + 3))
-        ui.textColored(fitText(rowTxt, rowMaxW), isArmed and C.red or C.text)
-
-        if isArmed then
-          if drawTermBtn(vec2(bx + bw - 148, ry + 1), vec2(84, rowH - 4), "[EXEC_RM -RF]", "danger") then
-            execChatCmd("!adm_del|" .. rKey)
-          end
-          if drawTermBtn(vec2(bx + bw - 60, ry + 1), vec2(50, rowH - 4), "ABORT", nil) then
-            armedWipeKey = nil
-          end
-        else
-          if drawTermBtn(vec2(bx + bw - 92, ry + 1), vec2(82, rowH - 4), "[ARM_WIPE]", "amber") then
-            armedWipeKey = rKey
-          end
-        end
-      end
-    end
-    ui.popFont()
-
-  -- ==========================================================================
-  -- TAB 04: FFI_PROBE (Hardened Physics & Dynamic 9-Sector Array Dump)
-  -- ==========================================================================
-  elseif dbgTab == "ffi" then
-    local secBoxH = math.max(68, math.floor(bh * 0.28))
-    local topH = bh - secBoxH - 6
-    local stepF = math.max(15, math.floor((topH - 24) / 7))
-    local fMaxX = bx + bw
-    drawSubBox(bx, by, bw, topH, "LUAJIT FFI VEHICLE MEMORY & SENSOR PROBE", C.cyan)
-    local tot = math.max(0.1, rec.runElapsed or 0)
-    local z100Val = rec.zeroTo100 or rec.savedZeroTo100 or st.armedZeroTo100
-    local z100Str = z100Val and string.format("%.2fs", z100Val)
-      or ((st.armed and (st.armedLaunchTimer or 0) > 0) and string.format("%.1fs...", st.armedLaunchTimer) or "N/A")
-
-    local dF, dR, dL, dRi = 0, 0, 0, 0
-    pcall(function()
-      if car and car.damage ~= nil then
-        dF = math.floor((car.damage[0] + 0) + 0.5)
-        dR = math.floor((car.damage[1] + 0) + 0.5)
-        dL = math.floor((car.damage[2] + 0) + 0.5)
-        dRi = math.floor((car.damage[3] + 0) + 0.5)
-      end
-    end)
-
-    local yF = by + 21
-    drawKV(bx + 10, yF, bx + 162, "Elapsed / Dist:", string.format("%.2fs  |  %.1fm  |  Input: %s", rec.runElapsed or 0, rec.distMeters or 0, tostring(rec.inputMode or "?")), C.text, fMaxX)
-    yF = yF + stepF
-    drawKV(bx + 10, yF, bx + 162, "Speed / Peak / 0-100:", car and string.format("%.1f km/h  |  Peak: %.1f km/h  |  0-100: %s", car.speedKmh or 0, rec.topSpeed or 0, z100Str) or "N/A", C.green, fMaxX)
-    yF = yF + stepF
-    drawKV(bx + 10, yF, bx + 162, "Pedals (WOT/Brk/Cst):", string.format("%d%% / %d%% / %d%%  |  Handbrake: %.1fs",
-      math.floor(((rec.wotTime or 0) / tot) * 100), math.floor(((rec.brakeTime or 0) / tot) * 100), math.floor(((rec.coastTime or 0) / tot) * 100), rec.hbTime or 0), C.text, fMaxX)
-    yF = yF + stepF
-    drawKV(bx + 10, yF, bx + 162, "Surface / Air / Slide:", string.format("WheelsOut=%d  |  Dirt=%.1fs  |  Air=%.1fs  |  Slide=%.1fs",
-      car and (car.wheelsOutside or 0) or 0, rec.dirtTime or 0, rec.airTime or 0, rec.slideTime or 0), C.text, fMaxX)
-    yF = yF + stepF
-    drawKV(bx + 10, yF, bx + 162, "Peak G & Spins:", string.format("Lat: %.2fG  |  Brake: %.2fG  |  Spins: %d", rec.maxLatG or 0, rec.maxBrakeG or 0, rec.spins or 0), C.amber, fMaxX)
-    yF = yF + stepF
-    drawKV(bx + 10, yF, bx + 162, "Drivetrain & Damage:", string.format("Shifts=%d | MaxRPM=%d | Lim=%.1fs | Dmg[F:%d R:%d L:%d R:%d]",
-      rec.gearShifts or 0, math.floor(rec.maxRpm or 0), rec.limiterTime or 0, dF, dR, dL, dRi), C.text, fMaxX)
-    yF = yF + stepF
-    drawKV(bx + 10, yF, bx + 162, "Environment / Grip:", sim and string.format("W=%d | Amb:%dC Road:%dC | Grip:%d%%",
-      sim.weatherType or 0, math.floor(sim.ambientTemperature or 0), math.floor(sim.roadTemperature or 0), math.floor((sim.roadGrip or 1) * 100)) or "N/A", C.text, fMaxX)
-
-    local secBoxY = by + topH + 6
-    drawSubBox(bx, secBoxY, bw, secBoxH, string.format("DYNAMIC 9-SECTOR SPLINE ARRAY (%.4f -> %.4f)", st.startSp or 0, finSp or 1.0), C.green)
-    local secs = rec.sectors or {}
-    local s0, s1 = st.startSp or 0, finSp or 1.0
-    local span = (s1 > s0) and (s1 - s0) or ((1.0 - s0) + s1)
-    if span < 0.05 then span = 1.0 end
-    local cellW = math.floor((bw - 16 - 32) / 9)
-    local cellH = secBoxH - 27
-    ui.pushFont(ui.Font.Small)
-    for s = 1, 9 do
-      local sx = bx + 8 + (s - 1) * (cellW + 4)
-      local sy = secBoxY + 21
-      local hit = (secs[s] or 0) > 0
-      local tgtSp = (s0 + span * (s / 10.0)) % 1.0
-      ui.drawRectFilled(vec2(sx, sy), vec2(sx + cellW, sy + cellH), hit and C.greenSoft or C.bg, 2)
-      ui.drawRect(vec2(sx, sy), vec2(sx + cellW, sy + cellH), hit and C.green or C.borderDim, 2, 1.0)
-      ui.setCursor(vec2(sx + 4, sy + 3))
-      ui.textColored(fitText(string.format("S%d .%02d", s, math.floor(tgtSp * 100)), cellW - 6), C.muted)
-      ui.setCursor(vec2(sx + 4, sy + math.max(18, math.floor(cellH * 0.52))))
-      ui.textColored(fitText(hit and string.format("%.2fs", secs[s]) or "--", cellW - 6), hit and C.green or C.muted)
-    end
-    ui.popFont()
-
-  -- ==========================================================================
-  -- TAB 05: WIRE_SNIFF (150-Packet Full-Text Scrollable Sniffer + Copy/Dump)
-  -- ==========================================================================
-  elseif dbgTab == "wire" then
-    drawSubBox(bx, by, bw, bh, "WIRE_SNIFF // 150-PACKET FULL-TEXT BUFFER (190B TCP CEILING)", C.green)
-
-    local tbY = by + 20
-    local fx = bx + 8
-    for _, flt in ipairs({ "ALL", "TX", "RX", "WARN" }) do
-      local fw = 48
-      if drawTermBtn(vec2(fx, tbY), vec2(fw, 20), flt, (pktFilter == flt) and "active" or nil) then
-        pktFilter = flt
-        pktScroll = 0
-      end
-      fx = fx + fw + 4
-    end
-
-    if drawTermBtn(vec2(fx + 6, tbY), vec2(84, 20), pktFrozen and "[UNFREEZE]" or "[FREEZE_TTY]", pktFrozen and "amber" or nil) then
-      pktFrozen = not pktFrozen
-    end
-
-    local filtered = {}
-    for _, entry in ipairs(pktLog) do
-      local keep = (pktFilter == "ALL")
-        or (pktFilter == "TX" and entry.dir == "TX")
-        or (pktFilter == "RX" and entry.dir == "RX")
-        or (pktFilter == "WARN" and entry.warn)
-      if keep then table.insert(filtered, entry) end
-    end
-
-    if drawTermBtn(vec2(bx + bw - 216, tbY), vec2(138, 20), "[PRINT_LOG (" .. #filtered .. ")]", "amber") then
-      local dump = {
-        string.format("=== [RACE] WIRE_SNIFF DUMP (%s | FILTER=%s | COUNT=%d) ===", ADM_VER, pktFilter, #filtered)
-      }
-      for i, e in ipairs(filtered) do
-        table.insert(dump, string.format("#%03d [%s] [%s] (%dB) %s", i, e.ts, e.dir, e.bytes, e.raw))
-      end
-      local fullDump = table.concat(dump, string.char(10))
-      copyToClipboard(fullDump, string.format("%d PACKETS (%d CHARS)", #filtered, #fullDump))
-    end
-
-    if drawTermBtn(vec2(bx + bw - 74, tbY), vec2(66, 20), "[FLUSH]", "danger") then
-      pktLog = {}
-      pktScroll = 0
-      pktSelectedIdx = 0
-    end
-
-    local selTop = tbY + 24
-    local selEntry = filtered[pktSelectedIdx] or filtered[1]
-    local selText = selEntry and string.format("[%s] (%dB) %s", selEntry.dir, selEntry.bytes, selEntry.raw) or "Click any packet below to load into selectable buffer..."
-    ui.pushFont(ui.Font.Small)
-    ui.setCursor(vec2(bx + 8, selTop))
-    local selBoxW = bw - 74
-    ui.inputText("##pktSelBox", selText, ui.InputTextFlags.ReadOnly, vec2(selBoxW, 21))
-    if drawTermBtn(vec2(bx + 12 + selBoxW, selTop), vec2(54, 21), "[COPY]", "active") and selEntry then
-      copyToClipboard(selEntry.raw, selEntry.dir .. " " .. selEntry.bytes .. "B")
-    end
-
-    local streamTop = selTop + 26
-    local streamBot = by + bh - 6
-    local streamH = math.max(40, streamBot - streamTop)
-    local charW = math.max(5.5, ui.measureText("M").x)
-    local maxCols = math.max(42, math.floor((bw - 88) / charW))
-
-    local visualLines = {}
-    for idx, entry in ipairs(filtered) do
-      local header = string.format("#%03d [%s] [%s %dB] ", idx, entry.ts, entry.dir, entry.bytes)
-      local chunks = wrapLines(header .. entry.raw, maxCols)
-      for cIdx, lineStr in ipairs(chunks) do
-        table.insert(visualLines, {
-          pktIdx = idx,
-          isFirst = (cIdx == 1),
-          txt = (cIdx == 1) and lineStr or ("      " .. lineStr),
-          entry = entry
-        })
-      end
-    end
-
-    local lineH = 15
-    local maxVisLines = math.max(1, math.floor(streamH / lineH))
-    local maxScr = math.max(0, #visualLines - maxVisLines)
-
-    if isHov(bx, streamTop, bw, streamH) and maxScr > 0 and ui.mouseWheel then
-      local mw = ui.mouseWheel()
-      local wy = (type(mw) == "number") and mw or (mw and mw.y or 0)
-      if wy ~= 0 then
-        pktScroll = math.max(0, math.min(maxScr, pktScroll - (wy > 0 and 3 or -3)))
-      end
-    end
-    pktScroll = math.max(0, math.min(maxScr, pktScroll))
-
-    ui.drawRectFilled(vec2(bx + 6, streamTop - 2), vec2(bx + bw - 6, streamBot + 2), rgbm(0.01, 0.018, 0.012, 0.96), 2)
-    ui.drawRect(vec2(bx + 6, streamTop - 2), vec2(bx + bw - 6, streamBot + 2), C.borderDim, 2, 1.0)
-
-    if #visualLines == 0 then
-      ui.setCursor(vec2(bx + 12, streamTop + 6))
-      ui.textColored("Buffer empty for filter [" .. pktFilter .. "].", C.muted)
-    else
-      for row = 1, maxVisLines do
-        local vIdx = pktScroll + row
-        local vLine = visualLines[vIdx]
-        if not vLine then break end
-        local ly = streamTop + (row - 1) * lineH
-        local isSel = (vLine.pktIdx == pktSelectedIdx)
-        local rowHov = isHov(bx + 8, ly, bw - 68, lineH)
-
-        if isSel or rowHov then
-          ui.drawRectFilled(vec2(bx + 8, ly), vec2(bx + bw - 62, ly + lineH), isSel and C.greenSoft or C.panelAlt, 1)
-        end
-        if rowHov and ui.mouseClicked(ui.MouseButton.Left) then
-          pktSelectedIdx = vLine.pktIdx
-        end
-
-        local col = vLine.entry.warn and C.red
-          or (vLine.entry.dir == "TX" and C.amber
-          or (vLine.entry.dir == "RX" and C.green or C.cyan))
-        ui.setCursor(vec2(bx + 12, ly + 1))
-        ui.textColored(vLine.txt, col)
-
-        if vLine.isFirst then
-          if drawTermBtn(vec2(bx + bw - 58, ly), vec2(42, lineH - 1), "CPY", isSel and "active" or nil) then
-            pktSelectedIdx = vLine.pktIdx
-            copyToClipboard(vLine.entry.raw, vLine.entry.dir .. " " .. vLine.entry.bytes .. "B")
-          end
-        end
-      end
-
-      if maxScr > 0 then
-        local sbX = bx + bw - 12
-        local thumbH = math.max(18, math.floor(streamH * (maxVisLines / #visualLines)))
-        local travel = math.max(1, streamH - thumbH)
-        local thumbY = streamTop + math.floor((pktScroll / maxScr) * travel)
-        ui.drawRectFilled(vec2(sbX, streamTop), vec2(sbX + 4, streamBot), C.panel, 2)
-        ui.drawRectFilled(vec2(sbX, thumbY), vec2(sbX + 4, thumbY + thumbH), C.green, 2)
-        if isHov(sbX - 4, streamTop, 12, streamH) and ui.mouseDown(ui.MouseButton.Left) then
-          local rel = math.max(0, math.min(1, (mp.y - streamTop - thumbH * 0.5) / travel))
-          pktScroll = math.floor(rel * maxScr + 0.5)
-        end
-      end
-    end
-    ui.popFont()
-  end
-
-  ui.drawLine(vec2(x0 + w - 12, y0 + h - 3), vec2(x0 + w - 3, y0 + h - 12), C.green, 1.5)
-  ui.drawLine(vec2(x0 + w - 7, y0 + h - 3), vec2(x0 + w - 3, y0 + h - 7), C.green, 1.5)
-end
-
 return {
-  update = updateDbg,
-  drawUI = drawDbg,
-  onChat = onChatDbg,
-  setReloadStatus = setReloadStatus,
-  toggleDbg = function() dbgVisible = not dbgVisible end
+  update = ED.update,
+  drawUI = ED.drawUI,
+  draw3D = ED.draw3D,
+  onChat = ED.onChat,
+  toggleEditor = function()
+    ED.visible = not ED.visible
+    if ED.visible then CAM.focusOnTarget(); ED.queueCmd("!lb") else CAM.release() end
+  end
 }
-
-  
