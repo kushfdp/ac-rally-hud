@@ -84,12 +84,18 @@ function ED.applyUndoRedo(st, fromStack, toStack)
 end
 
 function ED.snapPosToRoad(x, y, z)
-  if not ED.snapY or not (physics and physics.raycastTrack) then return y end
-  local ok, hitDist = pcall(physics.raycastTrack, vec3(x, y + 12.0, z), vec3(0, -1, 0), 35.0)
-  if ok and type(hitDist) == "number" and hitDist > 0 and hitDist < 35.0 then
-    return (y + 12.0) - hitDist
-  end
-  return y
+  if not ED.snapY then return y end
+  local snappedY = y
+  pcall(function()
+    if ac.worldCoordinateToTrackProgress and ac.trackProgressToWorldCoordinate then
+      local sp = ac.worldCoordinateToTrackProgress(vec3(x, y, z))
+      if sp and sp >= 0 and sp <= 1 then
+        local w = ac.trackProgressToWorldCoordinate(sp)
+        if w and math.abs(w.y - y) < 25.0 then snappedY = w.y end
+      end
+    end
+  end)
+  return snappedY
 end
 
 function ED.getSelectedTarget(st)
@@ -238,16 +244,7 @@ function ED.raycastCursorToRoad()
   ):normalize()
   local rayDir = (fwd + rgt * (nx * tanHalf * aspect) + up * (ny * tanHalf)):normalize()
 
-  if physics and physics.raycastTrack then
-    local ok, hitDist = pcall(physics.raycastTrack, camPos, rayDir, 450.0)
-    if ok and type(hitDist) == "number" and hitDist > 0 and hitDist < 450.0 then
-      return camPos + rayDir * hitDist, fwd
-    end
-  end
-
-  -- Horizontal ground-plane fallback at current target/car elevation
-  local tgt = ED.getSelectedTarget and nil or nil
-  local groundY = (CAM.pivot and CAM.pivot.y) or (camPos.y - 2.0)
+  local groundY = (CAM.pivot and CAM.pivot.y) or (camPos.y - 1.5)
   if math.abs(rayDir.y) > 0.001 then
     local t = (groundY - camPos.y) / rayDir.y
     if t > 0 and t < 450.0 then
