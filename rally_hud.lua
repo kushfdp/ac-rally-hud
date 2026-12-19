@@ -2182,7 +2182,7 @@ function STATE.updateHud(dt)
       if ENGINE.reloadClearTimer >= 3.0 then
         ENGINE.pendingReload = false
         ENGINE.reloadClearTimer = 0
-        ac.sendChatMessage("!reload")
+        if ac.broadcastSharedEvent then ac.broadcastSharedEvent("race.hud.reloadNow", {}) end
       end
     end
   end
