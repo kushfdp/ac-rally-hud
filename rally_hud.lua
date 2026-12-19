@@ -278,20 +278,23 @@ function pfpState.setMyRev(rev) pfpState.setStoreKey("_prev", math.max(0, math.f
 function pfpState.setMySavedHash(h) pfpState.setStoreKey("_phash", h) end
 function pfpState.setStamp(st) if st and st ~= "" then pfpState.setStoreKey("_pstamp", st) end end
 
-function pfpState.saveCachedProfileEntry(pid, rev, url, quote)
+function pfpState.saveCachedProfileEntry(pid, rev, url, quote, statsCsv, friendsCsv)
   if not pid or #pid ~= 4 then return end
   pid = string.upper(pid)
   pfpState.cacheByPid = pfpState.cacheByPid or {}
+  local prev = pfpState.cacheByPid[pid]
   local cleanUrl = SOCIAL.sanitizeImgurUrl(url) or ""
   local cleanQt = string.sub(string.gsub(quote or "", "[;|~^\r\n]", ""), 1, 42)
   if string.sub(cleanQt, 1, 2) == "//" or string.find(cleanQt, "imgur.com", 1, true) then cleanQt = "" end
+  local cleanStats = string.gsub(statsCsv or (prev and prev.statsCsv) or "", "[;~^\r\n]", "")
+  local cleanFr = string.gsub(friendsCsv or (prev and prev.friendsCsv) or "", "[;~^\r\n]", "")
   local rNum = math.max(0, math.floor(tonumber(rev) or 0))
-  pfpState.cacheByPid[pid] = { pid = pid, rev = rNum, pfpUrl = cleanUrl, quote = cleanQt }
+  pfpState.cacheByPid[pid] = { pid = pid, rev = rNum, pfpUrl = cleanUrl, quote = cleanQt, statsCsv = cleanStats, friendsCsv = cleanFr }
   local raw = string.match(uiStore.finishSpMap or "", "_pcache=([^;]*)") or ""
-  local entries = { string.format("%s^%d^%s^%s", pid, rNum, cleanUrl, cleanQt) }
+  local entries = { string.format("%s^%d^%s^%s^%s^%s", pid, rNum, cleanUrl, cleanQt, cleanStats, cleanFr) }
   for item in string.gmatch(raw, "([^~]+)") do
     local ePid = string.match(item, "^([%w]+)%^")
-    if ePid and string.upper(ePid) ~= pid and #entries < 40 then table.insert(entries, item) end
+    if ePid and string.upper(ePid) ~= pid and #entries < 32 then table.insert(entries, item) end
   end
   pfpState.setStoreKey("_pcache", table.concat(entries, "~"))
 end
@@ -299,18 +302,27 @@ end
 do
   pfpState.cacheByPid = {}
   local raw = string.match(uiStore.finishSpMap or "", "_pcache=([^;]*)") or ""
-  local hadLegacy = false
   for item in string.gmatch(raw, "([^~]+)") do
-    local ePid, eRev, eUrl, eQt = string.match(item, "^([%w]+)%^(%d+)%^([^%^]*)%^(.*)$")
-    if ePid and #ePid == 4 then
-      local qOk = eQt or ""
+    local p = {}
+    for tok in string.gmatch(item .. "^", "([^%^]*)%^") do table.insert(p, tok) end
+    local ePid = p[1] or ""
+    if #ePid == 4 then
+      ePid = string.upper(ePid)
+      local qOk = p[4] or ""
       if string.sub(qOk, 1, 2) == "//" or string.find(qOk, "imgur.com", 1, true) then qOk = "" end
-      pfpState.cacheByPid[string.upper(ePid)] = { pid = string.upper(ePid), rev = tonumber(eRev) or 0, pfpUrl = SOCIAL.sanitizeImgurUrl(eUrl) or "", quote = qOk }
-    else
-      hadLegacy = true
+      pfpState.cacheByPid[ePid] = {
+        pid = ePid, rev = tonumber(p[2]) or 0,
+        pfpUrl = SOCIAL.sanitizeImgurUrl(p[3]) or "", quote = qOk,
+        statsCsv = p[5] or "", friendsCsv = p[6] or ""
+      }
+      if (p[6] or "") ~= "" then
+        SOCIAL.friendsByPid = SOCIAL.friendsByPid or {}
+        local fList = {}
+        for fp in string.gmatch(p[6], "([^,]+)") do if #fp == 4 then table.insert(fList, string.upper(fp)) end end
+        SOCIAL.friendsByPid[ePid] = fList
+      end
     end
   end
-  if hadLegacy then pfpState.setStoreKey("_pcache", nil) end
 end
 
 function pfpState.enqueueSingleRaw(pkt, priority)
@@ -2148,6 +2160,18 @@ NET.CMD_HANDLERS = {
           if cached and not SOCIAL.profByDriver[low] then
             local pObj = SOCIAL.buildFallbackProfile(dName, cid or "")
             pObj.pid, pObj.rev, pObj.pfpUrl, pObj.quote = pid, cached.rev, SOCIAL.sanitizeImgurUrl(cached.pfpUrl), cached.quote or ""
+            if (cached.statsCsv or "") ~= "" then
+              local sf = {}
+              for st in string.gmatch(cached.statsCsv .. "|", "([^|]*)|") do table.insert(sf, st) end
+              if #sf >= 15 then
+                pObj.isServerSynced, pObj.fetchedAt = true, STATE.timer or 0
+                pObj.stages, pObj.runs, pObj.podiums = tonumber(sf[1]) or 0, tonumber(sf[2]) or 0, tonumber(sf[3]) or 0
+                pObj.favCar = STATE.getCarLabel(sf[4])
+                pObj.wot, pObj.brk, pObj.slide, pObj.air = tonumber(sf[5]) or 0, tonumber(sf[6]) or 0, tonumber(sf[7]) or 0, tonumber(sf[8]) or 0
+                pObj.latG, pObj.dmg, pObj.coast, pObj.hb = tonumber(sf[9]) or 0, tonumber(sf[10]) or 0, tonumber(sf[11]) or 0, tonumber(sf[12]) or 0
+                pObj.dirt, pObj.brkG, pObj.spins = tonumber(sf[13]) or 0, tonumber(sf[14]) or 0, tonumber(sf[15]) or 0
+              end
+            end
             SOCIAL.profByDriver[low] = pObj
           end
         end
@@ -2473,8 +2497,19 @@ NET.CMD_HANDLERS.PROFBULK = function(payload)
     dirt = tonumber(f[16]) or 0, brkG = tonumber(f[17]) or 0, spins = tonumber(f[18]) or 0,
     pfpUrl = prev and prev.pfpUrl or nil, quote = (prev and prev.quote) or ""
   }
+  local statsSlice = table.concat({ f[4], f[5], f[6], f[7], f[8], f[9], f[10], f[11], f[12], f[13], f[14], f[15], f[16], f[17], f[18] }, "|")
+  local friendsCsv = f[19] or ""
+  if friendsCsv ~= "" or f[19] ~= nil then
+    local fList = {}
+    for fp in string.gmatch(friendsCsv, "([^,]+)") do
+      local cleanFp = string.upper(string.gsub(fp, "%s+", ""))
+      if #cleanFp == 4 and cleanFp ~= "0000" then table.insert(fList, cleanFp) end
+    end
+    SOCIAL.friendsByPid[pid] = fList
+    animState.lastSocialSync = -10
+  end
   SOCIAL.profByDriver[lowKey] = prof
-  pfpState.saveCachedProfileEntry(pid, srvRev, prof.pfpUrl, prof.quote)
+  pfpState.saveCachedProfileEntry(pid, srvRev, prof.pfpUrl, prof.quote, statsSlice, friendsCsv)
   if lowKey == string.lower(ac.getDriverName(0) or "") then SOCIAL.myCachedProf = prof; pfpState.setMyRev(srvRev) end
   if SOCIAL.selectedLicenseProf and string.lower(SOCIAL.selectedLicenseProf.driver) == lowKey then SOCIAL.selectedLicenseProf = prof end
 end
@@ -7625,6 +7660,7 @@ function SOCIAL.buildComparisonSummary(me, rival)
 end
 
 function NET.requestSocialDeltaSync(forceAll)
+  if pfpState.socSyncInFlight and ((STATE.timer or 0) - (pfpState.socSyncSentAt or 0)) <= 4.5 then return end
   local pairsOut, seenPid = {}, {}
   local myPid = pfpState.getMyPid()
   if #myPid == 4 and myPid ~= "0000" then
@@ -7633,33 +7669,24 @@ function NET.requestSocialDeltaSync(forceAll)
     local myReqRev = (forceAll or not mySynced) and -1 or pfpState.getMyRev()
     table.insert(pairsOut, myPid .. ":" .. tostring(myReqRev))
   end
-  for _, fPid in ipairs(SOCIAL.getMyFriendsList()) do
-    if #pairsOut >= 28 then break end
-    if #fPid == 4 and fPid ~= "0000" and not seenPid[fPid] then
+  local fList = SOCIAL.getMyFriendsList()
+  for idx = 1, math.min(8, #fList) do
+    local fPid = fList[idx]
+    if fPid and #fPid == 4 and fPid ~= "0000" and not seenPid[fPid] then
       seenPid[fPid] = true
       local dName = SOCIAL.driverByPid and SOCIAL.driverByPid[fPid] or nil
       local cProf = dName and SOCIAL.profByDriver[string.lower(dName)] or nil
       local dCache = pfpState.cacheByPid and pfpState.cacheByPid[fPid] or nil
-      local rev = (forceAll or not (cProf and cProf.isServerSynced)) and ((dCache and dCache.rev) or 0) or (cProf.rev or 0)
+      local rev = forceAll and -1 or ((cProf and cProf.isServerSynced and cProf.rev) or (dCache and dCache.rev) or 0)
       table.insert(pairsOut, fPid .. ":" .. tostring(rev))
     end
   end
   local sim = ac.getSim()
   for i = 1, ((sim and sim.carsCount) or 1) - 1 do
-    if #pairsOut >= 28 then break end
+    if #pairsOut >= 18 then break end
     local dLow = string.lower(string.gsub((ac.getDriverName and ac.getDriverName(i)) or "", "^%s*(.-)%s*$", "%1"))
     local info = dLow ~= "" and SOCIAL.allServerDrivers[dLow] or nil
     local pid = info and info.pid or ""
-    if #pid == 4 and pid ~= "0000" and not seenPid[pid] then
-      seenPid[pid] = true
-      local cProf, dCache = SOCIAL.profByDriver[dLow], pfpState.cacheByPid and pfpState.cacheByPid[pid] or nil
-      local rev = forceAll and -1 or ((cProf and cProf.isServerSynced and cProf.rev) or (dCache and dCache.rev) or 0)
-      table.insert(pairsOut, pid .. ":" .. tostring(rev))
-    end
-  end
-  for dLow, info in pairs(SOCIAL.allServerDrivers) do
-    if #pairsOut >= 28 then break end
-    local pid = info.pid or ""
     if #pid == 4 and pid ~= "0000" and not seenPid[pid] then
       seenPid[pid] = true
       local cProf, dCache = SOCIAL.profByDriver[dLow], pfpState.cacheByPid and pfpState.cacheByPid[pid] or nil
