@@ -1790,7 +1790,7 @@ function TEL.drawTelemetryWindow()
   end
   local t = ENGINE.getTheme()
   local st = TEL.selectedRunStat
-  local targetH = st.isLoading and 128 or (st.isLegacy and 206 or 582)
+  local targetH = st.isLoading and 128 or (st.isLegacy and 206 or 608)
   if uiStore.animTel then
     local dt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     animState.telHeight = animState.telHeight + (targetH - animState.telHeight) * math.min(1, dt * 14)
@@ -1874,7 +1874,7 @@ function TEL.drawTelemetryWindow()
   UI.drawAccentCard(pX, y1, cW, 38, t)
   ENGINE.pushFontStyle("small")
   ui.setCursor(vec2(lX, y1 + 4))
-  ui.textWrapped(TEL.buildEngineerDebrief(st, carPbSplits), cW - 16)
+  ui.textWrapped(TEL.buildEngineerDebrief(st, carPbSplits), lX + cW - 16)
   ENGINE.popFontStyle()
 
   -- Card 1: Hero Pace, Controller/Assist Pills & Speed Range Bar
