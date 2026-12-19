@@ -2508,6 +2508,7 @@ NET.CMD_HANDLERS.PROFBULK = function(payload)
     SOCIAL.friendsByPid[pid] = fList
     animState.lastSocialSync = -10
   end
+  if pfpState.socSyncInFlight then pfpState.socSyncDone = (pfpState.socSyncDone or 0) + 1 end
   SOCIAL.profByDriver[lowKey] = prof
   pfpState.saveCachedProfileEntry(pid, srvRev, prof.pfpUrl, prof.quote, statsSlice, friendsCsv)
   if lowKey == string.lower(ac.getDriverName(0) or "") then SOCIAL.myCachedProf = prof; pfpState.setMyRev(srvRev) end
@@ -7694,7 +7695,16 @@ function NET.requestSocialDeltaSync(forceAll)
       table.insert(pairsOut, pid .. ":" .. tostring(rev))
     end
   end
-  if #pairsOut > 0 then pfpState.socSyncInFlight = true; pfpState.socSyncSentAt = STATE.timer or 0; pfpState.queueCmd("!socsync|" .. table.concat(pairsOut, ","), false) end
+  if #pairsOut > 0 then
+    pfpState.socSyncInFlight = true
+    pfpState.socSyncSentAt = STATE.timer or 0
+    pfpState.socSyncTotal = #pairsOut
+    pfpState.socSyncDone = 0
+    pfpState.queueCmd("!socsync|" .. table.concat(pairsOut, ","), false)
+  else
+    pfpState.socSyncTotal = 0
+    pfpState.socSyncDone = 0
+  end
 end
 
 function NET.requestDriverProfile(driverName, forceRefresh)
@@ -8080,11 +8090,8 @@ function SOCIAL.drawLicenseViewerWindow()
   local p = SOCIAL.profByDriver[string.lower(SOCIAL.selectedLicenseProf.driver or "")] or SOCIAL.selectedLicenseProf
   SOCIAL.selectedLicenseProf = p
   pfpState.licLoadTimer = (pfpState.licLoadTimer or 99) + ((ac.getDeltaT and ac.getDeltaT()) or 0.016)
-  local licDur = pfpState.licLoadDur or 1.8
-  local isLicLoading = pfpState.licLoadTimer < licDur
-  if not isLicLoading and pfpState.licPendingReq then
-    local reqDrv = pfpState.licPendingReq; pfpState.licPendingReq = nil; NET.requestDriverProfile(reqDrv, false)
-  end
+  local licProg = p.isServerSynced and math.min(1.0, pfpState.licLoadTimer / 0.28) or math.min(0.84, 0.25 + pfpState.licLoadTimer * 0.45)
+  local isLicLoading = licProg < 0.99
   local myName = ac.getDriverName(0) or "Driver"
   local isSelf = (string.lower(p.driver or "") == string.lower(myName))
   local wSz, mp = vec2(456, 376), ui.mousePos()
@@ -8101,8 +8108,8 @@ function SOCIAL.drawLicenseViewerWindow()
   ui.setCursor(SOCIAL.licWinPos + vec2(12, 6))
   ENGINE.pushFontStyle("title"); ui.textColored("[DRIVER LICENSE] " .. p.driver, t.accent); ENGINE.popFontStyle()
 
-  local subTxt = isLicLoading and ("Opening dbworks.net" .. string.rep(".", (math.floor(STATE.timer * 3) % 3) + 1))
-    or (p.isServerSynced and "ALL-STAGE CAREER PROFILE" or "SYNCING CAREER PROFILE...")
+  local subTxt = isLicLoading and string.format("Loading dbworks.net/%s (%d%%)...", string.lower(p.pid or "drv"), math.floor(licProg * 100 + 0.5))
+    or "ALL-STAGE CAREER PROFILE"
   ui.setCursor(SOCIAL.licWinPos + vec2(12, 26))
   ENGINE.pushFontStyle("small"); ui.textColored(subTxt, isLicLoading and t.accent or t.textMuted); ENGINE.popFontStyle()
 
@@ -8114,12 +8121,6 @@ function SOCIAL.drawLicenseViewerWindow()
   ctx.t, ctx.p, ctx.wSz, ctx.myName, ctx.styleTag, ctx.styleDesc = t, p, wSz, myName, styleTag, styleDesc
   ctx.barRad = math.max(0, t.radius - 2)
 
-  if isLicLoading then
-    ctx.rawP = math.min(1, pfpState.licLoadTimer / licDur)
-    SOCIAL.drawLicenseLoading(ctx)
-    return
-  end
-
   local vTop, vBot = SOCIAL.licWinPos.y + 44, SOCIAL.licWinPos.y + wSz.y - 8
   local vH = vBot - vTop
   local inView = UI.isHovered(SOCIAL.licWinPos.x, vTop, wSz.x, vH)
@@ -8127,7 +8128,9 @@ function SOCIAL.drawLicenseViewerWindow()
   local hW = math.floor((cW - 16) / 2)
   ctx.inView, ctx.pX, ctx.cW, ctx.hW, ctx.lX, ctx.rX, ctx.curY = inView, pX, cW, hW, pX + 8, pX + hW + 14, vTop + 2 - SOCIAL.licScrollY
 
-  ui.pushClipRect(vec2(SOCIAL.licWinPos.x + 2, vTop), vec2(SOCIAL.licWinPos.x + wSz.x - 2, vBot), true)
+  local steppedLic = (licProg >= 0.99) and 1.0 or (math.floor(licProg * 12) / 12)
+  local licClipBot = (steppedLic >= 1.0) and vBot or (vTop + math.max(20, math.floor(vH * steppedLic)))
+  ui.pushClipRect(vec2(SOCIAL.licWinPos.x + 2, vTop), vec2(SOCIAL.licWinPos.x + wSz.x - 2, licClipBot), true)
   if not isSelf then
     if UI.drawBtn(vec2(pX, ctx.curY), vec2(math.floor(cW * 0.52), 22), SOCIAL.licCompareMode and "[x] Comparing vs You" or "Compare vs You", SOCIAL.licCompareMode, "small") then
       SOCIAL.licCompareMode = not SOCIAL.licCompareMode; SOCIAL.licScrollY = 0
@@ -8164,81 +8167,43 @@ end
 
 SOCIAL._ctx = {}
 
-function SOCIAL.drawDialupLoader(ctx)
-  local winSize, viewTop, viewH, t = ctx.winSize, ctx.viewTop, ctx.viewH, ctx.t
+function SOCIAL.computeRealRevealProgress()
   local dtSoc = (ac.getDeltaT and ac.getDeltaT()) or 0.016
   pfpState.socialLoadTimer = (pfpState.socialLoadTimer or 99) + dtSoc
-  local qLen = (pfpState.masterQueue and #pfpState.masterQueue) or 0
-  local hasCachedMe = (SOCIAL.myCachedProf and SOCIAL.myCachedProf.isServerSynced) and true or false
-  local baseDur = hasCachedMe and 0.42 or (1.15 + qLen * 1.45)
-  local maxCap = 3.60
-  if hasCachedMe and not pfpState.socSyncInFlight and pfpState.socialLoadTimer >= baseDur then return false end
-  if not pfpState.socSyncInFlight and pfpState.socialLoadTimer >= math.min(maxCap, math.max(0.55, baseDur)) then return false end
-  if pfpState.socialLoadTimer >= maxCap then pfpState.socSyncInFlight = false; return false end
+  local fastDur = 0.34
+  if not pfpState.socSyncInFlight then
+    return math.min(1.0, pfpState.socialLoadTimer / fastDur)
+  end
+  local elapsed = (STATE.timer or 0) - (pfpState.socSyncSentAt or (STATE.timer or 0))
+  local tot = math.max(1, pfpState.socSyncTotal or 1)
+  local done = math.min(tot, pfpState.socSyncDone or 0)
+  local netFrac = 0.25 + (done / tot) * 0.68
+  local timeFrac = math.min(0.92, 0.22 + (elapsed / 2.8) * 0.70)
+  return math.max(netFrac, timeFrac)
+end
 
-  local rawP = math.min(1, pfpState.socialLoadTimer / math.min(maxCap, math.max(0.55, baseDur)))
-  if pfpState.socSyncInFlight and rawP > 0.84 then rawP = 0.84 end
-  local s1, s2 = pfpState.socialStall1 or 0.30, pfpState.socialStall2 or 0.68
-  local w1, w2 = 0.14, 0.16
-  local prog = (rawP < s1) and ((rawP / s1) * 0.34)
-    or ((rawP < s1 + w1) and (0.34 + ((rawP - s1) / w1) * 0.02)
-    or ((rawP < s2) and (0.36 + ((rawP - (s1 + w1)) / math.max(0.05, s2 - (s1 + w1))) * 0.42)
-    or ((rawP < s2 + w2) and (0.78 + ((rawP - s2) / w2) * 0.03)
-    or (0.81 + ((rawP - (s2 + w2)) / math.max(0.04, 1.0 - (s2 + w2))) * 0.19))))
-  prog = math.max(0, math.min(1, prog))
-
-  local steppedProg = (rawP >= 0.96) and 1.0 or (math.floor(prog * 14) / 14)
-  local pctInt = math.floor(prog * 100 + 0.5)
-  local bx, by, bw, bh = STATE.winPos.x + 12, viewTop + 4, STATE.winWidth - 24, viewH - 12
-  local barRad = math.max(0, t.radius - 2)
-  ui.drawRectFilled(vec2(bx, by), vec2(bx + bw, by + bh), t.cardBg, barRad)
-  ui.drawRect(vec2(bx, by), vec2(bx + bw, by + bh), t.winBorder, barRad, 1.1)
-
-  ui.drawRectFilled(vec2(bx + 8, by + 8), vec2(bx + bw - 8, by + 30), t.btnBg, 2)
-  ui.drawRect(vec2(bx + 8, by + 8), vec2(bx + bw - 8, by + 30), t.btnBorder, 2, 1.0)
+function SOCIAL.drawRealIeStatusBar(viewBot, t, prog)
+  if prog >= 1.0 then return end
+  local bx, bw, barH = STATE.winPos.x + 12, STATE.winWidth - 24, 22
+  local by = viewBot - barH - 2
+  ui.drawRectFilled(vec2(bx, by), vec2(bx + bw, by + barH), t.cardBg, 2)
+  ui.drawRect(vec2(bx, by), vec2(bx + bw, by + barH), t.winBorder, 2, 1.0)
   ENGINE.pushFontStyle("small")
-  ui.setCursor(vec2(bx + 14, by + 13))
-  ui.textColored("Address:  http://dbworks.net", t.accent)
+  local pctInt = math.floor(prog * 100 + 0.5)
+  local rem = math.max(0, (pfpState.socSyncTotal or 0) - (pfpState.socSyncDone or 0))
+  local statusTxt = pfpState.socSyncInFlight
+    and string.format("http://dbworks.net  —  Syncing %d profile(s)... (%d%%)", math.max(1, rem), pctInt)
+    or string.format("http://dbworks.net  —  Rendering cached page... (%d%%)", pctInt)
+  ui.setCursor(vec2(bx + 8, by + 4))
+  ui.textColored(statusTxt, t.accent)
 
-  local bodyTop, bodyH = by + 38, bh - 68
-  ui.pushClipRect(vec2(bx + 8, bodyTop), vec2(bx + bw - 8, bodyTop + math.floor(bodyH * steppedProg)), true)
-  ui.drawRectFilled(vec2(bx + 12, bodyTop + 4), vec2(bx + 68, bodyTop + 60), t.btnBg, 2)
-  ui.drawRect(vec2(bx + 12, bodyTop + 4), vec2(bx + 68, bodyTop + 60), t.accent, 2, 1.0)
-  ui.setCursor(vec2(bx + 22, bodyTop + 26))
-  ui.textColored("[IMG]", t.textMuted)
-  ui.drawRectFilled(vec2(bx + 78, bodyTop + 10), vec2(bx + 240, bodyTop + 26), t.btnBg, 2)
-  ui.drawRectFilled(vec2(bx + 78, bodyTop + 34), vec2(bx + 320, bodyTop + 48), t.btnBg, 2)
-  for k = 0, 2 do
-    local kx = bx + 12 + k * math.floor((bw - 36) / 3 + 6)
-    ui.drawRectFilled(vec2(kx, bodyTop + 70), vec2(kx + math.floor((bw - 36) / 3), bodyTop + 112), t.btnBg, 2)
-  end
-  for c = 0, 3 do
-    local cx = bx + 12 + c * math.floor((bw - 42) / 4 + 6)
-    ui.drawRectFilled(vec2(cx, bodyTop + 122), vec2(cx + math.floor((bw - 42) / 4), bodyTop + 186), t.btnBg, 2)
-  end
-  ui.popClipRect()
-
-  local stY = by + bh - 24
-  ui.drawLine(vec2(bx + 4, stY - 3), vec2(bx + bw - 4, stY - 3), t.btnBorder, 1.0)
-  local itemsLeft = math.max(0, 6 - math.floor(prog * 6))
-  local phaseTxt = (rawP < s1 * 0.55) and "Opening page http://dbworks.net..."
-    or ((rawP < s1 + w1) and string.format("Web site found. Waiting for reply... (%d%%)", pctInt)
-    or ((rawP < s2) and string.format("(%d items remaining) Downloading picture avatar_drv.jpg...", itemsLeft)
-    or ((rawP < s2 + w2) and string.format("(%d items remaining) Reading table paddock_roster.htm... (%d%%)", itemsLeft, pctInt)
-    or ((rawP < 0.94) and string.format("(1 item remaining) Downloading license_card.xbm... (%d%%)", pctInt)
-    or "Done"))))
-  ui.setCursor(vec2(bx + 10, stY))
-  ui.textColored(phaseTxt, t.textMuted)
-
-  local mW, mx0 = 114, bx + bw - 124
-  ui.drawRect(vec2(mx0, stY + 2), vec2(mx0 + mW, stY + 13), t.btnBorder, 1, 1.0)
+  local mW, mx0 = 108, bx + bw - 116
+  ui.drawRect(vec2(mx0, by + 5), vec2(mx0 + mW, by + 16), t.btnBorder, 1, 1.0)
   local fillW = math.floor((mW - 4) * prog)
   for seg = 0, fillW - 1, 6 do
-    ui.drawRectFilled(vec2(mx0 + 2 + seg, stY + 4), vec2(mx0 + 2 + math.min(fillW, seg + 4), stY + 11), t.accent, 0)
+    ui.drawRectFilled(vec2(mx0 + 2 + seg, by + 7), vec2(mx0 + 2 + math.min(fillW, seg + 4), by + 14), t.accent, 0)
   end
   ENGINE.popFontStyle()
-  UI.drawPageChrome(winSize, t)
-  return true
 end
 
 function SOCIAL.drawMyCard(ctx)
@@ -8649,12 +8614,13 @@ function SOCIAL.drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLine
   ctx.btnH, ctx.smallLineH, ctx.gap, ctx.t, ctx.trSoc = btnH, smallLineH, gap, t, tr
   ctx.inView, ctx.sx, ctx.sy, ctx.sw = inView, sx, sy, sw
   ctx.barRad = math.max(0, t.radius - 2)
-  ctx.myName, ctx.myProf = myName, myProf
+  ctx.myName, ctx.myProf = myName, SOCIAL.buildFallbackProfile(myName, myCarId)
 
-  if SOCIAL.drawDialupLoader(ctx) then return end
-  ctx.myProf = SOCIAL.buildFallbackProfile(myName, myCarId)
+  local revealProg = SOCIAL.computeRealRevealProgress()
+  local steppedReveal = (revealProg >= 0.99) and 1.0 or (math.floor(revealProg * 14) / 14)
+  local clipBot = (steppedReveal >= 1.0) and viewBot or (viewTop + math.max(24, math.floor(viewH * steppedReveal)))
 
-  ui.pushClipRect(vec2(STATE.winPos.x + 2, viewTop), vec2(STATE.winPos.x + winSize.x - 2, viewBot), true)
+  ui.pushClipRect(vec2(STATE.winPos.x + 2, viewTop), vec2(STATE.winPos.x + winSize.x - 2, clipBot), true)
   if ENGINE.isThemeFxEnabled() and tr and tr.socialBg then
     tr.socialBg(vec2(STATE.winPos.x + 12, viewTop), vec2(STATE.winWidth - 24, viewH), t)
   end
@@ -8669,6 +8635,7 @@ function SOCIAL.drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLine
   local totalH = (ctx.curY + btnH + 8 + STATE.scrollY) - viewTop
   STATE.maxScrollY = math.max(0, totalH - viewH)
   ui.popClipRect()
+  SOCIAL.drawRealIeStatusBar(viewBot, t, revealProg)
   STATE.scrollY = animState.drawScrollbar("main", STATE.winPos.x + winSize.x - 7, viewTop, viewBot, STATE.scrollY, STATE.maxScrollY, totalH, t)
   UI.drawPageChrome(winSize, t)
 end
