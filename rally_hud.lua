@@ -1681,27 +1681,67 @@ function TEL.drawGForceScope(cx, cy, rad, latG, brkG, t)
   ui.drawCircleFilled(pt, 3.2, t.gold, 10)
 end
 
-function TEL.drawDamageDiagram(cx, cy, w, h, dmgStr, tireStr, t)
+function TEL.buildEngineerDebrief(st, carPbSplits)
+  local wotV, brkV = TEL.parseNum(st.fullThrottle), TEL.parseNum(st.braking)
+  local hbV, sldV, airV = TEL.parseNum(st.handbrakeTime), TEL.parseNum(st.slideTime), TEL.parseNum(st.airTime)
+  local spnV, dmgV = TEL.parseNum(st.spins), TEL.parseNum(st.damage)
+  local bestSec, worstSec, bestD, worstD = nil, nil, 999, -999
+  if carPbSplits and st.sectors then
+    for idx, sec in ipairs(st.sectors) do
+      local ref = carPbSplits[idx]
+      if (sec.time or 0) > 0 and ref and ref > 0 then
+        local d = sec.time - ref
+        if d < bestD then bestD, bestSec = d, idx end
+        if d > worstD then worstD, worstSec = d, idx end
+      end
+    end
+  end
+  local paceTxt
+  if bestSec and worstSec and bestD < -0.02 and worstD > 0.04 then
+    paceTxt = string.format("Strong pace in S%d (%+.2fs vs record), but lost %+.2fs in S%d.", bestSec, bestD, worstD, worstSec)
+  elseif bestSec and bestD <= 0.01 then
+    paceTxt = string.format("Benchmark pace led by S%d (%+.2fs vs car record).", bestSec, bestD)
+  elseif worstSec and worstD > 0.05 then
+    paceTxt = string.format("Main time loss came in S%d (%+.2fs off car record).", worstSec, worstD)
+  else
+    paceTxt = string.format("Consistent rhythm across all 9 sectors (%d%% full throttle).", wotV)
+  end
+  local styleTxt
+  if spnV >= 1 or dmgV >= 15 then
+    styleTxt = string.format("Eventful run with %d spin(s) and %d%% chassis damage.", spnV, dmgV)
+  elseif hbV >= 1.5 or sldV >= 4.5 then
+    styleTxt = string.format("Attacked hairpins with %.1fs handbrake & %.1fs slip angle.", hbV, sldV)
+  elseif airV >= 1.5 then
+    styleTxt = string.format("Committed over crests (%.1fs airborne) with %d%% braking.", airV, brkV)
+  else
+    styleTxt = string.format("Tidy, composed driving (%d%% WOT, %d%% brake, %d%% damage).", wotV, brkV, dmgV)
+  end
+  return paceTxt .. " " .. styleTxt
+end
+
+function TEL.drawDamageDiagram(cx, cy, w, h, dmgStr, tireStr, tempStr, t)
   local pct = TEL.parseNum(dmgStr)
   local zone = string.lower(string.match(tostring(dmgStr or ""), "%(([^%)]+)%)") or "")
-  local wearPct = tonumber(string.match(tostring(tireStr or ""), "%((%d+)%%%)")) or 100
-  local bodyCol = t.btnBg
+  local wearPct = math.max(10, math.min(100, tonumber(string.match(tostring(tireStr or ""), "%((%d+)%%%)")) or 100))
+  local tempC = TEL.parseNum(tempStr)
   local hotCol = (pct >= 25) and rgbm(0.96, 0.24, 0.24, 0.95) or ((pct > 0) and t.accent or t.gainText)
   local x0, y0 = cx - math.floor(w * 0.5), cy - math.floor(h * 0.5)
-  ui.drawRectFilled(vec2(x0 + 3, y0 + 4), vec2(x0 + w - 3, y0 + h - 4), bodyCol, 3)
-  ui.drawRect(vec2(x0 + 3, y0 + 4), vec2(x0 + w - 3, y0 + h - 4), t.btnBorder, 3, 1.0)
-  -- Highlight impacted zone (Front/Rear/Left/Right)
+  ui.drawRectFilled(vec2(x0 + 4, y0 + 4), vec2(x0 + w - 4, y0 + h - 4), t.btnBg, 3)
+  ui.drawRect(vec2(x0 + 4, y0 + 4), vec2(x0 + w - 4, y0 + h - 4), t.btnBorder, 3, 1.0)
   if pct > 0 then
-    if zone == "front" then ui.drawRectFilled(vec2(x0 + 3, y0 + 3), vec2(x0 + w - 3, y0 + 10), hotCol, 2)
-    elseif zone == "rear" then ui.drawRectFilled(vec2(x0 + 3, y0 + h - 10), vec2(x0 + w - 3, y0 + h - 3), hotCol, 2)
-    elseif zone == "left" then ui.drawRectFilled(vec2(x0 + 2, y0 + 6), vec2(x0 + 7, y0 + h - 6), hotCol, 1)
-    elseif zone == "right" then ui.drawRectFilled(vec2(x0 + w - 7, y0 + 6), vec2(x0 + w - 2, y0 + h - 6), hotCol, 1)
-    else ui.drawRect(vec2(x0 + 3, y0 + 4), vec2(x0 + w - 3, y0 + h - 4), hotCol, 3, 1.6) end
+    if zone == "front" then ui.drawRectFilled(vec2(x0 + 4, y0 + 3), vec2(x0 + w - 4, y0 + 10), hotCol, 2)
+    elseif zone == "rear" then ui.drawRectFilled(vec2(x0 + 4, y0 + h - 10), vec2(x0 + w - 4, y0 + h - 3), hotCol, 2)
+    elseif zone == "left" then ui.drawRectFilled(vec2(x0 + 3, y0 + 6), vec2(x0 + 8, y0 + h - 6), hotCol, 1)
+    elseif zone == "right" then ui.drawRectFilled(vec2(x0 + w - 8, y0 + 6), vec2(x0 + w - 3, y0 + h - 6), hotCol, 1)
+    else ui.drawRect(vec2(x0 + 4, y0 + 4), vec2(x0 + w - 4, y0 + h - 4), hotCol, 3, 1.6) end
   end
-  -- 4 Corner Wheel Wear Indicators
-  local wCol = (wearPct < 65) and rgbm(0.96, 0.28, 0.28, 1.0) or ((wearPct < 85) and t.accent or t.gainText)
-  for _, wp in ipairs({ vec2(x0, y0 + 7), vec2(x0 + w - 3, y0 + 7), vec2(x0, y0 + h - 14), vec2(x0 + w - 3, y0 + h - 14) }) do
-    ui.drawRectFilled(wp, wp + vec2(3, 7), wCol, 1)
+  -- 4 Corner Wheels colored by core temp & filled by remaining tread life
+  local wCol = (tempC > 100) and rgbm(0.96, 0.26, 0.24, 1.0) or ((tempC < 45 and tempC > 0) and rgbm(0.35, 0.78, 1.0, 1.0) or t.gainText)
+  local whH = 9
+  local fillH = math.max(2, math.floor(whH * (wearPct / 100)))
+  for _, wp in ipairs({ vec2(x0, y0 + 6), vec2(x0 + w - 4, y0 + 6), vec2(x0, y0 + h - 15), vec2(x0 + w - 4, y0 + h - 15) }) do
+    ui.drawRectFilled(wp, wp + vec2(4, whH), t.cardBg, 1)
+    ui.drawRectFilled(vec2(wp.x, wp.y + (whH - fillH)), wp + vec2(4, whH), wCol, 1)
   end
 end
 
@@ -1750,7 +1790,7 @@ function TEL.drawTelemetryWindow()
   end
   local t = ENGINE.getTheme()
   local st = TEL.selectedRunStat
-  local targetH = st.isLoading and 128 or (st.isLegacy and 206 or 538)
+  local targetH = st.isLoading and 128 or (st.isLegacy and 206 or 582)
   if uiStore.animTel then
     local dt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     animState.telHeight = animState.telHeight + (targetH - animState.telHeight) * math.min(1, dt * 14)
@@ -1828,28 +1868,43 @@ function TEL.drawTelemetryWindow()
     return
   end
 
-  -- Card 1: Hero Pace, Launch & Speed Range Bar
-  TEL.drawCardBox(pX, y1, cW, 74, "1. HERO PACE & SPEED PROFILE", lX)
+  local carPbSplits = st.carId and STATE.refSectorsByBucket["car_" .. string.lower(st.carId)] or nil
+
+  -- Verbal Race Engineer Debrief Strip
+  UI.drawAccentCard(pX, y1, cW, 38, t)
+  ENGINE.pushFontStyle("small")
+  ui.setCursor(vec2(lX, y1 + 4))
+  ui.textWrapped(TEL.buildEngineerDebrief(st, carPbSplits), cW - 16)
+  ENGINE.popFontStyle()
+
+  -- Card 1: Hero Pace, Controller/Assist Pills & Speed Range Bar
+  local y1b = y1 + 44
+  TEL.drawCardBox(pX, y1b, cW, 74, "1. HERO PACE & SPEED PROFILE", lX)
   ENGINE.pushFontStyle("title")
-  ui.setCursor(vec2(lX, y1 + 18)); ui.textColored(st.time or "--:--.---", t.gold)
+  ui.setCursor(vec2(lX, y1b + 18)); ui.textColored(st.time or "--:--.---", t.gold)
   ENGINE.popFontStyle()
   ENGINE.pushFontStyle("small")
-  ui.setCursor(vec2(lX + 108, y1 + 22)); ui.textColored("GAP: " .. tostring(st.gap), (st.gap == "LEADER") and t.gainText or t.gapText)
-  ui.setCursor(vec2(rX, y1 + 18)); ui.textColored("Launch: " .. tostring(st.launchStart) .. "  |  0-100: " .. tostring(st.zeroToHundred), t.textPrimary)
-  -- Avg vs Top Speed Range Bar
+  ui.setCursor(vec2(lX + 106, y1b + 22)); ui.textColored("GAP: " .. tostring(st.gap), (st.gap == "LEADER") and t.gainText or t.gapText)
+  local aPart, iPart = string.match(tostring(st.assistsInput or ""), "^([^|]+)%s*|%s*(.+)$")
+  local isRaw = (string.upper(aPart or "RAW") == "RAW" or string.upper(aPart or "") == "OFF")
+  local pillTxt = string.format("[%s] [%s]", string.upper(iPart or "WHEEL"), isRaw and "PURE / RAW" or string.upper(aPart or ""))
+  local pillW = ui.measureText(pillTxt).x + 10
+  ui.drawRectFilled(vec2(pX + cW - pillW - 8, y1b + 19), vec2(pX + cW - 8, y1b + 35), isRaw and t.accentSoft or t.btnBg, 2)
+  ui.setCursor(vec2(pX + cW - pillW - 3, y1b + 20)); ui.textColored(pillTxt, isRaw and t.gold or t.textMuted)
+
   local topSpd, avgSpd = TEL.parseNum(st.topSpeed), TEL.parseNum(st.avgSpeed)
-  local barX, barY, barW = lX, y1 + 44, cW - 16
+  local barX, barY, barW = lX, y1b + 44, cW - 16
   local maxScale = math.max(220, topSpd)
   ui.drawRectFilled(vec2(barX, barY), vec2(barX + barW, barY + 8), t.btnBg, 2)
   if topSpd > 0 then ui.drawRectFilled(vec2(barX, barY), vec2(barX + math.floor(barW * math.min(1, topSpd / maxScale)), barY + 8), t.accentSoft, 2) end
   if avgSpd > 0 then ui.drawRectFilled(vec2(barX, barY), vec2(barX + math.floor(barW * math.min(1, avgSpd / maxScale)), barY + 8), t.accent, 2) end
-  ui.setCursor(vec2(barX, barY + 10)); ui.textColored("Avg Speed: " .. tostring(st.avgSpeed), t.accent)
-  local topLbl = "Top Speed: " .. tostring(st.topSpeed)
+  ui.setCursor(vec2(barX, barY + 10)); ui.textColored("Avg: " .. tostring(st.avgSpeed) .. "  |  0-100: " .. tostring(st.zeroToHundred), t.accent)
+  local topLbl = "Top: " .. tostring(st.topSpeed)
   ui.setCursor(vec2(barX + barW - ui.measureText(topLbl).x, barY + 10)); ui.textColored(topLbl, t.titleText)
   ENGINE.popFontStyle()
 
   -- Card 2: Stacked Pedal Distribution & 2D G-Force Quadrant Scope
-  local y2 = y1 + 80
+  local y2 = y1b + 80
   TEL.drawCardBox(pX, y2, cW, 106, "2. PEDAL AGGRESSION & 2D G-FORCE SCOPE", lX)
   local wotV, brkV, cstV = TEL.parseNum(st.fullThrottle), TEL.parseNum(st.braking), TEL.parseNum(st.coasting)
   local pBarW = cW - 16
@@ -1869,49 +1924,61 @@ function TEL.drawTelemetryWindow()
   UI.drawPair(lX, y2 + 90, leftColW, "Spins / Stops:", tostring(st.spins))
   TEL.drawGForceScope(pX + cW - 46, y2 + 68, 28, TEL.parseNum(st.maxLatG), TEL.parseNum(st.maxBrakeG), t)
 
-  -- Card 3: Mechanical & Top-Down Vector Car Damage Silhouette
+  -- Card 3: Mechanical & 4-Wheel Temp/Wear + Damage Silhouette
   local y3 = y2 + 112
-  TEL.drawCardBox(pX, y3, cW, 86, "3. MECHANICAL HEALTH & CHASSIS DIAGRAM", lX)
+  TEL.drawCardBox(pX, y3, cW, 86, "3. MECHANICAL HEALTH, TIRES & CHASSIS", lX)
   local mechW = cW - 76
   UI.drawPair(lX, y3 + 20, mechW, "Shifts / Max RPM:", tostring(st.gearShifts) .. "  |  " .. tostring(st.maxRpm))
   UI.drawPair(lX, y3 + 35, mechW, "Limiter / Fuel Used:", tostring(st.limiterTime) .. "  |  " .. tostring(st.fuelUsed))
   UI.drawPair(lX, y3 + 50, mechW, "Tires / Core Temp:", tostring(st.tireInfo) .. " @ " .. tostring(st.tireTemp))
-  UI.drawPair(lX, y3 + 65, mechW, "Damage / Assists:", tostring(st.damage) .. "  |  " .. tostring(st.assistsInput), (TEL.parseNum(st.damage) > 0) and t.accent or t.gainText)
-  TEL.drawDamageDiagram(pX + cW - 34, y3 + 50, 32, 54, st.damage, st.tireInfo, t)
+  UI.drawPair(lX, y3 + 65, mechW, "Chassis / Launch:", tostring(st.damage) .. "  |  Launch: " .. tostring(st.launchStart), (TEL.parseNum(st.damage) > 0) and t.accent or t.gainText)
+  TEL.drawDamageDiagram(pX + cW - 34, y3 + 50, 34, 54, st.damage, st.tireInfo, st.tireTemp, t)
 
-  -- Card 4: Stage Conditions & 9-Sector Proportional Delta Bars
+  -- Card 4: Natural Conditions Summary & Divergent 9-Sector Delta Bars
   local y4 = y3 + 92
-  TEL.drawCardBox(pX, y4, cW, 114, "4. STAGE CONDITIONS & 9-SECTOR SPLITS VS #1", lX)
-  UI.drawPair(lX, y4 + 20, hW, "Weather / Grip:", tostring(st.weather) .. " (" .. tostring(st.grip) .. ")")
-  UI.drawPair(rX, y4 + 20, hW, "Amb / Road Temp:", tostring(st.temps))
-  UI.drawPair(lX, y4 + 35, hW, "Wind:", tostring(st.wind))
-  UI.drawPair(rX, y4 + 35, hW, "Run Date:", tostring(st.runDate))
+  TEL.drawCardBox(pX, y4, cW, 114, "4. STAGE CONDITIONS & DIVERGENT 9-SECTOR DELTAS", lX)
+  local rTemp = tonumber(string.match(tostring(st.temps or ""), "/%s*(%d+)")) or 18
+  local wSpd = TEL.parseNum(st.wind)
+  local wDeg = tonumber(string.match(tostring(st.wind or ""), "%((%d+)")) or 0
+  local surfDesc = (rTemp >= 30) and "Warm Tarmac" or ((rTemp <= 12) and "Cold Tarmac" or "Cool Tarmac")
+  local natBrief = string.format("%s (%s) • %s • Grip %s • Wind %d km/h %s", surfDesc, tostring(st.temps), tostring(st.weather), tostring(st.grip), wSpd, APPS.degToCompass(wDeg))
+  ENGINE.pushFontStyle("small")
+  ui.setCursor(vec2(lX, y4 + 19)); ui.textColored(natBrief, t.textPrimary)
+  ui.setCursor(vec2(lX, y4 + 34)); ui.textColored("Recorded: " .. tostring(st.runDate), t.textMuted)
+  ENGINE.popFontStyle()
 
-  local carPbSplits = st.carId and STATE.refSectorsByBucket["car_" .. string.lower(st.carId)] or nil
-  local secY, boxW = y4 + 56, math.floor((cW - 16 - 32) / 9)
+  local secY, boxW = y4 + 52, math.floor((cW - 16 - 32) / 9)
   local sRad = math.max(0, t.radius - 3)
   for idx, sec in ipairs(st.sectors) do
     local bx = lX + (idx - 1) * (boxW + 4)
     local hasVal = (sec.time or 0) > 0
     local refSp = (carPbSplits and carPbSplits[idx] and carPbSplits[idx] > 0) and carPbSplits[idx] or nil
-    local isF = not (hasVal and refSp and sec.time > (refSp + 0.005))
+    local delta = (hasVal and refSp) and (sec.time - refSp) or 0
+    local isF = not (hasVal and refSp and delta > 0.005)
     local bg = not hasVal and t.secIdleBg or (isF and t.secFastBg or t.secSlowBg)
     local tx = not hasVal and t.secIdleTx or (isF and t.secFastTx or t.secSlowTx)
-    ui.drawRectFilled(vec2(bx, secY), vec2(bx + boxW, secY + 46), bg, sRad)
-    if hasVal then
-      ui.drawRectFilled(vec2(bx, secY), vec2(bx + boxW, secY + 3), isF and t.gainText or t.gapText, 0)
+    ui.drawRectFilled(vec2(bx, secY), vec2(bx + boxW, secY + 52), bg, sRad)
+    -- Divergent center-zero delta bar (green rises up when faster; red drops down when slower)
+    local midBarY = secY + 28
+    ui.drawLine(vec2(bx + 2, midBarY), vec2(bx + boxW - 2, midBarY), rgbm(1, 1, 1, 0.16), 1.0)
+    if hasVal and refSp then
+      local mag = math.max(2, math.min(10, math.floor((math.abs(delta) / 0.80) * 10 + 0.5)))
+      if delta <= 0 then
+        ui.drawRectFilled(vec2(bx + 4, midBarY - mag), vec2(bx + boxW - 4, midBarY), t.gainText, 1)
+      else
+        ui.drawRectFilled(vec2(bx + 4, midBarY), vec2(bx + boxW - 4, midBarY + mag), t.gapText, 1)
+      end
     end
-    ui.setCursor(vec2(bx + 10, secY + 6))
+    ui.setCursor(vec2(bx + 10, secY + 3))
     ENGINE.pushFontStyle("small")
     ui.textColored(sec.label, t.textMain)
-    ui.setCursor(vec2(bx + 4, secY + 24))
+    ui.setCursor(vec2(bx + 4, secY + 36))
     ui.textColored(hasVal and string.format("%.2f", sec.time) or "--", tx)
     ENGINE.popFontStyle()
   end
 
   -- Card 5: Driver Progression Sparkline
   TEL.drawProgCard(pX, y4 + 120, cW, lX, rX, hW, st.prog, "5. DRIVER PROGRESSION (THIS CAR)")
-end
 
 -- === 06. MAIN UPDATE LOOP: TELEMETRY & LAUNCH START =======================
 function STATE.updateHud(dt)
