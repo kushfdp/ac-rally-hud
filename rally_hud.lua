@@ -403,6 +403,7 @@ function pfpState.canBatchCmd(cmd)
       or string.sub(cmd, 1, 6) == "!fadd|" or string.sub(cmd, 1, 6) == "!fdel|"
       or string.sub(cmd, 1, 11) == "!routeedit|" or string.sub(cmd, 1, 10) == "!routebox|"
       or string.sub(cmd, 1, 9) == "!routecp|" or string.sub(cmd, 1, 10) == "!routedel|"
+      or string.sub(cmd, 1, 10) == "!cutexp3d|"
 end
 
 pfpState.mobileStore = ac.storage({
@@ -430,6 +431,11 @@ if ac.onSharedEvent then
     ac.onSharedEvent("race.mobile.tx", function(data)
       if type(data) == "table" and data.cmd then
         pfpState.queueMobileTx(data.cmd)
+      end
+    end)
+    ac.onSharedEvent("race.engine.tx", function(data)
+      if type(data) == "table" and type(data.cmd) == "string" and data.cmd ~= "" then
+        pfpState.queueCmd(data.cmd, data.priority == true)
       end
     end)
   end)
