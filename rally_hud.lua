@@ -10418,26 +10418,24 @@ function UI.drawTimerStrip(ctx)
   local activeRef, refTag = STATE.getActiveRefSectors(myCarLow)
   if activeRef then STATE.refSectorsByBucket[myCarLow] = activeRef end
 
-  local function drawRefModePill(rx, ry)
-    ENGINE.pushFontStyle("small")
-    local pTxt = "[" .. refTag .. "]"
-    local pM = ui.measureText(pTxt)
-    local pw, ph = pM.x + 8, pM.y + 3
-    local hov = UI.isHovered(rx - pw, ry, pw, ph)
-    local pCol = (refTag == "VS CAR WR" or refTag == "VS CAR WR*") and t.gold or ((refTag == "VS OV #1") and t.textMuted or t.accent)
-    ui.drawRectFilled(vec2(rx - pw, ry), vec2(rx, ry + ph), hov and t.btnHover or t.btnBg, 2)
-    ui.drawRect(vec2(rx - pw, ry), vec2(rx, ry + ph), hov and t.accent or t.btnBorder, 2, 1.0)
-    ui.setCursor(vec2(rx - pw + 4, ry + 1))
-    ui.textColored(pTxt, pCol)
-    ENGINE.popFontStyle()
-    if hov and ui.mouseClicked(ui.MouseButton.Left) then STATE.cycleSplitRefMode() end
-    return pw + 6
+  local function handleTimerStripClickAndHint(x0, y0, w, h)
+    if UI.isHovered(x0, y0, w, h) then
+      if ui.setTooltip then
+        local desc = (refTag == "VS CAR WR" or refTag == "VS CAR WR*") and "Car Record (Best in this car)"
+          or ((refTag == "VS OV #1") and "Overall Stage #1 Record"
+          or "Your Personal Best (This car)")
+        ui.setTooltip("Comparing sectors vs: " .. desc .. "\n(Click timer strip to cycle)")
+      end
+      if ui.mouseClicked(ui.MouseButton.Left) then
+        STATE.cycleSplitRefMode()
+      end
+    end
   end
 
   if ctx.tr and ctx.tr.timerStrip then
     local sH = ctx.tr.timerStrip(vec2(padX, ctx.curY), contentW, tSizeMode, t)
     STATE.refSectorsByBucket[myCarLow] = origPb
-    drawRefModePill(padX + contentW - 6, ctx.curY - 2)
+    handleTimerStripClickAndHint(padX, ctx.curY, contentW, sH)
     if not telRec.finishCalibrated then
       local calH = math.max(22, math.ceil(ctx.smallLineH) + 8)
       telRec.drawCalibrationStrip(padX + 4, ctx.curY + sH - calH - 3, contentW - 8, calH, t)
@@ -10483,9 +10481,8 @@ function UI.drawTimerStrip(ctx)
   end
 
   local badgeY = stPos.y + 4 + math.max(0, math.floor((timerTextH - splitLineH) * 0.5))
-  local pillUsedW = drawRefModePill(stPos.x + stSize.x - badgeW - 14, badgeY - 1)
   local defStartX = (tSizeMode == "medium") and (stPos.x + 20 + lblSize.x + defTimerW) or (stPos.x + 14 + defTimerW)
-  telRec.drawLiveCutPenalty(defStartX, badgeY, stPos.x + stSize.x - badgeW - pillUsedW - 16)
+  telRec.drawLiveCutPenalty(defStartX, badgeY, stPos.x + stSize.x - badgeW - 14)
   ui.setCursor(vec2(stPos.x + stSize.x - badgeW - 10, badgeY))
   ENGINE.pushFontStyle("small"); ui.textColored("[" .. stateLbl .. "]", stateCol); ENGINE.popFontStyle()
 
@@ -10513,8 +10510,10 @@ function UI.drawTimerStrip(ctx)
     ENGINE.popFontStyle()
   end
   STATE.refSectorsByBucket[myCarLow] = origPb
+  handleTimerStripClickAndHint(stPos.x, stPos.y, stSize.x, stripH)
   ctx.curY = ctx.curY + stripH + gap
 end
+
 
 function UI.drawLeaderboardCardRow(rX, rY, rW, cardH, row, idx, firstMs, maxGapMs, key, inListView, anyDropdownOpen, myNameLow, barRad, t)
   local isMe = (string.lower(row.driver or "") == myNameLow)
