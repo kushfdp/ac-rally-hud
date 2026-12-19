@@ -1403,12 +1403,12 @@ function STATE.saveLearnedFinishSp(sp, fromServer)
   end
 end
 
-function telRec.drawCalibrationStrip(x0, y0, w, h, t)
+function telRec.drawCalibrationStrip(x0, y0, w, h, t, overrideMsg)
   local rad = math.max(1, (t.radius or 4) - 2)
-  ui.drawRectFilled(vec2(x0, y0), vec2(x0 + w, y0 + h), t.syncingBg, rad)
+  ui.drawRectFilled(vec2(x0, y0), vec2(x0 + w, y0 + h), overrideMsg and t.accentSoft or t.syncingBg, rad)
   ui.drawRect(vec2(x0, y0), vec2(x0 + w, y0 + h), t.accent, rad, 1.0)
   ENGINE.pushFontStyle("small")
-  local msg = "SPLIT CALIBRATION NEEDED — DRIVE TO FINISH LINE"
+  local msg = overrideMsg or "SPLIT CALIBRATION NEEDED — DRIVE TO FINISH LINE"
   local m = ui.measureText(msg)
   ui.setCursor(vec2(x0 + math.max(6, math.floor((w - m.x) * 0.5)), y0 + math.max(2, math.floor((h - m.y) * 0.5))))
   ui.textColored(msg, rgbm(1.0, 0.96, 0.88, 1.0))
@@ -10648,13 +10648,16 @@ function UI.drawTimerStrip(ctx)
     end
   end
 
+  local isSpec = STATE.isSpectating()
+  local specCoverMsg = isSpec and "SPECTATOR MODE - [RACE] SPECTATOR COMING SOON" or nil
+
   if ctx.tr and ctx.tr.timerStrip then
     local sH = ctx.tr.timerStrip(vec2(padX, ctx.curY), contentW, tSizeMode, t)
     STATE.refSectorsByBucket[myCarLow] = origPb
     handleTimerStripClickAndHint(padX, ctx.curY, contentW, sH)
-    if not telRec.finishCalibrated then
+    if isSpec or not telRec.finishCalibrated then
       local calH = math.max(22, math.ceil(ctx.smallLineH) + 8)
-      telRec.drawCalibrationStrip(padX + 4, ctx.curY + sH - calH - 3, contentW - 8, calH, t)
+      telRec.drawCalibrationStrip(padX + 4, ctx.curY + sH - calH - 3, contentW - 8, calH, t, specCoverMsg)
     end
     ctx.curY = ctx.curY + sH + gap
     return
@@ -10703,8 +10706,8 @@ function UI.drawTimerStrip(ctx)
   ENGINE.pushFontStyle("small"); ui.textColored("[" .. stateLbl .. "]", stateCol); ENGINE.popFontStyle()
 
   local bY = stPos.y + secTopOff
-  if not telRec.finishCalibrated then
-    telRec.drawCalibrationStrip(stPos.x + 8, bY, stSize.x - 16, bH, t)
+  if isSpec or not telRec.finishCalibrated then
+    telRec.drawCalibrationStrip(stPos.x + 8, bY, stSize.x - 16, bH, t, specCoverMsg)
   else
     local pbSplits = activeRef
     local boxW, sRad, prevCum = math.floor((stSize.x - 48) / 9), math.max(0, t.radius - 3), 0
