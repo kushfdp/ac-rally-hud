@@ -1556,14 +1556,15 @@ function STATE.findActiveStartBox3D(pos)
   return curRt and curRt.startBox or nil, curId
 end
 
-function STATE.checkGate3DCrossing(prevPos, curPos, gate)
+function STATE.checkGate3DCrossing(prevPos, curPos, gate, allowReverse)
   if not (prevPos and curPos and gate) then return false end
   if math.abs(curPos.y - gate.posY) > 4.5 and math.abs(prevPos.y - gate.posY) > 4.5 then return false end
   local d0 = (prevPos.x - gate.posX) * gate.dirX + (prevPos.z - gate.posZ) * gate.dirZ
   local d1 = (curPos.x - gate.posX) * gate.dirX + (curPos.z - gate.posZ) * gate.dirZ
-  if d0 < 0 and d1 >= 0 then
-    local denom = d1 - d0
-    local frac = (denom > 0.00001) and (-d0 / denom) or 0.5
+  local crossed = (d0 < 0 and d1 >= 0) or (allowReverse and d0 >= 0 and d1 < 0)
+  if crossed then
+    local denom = math.abs(d1 - d0)
+    local frac = (denom > 0.00001) and (math.abs(d0) / denom) or 0.5
     local ix = prevPos.x + (curPos.x - prevPos.x) * frac
     local iz = prevPos.z + (curPos.z - prevPos.z) * frac
     local lat = math.abs((ix - gate.posX) * (-gate.dirZ) + (iz - gate.posZ) * gate.dirX)
@@ -2286,10 +2287,12 @@ function STATE.updateHud(dt)
   local stepSp = (telRec.prevTrackSp ~= nil) and STATE.signedSplineDelta(sp, telRec.prevTrackSp) or 0
   telRec.prevTrackSp = sp
 
-  if telRec.active and delta > STATE.startTolerance and delta < 0.5 then
+  if telRec.active and not inBox and ((not activeRoute and delta > STATE.startTolerance and delta < 0.5) or (activeRoute and (telRec.runElapsed or 0) > 2.0)) then
     telRec.leftStartZone = true
   end
-  local startToStart = (not activeRoute) and telRec.active and telRec.leftStartZone and inBox
+  local reCrossed3DStart = activeRoute and telRec.active and telRec.leftStartZone and (not activeRoute.isLoop)
+    and (STATE.checkGate3DCrossing(prevPos, curPos, activeRoute.startGate, true) or inBox)
+  local startToStart = telRec.active and telRec.leftStartZone and (reCrossed3DStart or ((not activeRoute) and inBox))
 
   TEL.rules.stepWatchdog(dt, car, inPits, inBox, stepSp)
 
@@ -2324,7 +2327,7 @@ function STATE.updateHud(dt)
       if cps and #cps > 0 then
         local curIdx = telRec.nextCpIdx or 1
         for prevIdx = 1, (telRec.lastPassedCpIdx or 0) do
-          if STATE.checkGate3DCrossing(prevPos, curPos, cps[prevIdx]) then
+          if STATE.checkGate3DCrossing(prevPos, curPos, cps[prevIdx], true) then
             TEL.rules.invalidateRun("DUPLICATE CHECKPOINT")
             break
           end
