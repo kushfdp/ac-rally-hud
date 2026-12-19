@@ -927,7 +927,7 @@ function TEL.captureEnvironmentIntegrity(car)
   TEL.integrity.blankets = blankets
   TEL.integrity.assists = assists
   TEL.integrity.input = inp
-  return string.format("EXT:%s,TB:%s,%s,%s", extPhys, blankets, assists, inp)
+  return string.format("E%sT%s:%s:%s", extPhys, blankets, assists, inp)
 end
 
 TEL.rules = {
@@ -1379,8 +1379,8 @@ function TEL.sendRunTelemetry(car, src)
   end
 
   telRec.lastTelStatus = string.format("%dB+%dB (SENT)", #p1, #p2)
-  if #p2 <= 186 then pfpState.queueCmd(p2, true) end
-  if #p1 <= 186 then pfpState.queueCmd(p1, true) end
+  pfpState.queueCmd(p2, true)
+  pfpState.queueCmd(p1, true)
   end)
   if not outerOk then
     telRec.lastTelStatus = "ERR: " .. tostring(outerErr)
