@@ -7480,6 +7480,7 @@ function SOCIAL.buildFallbackProfile(driverName, carId)
     latG = isMe and tonumber(string.format("%.2f", telRec.maxLatG or 0)) or 1.05,
     dmg = 0
   }
+end
 
 function SOCIAL.buildComparisonSummary(me, rival)
   local meStyle = SOCIAL.classifyDrivingStyle(me)
