@@ -156,6 +156,40 @@ function ENGINE.clearDownloadedFirmwares()
   uiStore.finishSpMap = string.gsub(uiStore.finishSpMap or "", "_fwDl=[^;]*;?", "")
 end
 
+function STATE.getSplitRefMode()
+  local m = string.match(uiStore.finishSpMap or "", "_splitRef=([%a]+)")
+  return (m == "car" or m == "overall") and m or "pb"
+end
+
+function STATE.cycleSplitRefMode(cur)
+  local m = cur or STATE.getSplitRefMode()
+  local nxt = (m == "pb") and "car" or ((m == "car") and "overall" or "pb")
+  if not cur then
+    local cleaned = string.gsub(uiStore.finishSpMap or "", "_splitRef=[^;]*;?", "")
+    uiStore.finishSpMap = cleaned .. "_splitRef=" .. nxt .. ";"
+  end
+  return nxt
+end
+
+function STATE.getActiveRefSectors(carId, modeOverride)
+  local mode = modeOverride or STATE.getSplitRefMode()
+  local lowCar = string.lower(carId or "")
+  if mode == "overall" then
+    local ovLeader = STATE.lists.overall and STATE.lists.overall[1]
+    local ovCar = ovLeader and string.lower(ovLeader.carId or "") or ""
+    local ovArr = (ovCar ~= "" and STATE.refSectorsByBucket["car_" .. ovCar]) or STATE.refSectorsByBucket["overall"]
+    if ovArr then return ovArr, "VS OV #1" end
+  elseif mode == "car" then
+    local carArr = (lowCar ~= "" and STATE.refSectorsByBucket["car_" .. lowCar]) or nil
+    if carArr then return carArr, "VS CAR WR" end
+  end
+  local pbArr = (lowCar ~= "" and STATE.refSectorsByBucket[lowCar]) or nil
+  if pbArr then return pbArr, "VS MY PB" end
+  local fallbackCar = (lowCar ~= "" and STATE.refSectorsByBucket["car_" .. lowCar]) or nil
+  if fallbackCar then return fallbackCar, "VS CAR WR*" end
+  return nil, (mode == "car") and "VS CAR WR" or ((mode == "overall") and "VS OV #1" or "VS MY PB")
+end
+
 
 ENGINE.fwFlashState = {
   active = false,
@@ -1874,7 +1908,8 @@ function TEL.drawTelemetryWindow()
     return
   end
 
-  local carPbSplits = st.carId and STATE.refSectorsByBucket["car_" .. string.lower(st.carId)] or nil
+  TEL.inspectRefMode = TEL.inspectRefMode or "car"
+  local carPbSplits, inspectRefTag = STATE.getActiveRefSectors(st.carId, TEL.inspectRefMode)
 
   -- Verbal Race Engineer Debrief Strip
   UI.drawAccentCard(pX, y1, cW, 38, t)
@@ -1942,7 +1977,10 @@ function TEL.drawTelemetryWindow()
 
   -- Card 4: Natural Conditions Summary & Divergent 9-Sector Delta Bars
   local y4 = y3 + 92
-  TEL.drawCardBox(pX, y4, cW, 114, "4. STAGE CONDITIONS & DIVERGENT 9-SECTOR DELTAS", lX)
+  TEL.drawCardBox(pX, y4, cW, 114, "4. STAGE CONDITIONS & 9-SECTOR DELTAS", lX)
+  if UI.drawBtn(vec2(pX + cW - 96, y4 + 2), vec2(88, 16), inspectRefTag, true, "small") then
+    TEL.inspectRefMode = STATE.cycleSplitRefMode(TEL.inspectRefMode)
+  end
   local rTemp = tonumber(string.match(tostring(st.temps or ""), "/%s*(%d+)")) or 18
   local wSpd = TEL.parseNum(st.wind)
   local wDeg = tonumber(string.match(tostring(st.wind or ""), "%((%d+)")) or 0
@@ -1981,6 +2019,9 @@ function TEL.drawTelemetryWindow()
     ui.setCursor(vec2(bx + 4, secY + 36))
     ui.textColored(hasVal and string.format("%.2f", sec.time) or "--", tx)
     ENGINE.popFontStyle()
+    if hasVal and refSp and UI.isHovered(bx, secY, boxW, 52) and ui.setTooltip then
+      ui.setTooltip(string.format("%s: %.2fs  |  %s: %.2fs  (%+.2fs)", sec.label, sec.time, inspectRefTag, refSp, delta))
+    end
   end
 
   -- Card 5: Driver Progression Sparkline
@@ -2725,9 +2766,11 @@ NET.CMD_HANDLERS.STAT = function(payload)
   local tC, tL = string.match(f[19] or "", "^([^:]+):(%d+)$")
   local aV, rV = string.match(f[24] or "", "^([^:]+):([^:]+)$")
   local wS, wD = string.match(f[25] or "", "^([^:]+):([^:]+)$")
-  local matchedCarId = nil
-  for _, cid in ipairs(STATE.carOrder) do
-    if STATE.getCarLabel(cid) == meta.row.car then matchedCarId = cid break end
+  local matchedCarId = (meta.row.carId and meta.row.carId ~= "") and meta.row.carId or nil
+  if not matchedCarId then
+    for _, cid in ipairs(STATE.carOrder) do
+      if STATE.getCarLabel(cid) == meta.row.car then matchedCarId = cid break end
+    end
   end
   TEL.selectedRunStat = {
     driver = meta.row.driver, car = meta.row.car, carId = matchedCarId,
@@ -10370,8 +10413,31 @@ end
 function UI.drawTimerStrip(ctx)
   if not uiStore.showLiveStrip or STATE.mode == "FREEROAM" then return end
   local t, padX, contentW, tSizeMode, gap = ctx.t, ctx.padX, ctx.contentW, ctx.tSizeMode, ctx.gap
+  local myCarLow = string.lower(STATE.getCarId())
+  local origPb = STATE.refSectorsByBucket[myCarLow]
+  local activeRef, refTag = STATE.getActiveRefSectors(myCarLow)
+  if activeRef then STATE.refSectorsByBucket[myCarLow] = activeRef end
+
+  local function drawRefModePill(rx, ry)
+    ENGINE.pushFontStyle("small")
+    local pTxt = "[" .. refTag .. "]"
+    local pM = ui.measureText(pTxt)
+    local pw, ph = pM.x + 8, pM.y + 3
+    local hov = UI.isHovered(rx - pw, ry, pw, ph)
+    local pCol = (refTag == "VS CAR WR" or refTag == "VS CAR WR*") and t.gold or ((refTag == "VS OV #1") and t.textMuted or t.accent)
+    ui.drawRectFilled(vec2(rx - pw, ry), vec2(rx, ry + ph), hov and t.btnHover or t.btnBg, 2)
+    ui.drawRect(vec2(rx - pw, ry), vec2(rx, ry + ph), hov and t.accent or t.btnBorder, 2, 1.0)
+    ui.setCursor(vec2(rx - pw + 4, ry + 1))
+    ui.textColored(pTxt, pCol)
+    ENGINE.popFontStyle()
+    if hov and ui.mouseClicked(ui.MouseButton.Left) then STATE.cycleSplitRefMode() end
+    return pw + 6
+  end
+
   if ctx.tr and ctx.tr.timerStrip then
     local sH = ctx.tr.timerStrip(vec2(padX, ctx.curY), contentW, tSizeMode, t)
+    STATE.refSectorsByBucket[myCarLow] = origPb
+    drawRefModePill(padX + contentW - 6, ctx.curY - 2)
     if not telRec.finishCalibrated then
       local calH = math.max(22, math.ceil(ctx.smallLineH) + 8)
       telRec.drawCalibrationStrip(padX + 4, ctx.curY + sH - calH - 3, contentW - 8, calH, t)
@@ -10417,8 +10483,9 @@ function UI.drawTimerStrip(ctx)
   end
 
   local badgeY = stPos.y + 4 + math.max(0, math.floor((timerTextH - splitLineH) * 0.5))
+  local pillUsedW = drawRefModePill(stPos.x + stSize.x - badgeW - 14, badgeY - 1)
   local defStartX = (tSizeMode == "medium") and (stPos.x + 20 + lblSize.x + defTimerW) or (stPos.x + 14 + defTimerW)
-  telRec.drawLiveCutPenalty(defStartX, badgeY, stPos.x + stSize.x - badgeW - 14)
+  telRec.drawLiveCutPenalty(defStartX, badgeY, stPos.x + stSize.x - badgeW - pillUsedW - 16)
   ui.setCursor(vec2(stPos.x + stSize.x - badgeW - 10, badgeY))
   ENGINE.pushFontStyle("small"); ui.textColored("[" .. stateLbl .. "]", stateCol); ENGINE.popFontStyle()
 
@@ -10426,7 +10493,7 @@ function UI.drawTimerStrip(ctx)
   if not telRec.finishCalibrated then
     telRec.drawCalibrationStrip(stPos.x + 8, bY, stSize.x - 16, bH, t)
   else
-    local pbSplits = STATE.refSectorsByBucket[string.lower(STATE.getCarId())]
+    local pbSplits = activeRef
     local boxW, sRad, prevCum = math.floor((stSize.x - 48) / 9), math.max(0, t.radius - 3), 0
     ENGINE.pushFontStyle("small")
     for s = 1, 9 do
@@ -10445,6 +10512,7 @@ function UI.drawTimerStrip(ctx)
     end
     ENGINE.popFontStyle()
   end
+  STATE.refSectorsByBucket[myCarLow] = origPb
   ctx.curY = ctx.curY + stripH + gap
 end
 
