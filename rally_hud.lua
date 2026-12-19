@@ -404,7 +404,7 @@ function pfpState.canBatchCmd(cmd)
       or string.sub(cmd, 1, 6) == "!fadd|" or string.sub(cmd, 1, 6) == "!fdel|"
       or string.sub(cmd, 1, 11) == "!routeedit|" or string.sub(cmd, 1, 10) == "!routebox|"
       or string.sub(cmd, 1, 9) == "!routecp|" or string.sub(cmd, 1, 10) == "!routedel|"
-      or string.sub(cmd, 1, 10) == "!cutexp3d|"
+      or string.sub(cmd, 1, 10) == "!cutexp3d|" or string.sub(cmd, 1, 9) == "!nocol3d|"
 end
 
 pfpState.mobileStore = ac.storage({
@@ -992,8 +992,8 @@ function TEL.rules.stepWatchdog(dt, car, inPits, inBox, stepSp)
     TEL.rules.wrongWayTimer = 0
   end
 
-  -- 2. Auto-AFK Pit Return ("MOVE OR BE DISQUALIFIED") in STAGE & CIRCUIT
-  if (mode == "STAGE" or mode == "CIRCUIT") and not inPits and not inBox and not STATE.stageArmed and spd < 2.0 then
+  -- 2. Auto-AFK Pit Return ("MOVE OR BE DISQUALIFIED") in STAGE & CIRCUIT (disabled in No-Collision zones)
+  if (mode == "STAGE" or mode == "CIRCUIT") and not inPits and not inBox and not STATE.inNoColZone and not STATE.stageArmed and spd < 2.0 then
     TEL.rules.afkTimer = (TEL.rules.afkTimer or 0) + dt
     if TEL.rules.afkTimer >= 12.0 then
       TEL.rules.enforcePitFreeze("TRACK_BLOCK", "AFK TRACK BLOCKING")
@@ -1001,6 +1001,34 @@ function TEL.rules.stepWatchdog(dt, car, inPits, inBox, stepSp)
     end
   else
     TEL.rules.afkTimer = 0
+  end
+end
+
+function STATE.isInsideNoCol3D(pos)
+  local items = STATE.gates.noCol3D
+  if not (pos and items and next(items) ~= nil) then return false end
+  for _, item in pairs(items) do
+    if item.kind == "ribbon" then
+      if STATE.isInsideRibbon3D(pos, item) then return true end
+    else
+      if STATE.isInsideBox3D(pos, item) then return true end
+    end
+  end
+  return false
+end
+
+function STATE.updateNoColZone(curPos)
+  local inside = STATE.isInsideNoCol3D(curPos)
+  STATE.inNoColZone = inside
+  if inside or STATE.wasInNoColZone then
+    STATE.wasInNoColZone = inside
+    pcall(function()
+      if physics and physics.disableCarCollisions then
+        physics.disableCarCollisions(0, inside, true)
+      elseif ac.setCarNoCollisions then
+        ac.setCarNoCollisions(0, inside)
+      end
+    end)
   end
 end
 -- === 03. TELEMETRY RECORDER & PACKET SENDER =================================
@@ -2265,6 +2293,7 @@ function STATE.updateHud(dt)
   local curPos = car.position
   local prevPos = STATE.prevCarPos
   STATE.prevCarPos = curPos and vec3(curPos.x, curPos.y, curPos.z) or nil
+  STATE.updateNoColZone(curPos)
 
   local has3DBoxes = STATE.hasAnyStartBox3D()
   local matchedBox, matchedRouteId = STATE.findActiveStartBox3D(curPos)
@@ -2793,6 +2822,43 @@ NET.CMD_HANDLERS = {
       end
     end
   end,
+  NOCOL3D = function(payload)
+    STATE.gates.noCol3D = STATE.gates.noCol3D or {}
+    if payload == "NOCOL3D|NONE" or payload == "NOCOL3D|CLEAR" then
+      STATE.gates.noCol3D = {}
+      return
+    end
+    local bId, bCsv = string.match(payload, "^NOCOL3D|BOX|(%d+)|([^|]+)$")
+    if bId and bCsv then
+      local p = {}
+      for tok in string.gmatch(bCsv, "([^,]+)") do table.insert(p, tonumber(tok)) end
+      if #p >= 8 then
+        local len = math.sqrt(p[4] * p[4] + p[5] * p[5])
+        if len >= 0.001 then
+          STATE.gates.noCol3D[tonumber(bId)] = {
+            id = tonumber(bId), kind = "box", posX = p[1], posY = p[2], posZ = p[3],
+            dirX = p[4] / len, dirZ = p[5] / len, halfWidth = p[6], halfLength = p[7], halfHeight = p[8]
+          }
+        end
+      end
+      return
+    end
+    local rId, rW, partSpec, ptsCsv = string.match(payload, "^NOCOL3D|RIB|(%d+)|([%d%.]+)|([^|]+)|([^|]+)$")
+    if rId and ptsCsv then
+      local idNum = tonumber(rId)
+      local item = STATE.gates.noCol3D[idNum]
+      if not item or item.kind ~= "ribbon" or string.sub(partSpec, 1, 2) == "1/" then
+        item = { id = idNum, kind = "ribbon", width = tonumber(rW) or 8.0, points = {} }
+        STATE.gates.noCol3D[idNum] = item
+      end
+      for ptTok in string.gmatch(ptsCsv, "([^;]+)") do
+        local px, py, pz = string.match(ptTok, "^([%-%.%d]+),([%-%.%d]+),([%-%.%d]+)$")
+        if px and py and pz then
+          table.insert(item.points, { x = tonumber(px), y = tonumber(py), z = tonumber(pz) })
+        end
+      end
+    end
+  end,
   CUTRULE = function(payload)
     local gStr, sStr = string.match(payload, "^CUTRULE|([%d%.]+)|([%d%.]+)$")
     if gStr and sStr then telRec.cutGraceM, telRec.cutSecPerM = tonumber(gStr) or 8.0, tonumber(sStr) or 0.35 end
@@ -3254,7 +3320,7 @@ function NET.onChatHud(message, sender)
      or string.sub(clean, 1, 5) == "!sms|" or string.sub(clean, 1, 8) == "!finish|"
      or string.sub(clean, 1, 11) == "!routeinit|" or string.sub(clean, 1, 10) == "!routebox|"
      or string.sub(clean, 1, 11) == "!routeedit|" or string.sub(clean, 1, 9) == "!routecp|"
-     or string.sub(clean, 1, 10) == "!routedel|" or string.sub(clean, 1, 10) == "!cutexp3d|"
+     or string.sub(clean, 1, 10) == "!routedel|" or string.sub(clean, 1, 10) == "!cutexp3d|" or string.sub(clean, 1, 9) == "!nocol3d|"
      or string.sub(clean, 1, 5) == "!tel|" or string.sub(clean, 1, 6) == "!tel1|" or string.sub(clean, 1, 6) == "!tel2|" or string.sub(clean, 1, 6) == "!stat|"
      or string.sub(clean, 1, 6) == "!prof|" or string.sub(clean, 1, 9) == "!profchk|"
      or string.sub(clean, 1, 9) == "!setprof|" or string.sub(clean, 1, 8) == "!setpfp|"
@@ -11181,12 +11247,31 @@ function STATE.drawGates3D()
           end
         end
       else
-        STATE.drawVolumeBox3D(cb.posX, cb.posY, cb.posZ, cb.dirX, cb.dirZ, cb.halfWidth or 10, cb.halfLength or 10, (cb.halfHeight or 4) * 2.0,
-          rgbm(0.15, 0.85, 1.0, 0.20), rgbm(0.20, 0.92, 1.0, 0.90))
+          STATE.drawVolumeBox3D(cb.posX, cb.posY, cb.posZ, cb.dirX, cb.dirZ, cb.halfWidth or 10, cb.halfLength or 10, (cb.halfHeight or 4) * 2.0,
+            rgbm(0.15, 0.85, 1.0, 0.20), rgbm(0.20, 0.92, 1.0, 0.90))
+        end
+      end
+    end
+    if STATE.gates.noCol3D then
+      for _, nc in pairs(STATE.gates.noCol3D) do
+        if nc.kind == "ribbon" and nc.points and #nc.points >= 2 then
+          local hw = (nc.width or 8.0) * 0.5
+          for i = 1, #nc.points - 1 do
+            local a, b = nc.points[i], nc.points[i + 1]
+            local dx, dz = b.x - a.x, b.z - a.z
+            local segLen = math.sqrt(dx * dx + dz * dz)
+            if segLen > 0.1 then
+              STATE.drawVolumeBox3D((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, (a.z + b.z) * 0.5, dx / segLen, dz / segLen, hw, segLen * 0.5, 1.8,
+                rgbm(0.75, 0.28, 1.0, 0.18), rgbm(0.84, 0.42, 1.0, 0.92))
+            end
+          end
+        else
+          STATE.drawVolumeBox3D(nc.posX, nc.posY, nc.posZ, nc.dirX, nc.dirZ, nc.halfWidth or 10, nc.halfLength or 10, (nc.halfHeight or 4) * 2.0,
+            rgbm(0.75, 0.28, 1.0, 0.20), rgbm(0.84, 0.42, 1.0, 0.92))
+        end
       end
     end
   end
-end
 
 return {
   update = STATE.updateHud,
