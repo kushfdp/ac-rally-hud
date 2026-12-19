@@ -1015,7 +1015,11 @@ function STATE.isInsideNoCol3D(pos)
     if item.kind == "ribbon" then
       if STATE.isInsideRibbon3D(pos, item) then return true end
     else
-      if STATE.isInsideBox3D(pos, item) then return true end
+      local savedH = item.halfHeight
+      item.halfHeight = math.max(savedH or 4.0, 6.0)
+      local hit = STATE.isInsideBox3D(pos, item)
+      item.halfHeight = savedH
+      if hit then return true end
     end
   end
   return false
