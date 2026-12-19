@@ -12,14 +12,16 @@ local ED = {
   snapY = true,
   snapYaw = true,
   nudgeStep = 1.0,
-  selKind = "startBox",    -- "startBox" | "startGate" | "finishGate" | "checkpoint" | "cutBox" | "cutRibbon"
+  selKind = "startBox",    -- "startBox" | "startGate" | "finishGate" | "checkpoint" | "cutBox" | "cutRibbon" | "noColBox" | "noColRibbon"
   selRouteId = "default",
   selCpIdx = 1,
   selCutId = nil,
+  selNoColId = nil,
   selWpIdx = nil,
   newRouteDraft = "sprint_2",
   routes = {},
   cutExp3D = {},
+  noCol3D = {},
   draftPts = {},
   spanPtA = nil,
   undoStack = {},
@@ -95,7 +97,7 @@ function ED.deepCopy(t)
 end
 
 function ED.pushUndo()
-  table.insert(ED.undoStack, { routes = ED.deepCopy(ED.routes), cutExp3D = ED.deepCopy(ED.cutExp3D) })
+  table.insert(ED.undoStack, { routes = ED.deepCopy(ED.routes), cutExp3D = ED.deepCopy(ED.cutExp3D), noCol3D = ED.deepCopy(ED.noCol3D) })
   if #ED.undoStack > 25 then table.remove(ED.undoStack, 1) end
   ED.redoStack = {}
   ED.dirty = true
@@ -103,9 +105,9 @@ end
 
 function ED.applyUndoRedo(fromStack, toStack)
   if #fromStack == 0 then return end
-  table.insert(toStack, { routes = ED.deepCopy(ED.routes), cutExp3D = ED.deepCopy(ED.cutExp3D) })
+  table.insert(toStack, { routes = ED.deepCopy(ED.routes), cutExp3D = ED.deepCopy(ED.cutExp3D), noCol3D = ED.deepCopy(ED.noCol3D) })
   local snap = table.remove(fromStack)
-  ED.routes, ED.cutExp3D = snap.routes, snap.cutExp3D
+  ED.routes, ED.cutExp3D, ED.noCol3D = snap.routes, snap.cutExp3D, snap.noCol3D or {}
   ED.dirty = true
   ED.statusMsg = "History restored"
 end
@@ -133,6 +135,9 @@ end
 function ED.getSelectedTarget()
   if ED.selKind == "cutBox" or ED.selKind == "cutRibbon" then
     return ED.selCutId and ED.cutExp3D[ED.selCutId] or nil, nil
+  end
+  if ED.selKind == "noColBox" or ED.selKind == "noColRibbon" then
+    return ED.selNoColId and ED.noCol3D[ED.selNoColId] or nil, nil
   end
   local rt = ED.routes[ED.selRouteId]
   if not rt then return nil, nil end
@@ -368,6 +373,32 @@ function ED.saveAllToServer()
     end
   end
   ED.queueCmd("!cutexp3d|commit")
+
+  ED.queueCmd("!nocol3d|begin")
+  for id, item in pairs(ED.noCol3D) do
+    if item.kind == "ribbon" and item.points and #item.points >= 2 then
+      local chunks, cur, curLen = {}, {}, 28
+      for _, p in ipairs(item.points) do
+        local tok = string.format("%.1f,%.1f,%.1f", p.x, p.y, p.z)
+        if curLen + #tok + 1 > 168 and #cur > 0 then
+          table.insert(chunks, table.concat(cur, ";"))
+          cur, curLen = {}, 28
+        end
+        table.insert(cur, tok)
+        curLen = curLen + #tok + 1
+      end
+      if #cur > 0 then table.insert(chunks, table.concat(cur, ";")) end
+      for cIdx, body in ipairs(chunks) do
+        ED.queueCmd(string.format("!nocol3d|rib|%d|%.1f|%d/%d|%s", id, item.width or 8.0, cIdx, #chunks, body))
+      end
+    else
+      local csv = string.format("%.2f,%.2f,%.2f,%.2f,%.2f,%.1f,%.1f,%.1f",
+        item.posX, item.posY, item.posZ, item.dirX, item.dirZ, item.halfWidth or 10, item.halfLength or 10, item.halfHeight or 4)
+      ED.queueCmd(string.format("!nocol3d|box|%d|%s", id, csv))
+    end
+  end
+  ED.queueCmd("!nocol3d|commit")
+
   ED.dirty = false
   ED.statusMsg = "Queued (" .. tostring(ED.txCount) .. " cmds -> HUD)"
 end
@@ -487,13 +518,13 @@ function ED.pickGizmoPart(rayPos, rayDir, tgt)
     { axis = "right", a = vec3(tgt.posX + rx * hw - dx * math.min(hl, 1.5), wallY, tgt.posZ + rz * hw - dz * math.min(hl, 1.5)),
                       b = vec3(tgt.posX + rx * hw + dx * math.min(hl, 1.5), wallY, tgt.posZ + rz * hw + dz * math.min(hl, 1.5)) }
   }
-  if ED.selKind == "startBox" or ED.selKind == "cutBox" then
+  if ED.selKind == "startBox" or ED.selKind == "cutBox" or ED.selKind == "noColBox" then
     table.insert(grips, { axis = "front", a = vec3(tgt.posX + dx * hl - rx * math.min(hw, 2.0), wallY, tgt.posZ + dz * hl - rz * math.min(hw, 2.0)),
                                           b = vec3(tgt.posX + dx * hl + rx * math.min(hw, 2.0), wallY, tgt.posZ + dz * hl + rz * math.min(hw, 2.0)) })
     table.insert(grips, { axis = "back",  a = vec3(tgt.posX - dx * hl - rx * math.min(hw, 2.0), wallY, tgt.posZ - dz * hl - rz * math.min(hw, 2.0)),
                                           b = vec3(tgt.posX - dx * hl + rx * math.min(hw, 2.0), wallY, tgt.posZ - dz * hl + rz * math.min(hw, 2.0)) })
   end
-  if ED.selKind == "cutBox" then
+  if ED.selKind == "cutBox" or ED.selKind == "noColBox" then
     table.insert(grips, { axis = "top", a = vec3(tgt.posX - rx * math.min(hw, 1.8), tgt.posY + fullH, tgt.posZ - rz * math.min(hw, 1.8)),
                                         b = vec3(tgt.posX + rx * math.min(hw, 1.8), tgt.posY + fullH, tgt.posZ + rz * math.min(hw, 1.8)) })
   end
@@ -708,6 +739,14 @@ function ED.handleViewportClick(hitPos, fwd)
         dirX = dx, dirZ = dz, halfWidth = hw, halfLength = 6.0, halfHeight = 4.0
       }
       ED.selCutId = nextId
+    elseif ED.selKind == "noColBox" then
+      local nextId = 1
+      while ED.noCol3D[nextId] do nextId = nextId + 1 end
+      ED.noCol3D[nextId] = {
+        id = nextId, kind = "box", posX = mx, posY = my, posZ = mz,
+        dirX = dx, dirZ = dz, halfWidth = hw, halfLength = 6.0, halfHeight = 4.0
+      }
+      ED.selNoColId = nextId
     else
       local tgt = ED.getSelectedTarget()
       if tgt and tgt.posX then
@@ -731,6 +770,15 @@ function ED.handleViewportClick(hitPos, fwd)
       }
       ED.selCutId = nextId
       ED.statusMsg = "Placed CutBox #" .. nextId
+    elseif ED.selKind == "noColBox" then
+      local nextId = 1
+      while ED.noCol3D[nextId] do nextId = nextId + 1 end
+      ED.noCol3D[nextId] = {
+        id = nextId, kind = "box", posX = hitPos.x, posY = py, posZ = hitPos.z,
+        dirX = dx, dirZ = dz, halfWidth = 8.0, halfLength = 8.0, halfHeight = 4.0
+      }
+      ED.selNoColId = nextId
+      ED.statusMsg = "Placed NoColBox #" .. nextId
     else
       local tgt = ED.getSelectedTarget()
       if tgt and tgt.posX then
@@ -828,6 +876,25 @@ function ED.draw3D()
     end
   end
 
+  for id, nc in pairs(ED.noCol3D) do
+    local sel = (ED.selNoColId == id and (ED.selKind == "noColBox" or ED.selKind == "noColRibbon"))
+    if nc.kind == "ribbon" and nc.points and #nc.points >= 2 then
+      local hw = (nc.width or 8.0) * 0.5
+      for i = 1, #nc.points - 1 do
+        local a, b = nc.points[i], nc.points[i + 1]
+        local dx, dz = b.x - a.x, b.z - a.z
+        local segLen = math.sqrt(dx * dx + dz * dz)
+        if segLen > 0.1 then
+          ED.drawVolumeBox3D((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, (a.z + b.z) * 0.5, dx / segLen, dz / segLen, hw, segLen * 0.5, 1.8,
+            rgbm(0.75, 0.28, 1.0, sel and 0.34 or 0.16), sel and rgbm(1, 1, 1, 1) or rgbm(0.84, 0.42, 1.0, 0.88))
+        end
+      end
+    elseif nc.posX then
+      ED.drawVolumeBox3D(nc.posX, nc.posY, nc.posZ, nc.dirX, nc.dirZ, nc.halfWidth or 10, nc.halfLength or 10, (nc.halfHeight or 4) * 2.0,
+        rgbm(0.75, 0.28, 1.0, sel and 0.34 or 0.16), sel and rgbm(1, 1, 1, 1) or rgbm(0.84, 0.42, 1.0, 0.88))
+    end
+  end
+
   if #ED.draftPts >= 1 then
     for i = 1, #ED.draftPts - 1 do
       local a, b = ED.draftPts[i], ED.draftPts[i + 1]
@@ -905,11 +972,11 @@ function ED.GIZMO.drawWallGrips(ctx)
   local wy = tgt.posY + math.min(0.9, fullH * 0.45)
   ED.drawVolumeBox3D(tgt.posX - rx * hw, wy, tgt.posZ - rz * hw, dx, dz, 0.04, math.min(hl, 1.2), 0.12, (hot == "left") and wht or rgbm(1, 0.35, 0.4, 0.95), wht, true)
   ED.drawVolumeBox3D(tgt.posX + rx * hw, wy, tgt.posZ + rz * hw, dx, dz, 0.04, math.min(hl, 1.2), 0.12, (hot == "right") and wht or rgbm(1, 0.35, 0.4, 0.95), wht, true)
-  if ED.selKind == "startBox" or ED.selKind == "cutBox" then
+  if ED.selKind == "startBox" or ED.selKind == "cutBox" or ED.selKind == "noColBox" then
     ED.drawVolumeBox3D(tgt.posX + dx * hl, wy, tgt.posZ + dz * hl, rx, rz, 0.04, math.min(hw, 1.5), 0.12, (hot == "front") and wht or rgbm(0.35, 0.72, 1, 0.95), wht, true)
     ED.drawVolumeBox3D(tgt.posX - dx * hl, wy, tgt.posZ - dz * hl, rx, rz, 0.04, math.min(hw, 1.5), 0.12, (hot == "back") and wht or rgbm(0.35, 0.72, 1, 0.95), wht, true)
   end
-  if ED.selKind == "cutBox" then
+  if ED.selKind == "cutBox" or ED.selKind == "noColBox" then
     ED.drawVolumeBox3D(tgt.posX, tgt.posY + fullH, tgt.posZ, rx, rz, 0.04, math.min(hw, 1.5), 0.10, (hot == "top") and wht or rgbm(0.35, 0.96, 0.62, 0.95), wht, true)
   end
 end
@@ -987,11 +1054,21 @@ function ED.trySelectVolumeInViewport(rayPos, rayDir)
       if t and t < bestT then bestT, bestSel = t, { cutId = id, kind = "cutBox" } end
     end
   end
+  for id, nc in pairs(ED.noCol3D) do
+    if nc.kind == "box" and nc.posX then
+      local t = ED.intersectRayOBB(rayPos, rayDir, nc.posX, nc.posY, nc.posZ, nc.dirX, nc.dirZ, nc.halfWidth or 10, nc.halfLength or 10, (nc.halfHeight or 4) * 2.0)
+      if t and t < bestT then bestT, bestSel = t, { noColId = id, kind = "noColBox" } end
+    end
+  end
   if bestSel then
     if bestSel.cutId then
       ED.selCutId = bestSel.cutId
       ED.selKind = bestSel.kind
       ED.statusMsg = "Selected CutBox #" .. tostring(bestSel.cutId)
+    elseif bestSel.noColId then
+      ED.selNoColId = bestSel.noColId
+      ED.selKind = bestSel.kind
+      ED.statusMsg = "Selected NoColBox #" .. tostring(bestSel.noColId)
     else
       ED.selRouteId = bestSel.routeId
       ED.selKind = bestSel.kind
@@ -1212,13 +1289,24 @@ function UI_ED.drawInspectorPanel(vSz)
   if #ED.draftPts >= 1 then
     local finW = math.floor((iw - hW - 8) * 0.68)
     local undoW = (iw - hW - 8) - finW
+  if #ED.draftPts >= 1 then
+    local finW = math.floor((iw - hW - 8) * 0.68)
+    local undoW = (iw - hW - 8) - finW
     if #ED.draftPts >= 2 then
       if UI_ED.btn(vec2(ix + hW + 4, y), vec2(finW, 21), "Finish (" .. #ED.draftPts .. ")", "amber") then
         ED.pushUndo()
-        local nextId = 1
-        while ED.cutExp3D[nextId] do nextId = nextId + 1 end
-        ED.cutExp3D[nextId] = { id = nextId, kind = "ribbon", width = 8.0, points = ED.deepCopy(ED.draftPts) }
-        ED.selKind = "cutRibbon"; ED.selCutId = nextId; ED.draftPts = {}; ED.toolMode = "select"; ED.statusMsg = "Created CutRibbon #" .. nextId
+        if ED.selKind == "noColRibbon" then
+          local nextId = 1
+          while ED.noCol3D[nextId] do nextId = nextId + 1 end
+          ED.noCol3D[nextId] = { id = nextId, kind = "ribbon", width = 8.0, points = ED.deepCopy(ED.draftPts) }
+          ED.selNoColId = nextId; ED.statusMsg = "Created NoColRibbon #" .. nextId
+        else
+          local nextId = 1
+          while ED.cutExp3D[nextId] do nextId = nextId + 1 end
+          ED.cutExp3D[nextId] = { id = nextId, kind = "ribbon", width = 8.0, points = ED.deepCopy(ED.draftPts) }
+          ED.selKind = "cutRibbon"; ED.selCutId = nextId; ED.statusMsg = "Created CutRibbon #" .. nextId
+        end
+        ED.draftPts = {}; ED.toolMode = "select"
       end
     else
       UI_ED.btn(vec2(ix + hW + 4, y), vec2(finW, 21), "1 pt set...", nil)
@@ -1230,18 +1318,30 @@ function UI_ED.drawInspectorPanel(vSz)
   else
     if UI_ED.btn(vec2(ix + hW + 4, y), vec2(iw - hW - 4, 21), "+ Paint Ribbon", "amber") then ED.selKind = "cutRibbon"; ED.toolMode = "paint_ribbon"; ED.draftPts = {} end
   end
-  y = y + 25
+  y = y + 24
+
+  if UI_ED.btn(vec2(ix, y), vec2(hW, 20), "+ NoCol Box", "active") then ED.selKind = "noColBox"; ED.toolMode = "place_gate"; ED.statusMsg = "Click on pit/grid to place NoColBox" end
+  if UI_ED.btn(vec2(ix + hW + 4, y), vec2(iw - hW - 4, 20), "+ NoCol Ribbon", "amber") then ED.selKind = "noColRibbon"; ED.toolMode = "paint_ribbon"; ED.draftPts = {}; ED.statusMsg = "Paint pit/grid NoColRibbon points" end
+  y = y + 24
 
   local cx = ix
   for id, cb in pairs(ED.cutExp3D) do
     local tag = (cb.kind == "ribbon" and "Rib#" or "Box#") .. tostring(id)
-    if UI_ED.btn(vec2(cx, y), vec2(58, 20), tag, (ED.selCutId == id) and "active" or nil) then
+    if UI_ED.btn(vec2(cx, y), vec2(58, 20), tag, (ED.selCutId == id and (ED.selKind == "cutBox" or ED.selKind == "cutRibbon")) and "active" or nil) then
       ED.selCutId = id; ED.selKind = (cb.kind == "ribbon") and "cutRibbon" or "cutBox"; CAM.focusOnTarget()
     end
     cx = cx + 62
     if cx + 58 > ix + iw then cx = ix; y = y + 23 end
   end
-  y = y + 26
+  for id, nc in pairs(ED.noCol3D) do
+    local tag = (nc.kind == "ribbon" and "NcR#" or "NcB#") .. tostring(id)
+    if UI_ED.btn(vec2(cx, y), vec2(58, 20), tag, (ED.selNoColId == id and (ED.selKind == "noColBox" or ED.selKind == "noColRibbon")) and "amber" or nil) then
+      ED.selNoColId = id; ED.selKind = (nc.kind == "ribbon") and "noColRibbon" or "noColBox"; CAM.focusOnTarget()
+    end
+    cx = cx + 62
+    if cx + 58 > ix + iw then cx = ix; y = y + 23 end
+  end
+  y = y + 25
 
   UI_ED.drawSelectedProperties(ix, y, iw, py + ph - 26)
   ui.setCursor(vec2(ix, py + ph - 20))
@@ -1326,7 +1426,11 @@ function UI_ED.drawSelectedProperties(ix, y, iw, maxBotY)
       function() tgt.width = math.max(2.0, (tgt.width or 8.0) - ED.nudgeStep) end,
       function() tgt.width = math.min(50.0, (tgt.width or 8.0) + ED.nudgeStep) end)
     y = y + 24
-    if UI_ED.btn(vec2(ix, y), vec2(iw, 21), "Delete CutRibbon #" .. tostring(ED.selCutId), "danger") then ED.pushUndo(); ED.cutExp3D[ED.selCutId] = nil; ED.selCutId = nil end
+    if ED.selKind == "noColRibbon" then
+      if UI_ED.btn(vec2(ix, y), vec2(iw, 21), "Delete NoColRibbon #" .. tostring(ED.selNoColId), "danger") then ED.pushUndo(); ED.noCol3D[ED.selNoColId] = nil; ED.selNoColId = nil end
+    else
+      if UI_ED.btn(vec2(ix, y), vec2(iw, 21), "Delete CutRibbon #" .. tostring(ED.selCutId), "danger") then ED.pushUndo(); ED.cutExp3D[ED.selCutId] = nil; ED.selCutId = nil end
+    end
     return
   end
 
@@ -1360,7 +1464,7 @@ function UI_ED.drawSelectedProperties(ix, y, iw, maxBotY)
     y = y + 24
   end
 
-  if (ED.selKind == "startBox" or ED.selKind == "cutBox") and y + 24 <= maxBotY then
+  if (ED.selKind == "startBox" or ED.selKind == "cutBox" or ED.selKind == "noColBox") and y + 24 <= maxBotY then
     UI_ED.drawNudgeRow(ix, y, iw, "HalfLength:", string.format("%.1f m", tgt.halfLength or 4),
       function() tgt.halfLength = math.max(1.0, (tgt.halfLength or 4) - stp) end,
       function() tgt.halfLength = math.min(120.0, (tgt.halfLength or 4) + stp) end)
@@ -1369,6 +1473,8 @@ function UI_ED.drawSelectedProperties(ix, y, iw, maxBotY)
 
   if ED.selKind == "cutBox" and y + 24 <= maxBotY then
     if UI_ED.btn(vec2(ix, y), vec2(iw, 21), "Delete CutBox #" .. tostring(ED.selCutId), "danger") then ED.pushUndo(); ED.cutExp3D[ED.selCutId] = nil; ED.selCutId = nil end
+  elseif ED.selKind == "noColBox" and y + 24 <= maxBotY then
+    if UI_ED.btn(vec2(ix, y), vec2(iw, 21), "Delete NoColBox #" .. tostring(ED.selNoColId), "danger") then ED.pushUndo(); ED.noCol3D[ED.selNoColId] = nil; ED.selNoColId = nil end
   elseif rt and y + 24 <= maxBotY then
     if UI_ED.btn(vec2(ix, y), vec2(iw, 21), rt.isLoop and "Route Type: Loop (Circuit)" or "Route Type: Point-to-Point", "active") then ED.pushUndo(); rt.isLoop = not rt.isLoop end
   end
@@ -1456,6 +1562,27 @@ function ED.onChat(msg, sender)
         local item = ED.cutExp3D[idNum]
         if not item or item.kind ~= "ribbon" or string.sub(partSpec, 1, 2) == "1/" then
           item = { id = idNum, kind = "ribbon", width = tonumber(rW) or 8.0, points = {} }; ED.cutExp3D[idNum] = item
+        end
+        for ptTok in string.gmatch(ptsCsv, "([^;]+)") do
+          local px, py, pz = string.match(ptTok, "^([%-%.%d]+),([%-%.%d]+),([%-%.%d]+)$")
+          if px and py and pz then table.insert(item.points, { x = tonumber(px), y = tonumber(py), z = tonumber(pz) }) end
+        end
+      end
+    elseif p == "NOCOL3D|NONE" or p == "NOCOL3D|CLEAR" then ED.noCol3D = {}
+    elseif string.sub(p, 1, 12) == "NOCOL3D|BOX|" then
+      local bId, bCsv = string.match(p, "^NOCOL3D|BOX|(%d+)|([^|]+)$")
+      local g = ED.parseGateCsv(bCsv)
+      if bId and g then
+        local toks = {}; for tk in string.gmatch(bCsv, "([^,]+)") do table.insert(toks, tonumber(tk)) end
+        ED.noCol3D[tonumber(bId)] = { id = tonumber(bId), kind = "box", posX = g.posX, posY = g.posY, posZ = g.posZ, dirX = g.dirX, dirZ = g.dirZ, halfWidth = g.halfWidth, halfLength = g.halfLength, halfHeight = toks[8] or 4.0 }
+      end
+    elseif string.sub(p, 1, 12) == "NOCOL3D|RIB|" then
+      local rId, rW, partSpec, ptsCsv = string.match(p, "^NOCOL3D|RIB|(%d+)|([%d%.]+)|([^|]+)|([^|]+)$")
+      if rId and ptsCsv then
+        local idNum = tonumber(rId)
+        local item = ED.noCol3D[idNum]
+        if not item or item.kind ~= "ribbon" or string.sub(partSpec, 1, 2) == "1/" then
+          item = { id = idNum, kind = "ribbon", width = tonumber(rW) or 8.0, points = {} }; ED.noCol3D[idNum] = item
         end
         for ptTok in string.gmatch(ptsCsv, "([^;]+)") do
           local px, py, pz = string.match(ptTok, "^([%-%.%d]+),([%-%.%d]+),([%-%.%d]+)$")
