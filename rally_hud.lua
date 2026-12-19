@@ -910,6 +910,98 @@ function TEL.getAssistSummary(car)
   end)
   return (#a > 0) and table.concat(a, "+") or "Raw"
 end
+
+function TEL.captureEnvironmentIntegrity(car)
+  local sim = ac.getSim()
+  local extPhys, blankets = "0", "0"
+  pcall(function()
+    if sim then
+      extPhys = (sim.extendedPhysics or sim.isExtendedPhysics) and "1" or "0"
+      blankets = (sim.tyreBlankets or sim.hasTyreBlankets) and "1" or "0"
+    end
+  end)
+  local assists = TEL.getAssistSummary(car)
+  local inp = TEL.detectInputMode(car)
+  TEL.integrity.extPhys = extPhys
+  TEL.integrity.blankets = blankets
+  TEL.integrity.assists = assists
+  TEL.integrity.input = inp
+  return string.format("EXT:%s,TB:%s,%s,%s", extPhys, blankets, assists, inp)
+end
+
+TEL.rules = {
+  afkTimer = 0,
+  wrongWayTimer = 0,
+  pitFreezeUntil = 0,
+  warnBanner = nil,
+  warnUntil = 0,
+  driftCombo = 1.0,
+  driftBankTimer = 0
+}
+
+function TEL.rules.invalidateRun(reason)
+  TEL.flushQueuedTelemetry()
+  telRec.desyncInvalid = true
+  telRec.invalidReason = reason or "INVALID RUN"
+  TEL.clearTelemetryData(false)
+  STATE.lastRunTimeMs = 0
+end
+
+function TEL.rules.enforcePitFreeze(offenseCode, label)
+  TEL.rules.invalidateRun(label)
+  TEL.rules.afkTimer = 0
+  TEL.rules.wrongWayTimer = 0
+  TEL.rules.pitFreezeUntil = (STATE.timer or 0) + 10.0
+  TEL.rules.warnBanner = label .. " — TELEPORTED TO PITS (10s LOCK)"
+  TEL.rules.warnUntil = (STATE.timer or 0) + 10.0
+  pfpState.queueCmd("!offense|" .. offenseCode, true)
+  pcall(function()
+    if ac.tryToTeleportToPits then ac.tryToTeleportToPits() end
+  end)
+end
+
+function TEL.rules.stepWatchdog(dt, car, inPits, inBox, stepSp)
+  local nowT = STATE.timer or 0
+  local mode = STATE.mode or "STAGE"
+  if (TEL.rules.pitFreezeUntil or 0) > nowT then
+    if not inPits then
+      pcall(function() if ac.tryToTeleportToPits then ac.tryToTeleportToPits() end end)
+    end
+    pcall(function()
+      if ac.setDriverHandbrake then ac.setDriverHandbrake(1.0) end
+      if ac.setDriverThrottle then ac.setDriverThrottle(0.0) end
+    end)
+    return
+  end
+
+  local spd = (car and car.speedKmh) or 0
+  -- 1. Sustained Wrong-Way / Reverse Trolling Guard (STAGE / CIRCUIT / DRAG)
+  if telRec.active and not inPits and (mode == "STAGE" or mode == "CIRCUIT" or mode == "DRAG") then
+    local revMoving = (stepSp < -0.0018 and spd > 18.0) or ((car.gear == 0 or car.gear == -1) and spd > 22.0)
+    if revMoving then
+      TEL.rules.wrongWayTimer = (TEL.rules.wrongWayTimer or 0) + dt
+      if TEL.rules.wrongWayTimer >= 3.5 then
+        TEL.rules.enforcePitFreeze("WRONG_WAY", "WRONG WAY / REVERSE GRIEFING")
+        return
+      end
+    else
+      TEL.rules.wrongWayTimer = math.max(0, (TEL.rules.wrongWayTimer or 0) - dt * 2.0)
+    end
+  else
+    TEL.rules.wrongWayTimer = 0
+  end
+
+  -- 2. Auto-AFK Pit Return ("MOVE OR BE DISQUALIFIED") in STAGE & CIRCUIT
+  if (mode == "STAGE" or mode == "CIRCUIT") and not inPits and not inBox and not STATE.stageArmed and spd < 2.0 then
+    TEL.rules.afkTimer = (TEL.rules.afkTimer or 0) + dt
+    if TEL.rules.afkTimer >= 12.0 then
+      TEL.rules.enforcePitFreeze("TRACK_BLOCK", "AFK TRACK BLOCKING")
+      return
+    end
+  else
+    TEL.rules.afkTimer = 0
+  end
+end
 -- === 03. TELEMETRY RECORDER & PACKET SENDER =================================
 function TEL.getCarFuelLiters(car)
   if not car then return 0 end
@@ -1029,7 +1121,11 @@ function TEL.resetRecorder(car, isStanding)
   telRec.cutJumpCount = 0
   telRec.cutCooldown = 0
   telRec.prevTrackSp = nil
+  telRec.invalidReason = nil
+  telRec.lastPassedCpIdx = 0
+  telRec.driftScore = 0
   telRec.inputMode = TEL.detectInputMode(car)
+  TEL.captureEnvironmentIntegrity(car)
   telRec.leftStartZone = false
   telRec.passedMidStage = false
   telRec.runElapsed = 0
@@ -1225,6 +1321,7 @@ function TEL.sendRunTelemetry(car, src)
     local scorePrimary = (STATE.scoring == "POINTS_DESC")
       and tostring(math.floor((d.driftScore or 0) + 0.5))
       or tostring(finalRunMs)
+    local physTag = TEL.captureEnvironmentIntegrity(car)
     local pkt2 = table.concat({
       "!tel2",
       tostring(wType),
@@ -1241,7 +1338,8 @@ function TEL.sendRunTelemetry(car, src)
       tostring(STATE.routeId or "default"),
       scorePrimary,
       tostring(math.floor((d.reactionMs or 0) + 0.5)),
-      tostring(d.runSeq or 1)
+      tostring(d.runSeq or 1),
+      physTag
     }, "|")
     return pkt1, pkt2
   end)
@@ -2074,6 +2172,19 @@ function STATE.updateHud(dt)
   if SOCIAL.searchInFlight and ((STATE.timer or 0) - (SOCIAL.searchSentAt or 0)) > 4.5 then
     SOCIAL.searchInFlight = false
   end
+  if ENGINE.pendingReload then
+    local busy = telRec.active or STATE.stageArmed or (pfpState.masterQueue and #pfpState.masterQueue > 0)
+    if busy then
+      ENGINE.reloadClearTimer = 0
+    else
+      ENGINE.reloadClearTimer = (ENGINE.reloadClearTimer or 0) + dt
+      if ENGINE.reloadClearTimer >= 3.0 then
+        ENGINE.pendingReload = false
+        ENGINE.reloadClearTimer = 0
+        ac.sendChatMessage("!reload")
+      end
+    end
+  end
   if NET.profCooldown > 0 then
     NET.profCooldown = NET.profCooldown - dt
   elseif pfpState.masterQueue and #pfpState.masterQueue > 0 then
@@ -2180,67 +2291,94 @@ function STATE.updateHud(dt)
   end
   local startToStart = (not activeRoute) and telRec.active and telRec.leftStartZone and inBox
 
+  TEL.rules.stepWatchdog(dt, car, inPits, inBox, stepSp)
+
   if inPits then
     TEL.flushQueuedTelemetry()
     telRec.desyncInvalid = false
+    telRec.invalidReason = nil
     telRec.leftStartZone = false
     TEL.clearTelemetryData(false)
     STATE.lastRunTimeMs = 0
   elseif telRec.desyncInvalid then
     -- Locked until player teleports back to pits
-  elseif startToStart then
-    telRec.desyncInvalid = true
-    TEL.clearTelemetryData(false)
-    STATE.lastRunTimeMs = 0
+  elseif startToStart and (STATE.mode == "STAGE") then
+    TEL.rules.invalidateRun("START->START EXPLOIT")
   elseif not telRec.finishedRun then
     local startTriggered = activeRoute and crossed3DStart or lapJustStarted
-    if startTriggered and not telRec.active then
-      TEL.resetRecorder(car, STATE.stageArmed)
-      telRec.nextCpIdx = 1
-      telRec.runElapsed = (not activeRoute and lapJustStarted and lapMs > 0 and lapMs < 1500) and (lapMs / 1000.0) or 0
-      telRec.lastLapMs = lapMs
-      STATE.lastRunTimeMs = 0
+    local canStartNow = (STATE.mode ~= "FREEROAM") or ((STATE.pitExitCooldown or 0) <= 0)
+    if startTriggered and not telRec.active and canStartNow then
+      if STATE.mode == "DRAG" and not STATE.stageArmed then
+        TEL.rules.invalidateRun("DRAG UNARMED FALSE START")
+      else
+        TEL.resetRecorder(car, STATE.stageArmed)
+        telRec.nextCpIdx = 1
+        telRec.lastPassedCpIdx = 0
+        telRec.runElapsed = (not activeRoute and lapJustStarted and lapMs > 0 and lapMs < 1500) and (lapMs / 1000.0) or 0
+        telRec.lastLapMs = lapMs
+        STATE.lastRunTimeMs = 0
+      end
     elseif telRec.active then
       local cps = activeRoute and activeRoute.checkpoints or nil
       local isRallyPenMode = (STATE.mode == "STAGE")
       if cps and #cps > 0 then
         local curIdx = telRec.nextCpIdx or 1
-        if isRallyPenMode then
-          for checkIdx = curIdx, #cps do
-            if STATE.checkGate3DCrossing(prevPos, curPos, cps[checkIdx]) then
-              for mIdx = curIdx, checkIdx - 1 do
-                local addMs = math.floor(((cps[mIdx] and cps[mIdx].penaltySec) or 15.0) * 1000 + 0.5)
-                telRec.cutPenaltyMs = (telRec.cutPenaltyMs or 0) + addMs
-                telRec.cutJumpCount = (telRec.cutJumpCount or 0) + 1
-              end
-              telRec.nextCpIdx = checkIdx + 1
-              break
-            end
+        for prevIdx = 1, (telRec.lastPassedCpIdx or 0) do
+          if STATE.checkGate3DCrossing(prevPos, curPos, cps[prevIdx]) then
+            TEL.rules.invalidateRun("DUPLICATE CHECKPOINT")
+            break
           end
-        elseif curIdx <= #cps and STATE.checkGate3DCrossing(prevPos, curPos, cps[curIdx]) then
-          telRec.nextCpIdx = curIdx + 1
+        end
+        if not telRec.desyncInvalid then
+          if isRallyPenMode then
+            for checkIdx = curIdx, #cps do
+              if STATE.checkGate3DCrossing(prevPos, curPos, cps[checkIdx]) then
+                for mIdx = curIdx, checkIdx - 1 do
+                  local addMs = math.floor(((cps[mIdx] and cps[mIdx].penaltySec) or 15.0) * 1000 + 0.5)
+                  telRec.cutPenaltyMs = (telRec.cutPenaltyMs or 0) + addMs
+                  telRec.cutJumpCount = (telRec.cutJumpCount or 0) + 1
+                end
+                telRec.lastPassedCpIdx = checkIdx
+                telRec.nextCpIdx = checkIdx + 1
+                break
+              end
+            end
+          elseif curIdx <= #cps and STATE.checkGate3DCrossing(prevPos, curPos, cps[curIdx]) then
+            telRec.lastPassedCpIdx = curIdx
+            telRec.nextCpIdx = curIdx + 1
+          end
         end
       end
       local allCpsPassed = (not cps) or (#cps == 0) or ((telRec.nextCpIdx or 1) > #cps)
       local finDelta = (telRec.finishCalibrated and STATE.learnedFinishSp) and STATE.signedSplineDelta(sp, STATE.learnedFinishSp) or -1
       local startFarFromFinish = math.abs(STATE.signedSplineDelta(STATE.learnedFinishSp or 1.0, STATE.targetStartSp or 0)) > 0.03
       local crossedSplineFinish = (not activeRoute) and telRec.finishCalibrated and startFarFromFinish and telRec.runElapsed >= 10.0 and finDelta >= 0 and finDelta < 0.012
-      local crossedFinishLine = (activeRoute and crossed3DFinish and (isRallyPenMode or allCpsPassed) and telRec.runElapsed >= 10.0) or crossedSplineFinish
-      if crossedFinishLine and not telRec.sentForRun then
-        if isRallyPenMode and activeRoute and cps and #cps > 0 then
-          for mIdx = (telRec.nextCpIdx or 1), #cps do
-            local addMs = math.floor(((cps[mIdx] and cps[mIdx].penaltySec) or 15.0) * 1000 + 0.5)
-            telRec.cutPenaltyMs = (telRec.cutPenaltyMs or 0) + addMs
-            telRec.cutJumpCount = (telRec.cutJumpCount or 0) + 1
+      local crossedFinishLine = (activeRoute and crossed3DFinish and telRec.runElapsed >= 10.0) or crossedSplineFinish
+      if crossedFinishLine and not telRec.sentForRun and not telRec.desyncInvalid then
+        if not isRallyPenMode and not allCpsPassed then
+          TEL.rules.invalidateRun("MISSED CHECKPOINT")
+        else
+          if isRallyPenMode and activeRoute and cps and #cps > 0 then
+            for mIdx = (telRec.nextCpIdx or 1), #cps do
+              local addMs = math.floor(((cps[mIdx] and cps[mIdx].penaltySec) or 15.0) * 1000 + 0.5)
+              telRec.cutPenaltyMs = (telRec.cutPenaltyMs or 0) + addMs
+              telRec.cutJumpCount = (telRec.cutJumpCount or 0) + 1
+            end
+            telRec.nextCpIdx = #cps + 1
           end
-          telRec.nextCpIdx = #cps + 1
+          STATE.lastRunTimeMs = math.floor(telRec.runElapsed * 1000 + 0.5)
+          if not activeRoute then STATE.saveLearnedFinishSp(sp) end
+          TEL.sendRunTelemetry(car)
+          if STATE.mode == "CIRCUIT" and activeRoute and activeRoute.isLoop then
+            TEL.resetRecorder(car, false)
+            telRec.nextCpIdx = 1
+            telRec.lastPassedCpIdx = 0
+          else
+            TEL.clearTelemetryData(false)
+            telRec.sentForRun = true
+            telRec.finishedRun = true
+          end
         end
-        STATE.lastRunTimeMs = math.floor(telRec.runElapsed * 1000 + 0.5)
-        if not activeRoute then STATE.saveLearnedFinishSp(sp) end
-        TEL.sendRunTelemetry(car)
-        TEL.clearTelemetryData(false)
-        telRec.sentForRun = true
-        telRec.finishedRun = true
       elseif (not activeRoute) and (not telRec.finishCalibrated) and (telRec.lastLapMs or 0) > 10000 then
         if lapMs < (telRec.lastLapMs or 0) then
           telRec.frozenTimer = 1.0
@@ -2260,7 +2398,8 @@ function STATE.updateHud(dt)
   end
   if telRec.active and not inPits and not telRec.desyncInvalid then
     if (telRec.cutCooldown or 0) > 0 then telRec.cutCooldown = telRec.cutCooldown - dt end
-    if stepSp > 0 and (telRec.runElapsed or 0) > 1.5 and (telRec.cutCooldown or 0) <= 0 and not telRec.isCutExempt(sp, prevPos, curPos) then
+    local cutEnabled = (STATE.cutPolicy ~= "NONE" and STATE.mode ~= "DRIFT" and STATE.mode ~= "DRAG" and STATE.mode ~= "FREEROAM")
+    if cutEnabled and stepSp > 0 and (telRec.runElapsed or 0) > 1.5 and (telRec.cutCooldown or 0) <= 0 and not telRec.isCutExempt(sp, prevPos, curPos) then
       local simObj = ac.getSim()
       local trackLenM = (simObj and simObj.trackLengthM and simObj.trackLengthM > 100) and simObj.trackLengthM or 10000
       local roadMeters = stepSp * trackLenM
@@ -2351,7 +2490,7 @@ function STATE.updateHud(dt)
   end
 
   if inPits then
-    STATE.pitExitCooldown = 1.5
+    STATE.pitExitCooldown = (STATE.mode == "FREEROAM") and 5.0 or 1.5
   elseif STATE.pitExitCooldown > 0 then
     STATE.pitExitCooldown = math.max(0, STATE.pitExitCooldown - dt)
   end
@@ -2729,6 +2868,13 @@ NET.CMD_HANDLERS = {
     end
   end,
   ADMIN = function(payload) pfpState.isServerAdmin = (string.match(payload, "^ADMIN|(%d)$") == "1") end,
+  WARN = function(payload)
+    local reason, strike = string.match(payload, "^WARN|([^|]+)|(.*)$")
+    if reason then
+      TEL.rules.warnBanner = string.format("STEWARD WARNING [%s]: %s", strike or "!", reason)
+      TEL.rules.warnUntil = (STATE.timer or 0) + 8.0
+    end
+  end,
   MYNUM = function(payload)
     local num6 = string.match(payload, "^MYNUM|(%d%d%d%d%d%d)$")
     if num6 and pfpState.mobileStore then
@@ -10272,6 +10418,9 @@ function UI.drawHudHeader(ctx)
   local activeTitleTxt = (STATE.activePage == "applet")
     and ("[RACE] " .. string.upper(STATE.activeAppletTitle ~= "" and STATE.activeAppletTitle or "APP"))
     or (UI.PAGE_TITLES[STATE.activePage] or "[RACE] HUD")
+  if ENGINE.pendingReload then
+    activeTitleTxt = activeTitleTxt .. " [UPDATE QUEUED]"
+  end
   ENGINE.pushFontStyle("title")
   local activeTitleM = ui.measureText(activeTitleTxt)
   ui.setCursor(vec2(STATE.winPos.x + 12, STATE.winPos.y + math.max(5, math.floor((hdrH - activeTitleM.y) * 0.5))))
@@ -10394,6 +10543,23 @@ function UI.drawStatusBar(ctx)
   local barH = math.max(20, math.ceil(ctx.smallLineH) + 6)
   local barTextY = ctx.curY + math.max(2, math.floor((barH - ctx.smallLineH) * 0.5))
   local barPos, barSize = vec2(padX, ctx.curY), vec2(contentW, barH)
+  local nowT = STATE.timer or 0
+  local freezeLeft = math.max(0, (TEL.rules.pitFreezeUntil or 0) - nowT)
+  local afkLeft = ((TEL.rules.afkTimer or 0) >= 4.0) and math.max(1, math.ceil(12.0 - TEL.rules.afkTimer)) or 0
+  local hasRuleAlert = freezeLeft > 0 or afkLeft > 0 or ((TEL.rules.warnUntil or 0) > nowT and TEL.rules.warnBanner)
+  if hasRuleAlert then
+    local pulse = 0.72 + 0.28 * math.abs(math.sin(nowT * 7.0))
+    ui.drawRectFilled(barPos, barPos + barSize, rgbm(t.desyncBg.r, t.desyncBg.g, t.desyncBg.b, pulse), ctx.barRad)
+    ENGINE.pushFontStyle("small")
+    ui.setCursor(vec2(barPos.x + 8, barTextY))
+    local alertTxt = (freezeLeft > 0) and string.format("[LOCKED] PIT FREEZE: %.1fs REMAINING", freezeLeft)
+      or ((afkLeft > 0) and string.format("[!] MOVE WITHIN %ds OR BE DISQUALIFIED TO PITS!", afkLeft)
+      or tostring(TEL.rules.warnBanner))
+    ui.textColored(alertTxt, rgbm(1, 0.96, 0.96, 1))
+    ENGINE.popFontStyle()
+    ctx.curY = ctx.curY + barH + gap
+    return
+  end
   if ctx.tr and ctx.tr.launchBar then
     ctx.tr.launchBar(barPos, barSize, ctx.smallLineH, t)
     ctx.curY = ctx.curY + barH + gap
@@ -10405,7 +10571,7 @@ function UI.drawStatusBar(ctx)
   if telRec.desyncInvalid then
     ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, ctx.barRad)
     ui.setCursor(vec2(barPos.x + 8, barTextY))
-    ui.textColored("[!] OUT OF SYNC — RETURN TO PITS TO RESET", rgbm(1, 0.95, 0.95, 1))
+    ui.textColored("[!] " .. (telRec.invalidReason or "OUT OF SYNC") .. " — RETURN TO PITS TO RESET", rgbm(1, 0.95, 0.95, 1))
   elseif STATE.armDesynced then
     ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, ctx.barRad)
     ui.setCursor(vec2(barPos.x + 8, barTextY))
@@ -11013,5 +11179,12 @@ return {
       armedLaunchTimer = STATE.armedLaunchTimer,
       rec = telRec
     }
+  end,
+  isBusyForReload = function()
+    return (telRec.active == true) or (STATE.stageArmed == true) or (pfpState.masterQueue ~= nil and #pfpState.masterQueue > 0)
+  end,
+  queueDeferredReload = function()
+    ENGINE.pendingReload = true
+    ENGINE.reloadClearTimer = 0
   end
 }
