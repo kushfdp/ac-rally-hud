@@ -7806,16 +7806,23 @@ function SOCIAL.drawPfpZoomModal()
   end
 end
 
-function SOCIAL.openLicenseViewer(driverName, carId)
+function SOCIAL.openLicenseViewer(driverName, carId, explicitPid)
+  if explicitPid and #explicitPid == 4 and driverName and driverName ~= "" then
+    SOCIAL.driverByPid = SOCIAL.driverByPid or {}
+    SOCIAL.driverByPid[string.upper(explicitPid)] = driverName
+    SOCIAL.allServerDrivers[string.lower(driverName)] = SOCIAL.allServerDrivers[string.lower(driverName)] or { pid = string.upper(explicitPid), name = driverName, carId = carId or "" }
+  end
   local prof = SOCIAL.buildFallbackProfile(driverName, carId)
+  if explicitPid and #explicitPid == 4 then prof.pid = string.upper(explicitPid) end
   SOCIAL.selectedLicenseProf = prof
   SOCIAL.licCompareMode = false
   SOCIAL.licScrollY = 0
   pfpState.rivalZoomed = false
   pfpState.licLoadTimer = 0
-  pfpState.licLoadDur = 1.60 + math.random() * 0.40
-  pfpState.licStall = 0.35 + math.random() * 0.25
-  pfpState.licPendingReq = driverName
+  pfpState.licLoadDur = (prof.isServerSynced and 0.35 or (1.10 + math.random() * 0.35))
+  pfpState.licStall = 0.35 + math.random() * 0.20
+  pfpState.licPendingReq = nil
+  NET.requestDriverProfile(driverName, false)
   if not SOCIAL.licWinOpen then
     SOCIAL.licWinPos = vec2(STATE.winPos.x + STATE.winWidth + 12, STATE.winPos.y)
     SOCIAL.licWinOpen = true
@@ -7999,8 +8006,31 @@ function SOCIAL.drawLicenseProfile(ctx)
     ui.setCursor(vec2(dx + math.max(3, math.floor((detW - ui.measureText(d.lbl).x) * 0.5)), ctx.curY + 5)); ui.textColored(d.lbl, t.textMuted)
     ui.setCursor(vec2(dx + math.max(3, math.floor((detW - ui.measureText(d.val).x) * 0.5)), ctx.curY + 21)); ui.textColored(d.val, t.textPrimary)
   end
+  ctx.curY = ctx.curY + 48
+
+  local targetPid = (p.pid and #p.pid == 4) and string.upper(p.pid) or SOCIAL.getDriverPid(p.driver)
+  local theirFriends = (targetPid ~= "" and SOCIAL.friendsByPid[targetPid]) or {}
+  local fCardH = (#theirFriends > 0) and 54 or 26
+  ui.drawRectFilled(vec2(pX, ctx.curY), vec2(pX + cW, ctx.curY + fCardH), t.cardBg, barRad)
+  ui.drawRectFilled(vec2(pX, ctx.curY + 3), vec2(pX + 2.5, ctx.curY + fCardH - 3), t.accent, 1)
+  ui.setCursor(vec2(pX + 9, ctx.curY + 5))
+  ui.textColored(string.format("%s'S FRIENDS (%d)", string.upper(p.driver or "DRIVER"), #theirFriends), t.cardTitle)
+  if #theirFriends > 0 then
+    local maxShow = math.min(4, #theirFriends)
+    local pillW = math.floor((cW - 18 - (maxShow - 1) * 5) / maxShow)
+    for idx = 1, maxShow do
+      local fPid = theirFriends[idx]
+      local fName = (SOCIAL.driverByPid and SOCIAL.driverByPid[fPid]) or ("#" .. fPid)
+      local dispN = (#fName > 11) and (string.sub(fName, 1, 9) .. "..") or fName
+      if UI.drawBtn(vec2(pX + 9 + (idx - 1) * (pillW + 5), ctx.curY + 24), vec2(pillW, 22), dispN, false, "small") then
+        if SOCIAL.driverByPid and SOCIAL.driverByPid[fPid] then
+          SOCIAL.openLicenseViewer(SOCIAL.driverByPid[fPid], "", fPid)
+        end
+      end
+    end
+  end
   ENGINE.popFontStyle()
-  ctx.curY = ctx.curY + 46
+  ctx.curY = ctx.curY + fCardH + 6
 end
 
 function SOCIAL.drawLicenseViewerWindow()
@@ -8062,9 +8092,11 @@ function SOCIAL.drawLicenseViewerWindow()
       SOCIAL.licCompareMode = not SOCIAL.licCompareMode; SOCIAL.licScrollY = 0
       if SOCIAL.licCompareMode and not SOCIAL.myCachedProf then NET.requestDriverProfile(myName) end
     end
-    local frNow = SOCIAL.isFriendDriver(p.driver)
-    if UI.drawBtn(vec2(pX + math.floor(cW * 0.54), ctx.curY), vec2(cW - math.floor(cW * 0.54), 22), frNow and "* Friend (Remove)" or "+ Add Friend", frNow, "small") then
-      SOCIAL.toggleFriendDriver(p.driver)
+    local frNow = SOCIAL.isServerFriend(p.pid or p.driver)
+    local isMut = SOCIAL.isMutualFriend(p.pid or p.driver)
+    local frLbl = frNow and (isMut and "* Mutual Friend" or "* Friend (Remove)") or "+ Add Friend"
+    if UI.drawBtn(vec2(pX + math.floor(cW * 0.54), ctx.curY), vec2(cW - math.floor(cW * 0.54), 22), frLbl, frNow, "small") then
+      SOCIAL.toggleServerFriend(p.driver, p.pid)
     end
     ctx.curY = ctx.curY + 28
   end
@@ -8236,6 +8268,15 @@ function SOCIAL.drawMyCard(ctx)
     ui.textColored(rankBadge, licGradeCol)
   end
   ENGINE.popFontStyle()
+  local myFrCnt = #SOCIAL.getMyFriendsList()
+  ENGINE.pushFontStyle("small")
+  local frBadge = string.format("Friends: %d", myFrCnt)
+  local frM = ui.measureText(frBadge)
+  if rkX + rkM.x + frM.x + 18 <= (ix + iw - editW - 8) then
+    ui.setCursor(vec2(rkX + rkM.x + 10, nameRowY + math.max(0, math.floor((hugeM.y - frM.y) * 0.5))))
+    ui.textColored(frBadge, t.accent)
+  end
+  ENGINE.popFontStyle()
   curY = curY + plateH + gap
 
   if pfpState.editOpen then
@@ -8333,6 +8374,41 @@ function SOCIAL.drawMyCard(ctx)
   ctx.curY = sy + licCardH + gap
 end
 
+SOCIAL.activeTab = SOCIAL.activeTab or "live"
+SOCIAL.pageIdx = SOCIAL.pageIdx or 1
+
+function SOCIAL.drawDriverMiniCard(cx, cy, cardW, cardH, drv, slotTag, inView, barRad, t)
+  local cPos, cSz = vec2(cx, cy), vec2(cardW, cardH)
+  local hov = inView and UI.isHovered(cx, cy, cardW, cardH)
+  local isFr = SOCIAL.isServerFriend(drv.pid or drv.name)
+  local isMut = SOCIAL.isMutualFriend(drv.pid or drv.name)
+
+  ui.drawRectFilled(cPos, cPos + cSz, isFr and t.accentSoft or t.btnBg, barRad)
+  ui.drawRect(cPos, cPos + cSz, hov and t.accent or (isMut and t.gold or (isFr and t.accent or t.btnBorder)), barRad, (hov or isFr) and 1.2 or 1.0)
+
+  ui.drawCircleFilled(vec2(cx + 10, cy + 12), 4.0, drv.isOnline and drv.statusCol or t.btnBorder, 10)
+  local starPos = vec2(cx + cardW - 26, cy + 3)
+  local starHov = inView and UI.isHovered(starPos.x, starPos.y, 22, 18)
+  ui.setCursor(vec2(starPos.x + 3, starPos.y + 1))
+  ui.textColored(isMut and "[M]" or (isFr and "[*]" or "[+]"), (isMut or isFr or starHov) and t.gold or t.textMuted)
+  if starHov and ui.mouseClicked(ui.MouseButton.Left) then
+    SOCIAL.toggleServerFriend(drv.name, drv.pid)
+  elseif hov and not starHov and ui.mouseClicked(ui.MouseButton.Left) then
+    SOCIAL.openLicenseViewer(drv.name, drv.carId, drv.pid)
+  end
+
+  local cProf = SOCIAL.profByDriver[string.lower(drv.name)]
+  SOCIAL.drawAvatarBox(vec2(cx + math.floor((cardW - 50) * 0.5), cy + 16), 50, cProf and cProf.pfpUrl or nil, false, "gridHover_" .. slotTag, false, t)
+
+  local dispName = (#drv.name > 14) and (string.sub(drv.name, 1, 12) .. "..") or drv.name
+  ui.setCursor(vec2(cx + math.max(4, math.floor((cardW - ui.measureText(dispName).x) * 0.5)), cy + 70))
+  ui.textColored(dispName, (hov or drv.isOnline) and t.titleText or t.textPrimary)
+
+  local stTxt = drv.isOnline and drv.status or (isMut and "MUTUAL" or "OFFLINE")
+  ui.setCursor(vec2(cx + math.max(4, math.floor((cardW - ui.measureText(stTxt).x) * 0.5)), cy + 85))
+  ui.textColored(stTxt, drv.isOnline and drv.statusCol or (isMut and t.gold or t.textMuted))
+end
+
 function SOCIAL.drawPaddockGrid(ctx)
   local sx, sw, gap, smallLineH, t, barRad, inView, myName = ctx.sx, ctx.sw, ctx.gap, ctx.smallLineH, ctx.t, ctx.barRad, ctx.inView, ctx.myName
   local curY = ctx.curY
@@ -8342,28 +8418,11 @@ function SOCIAL.drawPaddockGrid(ctx)
     local sim = ac.getSim()
     local totalCars = (sim and sim.carsCount) or 1
     local myLow = string.lower(myName)
-    local rosterMap, onlineCount = {}, 0
+    local rosterMap, onlineList = {}, {}
 
     for kLow, info in pairs(SOCIAL.allServerDrivers) do
       if kLow ~= myLow then
-        rosterMap[kLow] = {
-          name = info.name, carId = info.carId, carName = STATE.getCarLabel(info.carId),
-          isOnline = false, status = "OFFLINE", statusCol = t.textMuted,
-          isFriend = SOCIAL.isFriendDriver(info.name)
-        }
-      end
-    end
-    for _, bucket in pairs(STATE.lists) do
-      for _, row in ipairs(bucket) do
-        local rDrv = row.driver or ""
-        local rLow = string.lower(rDrv)
-        if rDrv ~= "" and rLow ~= myLow and not rosterMap[rLow] then
-          rosterMap[rLow] = {
-            name = rDrv, carId = "", carName = row.car or "Rally Car",
-            isOnline = false, status = "OFFLINE", statusCol = t.textMuted,
-            isFriend = SOCIAL.isFriendDriver(rDrv)
-          }
-        end
+        rosterMap[kLow] = { pid = info.pid or "", name = info.name, carId = info.carId, carName = STATE.getCarLabel(info.carId), isOnline = false, status = "OFFLINE", statusCol = t.textMuted }
       end
     end
     for i = 1, totalCars - 1 do
@@ -8373,93 +8432,140 @@ function SOCIAL.drawPaddockGrid(ctx)
       local dLow = string.lower(dName)
       local slotConnected = c and (c.isConnected or c.isActive or (dName ~= "" and dLow ~= "driver" and SOCIAL.allServerDrivers[dLow] ~= nil))
       if slotConnected and dName ~= "" and dLow ~= myLow then
-        onlineCount = onlineCount + 1
         local cid = (ac.getCarID and ac.getCarID(i)) or ""
         local inPit = (c.isInPit or c.isInPitlane) and true or false
         local spd = c.speedKmh or 0
-        local stTxt = inPit and "IN PITS" or ((spd > 12) and "ON STAGE" or "STAGED")
-        local stCol = inPit and t.textMuted or ((spd > 12) and t.gainText or t.accent)
-        rosterMap[dLow] = {
-          name = dName, carId = cid, carName = STATE.getCarLabel(cid),
-          isOnline = true, status = stTxt, statusCol = stCol,
-          isFriend = SOCIAL.isFriendDriver(dName)
+        local prevInfo = rosterMap[dLow] or SOCIAL.allServerDrivers[dLow]
+        local entry = {
+          pid = prevInfo and prevInfo.pid or "", name = dName, carId = cid, carName = STATE.getCarLabel(cid),
+          isOnline = true, status = inPit and "IN PITS" or ((spd > 12) and "ON STAGE" or "STAGED"),
+          statusCol = inPit and t.textMuted or ((spd > 12) and t.gainText or t.accent)
         }
+        rosterMap[dLow] = entry
+        table.insert(onlineList, entry)
       end
     end
-
-    local listOut = {}
-    for _, entry in pairs(rosterMap) do table.insert(listOut, entry) end
-    table.sort(listOut, function(a, b)
-      if a.isOnline ~= b.isOnline then return a.isOnline end
-      if a.isFriend ~= b.isFriend then return a.isFriend end
-      return string.lower(a.name) < string.lower(b.name)
-    end)
-    animState.cachedSocialDrivers = listOut
-    animState.cachedOnlineCount = onlineCount
+    table.sort(onlineList, function(a, b) return string.lower(a.name) < string.lower(b.name) end)
+    animState.cachedSocialDrivers = rosterMap
+    animState.cachedOnlineList = onlineList
   end
-  local otherDrivers = animState.cachedSocialDrivers
-  local onlineCount = animState.cachedOnlineCount or 0
+  local rosterMap = animState.cachedSocialDrivers or {}
+  local onlineList = animState.cachedOnlineList or {}
+  local myFriendsPids = SOCIAL.getMyFriendsList()
+  local friendEntries = {}
+  for _, fPid in ipairs(myFriendsPids) do
+    local dName = (SOCIAL.driverByPid and SOCIAL.driverByPid[fPid]) or ("Driver #" .. fPid)
+    local dLow = string.lower(dName)
+    local live = rosterMap[dLow]
+    table.insert(friendEntries, live or { pid = fPid, name = dName, carId = "", carName = "Rally Car", isOnline = false, status = "OFFLINE", statusCol = t.textMuted })
+  end
 
-  local cols = (sw >= 560) and 4 or ((sw >= 420) and 3 or 2)
+  local cols = (sw >= 560) and 4 or 2
   local cardW = math.floor((sw - 16 - (cols - 1) * gap) / cols)
-  local cardH = 104
-  local numRows = math.max(1, math.ceil(#otherDrivers / cols))
-  local feedHdrH = math.ceil(smallLineH) + 10
-  local feedCardH = feedHdrH + (numRows * (cardH + gap)) + 4
-  UI.drawAccentCard(sx, curY, sw, feedCardH, t)
+  local cardH = 102
+  local hdrH = math.ceil(smallLineH) + 10
+
+  local top8Count = math.min(8, #friendEntries)
+  local top8Rows = math.max(1, math.ceil(math.max(1, top8Count) / cols))
+  local top8BoxH = hdrH + ((top8Count > 0) and (top8Rows * (cardH + gap) + 4) or 28)
+  UI.drawAccentCard(sx, curY, sw, top8BoxH, t)
 
   ENGINE.pushFontStyle("small")
   ui.setCursor(vec2(sx + 10, curY + 5))
-  ui.textColored(string.format("PADDOCK DRIVERS (%d ONLINE / %d TOTAL) — CLICK TO INSPECT & COMPARE", onlineCount, #otherDrivers), t.cardTitle)
-  local cdLeft = math.max(0, math.ceil(10.0 - ((STATE.timer or 0) - (pfpState.lastManualRefresh or -20))))
+  ui.textColored(string.format("%s'S TOP 8 FRIENDS (%d TOTAL)", string.upper(myName), #friendEntries), t.cardTitle)
+  local cdLeft = math.max(0, math.ceil(15.0 - ((STATE.timer or 0) - (pfpState.lastManualRefresh or -20))))
   local refLbl = pfpState.socSyncInFlight and "Syncing..." or ((cdLeft > 0) and string.format("Refresh (%ds)", cdLeft) or "Refresh")
   local refW = math.max(76, math.ceil(ui.measureText(refLbl).x) + 14)
   if UI.drawBtn(vec2(sx + sw - refW - 8, curY + 2), vec2(refW, math.ceil(smallLineH) + 5), refLbl, (cdLeft == 0 and not pfpState.socSyncInFlight), "small") then
     if cdLeft == 0 and not pfpState.socSyncInFlight then
       pfpState.lastManualRefresh = STATE.timer or 0
-      NET.requestSocialDeltaSync(false)
+      NET.requestSocialDeltaSync(true)
     end
   end
 
-  local gridY = curY + feedHdrH
-  if #otherDrivers == 0 then
-    ui.setCursor(vec2(sx + 10, gridY + 6))
-    ui.textColored("No other server drivers logged yet.", t.textMuted)
+  if top8Count == 0 then
+    ui.setCursor(vec2(sx + 10, curY + hdrH + 4))
+    ui.textColored("No friends added yet — click [+] on any driver in Live Paddock or Search below!", t.textMuted)
   else
-    for idx, drv in ipairs(otherDrivers) do
+    for idx = 1, top8Count do
       local cIdx, rIdx = (idx - 1) % cols, math.floor((idx - 1) / cols)
-      local cx, cy = sx + 8 + cIdx * (cardW + gap), gridY + rIdx * (cardH + gap)
-      local cPos, cSz = vec2(cx, cy), vec2(cardW, cardH)
-      local hov = inView and UI.isHovered(cx, cy, cardW, cardH)
-
-      ui.drawRectFilled(cPos, cPos + cSz, drv.isFriend and t.accentSoft or t.btnBg, barRad)
-      ui.drawRect(cPos, cPos + cSz, hov and t.accent or (drv.isFriend and t.accent or t.btnBorder), barRad, (hov or drv.isFriend) and 1.2 or 1.0)
-
-      ui.drawCircleFilled(vec2(cx + 10, cy + 12), 4.0, drv.isOnline and drv.statusCol or t.btnBorder, 10)
-      local starPos = vec2(cx + cardW - 26, cy + 3)
-      local starHov = inView and UI.isHovered(starPos.x, starPos.y, 22, 18)
-      ui.setCursor(vec2(starPos.x + 3, starPos.y + 1))
-      ui.textColored(drv.isFriend and "[*]" or "[+]", (drv.isFriend or starHov) and t.gold or t.textMuted)
-      if starHov and ui.mouseClicked(ui.MouseButton.Left) then
-        SOCIAL.toggleFriendDriver(drv.name)
-      elseif hov and not starHov and ui.mouseClicked(ui.MouseButton.Left) then
-        SOCIAL.openLicenseViewer(drv.name, drv.carId)
-      end
-
-      local cProf = SOCIAL.profByDriver[string.lower(drv.name)]
-      SOCIAL.drawAvatarBox(vec2(cx + math.floor((cardW - 52) * 0.5), cy + 16), 52, cProf and cProf.pfpUrl or nil, false, "gridHover_" .. idx, false, t)
-
-      local dispName = (#drv.name > 14) and (string.sub(drv.name, 1, 12) .. "..") or drv.name
-      ui.setCursor(vec2(cx + math.max(4, math.floor((cardW - ui.measureText(dispName).x) * 0.5)), cy + 72))
-      ui.textColored(dispName, (hov or drv.isOnline) and t.titleText or t.textPrimary)
-
-      local stTxt = drv.isOnline and drv.status or "OFFLINE"
-      ui.setCursor(vec2(cx + math.max(4, math.floor((cardW - ui.measureText(stTxt).x) * 0.5)), cy + 87))
-      ui.textColored(stTxt, drv.isOnline and drv.statusCol or t.textMuted)
+      SOCIAL.drawDriverMiniCard(sx + 8 + cIdx * (cardW + gap), curY + hdrH + rIdx * (cardH + gap), cardW, cardH, friendEntries[idx], "top8_" .. idx, inView, barRad, t)
     end
   end
+  curY = curY + top8BoxH + gap
+
+  local tabH = math.ceil(smallLineH) + 8
+  local searchBarH = (SOCIAL.activeTab == "search") and 28 or 0
+  local activeList = (SOCIAL.activeTab == "live") and onlineList or ((SOCIAL.activeTab == "friends") and friendEntries or SOCIAL.searchResults)
+  local perPage = cols * 2
+  local totalPages = math.max(1, math.ceil(#activeList / perPage))
+  if SOCIAL.pageIdx > totalPages then SOCIAL.pageIdx = totalPages end
+  if SOCIAL.pageIdx < 1 then SOCIAL.pageIdx = 1 end
+
+  local startIdx = (SOCIAL.pageIdx - 1) * perPage + 1
+  local endIdx = math.min(#activeList, startIdx + perPage - 1)
+  local pageCount = math.max(0, endIdx - startIdx + 1)
+  local pageRows = math.max(1, math.ceil(math.max(1, pageCount) / cols))
+  local pagerH = (totalPages > 1) and (tabH + 4) or 0
+  local browserH = tabH + 10 + searchBarH + ((pageCount > 0) and (pageRows * (cardH + gap) + 4) or 28) + pagerH
+  UI.drawAccentCard(sx, curY, sw, browserH, t)
+
+  local tabW = math.floor((sw - 24) / 3)
+  local tabs = {
+    { id = "live",    lbl = string.format("Live Paddock (%d)", #onlineList) },
+    { id = "friends", lbl = string.format("All Friends (%d)", #friendEntries) },
+    { id = "search",  lbl = "Search Directory" }
+  }
+  for i, tb in ipairs(tabs) do
+    if UI.drawBtn(vec2(sx + 8 + (i - 1) * (tabW + 4), curY + 5), vec2(tabW, tabH), tb.lbl, SOCIAL.activeTab == tb.id, "small") then
+      SOCIAL.activeTab = tb.id; SOCIAL.pageIdx = 1
+    end
+  end
+
+  local bodyY = curY + tabH + 10
+  if SOCIAL.activeTab == "search" then
+    local inpW = sw - 96
+    ui.setCursor(vec2(sx + 8, bodyY))
+    local qIn = ui.inputText("##socSearch", SOCIAL.searchDraft or "", ui.InputTextFlags.None, vec2(inpW, 22))
+    if qIn ~= nil then SOCIAL.searchDraft = string.sub(string.gsub(qIn, "[|;\r\n%c]", ""), 1, 24) end
+    if (SOCIAL.searchDraft or "") == "" then
+      ui.setCursor(vec2(sx + 14, bodyY + 4)); ui.textColored("Search driver name or 4-char PID (min 2 chars)...", t.textMuted)
+    end
+    if UI.drawBtn(vec2(sx + 12 + inpW, bodyY), vec2(76, 22), SOCIAL.searchInFlight and "..." or "Search", not SOCIAL.searchInFlight, "small") then
+      if not SOCIAL.searchInFlight then SOCIAL.pageIdx = 1; NET.requestProfileSearch(SOCIAL.searchDraft) end
+    end
+    bodyY = bodyY + searchBarH
+  end
+
+  if pageCount == 0 then
+    ui.setCursor(vec2(sx + 10, bodyY + 4))
+    local emptyMsg = (SOCIAL.activeTab == "live") and "No other drivers currently connected to the server."
+      or ((SOCIAL.activeTab == "friends") and "Your friend list is empty."
+      or (SOCIAL.searchInFlight and "Searching server directory..." or "Enter at least 2 characters and click Search."))
+    ui.textColored(emptyMsg, t.textMuted)
+  else
+    for i = startIdx, endIdx do
+      local rel = i - startIdx + 1
+      local cIdx, rIdx = (rel - 1) % cols, math.floor((rel - 1) / cols)
+      SOCIAL.drawDriverMiniCard(sx + 8 + cIdx * (cardW + gap), bodyY + rIdx * (cardH + gap), cardW, cardH, activeList[i], "tab_" .. rel, inView, barRad, t)
+    end
+  end
+
+  if totalPages > 1 then
+    local pgY = curY + browserH - pagerH
+    if UI.drawBtn(vec2(sx + 8, pgY), vec2(74, tabH), "< Prev", SOCIAL.pageIdx > 1, "small") and SOCIAL.pageIdx > 1 then
+      SOCIAL.pageIdx = SOCIAL.pageIdx - 1
+    end
+    local pgTxt = string.format("Page %d / %d", SOCIAL.pageIdx, totalPages)
+    ui.setCursor(vec2(sx + math.floor((sw - ui.measureText(pgTxt).x) * 0.5), pgY + 4))
+    ui.textColored(pgTxt, t.textMuted)
+    if UI.drawBtn(vec2(sx + sw - 82, pgY), vec2(74, tabH), "Next >", SOCIAL.pageIdx < totalPages, "small") and SOCIAL.pageIdx < totalPages then
+      SOCIAL.pageIdx = SOCIAL.pageIdx + 1
+    end
+  end
+
   ENGINE.popFontStyle()
-  ctx.curY = curY + feedCardH + gap
+  ctx.curY = curY + browserH + gap
 end
 
 function SOCIAL.drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
