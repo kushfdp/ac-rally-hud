@@ -7,6 +7,7 @@ local HUD_VERSION = "v1.6.0-beta"
 -- === 00. [RACE] ENGINE NAMESPACE ARCHITECTURE (v1.7.0-core) =================
 local ENGINE = { version = HUD_VERSION, coreVersion = "1.7.0-core", locale = {} }
 local STATE = {
+  myCarIdx = 0,
   focusCarIdx = 0,
   mode = "STAGE",
   masterMode = "STAGE",
@@ -14,7 +15,7 @@ local STATE = {
   startRule = "ROLLING_OR_ARM",
   cutPolicy = "PENALTY_METER",
   routeId = "default",
-  gates = { start = 0, finish = 1.0, routes = {}, cutExp = {}, cutExp3D = {} }
+  gates = { start = 0, finish = 1.0, routes = {}, cutExp = {}, cutExp3D = {}, noCol3D = {} }
 }
 
 function ENGINE.setActiveMode(mode, scoring, startRule, cutPolicy, isMaster)
@@ -44,7 +45,7 @@ function STATE.getDriverName()
 end
 
 function STATE.isSpectating()
-  return (STATE.focusCarIdx or 0) > 0
+  return (STATE.focusCarIdx or 0) ~= (STATE.myCarIdx or 0)
 end
 
 function STATE.syncFocusedCar()
@@ -2213,6 +2214,23 @@ function STATE.updateHud(dt)
 
   STATE.refreshCarNames()
   STATE.syncFocusedCar()
+  if STATE.isSpectating() then
+    if telRec.active then
+      TEL.rules.invalidateRun("SPECTATOR SWITCH")
+    end
+    if STATE.stageArmed or STATE.holdTimer > 0 then
+      STATE.stageArmed = false
+      STATE.hasLaunched = false
+      STATE.serverConfirmedArm = false
+      STATE.holdTimer = 0
+      STATE.armedLaunchTimer = 0
+      STATE.armedZeroTo100 = nil
+      NET.sendCmd("DISARM")
+    end
+    TEL.rules.afkTimer = 0
+    TEL.rules.wrongWayTimer = 0
+    return
+  end
   local car = STATE.getCar()
 
 
@@ -10546,6 +10564,19 @@ function UI.drawStatusBar(ctx)
   local barH = math.max(20, math.ceil(ctx.smallLineH) + 6)
   local barTextY = ctx.curY + math.max(2, math.floor((barH - ctx.smallLineH) * 0.5))
   local barPos, barSize = vec2(padX, ctx.curY), vec2(contentW, barH)
+  if STATE.isSpectating() then
+    local specDrv = STATE.getDriverName()
+    local specTag = (specDrv ~= "") and (" (" .. specDrv .. ")") or ""
+    ui.drawRectFilled(barPos, barPos + barSize, t.accentSoft, ctx.barRad)
+    ui.drawRect(barPos, barPos + barSize, t.accent, ctx.barRad, 1.0)
+    ENGINE.pushFontStyle("small")
+    ui.setCursor(vec2(barPos.x + 8, barTextY))
+    ui.textColored("SPECTATOR MODE" .. specTag .. " — [RACE] Spectator coming soon", t.accent)
+    ENGINE.popFontStyle()
+    ctx.curY = ctx.curY + barH + gap
+    return
+  end
+
   local nowT = STATE.timer or 0
   local freezeLeft = math.max(0, (TEL.rules.pitFreezeUntil or 0) - nowT)
   local afkLeft = ((TEL.rules.afkTimer or 0) >= 4.0) and math.max(1, math.ceil(12.0 - TEL.rules.afkTimer)) or 0
