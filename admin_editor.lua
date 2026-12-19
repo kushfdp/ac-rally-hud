@@ -1289,9 +1289,6 @@ function UI_ED.drawInspectorPanel(vSz)
   if #ED.draftPts >= 1 then
     local finW = math.floor((iw - hW - 8) * 0.68)
     local undoW = (iw - hW - 8) - finW
-  if #ED.draftPts >= 1 then
-    local finW = math.floor((iw - hW - 8) * 0.68)
-    local undoW = (iw - hW - 8) - finW
     if #ED.draftPts >= 2 then
       if UI_ED.btn(vec2(ix + hW + 4, y), vec2(finW, 21), "Finish (" .. #ED.draftPts .. ")", "amber") then
         ED.pushUndo()
