@@ -332,6 +332,7 @@ function pfpState.enqueue(pkt) pfpState.queueCmd(pkt, false) end
 function pfpState.canBatchCmd(cmd)
   if not cmd or string.find(cmd, ";", 1, true) then return false end
   return string.sub(cmd, 1, 8) == "!setpfp|" or string.sub(cmd, 1, 10) == "!setquote|"
+      or string.sub(cmd, 1, 6) == "!fadd|" or string.sub(cmd, 1, 6) == "!fdel|"
       or string.sub(cmd, 1, 11) == "!routeedit|" or string.sub(cmd, 1, 10) == "!routebox|"
       or string.sub(cmd, 1, 9) == "!routecp|" or string.sub(cmd, 1, 10) == "!routedel|"
 end
@@ -2465,6 +2466,106 @@ NET.CMD_HANDLERS.PROFBULK = function(payload)
   if SOCIAL.selectedLicenseProf and string.lower(SOCIAL.selectedLicenseProf.driver) == lowKey then SOCIAL.selectedLicenseProf = prof end
 end
 
+SOCIAL.friendsByPid = SOCIAL.friendsByPid or {}
+SOCIAL.searchResults = SOCIAL.searchResults or {}
+SOCIAL.searchQuery = SOCIAL.searchQuery or ""
+SOCIAL.searchInFlight = false
+
+function SOCIAL.getDriverPid(driverName)
+  if not driverName or driverName == "" then return "" end
+  local low = string.lower(driverName)
+  if low == string.lower(ac.getDriverName(0) or "") then return pfpState.getMyPid() end
+  local info = SOCIAL.allServerDrivers[low]
+  if info and info.pid and #info.pid == 4 and info.pid ~= "0000" then return info.pid end
+  local cached = SOCIAL.profByDriver[low]
+  return (cached and cached.pid and #cached.pid == 4) and cached.pid or ""
+end
+
+function SOCIAL.getMyFriendsList()
+  local myPid = pfpState.getMyPid()
+  return (myPid ~= "" and SOCIAL.friendsByPid[myPid]) or {}
+end
+
+function SOCIAL.isServerFriend(driverNameOrPid)
+  local pid = (#(driverNameOrPid or "") == 4 and SOCIAL.driverByPid and SOCIAL.driverByPid[string.upper(driverNameOrPid)])
+    and string.upper(driverNameOrPid) or SOCIAL.getDriverPid(driverNameOrPid)
+  if pid == "" then return SOCIAL.isFriendDriver(driverNameOrPid) end
+  for _, fPid in ipairs(SOCIAL.getMyFriendsList()) do
+    if fPid == pid then return true end
+  end
+  return false
+end
+
+function SOCIAL.isMutualFriend(driverNameOrPid)
+  local myPid = pfpState.getMyPid()
+  local pid = (#(driverNameOrPid or "") == 4) and string.upper(driverNameOrPid) or SOCIAL.getDriverPid(driverNameOrPid)
+  if myPid == "" or pid == "" or not SOCIAL.isServerFriend(pid) then return false end
+  for _, theirFriend in ipairs(SOCIAL.friendsByPid[pid] or {}) do
+    if theirFriend == myPid then return true end
+  end
+  return false
+end
+
+function SOCIAL.toggleServerFriend(driverName, explicitPid)
+  local pid = (explicitPid and #explicitPid == 4) and string.upper(explicitPid) or SOCIAL.getDriverPid(driverName)
+  local key = pfpState.getMyEditKey()
+  local myPid = pfpState.getMyPid()
+  if pid == "" or pid == "0000" or key == "" or myPid == "" or pid == myPid then
+    SOCIAL.toggleFriendDriver(driverName)
+    return
+  end
+  SOCIAL.friendsByPid[myPid] = SOCIAL.friendsByPid[myPid] or {}
+  local list = SOCIAL.friendsByPid[myPid]
+  local removedIdx = nil
+  for i, fPid in ipairs(list) do if fPid == pid then removedIdx = i break end end
+  if removedIdx then
+    table.remove(list, removedIdx)
+    pfpState.enqueue("!fdel|" .. key .. "|" .. pid)
+  elseif #list < 24 then
+    table.insert(list, pid)
+    pfpState.enqueue("!fadd|" .. key .. "|" .. pid)
+  end
+  animState.lastSocialSync = -10
+end
+
+function NET.requestProfileSearch(query)
+  local q = string.gsub(string.gsub(query or "", "^%s*(.-)%s*$", "%1"), "[|;\r\n%c]", "")
+  if #q < 2 then return end
+  SOCIAL.searchQuery = q
+  SOCIAL.searchInFlight = true
+  pfpState.queueCmd("!psearch|" .. string.sub(q, 1, 24), false)
+end
+
+NET.CMD_HANDLERS.PROFFRIENDS = function(payload)
+  local pid, csv = string.match(payload, "^PROFFRIENDS|([%w]+)|(.*)$")
+  if not pid or #pid ~= 4 then return end
+  pid = string.upper(pid)
+  local list = {}
+  for tok in string.gmatch(csv or "", "([^,]+)") do
+    local fPid = string.upper(string.gsub(tok, "%s+", ""))
+    if #fPid == 4 and fPid ~= "0000" then table.insert(list, fPid) end
+  end
+  SOCIAL.friendsByPid[pid] = list
+  animState.lastSocialSync = -10
+end
+
+NET.CMD_HANDLERS.PSEARCH = function(payload)
+  SOCIAL.searchInFlight = false
+  SOCIAL.searchResults = {}
+  local body = string.match(payload, "^PSEARCH|(.*)$") or ""
+  if body == "" or body == "NONE" then return end
+  SOCIAL.driverByPid = SOCIAL.driverByPid or {}
+  for tok in string.gmatch(body, "([^,]+)") do
+    local pid, dName, cid = string.match(tok, "^([%w]+):([^:]+):(.*)$")
+    if pid and #pid == 4 and dName and dName ~= "" then
+      pid = string.upper(pid)
+      SOCIAL.driverByPid[pid] = dName
+      SOCIAL.allServerDrivers[string.lower(dName)] = { pid = pid, name = dName, carId = cid or "" }
+      table.insert(SOCIAL.searchResults, { pid = pid, name = dName, carId = cid or "", carName = STATE.getCarLabel(cid or "") })
+    end
+  end
+end
+
 NET.CMD_HANDLERS.SOCSYNC = function(payload)
   if payload == "SOCSYNC|DONE" then pfpState.socSyncInFlight = false; pfpState.lastSocSyncAt = STATE.timer or 0 end
 end
@@ -2536,6 +2637,7 @@ function NET.onChatHud(message, sender)
   if clean == "!gates" then STATE.gates.debugDraw = not STATE.gates.debugDraw; return true end
   if clean == "!arm" or clean == "!disarm" or clean == "!syncarm" or clean == "!lb" or clean == "!mynum"
      or string.sub(clean, 1, 3) == "!p|" or string.sub(clean, 1, 7) == "!batch|" or string.sub(clean, 1, 9) == "!socsync|"
+     or string.sub(clean, 1, 6) == "!fadd|" or string.sub(clean, 1, 6) == "!fdel|" or string.sub(clean, 1, 9) == "!psearch|"
      or string.sub(clean, 1, 5) == "!sms|" or string.sub(clean, 1, 8) == "!finish|"
      or string.sub(clean, 1, 11) == "!routeinit|" or string.sub(clean, 1, 10) == "!routebox|"
      or string.sub(clean, 1, 11) == "!routeedit|" or string.sub(clean, 1, 9) == "!routecp|"
@@ -2553,8 +2655,12 @@ function NET.onChatHud(message, sender)
       local msgId, partStr, totalStr, slice = string.match(payload, "^P|([^|]+)|(%d+)/(%d+)|(.*)$")
       local pIdx, tCnt = tonumber(partStr), tonumber(totalStr)
       if msgId and pIdx and tCnt and pIdx >= 1 and tCnt >= 1 and tCnt <= 16 and pIdx <= tCnt then
+        local nowT = STATE.timer or 0
+        for kId, buf in pairs(pfpState.inboundBuf) do
+          if (nowT - (buf.ts or 0)) > 12.0 then pfpState.inboundBuf[kId] = nil end
+        end
         local entry = pfpState.inboundBuf[msgId]
-        if not entry or entry.total ~= tCnt then entry = { total = tCnt, parts = {} }; pfpState.inboundBuf[msgId] = entry end
+        if not entry or entry.total ~= tCnt then entry = { total = tCnt, parts = {}, ts = nowT }; pfpState.inboundBuf[msgId] = entry end
         entry.parts[pIdx] = slice
         local complete = true
         for k = 1, tCnt do if entry.parts[k] == nil then complete = false; break end end
@@ -7508,10 +7614,24 @@ function NET.requestSocialDeltaSync(forceAll)
   local myPid = pfpState.getMyPid()
   if #myPid == 4 and myPid ~= "0000" then
     seenPid[myPid] = true
-    table.insert(pairsOut, myPid .. ":" .. tostring(forceAll and -1 or pfpState.getMyRev()))
+    local mySynced = (SOCIAL.myCachedProf and SOCIAL.myCachedProf.isServerSynced)
+    local myReqRev = (forceAll or not mySynced) and -1 or pfpState.getMyRev()
+    table.insert(pairsOut, myPid .. ":" .. tostring(myReqRev))
+  end
+  for _, fPid in ipairs(SOCIAL.getMyFriendsList()) do
+    if #pairsOut >= 28 then break end
+    if #fPid == 4 and fPid ~= "0000" and not seenPid[fPid] then
+      seenPid[fPid] = true
+      local dName = SOCIAL.driverByPid and SOCIAL.driverByPid[fPid] or nil
+      local cProf = dName and SOCIAL.profByDriver[string.lower(dName)] or nil
+      local dCache = pfpState.cacheByPid and pfpState.cacheByPid[fPid] or nil
+      local rev = (forceAll or not (cProf and cProf.isServerSynced)) and ((dCache and dCache.rev) or 0) or (cProf.rev or 0)
+      table.insert(pairsOut, fPid .. ":" .. tostring(rev))
+    end
   end
   local sim = ac.getSim()
   for i = 1, ((sim and sim.carsCount) or 1) - 1 do
+    if #pairsOut >= 28 then break end
     local dLow = string.lower(string.gsub((ac.getDriverName and ac.getDriverName(i)) or "", "^%s*(.-)%s*$", "%1"))
     local info = dLow ~= "" and SOCIAL.allServerDrivers[dLow] or nil
     local pid = info and info.pid or ""
@@ -7975,10 +8095,16 @@ function SOCIAL.drawDialupLoader(ctx)
   local winSize, viewTop, viewH, t = ctx.winSize, ctx.viewTop, ctx.viewH, ctx.t
   local dtSoc = (ac.getDeltaT and ac.getDeltaT()) or 0.016
   pfpState.socialLoadTimer = (pfpState.socialLoadTimer or 99) + dtSoc
-  local socDur = pfpState.socialLoadDur or 2.6
-  if pfpState.socialLoadTimer >= socDur then return false end
+  local qLen = (pfpState.masterQueue and #pfpState.masterQueue) or 0
+  local hasCachedMe = (SOCIAL.myCachedProf and SOCIAL.myCachedProf.isServerSynced) and true or false
+  local baseDur = hasCachedMe and 0.42 or (1.15 + qLen * 1.45)
+  local maxCap = 3.60
+  if hasCachedMe and not pfpState.socSyncInFlight and pfpState.socialLoadTimer >= baseDur then return false end
+  if not pfpState.socSyncInFlight and pfpState.socialLoadTimer >= math.min(maxCap, math.max(0.55, baseDur)) then return false end
+  if pfpState.socialLoadTimer >= maxCap then pfpState.socSyncInFlight = false; return false end
 
-  local rawP = math.min(1, pfpState.socialLoadTimer / socDur)
+  local rawP = math.min(1, pfpState.socialLoadTimer / math.min(maxCap, math.max(0.55, baseDur)))
+  if pfpState.socSyncInFlight and rawP > 0.84 then rawP = 0.84 end
   local s1, s2 = pfpState.socialStall1 or 0.30, pfpState.socialStall2 or 0.68
   local w1, w2 = 0.14, 0.16
   local prog = (rawP < s1) and ((rawP / s1) * 0.34)
@@ -8369,6 +8495,7 @@ function SOCIAL.drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLine
   ctx.myName, ctx.myProf = myName, myProf
 
   if SOCIAL.drawDialupLoader(ctx) then return end
+  ctx.myProf = SOCIAL.buildFallbackProfile(myName, myCarId)
 
   ui.pushClipRect(vec2(STATE.winPos.x + 2, viewTop), vec2(STATE.winPos.x + winSize.x - 2, viewBot), true)
   if ENGINE.isThemeFxEnabled() and tr and tr.socialBg then
