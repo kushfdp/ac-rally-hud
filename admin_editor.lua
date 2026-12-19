@@ -24,8 +24,7 @@ local ED = {
   spanPtA = nil,
   undoStack = {},
   redoStack = {},
-  txQueue = {},
-  txCooldown = 0,
+  txCount = 0,
   dragHandle = nil,
   hoveredAxis = nil,
   hoveredWpIdx = nil,
@@ -43,8 +42,14 @@ local ED = {
   }
 }
 
-function ED.queueCmd(pkt)
-  if pkt and pkt ~= "" and #pkt <= 190 then table.insert(ED.txQueue, pkt) end
+function ED.queueCmd(pkt, priority)
+  if not pkt or pkt == "" then return end
+  ED.txCount = (ED.txCount or 0) + 1
+  if ac.broadcastSharedEvent then
+    ac.broadcastSharedEvent("race.engine.tx", { cmd = pkt, priority = priority == true })
+  elseif #pkt <= 182 then
+    ac.sendChatMessage(pkt)
+  end
 end
 
 function ED.parseGateCsv(csv)
@@ -324,7 +329,7 @@ function ED.saveAllToServer()
       local chunks, cur, curLen = {}, {}, 20 + #ED.selRouteId
       for _, cp in ipairs(cps) do
         local tok = string.format("%.2f,%.2f,%.2f,%.3f,%.3f,%.1f,%.1f", cp.posX, cp.posY, cp.posZ, cp.dirX, cp.dirZ, cp.halfWidth or 12, cp.penaltySec or 15.0)
-        if curLen + #tok + 1 > 180 and #cur > 0 then
+        if curLen + #tok + 1 > 172 and #cur > 0 then
           table.insert(chunks, table.concat(cur, ";"))
           cur, curLen = {}, 20 + #ED.selRouteId
         end
@@ -338,13 +343,14 @@ function ED.saveAllToServer()
     end
   end
 
+  ED.txCount = 0
   ED.queueCmd("!cutexp3d|begin")
   for id, item in pairs(ED.cutExp3D) do
     if item.kind == "ribbon" and item.points and #item.points >= 2 then
       local chunks, cur, curLen = {}, {}, 28
       for _, p in ipairs(item.points) do
         local tok = string.format("%.1f,%.1f,%.1f", p.x, p.y, p.z)
-        if curLen + #tok + 1 > 175 and #cur > 0 then
+        if curLen + #tok + 1 > 168 and #cur > 0 then
           table.insert(chunks, table.concat(cur, ";"))
           cur, curLen = {}, 28
         end
@@ -363,7 +369,7 @@ function ED.saveAllToServer()
   end
   ED.queueCmd("!cutexp3d|commit")
   ED.dirty = false
-  ED.statusMsg = "Queued (" .. #ED.txQueue .. " pkts)"
+  ED.statusMsg = "Queued (" .. tostring(ED.txCount) .. " cmds -> HUD)"
 end
 
 function ED.closestRayAxis(rayPos, rayDir, axisOrigin, axisDir)
@@ -1369,12 +1375,6 @@ function UI_ED.drawSelectedProperties(ix, y, iw, maxBotY)
 end
 
 function ED.update(dt)
-  if ED.txCooldown > 0 then
-    ED.txCooldown = ED.txCooldown - dt
-  elseif #ED.txQueue > 0 then
-    local pkt = table.remove(ED.txQueue, 1)
-    if pkt and #pkt <= 190 then ED.txCooldown = 1.65; ac.sendChatMessage(pkt) end
-  end
   CAM.update(dt)
   if not ED.visible then return end
   local mp = ED.mouse.pos
