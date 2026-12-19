@@ -190,6 +190,17 @@ function STATE.getActiveRefSectors(carId, modeOverride)
   return nil, (mode == "car") and "VS CAR WR" or ((mode == "overall") and "VS OV #1" or "VS MY PB")
 end
 
+function STATE.getSplitRefVerbose(refTag)
+  if refTag == "VS CAR WR" then
+    return "Car Record (Fastest clean run in this car model)"
+  elseif refTag == "VS CAR WR*" then
+    return "Car Record (No personal best set yet — using fastest run in this car)"
+  elseif refTag == "VS OV #1" then
+    return "Overall Stage #1 (Fastest clean run across all cars)"
+  end
+  return "Your Personal Best (Your fastest clean run in this car)"
+end
+
 
 ENGINE.fwFlashState = {
   active = false,
@@ -1978,8 +1989,13 @@ function TEL.drawTelemetryWindow()
   -- Card 4: Natural Conditions Summary & Divergent 9-Sector Delta Bars
   local y4 = y3 + 92
   TEL.drawCardBox(pX, y4, cW, 114, "4. STAGE CONDITIONS & 9-SECTOR DELTAS", lX)
-  if UI.drawBtn(vec2(pX + cW - 96, y4 + 2), vec2(88, 16), inspectRefTag, true, "small") then
-    TEL.inspectRefMode = STATE.cycleSplitRefMode(TEL.inspectRefMode)
+  if UI.isHovered(lX, y4 + 52, cW - 16, 52) then
+    if ui.setTooltip then
+      ui.setTooltip("Split Reference: " .. STATE.getSplitRefVerbose(inspectRefTag) .. "\nClick sectors to cycle (Car Record / Personal Best / Overall #1)")
+    end
+    if ui.mouseClicked(ui.MouseButton.Left) then
+      TEL.inspectRefMode = STATE.cycleSplitRefMode(TEL.inspectRefMode)
+    end
   end
   local rTemp = tonumber(string.match(tostring(st.temps or ""), "/%s*(%d+)")) or 18
   local wSpd = TEL.parseNum(st.wind)
@@ -2019,9 +2035,6 @@ function TEL.drawTelemetryWindow()
     ui.setCursor(vec2(bx + 4, secY + 36))
     ui.textColored(hasVal and string.format("%.2f", sec.time) or "--", tx)
     ENGINE.popFontStyle()
-    if hasVal and refSp and UI.isHovered(bx, secY, boxW, 52) and ui.setTooltip then
-      ui.setTooltip(string.format("%s: %.2fs  |  %s: %.2fs  (%+.2fs)", sec.label, sec.time, inspectRefTag, refSp, delta))
-    end
   end
 
   -- Card 5: Driver Progression Sparkline
@@ -10421,10 +10434,7 @@ function UI.drawTimerStrip(ctx)
   local function handleTimerStripClickAndHint(x0, y0, w, h)
     if UI.isHovered(x0, y0, w, h) then
       if ui.setTooltip then
-        local desc = (refTag == "VS CAR WR" or refTag == "VS CAR WR*") and "Car Record (Best in this car)"
-          or ((refTag == "VS OV #1") and "Overall Stage #1 Record"
-          or "Your Personal Best (This car)")
-        ui.setTooltip("Comparing sectors vs: " .. desc .. "\n(Click timer strip to cycle)")
+        ui.setTooltip("Split Reference: " .. STATE.getSplitRefVerbose(refTag) .. "\nClick timer strip to cycle (Personal Best / Car Record / Overall #1)")
       end
       if ui.mouseClicked(ui.MouseButton.Left) then
         STATE.cycleSplitRefMode()
