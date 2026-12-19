@@ -2318,6 +2318,7 @@ function STATE.updateHud(dt)
     TEL.flushQueuedTelemetry()
     telRec.desyncInvalid = false
     telRec.invalidReason = nil
+    STATE.armDesynced = false
     telRec.leftStartZone = false
     TEL.clearTelemetryData(false)
     STATE.lastRunTimeMs = 0
@@ -2884,7 +2885,7 @@ NET.CMD_HANDLERS = {
       STATE.serverConfirmedArm, STATE.armDesynced = true, false
     else
       if telRec.active and not telRec.sentForRun and telRec.runElapsed >= 5.0 then telRec.triggerFinishSend = true end
-      if STATE.stageArmed then STATE.armDesynced = true end
+      if STATE.stageArmed and not STATE.hasLaunched and not telRec.active then STATE.armDesynced = true end
       STATE.stageArmed, STATE.serverConfirmedArm, STATE.hasLaunched, STATE.holdTimer = false, false, false, 0
     end
   end,
