@@ -887,12 +887,16 @@ function NET.sendCmd(tag)
 end
 
 function TEL.detectInputMode(car)
-  local sim = ac.getSim()
-  if sim and sim.inputMethod ~= nil then
-    if sim.inputMethod == 1 then return "Pad" end
-    if sim.inputMethod == 2 then return "Keyb" end
-    if sim.inputMethod == 0 then return "Wheel" end
-  end
+  local detected = nil
+  pcall(function()
+    local sim = ac.getSim()
+    if sim and sim.inputMethod ~= nil then
+      if sim.inputMethod == 1 then detected = "Pad"
+      elseif sim.inputMethod == 2 then detected = "Keyb"
+      elseif sim.inputMethod == 0 then detected = "Wheel" end
+    end
+  end)
+  if detected then return detected end
   return (car and car.steerLock and car.steerLock <= 240) and "Pad" or "Wheel"
 end
 
