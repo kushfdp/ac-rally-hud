@@ -8479,7 +8479,7 @@ function SOCIAL.drawPaddockGrid(ctx)
   if UI.drawBtn(vec2(sx + sw - refW - 8, curY + 2), vec2(refW, math.ceil(smallLineH) + 5), refLbl, (cdLeft == 0 and not pfpState.socSyncInFlight), "small") then
     if cdLeft == 0 and not pfpState.socSyncInFlight then
       pfpState.lastManualRefresh = STATE.timer or 0
-      NET.requestSocialDeltaSync(true)
+      NET.requestSocialDeltaSync(false)
     end
   end
 
@@ -8494,9 +8494,18 @@ function SOCIAL.drawPaddockGrid(ctx)
   end
   curY = curY + top8BoxH + gap
 
+  local recentList = {}
+  for _, entry in pairs(rosterMap) do table.insert(recentList, entry) end
+  table.sort(recentList, function(a, b)
+    if a.isOnline ~= b.isOnline then return a.isOnline end
+    return string.lower(a.name) < string.lower(b.name)
+  end)
+
   local tabH = math.ceil(smallLineH) + 8
   local searchBarH = (SOCIAL.activeTab == "search") and 28 or 0
-  local activeList = (SOCIAL.activeTab == "live") and onlineList or ((SOCIAL.activeTab == "friends") and friendEntries or SOCIAL.searchResults)
+  local activeList = (SOCIAL.activeTab == "live") and onlineList
+    or ((SOCIAL.activeTab == "recent") and recentList
+    or ((SOCIAL.activeTab == "friends") and friendEntries or SOCIAL.searchResults))
   local perPage = cols * 2
   local totalPages = math.max(1, math.ceil(#activeList / perPage))
   if SOCIAL.pageIdx > totalPages then SOCIAL.pageIdx = totalPages end
@@ -8510,11 +8519,12 @@ function SOCIAL.drawPaddockGrid(ctx)
   local browserH = tabH + 10 + searchBarH + ((pageCount > 0) and (pageRows * (cardH + gap) + 4) or 28) + pagerH
   UI.drawAccentCard(sx, curY, sw, browserH, t)
 
-  local tabW = math.floor((sw - 24) / 3)
+  local tabW = math.floor((sw - 28) / 4)
   local tabs = {
-    { id = "live",    lbl = string.format("Live Paddock (%d)", #onlineList) },
-    { id = "friends", lbl = string.format("All Friends (%d)", #friendEntries) },
-    { id = "search",  lbl = "Search Directory" }
+    { id = "live",    lbl = string.format("Live (%d)", #onlineList) },
+    { id = "recent",  lbl = string.format("Recent (%d)", #recentList) },
+    { id = "friends", lbl = string.format("Friends (%d)", #friendEntries) },
+    { id = "search",  lbl = "Search" }
   }
   for i, tb in ipairs(tabs) do
     if UI.drawBtn(vec2(sx + 8 + (i - 1) * (tabW + 4), curY + 5), vec2(tabW, tabH), tb.lbl, SOCIAL.activeTab == tb.id, "small") then
