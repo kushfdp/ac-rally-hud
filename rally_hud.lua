@@ -283,13 +283,14 @@ function pfpState.saveCachedProfileEntry(pid, rev, url, quote)
   pid = string.upper(pid)
   pfpState.cacheByPid = pfpState.cacheByPid or {}
   local cleanUrl = SOCIAL.sanitizeImgurUrl(url) or ""
-  local cleanQt = string.sub(string.gsub(quote or "", "[;|~\r\n]", ""), 1, 42)
+  local cleanQt = string.sub(string.gsub(quote or "", "[;|~^\r\n]", ""), 1, 42)
+  if string.sub(cleanQt, 1, 2) == "//" or string.find(cleanQt, "imgur.com", 1, true) then cleanQt = "" end
   local rNum = math.max(0, math.floor(tonumber(rev) or 0))
   pfpState.cacheByPid[pid] = { pid = pid, rev = rNum, pfpUrl = cleanUrl, quote = cleanQt }
   local raw = string.match(uiStore.finishSpMap or "", "_pcache=([^;]*)") or ""
-  local entries = { string.format("%s:%d:%s:%s", pid, rNum, cleanUrl, cleanQt) }
+  local entries = { string.format("%s^%d^%s^%s", pid, rNum, cleanUrl, cleanQt) }
   for item in string.gmatch(raw, "([^~]+)") do
-    local ePid = string.match(item, "^([%w]+):")
+    local ePid = string.match(item, "^([%w]+)%^")
     if ePid and string.upper(ePid) ~= pid and #entries < 40 then table.insert(entries, item) end
   end
   pfpState.setStoreKey("_pcache", table.concat(entries, "~"))
@@ -298,12 +299,18 @@ end
 do
   pfpState.cacheByPid = {}
   local raw = string.match(uiStore.finishSpMap or "", "_pcache=([^;]*)") or ""
+  local hadLegacy = false
   for item in string.gmatch(raw, "([^~]+)") do
-    local ePid, eRev, eUrl, eQt = string.match(item, "^([%w]+):(%d+):([^:]*):(.*)$")
+    local ePid, eRev, eUrl, eQt = string.match(item, "^([%w]+)%^(%d+)%^([^%^]*)%^(.*)$")
     if ePid and #ePid == 4 then
-      pfpState.cacheByPid[string.upper(ePid)] = { pid = string.upper(ePid), rev = tonumber(eRev) or 0, pfpUrl = SOCIAL.sanitizeImgurUrl(eUrl) or "", quote = eQt or "" }
+      local qOk = eQt or ""
+      if string.sub(qOk, 1, 2) == "//" or string.find(qOk, "imgur.com", 1, true) then qOk = "" end
+      pfpState.cacheByPid[string.upper(ePid)] = { pid = string.upper(ePid), rev = tonumber(eRev) or 0, pfpUrl = SOCIAL.sanitizeImgurUrl(eUrl) or "", quote = qOk }
+    else
+      hadLegacy = true
     end
   end
+  if hadLegacy then pfpState.setStoreKey("_pcache", nil) end
 end
 
 function pfpState.enqueueSingleRaw(pkt, priority)
@@ -1742,6 +1749,12 @@ function STATE.updateHud(dt)
       pfpState.queueMobileTx(pfpState.mobileStore.raceMobileTxCmd)
     end
   end
+  if pfpState.socSyncInFlight and ((STATE.timer or 0) - (pfpState.socSyncSentAt or 0)) > 4.5 then
+    pfpState.socSyncInFlight = false
+  end
+  if SOCIAL.searchInFlight and ((STATE.timer or 0) - (SOCIAL.searchSentAt or 0)) > 4.5 then
+    SOCIAL.searchInFlight = false
+  end
   if NET.profCooldown > 0 then
     NET.profCooldown = NET.profCooldown - dt
   elseif pfpState.masterQueue and #pfpState.masterQueue > 0 then
@@ -2533,8 +2546,10 @@ function NET.requestProfileSearch(query)
   if #q < 2 then return end
   SOCIAL.searchQuery = q
   SOCIAL.searchInFlight = true
-  pfpState.queueCmd("!psearch|" .. string.sub(q, 1, 24), false)
+  SOCIAL.searchSentAt = STATE.timer or 0
+  pfpState.queueCmd("!psearch|" .. string.sub(q, 1, 24), true)
 end
+
 
 NET.CMD_HANDLERS.PROFFRIENDS = function(payload)
   local pid, csv = string.match(payload, "^PROFFRIENDS|([%w]+)|(.*)$")
@@ -7652,7 +7667,7 @@ function NET.requestSocialDeltaSync(forceAll)
       table.insert(pairsOut, pid .. ":" .. tostring(rev))
     end
   end
-  if #pairsOut > 0 then pfpState.socSyncInFlight = true; pfpState.queueCmd("!socsync|" .. table.concat(pairsOut, ","), false) end
+  if #pairsOut > 0 then pfpState.socSyncInFlight = true; pfpState.socSyncSentAt = STATE.timer or 0; pfpState.queueCmd("!socsync|" .. table.concat(pairsOut, ","), false) end
 end
 
 function NET.requestDriverProfile(driverName, forceRefresh)
@@ -7664,9 +7679,8 @@ function NET.requestDriverProfile(driverName, forceRefresh)
   local info = SOCIAL.allServerDrivers[lowKey]
   local pid = (lowKey == string.lower(ac.getDriverName(0) or "")) and pfpState.getMyPid() or (info and info.pid or "")
   if #pid == 4 and pid ~= "0000" then
-    local dCache = pfpState.cacheByPid and pfpState.cacheByPid[pid] or nil
-    local rev = forceRefresh and -1 or ((cached and cached.isServerSynced and cached.rev) or (dCache and dCache.rev) or 0)
-    pfpState.queueCmd("!socsync|" .. pid .. ":" .. tostring(rev), false)
+    local rev = (forceRefresh or not (cached and cached.isServerSynced)) and -1 or (cached.rev or 0)
+    pfpState.queueCmd("!socsync|" .. pid .. ":" .. tostring(rev), true)
     return
   end
   pfpState.lastReqAt = pfpState.lastReqAt or {}
