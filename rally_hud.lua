@@ -1697,18 +1697,24 @@ function TEL.buildEngineerDebrief(st, carPbSplits)
     end
   end
   local paceTxt
-  if bestSec and worstSec and bestD < -0.02 and worstD > 0.04 then
+  if bestSec and math.abs(bestD) < 0.015 and math.abs(worstD) < 0.015 then
+    paceTxt = string.format("Car benchmark run — sets the target pace across all 9 sectors (%d%% WOT).", wotV)
+  elseif bestSec and worstSec and bestD < -0.02 and worstD > 0.04 then
     paceTxt = string.format("Strong pace in S%d (%+.2fs vs record), but lost %+.2fs in S%d.", bestSec, bestD, worstD, worstSec)
-  elseif bestSec and bestD <= 0.01 then
-    paceTxt = string.format("Benchmark pace led by S%d (%+.2fs vs car record).", bestSec, bestD)
+  elseif bestSec and bestD <= -0.015 then
+    paceTxt = string.format("Pace led by S%d (%+.2fs vs car record).", bestSec, bestD)
   elseif worstSec and worstD > 0.05 then
     paceTxt = string.format("Main time loss came in S%d (%+.2fs off car record).", worstSec, worstD)
   else
     paceTxt = string.format("Consistent rhythm across all 9 sectors (%d%% full throttle).", wotV)
   end
   local styleTxt
-  if spnV >= 1 or dmgV >= 15 then
+  if spnV >= 1 and dmgV >= 15 then
     styleTxt = string.format("Eventful run with %d spin(s) and %d%% chassis damage.", spnV, dmgV)
+  elseif spnV >= 1 then
+    styleTxt = string.format("Recovered from %d spin(s) while holding %d%% chassis damage.", spnV, dmgV)
+  elseif dmgV >= 15 then
+    styleTxt = string.format("Hard-charging run with %d%% chassis damage, but zero spins.", dmgV)
   elseif hbV >= 1.5 or sldV >= 4.5 then
     styleTxt = string.format("Attacked hairpins with %.1fs handbrake & %.1fs slip angle.", hbV, sldV)
   elseif airV >= 1.5 then
