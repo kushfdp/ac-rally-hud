@@ -2323,7 +2323,7 @@ function STATE.updateHud(dt)
     STATE.lastRunTimeMs = 0
   elseif telRec.desyncInvalid then
     -- Locked until player teleports back to pits
-  elseif startToStart and (STATE.mode == "STAGE") then
+  elseif startToStart and (STATE.mode == "STAGE") and not (activeRoute and crossed3DFinish) then
     TEL.rules.invalidateRun("START->START EXPLOIT")
   elseif not telRec.finishedRun then
     local startTriggered = activeRoute and crossed3DStart or lapJustStarted
