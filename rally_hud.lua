@@ -1015,7 +1015,11 @@ function STATE.isInsideNoCol3D(pos)
     if item.kind == "ribbon" then
       if STATE.isInsideRibbon3D(pos, item) then return true end
     else
-      if STATE.isInsideBox3D(pos, item) then return true end
+      local savedH = item.halfHeight
+      item.halfHeight = math.max(savedH or 4.0, 6.0)
+      local hit = STATE.isInsideBox3D(pos, item)
+      item.halfHeight = savedH
+      if hit then return true end
     end
   end
   return false
@@ -1027,11 +1031,10 @@ function STATE.updateNoColZone(curPos)
   if inside or STATE.wasInNoColZone then
     STATE.wasInNoColZone = inside
     pcall(function()
-      if physics and physics.disableCarCollisions then
-        physics.disableCarCollisions(0, inside, true)
-      elseif ac.setCarNoCollisions then
-        ac.setCarNoCollisions(0, inside)
-      end
+      if ac.setCarGhostMode then ac.setCarGhostMode(0, inside) end
+      if ac.disableCarCollisions then ac.disableCarCollisions(0, inside) end
+      if ac.setCarNoCollisions then ac.setCarNoCollisions(0, inside) end
+      if physics and physics.disableCarCollisions then physics.disableCarCollisions(0, inside, true) end
     end)
   end
 end
@@ -10649,6 +10652,17 @@ function UI.drawStatusBar(ctx)
     return
   end
 
+  if STATE.inNoColZone and not STATE.stageArmed and (STATE.holdTimer or 0) <= 0 and not telRec.desyncInvalid then
+    ui.drawRectFilled(barPos, barPos + barSize, t.accentSoft, ctx.barRad)
+    ui.drawRect(barPos, barPos + barSize, t.accent, ctx.barRad, 1.0)
+    ENGINE.pushFontStyle("small")
+    ui.setCursor(vec2(barPos.x + 8, barTextY))
+    ui.textColored("[NO-COLLISION ZONE] CAR GHOSTED — SAFE TO PARK", t.accent)
+    ENGINE.popFontStyle()
+    ctx.curY = ctx.curY + barH + gap
+    return
+  end
+
   local nowT = STATE.timer or 0
   local freezeLeft = math.max(0, (TEL.rules.pitFreezeUntil or 0) - nowT)
   local afkLeft = ((TEL.rules.afkTimer or 0) >= 4.0) and math.max(1, math.ceil(12.0 - TEL.rules.afkTimer)) or 0
@@ -11251,12 +11265,12 @@ function STATE.drawGates3D()
           end
         end
       else
-          STATE.drawVolumeBox3D(cb.posX, cb.posY, cb.posZ, cb.dirX, cb.dirZ, cb.halfWidth or 10, cb.halfLength or 10, (cb.halfHeight or 4) * 2.0,
-            rgbm(0.15, 0.85, 1.0, 0.20), rgbm(0.20, 0.92, 1.0, 0.90))
-        end
+        STATE.drawVolumeBox3D(cb.posX, cb.posY, cb.posZ, cb.dirX, cb.dirZ, cb.halfWidth or 10, cb.halfLength or 10, (cb.halfHeight or 4) * 2.0,
+          rgbm(0.15, 0.85, 1.0, 0.20), rgbm(0.20, 0.92, 1.0, 0.90))
       end
     end
-    if STATE.gates.noCol3D then
+  end
+  if STATE.gates.noCol3D then
       for _, nc in pairs(STATE.gates.noCol3D) do
         if nc.kind == "ribbon" and nc.points and #nc.points >= 2 then
           local hw = (nc.width or 8.0) * 0.5
