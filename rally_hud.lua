@@ -2375,7 +2375,8 @@ function STATE.updateHud(dt)
       local finDelta = (telRec.finishCalibrated and STATE.learnedFinishSp) and STATE.signedSplineDelta(sp, STATE.learnedFinishSp) or -1
       local startFarFromFinish = math.abs(STATE.signedSplineDelta(STATE.learnedFinishSp or 1.0, STATE.targetStartSp or 0)) > 0.03
       local crossedSplineFinish = (not activeRoute) and telRec.finishCalibrated and startFarFromFinish and telRec.runElapsed >= 10.0 and finDelta >= 0 and finDelta < 0.012
-      local crossedFinishLine = (activeRoute and crossed3DFinish and telRec.runElapsed >= 10.0) or crossedSplineFinish
+      local p2pVanillaFinish = (activeRoute and (not activeRoute.isLoop) and lapJustStarted and telRec.runElapsed >= 10.0)
+      local crossedFinishLine = (activeRoute and crossed3DFinish and telRec.runElapsed >= 10.0) or crossedSplineFinish or p2pVanillaFinish
       if crossedFinishLine and not telRec.sentForRun and not telRec.desyncInvalid then
         if not isRallyPenMode and not allCpsPassed then
           TEL.rules.invalidateRun("MISSED CHECKPOINT")
