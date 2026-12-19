@@ -1979,7 +1979,8 @@ function TEL.drawTelemetryWindow()
 
   -- Card 5: Driver Progression Sparkline
   TEL.drawProgCard(pX, y4 + 120, cW, lX, rX, hW, st.prog, "5. DRIVER PROGRESSION (THIS CAR)")
-
+end
+  
 -- === 06. MAIN UPDATE LOOP: TELEMETRY & LAUNCH START =======================
 function STATE.updateHud(dt)
   STATE.timer = STATE.timer + dt
