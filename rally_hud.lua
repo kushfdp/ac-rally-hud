@@ -5531,6 +5531,12 @@ THEME_RENDERERS.hks = {
 
 -- Defi-Link (defi) 90s Stealth Obsidian Dot-Matrix Instrument Display Suite (Pass 3)
 THEME_RENDERERS.defi = {
+  meta = {
+    ver = "v2.10-BUS",
+    unitCode = "DEFI-II",
+    tagline = "Powered by [RACE] Engine",
+    desc = "Black & orange gauge unit with RPM warning light, live pace delta & daisy-chain node menu."
+  },
   hoverRate = 26,
   cascadeRate = 7.0,
   frame = function(pos, sz, t)
@@ -5560,51 +5566,49 @@ THEME_RENDERERS.defi = {
     local textY = y0 + math.max(2, math.floor((barSize.y - smallLineH) * 0.5))
     local cC = STATE.getCar()
 
+    local lb = STATE.getLaunchBarState()
     ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, 1)
     ENGINE.pushFontStyle("small")
-    local leftTxt, leftCol
-    if STATE.armDesynced then
+    local leftTxt, leftCol = lb.text, lb.isReady and t.accent or t.textMuted
+    if lb.isAlert then
       ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, 1)
-      leftTxt, leftCol = "BUS ERR // RE-ARM AT START", rgbm(1, 0.95, 0.95, 1)
-    elseif STATE.stageArmed then
-      ui.drawRectFilled(barPos, barPos + barSize, STATE.serverConfirmedArm and t.armedBg or t.syncingBg, 1)
-      leftTxt, leftCol = STATE.serverConfirmedArm and "DEFI-BUS: LAUNCH ARMED [OK]" or "DEFI-BUS: SYNCING NODE...", rgbm(0.95, 1, 0.96, 1)
-    elseif STATE.holdTimer > 0 then
-      local pct = math.min(1, STATE.holdTimer / STATE.armDuration)
-      ui.drawRectFilled(barPos, vec2(x0 + barSize.x * pct, y1), t.syncingBg, 1)
-      leftTxt, leftCol = string.format("LOCKING NODE 01... %d%%", math.floor(pct * 100)), rgbm(1, 0.96, 0.88, 1)
-    else
-      local sp = cC and cC.splinePosition or 0
-      local inZone = STATE.inStartBox
-      leftTxt = inZone and "START BOX: READY (HB 1.5s)" or string.format("SP: %.3f -> %.3f", sp, STATE.targetStartSp or 0)
-      leftCol = inZone and t.accent or t.textMuted
+      leftCol = rgbm(1, 0.95, 0.95, 1)
+    elseif lb.isArmed then
+      ui.drawRectFilled(barPos, barPos + barSize, lb.confirmed and t.armedBg or t.syncingBg, 1)
+      leftTxt = lb.confirmed and "DEFI-BUS: LAUNCH ARMED [OK]" or "DEFI-BUS: SYNCING NODE..."
+      leftCol = rgbm(0.95, 1, 0.96, 1)
+    elseif lb.isArming then
+      ui.drawRectFilled(barPos, vec2(x0 + barSize.x * lb.progress, y1), t.syncingBg, 1)
+      leftTxt = string.format("LOCKING NODE 01... %d%%", math.floor(lb.progress * 100))
+      leftCol = rgbm(1, 0.96, 0.88, 1)
     end
     ui.setCursor(vec2(x0 + 9, textY))
     ui.textColored(leftTxt, leftCol)
 
-    -- Always-on-top border, orange bus marker & live Gear/Speed/RPM readout
     ui.drawRect(barPos, barPos + barSize, t.btnBorder, 1, 1.0)
     ui.drawRectFilled(vec2(x0, y0), vec2(x0 + 3, y1), t.accent, 0)
+    local linkPad = NET.isDataLinkActive() and UI.drawDataLinkIcon(x1 - 24, y0, barSize.y, t) or 0
     local g = (cC and cC.gear) or 1
     local gStr = (g == 0) and "R" or ((g == 1) and "N" or tostring(g - 1))
     local spd = math.floor((cC and cC.speedKmh or 0) + 0.5)
     local rpm = math.floor((cC and cC.rpm or 0) + 0.5)
     local rTxt = string.format("G:%s | %03d km/h | %d rpm", gStr, spd, rpm)
     local rW = ui.measureText(rTxt).x
-    if (x0 + 18 + ui.measureText(leftTxt).x + rW) < x1 then
-      ui.setCursor(vec2(x1 - rW - 8, textY))
+    if (x0 + 18 + ui.measureText(leftTxt).x + rW + linkPad) < x1 then
+      ui.setCursor(vec2(x1 - rW - 8 - linkPad, textY))
       ui.textColored(rTxt, t.titleText)
     end
     ENGINE.popFontStyle()
   end,
   timerStrip = function(stPos, contentW, tSizeMode, t)
+    local mLbl = ENGINE.getModeLabels()
     local liveMs = telRec.active and (telRec.runElapsed * 1000) or STATE.lastRunTimeMs
     local stateLbl = telRec.active and "RUN" or (telRec.finishedRun and "END" or "STBY")
     local stateCol = telRec.active and t.titleText or (telRec.finishedRun and t.accent or t.textMuted)
     local timeStr = STATE.formatLiveTimer(liveMs)
 
     local timerRole = (tSizeMode == "large") and "huge" or ((tSizeMode == "medium") and "title" or "small")
-    local dispTimer = (tSizeMode == "small") and ("DEFI TIME // " .. timeStr) or timeStr
+    local dispTimer = (tSizeMode == "small") and (mLbl.timerTitle .. " // " .. timeStr) or timeStr
     ENGINE.pushFontStyle(timerRole)
     local timerM = ui.measureText(dispTimer)
     ENGINE.popFontStyle()
@@ -5628,12 +5632,22 @@ THEME_RENDERERS.defi = {
     ENGINE.popFontStyle()
 
     local defiMidY = y0 + 4 + math.max(0, math.floor((timerM.y - smallH) * 0.5))
-    telRec.drawLiveCutPenalty(x0 + 14 + defiTimerW, defiMidY, x0 + contentW - bW - 12)
+    local penW = telRec.drawLiveCutPenalty(x0 + 14 + defiTimerW, defiMidY, x0 + contentW - bW - 12)
+
+    local pace = STATE.computeLivePaceDelta()
     ENGINE.pushFontStyle("small")
+    local paceTxt = pace.hasLiveDelta and string.format("%+.2fs (%s)", pace.deltaSec, pace.refTag)
+      or ((pace.targetMs > 0) and string.format("%s %s", pace.refTag, STATE.formatLiveTimer(pace.targetMs)) or pace.refTag)
+    local paceCol = pace.hasLiveDelta and (pace.isAhead and t.gainText or t.gapText) or ((pace.targetMs > 0) and t.accent or t.textMuted)
+    local paceX = x0 + 14 + defiTimerW + penW
+    if paceX + ui.measureText(paceTxt).x + 8 < x0 + contentW - bW - 8 then
+      ui.setCursor(vec2(paceX, defiMidY))
+      ui.textColored(paceTxt, paceCol)
+    end
+
     ui.setCursor(vec2(x0 + contentW - bW - 8, defiMidY))
     ui.textColored("[" .. stateLbl .. "]", telRec.active and t.accent or stateCol)
 
-    -- Subtle, non-jarring 2px RPM hairline divider along the bottom of the timer header
     local cC = STATE.getCar()
     local rpm = (cC and cC.rpm) or 0
     local lim = (cC and cC.rpmLimiter and cC.rpmLimiter > 0) and cC.rpmLimiter or 8000
@@ -5643,26 +5657,7 @@ THEME_RENDERERS.defi = {
     ui.drawRectFilled(vec2(x0 + 6, lineY), vec2(x0 + 6 + lineW, lineY + 2), t.btnBg, 0)
     ui.drawRectFilled(vec2(x0 + 6, lineY), vec2(x0 + 6 + math.floor(lineW * rpmFrac), lineY + 2), (rpmFrac > 0.90) and t.accent or t.titleText, 0)
 
-    -- Bottom: 9 Dot-Matrix Daisy-Chain Sector Registers (01 .. 09)
-    local pbSplits = STATE.refSectorsByBucket[string.lower(STATE.getCarId())]
-    local boxW = math.floor((contentW - 44) / 9)
-    local bY, prevCum = y0 + topH + 3, 0
-    for s = 1, 9 do
-      local bx = x0 + 6 + (s - 1) * (boxW + 4)
-      local cum = telRec.sectors[s] or 0
-      local hit = cum > 0
-      local splitVal = hit and math.max(0, cum - prevCum) or 0
-      if hit then prevCum = cum end
-      local pbVal = (pbSplits and pbSplits[s] and pbSplits[s] > 0) and pbSplits[s] or nil
-      local delta = (hit and pbVal) and (splitVal - pbVal) or nil
-      local isF = not (delta ~= nil and delta > 0.005)
-      ui.drawRectFilled(vec2(bx, bY), vec2(bx + boxW, bY + botH), not hit and t.secIdleBg or (isF and t.secFastBg or t.secSlowBg), 1)
-      ui.drawRect(vec2(bx, bY), vec2(bx + boxW, bY + botH), hit and t.accent or t.btnBorder, 1, 1.0)
-      ui.setCursor(vec2(bx + 3, bY + 2))
-      ui.textColored("0" .. s, hit and t.accent or t.textMuted)
-      ui.setCursor(vec2(bx + 3, bY + 2 + smallH))
-      ui.textColored(not hit and "--" or (delta and string.format("%+.2f", delta) or string.format("%.2f", splitVal)), not hit and t.secIdleTx or (isF and t.secFastTx or t.secSlowTx))
-    end
+    UI.drawSectorGridCells(x0 + 6, y0 + topH + 3, contentW - 12, botH, smallH, t)
     ENGINE.popFontStyle()
     return stripH
   end,
@@ -5694,14 +5689,15 @@ THEME_RENDERERS.defi = {
     ENGINE.pushFontStyle("small")
     ui.setCursor(vec2(x0 + 10, y0 + 70)); ui.textColored("UNIT II BUS", t.textMuted)
 
-    -- 6 Daisy-Chain Sensor Node LEDs (01 .. 06)
-    local nTop = y0 + vH - 78
+    local nTop = y0 + vH - 96
     for n = 1, 6 do
       local ry = nTop + (n - 1) * 12
       ui.drawCircleFilled(vec2(x0 + 12, ry + 5), 2.5, (n <= 4) and t.accent or t.titleText, 8)
       ui.setCursor(vec2(x0 + 20, ry - 1))
       ui.textColored("0" .. n .. ":LINK", t.textMuted)
     end
+    ui.setCursor(vec2(x0 + 8, y0 + vH - 22))
+    ui.textColored("Powered by [RACE] Engine", t.accent)
     ENGINE.popFontStyle()
     return { x = x0 + sideW + 6, y = y0, w = w - sideW - 6 }
   end,
@@ -5743,10 +5739,15 @@ THEME_RENDERERS.defi = {
 
     local bY = y0 + h - 22
     local qW = math.floor((w - 12) / 3)
-    if UI.drawBtn(vec2(x0, bY), vec2(qW, 20), "SYNC (!lb)", false, "small") then NET.sendCmd("LB"); UI.navigateToPage("hud") end
-    if UI.drawBtn(vec2(x0 + qW + 6, bY), vec2(qW, 20), "BUS PING", false, "small") then NET.sendCmd("SYNCARM"); UI.navigateToPage("hud") end
-    if UI.drawBtn(vec2(x0 + (qW + 6) * 2, bY), vec2(w - (qW + 6) * 2, 20), "SELF-TEST", false, "small") then
-      animState.previewBootStyle = "defi"; animState.bootReturnPage = "menu"; animState.bootTimer = 0; animState.bootDur = ENGINE.nextBootDuration()
+    if UI.drawBtn(vec2(x0, bY), vec2(qW, 20), "Reset to Pits", false, "small") then
+      pcall(function() if ac.tryToTeleportToPits then ac.tryToTeleportToPits() end end)
+      UI.navigateToPage("hud")
+    end
+    if UI.drawBtn(vec2(x0 + qW + 6, bY), vec2(qW, 20), "Open Mobile", false, "small") then
+      if ac.broadcastSharedEvent then ac.broadcastSharedEvent("race.mobile.toggle", {}) end
+    end
+    if UI.drawBtn(vec2(x0 + (qW + 6) * 2, bY), vec2(w - (qW + 6) * 2, 20), "Hide HUD (Alt+L)", false, "small") then
+      STATE.hudVisible = false
     end
   end,
   appLoaderPage = function(pos, sz, registry, t)
@@ -5787,7 +5788,7 @@ THEME_RENDERERS.defi = {
     ui.drawRectFilled(vec2(x0 + 3, y0 + 6), vec2(x0 + 7, y0 + 15), t.accent, 0)
     ENGINE.pushFontStyle("small")
     ui.setCursor(vec2(x0 + 13, y0 + 6))
-    ui.textColored("STAGE SENSORS // " .. string.upper(info.trackName), t.titleText)
+    ui.textColored("TRACK SENSORS // " .. string.upper(info.trackName), t.titleText)
     local clkTxt = info.clock
     ui.setCursor(vec2(x0 + w - ui.measureText(clkTxt).x - 10, y0 + 6))
     ui.textColored(clkTxt, t.accent)
@@ -5815,43 +5816,13 @@ THEME_RENDERERS.defi = {
     end
     ENGINE.pushFontStyle("small")
     ui.setCursor(vec2(x0 + 10, y0 + 80))
-    ui.textColored("GATE: " .. info.node.gate, t.textMuted)
+    ui.textColored(string.format("MODE: %s  |  %s", STATE.mode or "STAGE", info.node.gate), t.textMuted)
     ENGINE.popFontStyle()
 
     local wy = y0 + 110
     ui.drawRectFilled(vec2(x0, wy), vec2(x0 + w, wy + 96), t.cardBg, 1)
     ui.drawRect(vec2(x0, wy), vec2(x0 + w, wy + 96), t.btnBorder, 1, 1.0)
-    ui.drawRectFilled(vec2(x0 + 3, wy + 6), vec2(x0 + 7, wy + 15), t.accent, 0)
-    ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(x0 + 13, wy + 6))
-    ui.textColored("METEO SENSOR // MARKOV OUTLOOK", t.titleText)
-    if UI.drawBtn(vec2(x0 + w - 84, wy + 4), vec2(74, 20), "Re-Scan", false, "small") then APPS.rollMarkovForecast(info.curWeather, true) end
-    ENGINE.popFontStyle()
-
-    local isBlending = (info.transition > 0.02 and info.nextWeather ~= info.curWeather)
-    local nextId = isBlending and info.nextWeather or info.forecast.predictedId
-    local riskCol = (info.node.risk == "HIGH") and t.gapText or ((info.node.risk == "MED") and t.accent or t.gainText)
-    local halfW = math.floor((w - 26) / 2)
-    ui.drawRectFilled(vec2(x0 + 10, wy + 28), vec2(x0 + 10 + halfW, wy + 72), t.btnBg, 1)
-    ui.drawRectFilled(vec2(x0 + 16 + halfW, wy + 28), vec2(x0 + w - 10, wy + 72), t.btnBg, 1)
-    ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(x0 + 16, wy + 31)); ui.textColored("CURRENT", t.textMuted)
-    ui.setCursor(vec2(x0 + 22 + halfW, wy + 31)); ui.textColored(isBlending and "INCOMING" or "NEXT UP", riskCol)
-    ENGINE.popFontStyle()
-    ENGINE.pushFontStyle("title")
-    ui.setCursor(vec2(x0 + 16, wy + 46)); ui.textColored(APPS.weatherLabel(info.curWeather), t.titleText)
-    ui.setCursor(vec2(x0 + 22 + halfW, wy + 46)); ui.textColored(APPS.weatherLabel(nextId), riskCol)
-    ENGINE.popFontStyle()
-
-    ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(x0 + 10, wy + 76))
-    if isBlending then
-      ui.textColored(string.format("FRONT SHIFT: %d%% COMPLETE", math.floor(info.transition * 100)), t.textPrimary)
-    else
-      local fc = info.forecast
-      ui.textColored(string.format("OUTLOOK (~%dm): %s (%d%%)  |  ALT: %s (%d%%)", fc.etaMins, APPS.weatherLabel(nextId), fc.predictedProb, APPS.weatherLabel(fc.runnerUpId), fc.runnerUpProb), t.textPrimary)
-    end
-    ENGINE.popFontStyle()
+    UI.drawForecastCard(x0, wy, w, info, t, "METEO SENSOR // FORECAST", t.accent)
     return (wy + 98 - y0)
   end,
   helpBanner = function(sx, sy, sw, hInfo, t)
@@ -5865,9 +5836,9 @@ THEME_RENDERERS.defi = {
     ENGINE.popFontStyle()
 
     ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(sx + 12, sy + 31)); ui.textColored("UNIT ROM:   v2.10-BUS (" .. hInfo.version .. " • " .. hInfo.author .. ")", t.accent)
+    ui.setCursor(vec2(sx + 12, sy + 31)); ui.textColored("UNIT ROM:   v2.10-BUS  •  Powered by [RACE] Engine  [" .. tostring(STATE.mode or "STAGE") .. "]", t.accent)
     ui.setCursor(vec2(sx + 12, sy + 48)); ui.textColored("ABOUT UNIT: High-contrast Nippon Seiki daisy-chain gauge controller.", t.textPrimary)
-    ui.setCursor(vec2(sx + 12, sy + 65)); ui.textColored("BUS METERS: Redline warning lamp, live gear/speed/RPM & node menu.", t.textMuted)
+    ui.setCursor(vec2(sx + 12, sy + 65)); ui.textColored("BUS METERS: Redline warning lamp, live pace delta & node menu.", t.textMuted)
 
     -- Bottom Horizontal 6-Node Daisy-Chain LED Bus Schematic
     local busY = sy + h - 22
