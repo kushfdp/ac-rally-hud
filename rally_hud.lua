@@ -5874,6 +5874,12 @@ THEME_RENDERERS.defi = {
 
 -- APEXi RSM (apexi) Aggressive Crimson & Gunmetal 2D G-Sensor / Stepped-Tach Suite
 THEME_RENDERERS.apexi = {
+  meta = {
+    ver = "v1.75-RSM",
+    unitCode = "RSM-GP",
+    tagline = "Powered by [RACE] Engine",
+    desc = "Red & black performance meter with live G-force target, live pace delta & 0-100 sprint timer."
+  },
   hoverRate = 24,
   cascadeRate = 6.5,
   frame = function(pos, sz, t)
@@ -5901,38 +5907,38 @@ THEME_RENDERERS.apexi = {
     local textY = y0 + math.max(2, math.floor((barSize.y - smallLineH) * 0.5))
     local cC = STATE.getCar()
 
+    local lb = STATE.getLaunchBarState()
     ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, 2)
     ENGINE.pushFontStyle("small")
-    if STATE.armDesynced then
+    if lb.isAlert then
       ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, 2)
       ui.setCursor(vec2(x0 + 14, textY))
-      ui.textColored("RSM ERR // RE-ARM AT START", rgbm(1, 0.95, 0.95, 1))
-    elseif STATE.stageArmed then
-      ui.drawRectFilled(barPos, barPos + barSize, STATE.serverConfirmedArm and t.armedBg or t.syncingBg, 2)
+      ui.textColored(lb.text, rgbm(1, 0.95, 0.95, 1))
+    elseif lb.isArmed then
+      ui.drawRectFilled(barPos, barPos + barSize, lb.confirmed and t.armedBg or t.syncingBg, 2)
       ui.setCursor(vec2(x0 + 14, textY))
-      ui.textColored(STATE.serverConfirmedArm and "0-100 SPRINT: ARMED - GO!" or "RSM SYNC // ARMING...", rgbm(0.95, 1, 0.96, 1))
-    elseif STATE.holdTimer > 0 then
-      local pct = math.min(1, STATE.holdTimer / STATE.armDuration)
-      ui.drawRectFilled(barPos, vec2(x0 + barSize.x * pct, y1), t.syncingBg, 2)
+      ui.textColored(lb.confirmed and "0-100 SPRINT: ARMED - GO!" or "RSM SYNC // ARMING...", rgbm(0.95, 1, 0.96, 1))
+    elseif lb.isArming then
+      ui.drawRectFilled(barPos, vec2(x0 + barSize.x * lb.progress, y1), t.syncingBg, 2)
       ui.setCursor(vec2(x0 + 14, textY))
-      ui.textColored(string.format("ARMING SPRINT GATE... %d%%", math.floor(pct * 100)), rgbm(1, 0.96, 0.88, 1))
+      ui.textColored(string.format("ARMING SPRINT GATE... %d%%", math.floor(lb.progress * 100)), rgbm(1, 0.96, 0.88, 1))
+    elseif telRec.zeroTo100 then
+      ui.setCursor(vec2(x0 + 14, textY))
+      ui.textColored(string.format("0-100 SPRINT: %.2fs", telRec.zeroTo100), t.accent)
     else
-      local sp = cC and cC.splinePosition or 0
-      local inZone = STATE.inStartBox
-      local zTxt = telRec.zeroTo100 and string.format("0-100: %.2fs", telRec.zeroTo100) or (inZone and "START BOX: READY (HB 1.5s)" or string.format("RSM // SP %.3f -> %.3f", sp, STATE.targetStartSp or 0))
       ui.setCursor(vec2(x0 + 14, textY))
-      ui.textColored(zTxt, (telRec.zeroTo100 or inZone) and t.accent or t.textMuted)
+      ui.textColored(lb.text, lb.isReady and t.accent or t.textMuted)
     end
 
-    -- Always-on-top border, crimson speed-wedge & live G-force readout
     ui.drawRect(barPos, barPos + barSize, t.btnBorder, 2, 1.0)
     ui.pathClear()
     ui.pathLineTo(vec2(x0, y0)); ui.pathLineTo(vec2(x0 + 10, y0))
     ui.pathLineTo(vec2(x0 + 5, y1)); ui.pathLineTo(vec2(x0, y1))
     ui.pathFillConvex(t.accent)
+    local linkPad = NET.isDataLinkActive() and UI.drawDataLinkIcon(x1 - 24, y0, barSize.y, t) or 0
     local gVal = (cC and cC.acceleration) and math.min(2.5, math.sqrt((cC.acceleration.x or 0)^2 + (cC.acceleration.z or 0)^2)) or 0
     local gStr = string.format("%.2fG", gVal)
-    ui.setCursor(vec2(x1 - ui.measureText(gStr).x - 8, textY))
+    ui.setCursor(vec2(x1 - ui.measureText(gStr).x - 8 - linkPad, textY))
     ui.textColored(gStr, (gVal > 0.9) and t.accent or t.titleText)
     ENGINE.popFontStyle()
   end,
@@ -5981,31 +5987,41 @@ THEME_RENDERERS.apexi = {
     ui.drawLine(gC, gC + vec2(gx, gy), t.accent, 1.5)
     ui.drawCircleFilled(gC + vec2(gx, gy), 3.5, t.titleText, 10)
 
-    -- Right Side: Scaled Stage Chronometer + Stepped Exponential RPM Curve + 9 Splits
+    local mLbl = ENGINE.getModeLabels()
     local rx0 = x0 + podW + 4
     local rW = contentW - podW - 10
+    local apxTimerTxt = (tSizeMode == "small") and (mLbl.timerTitle .. " // " .. timeStr) or timeStr
     ui.setCursor(vec2(rx0, y0 + 3))
     ENGINE.pushFontStyle(timerRole)
-    local apxTimerW = ui.measureText(dispTimer).x
-    ui.textColored(dispTimer, stateCol)
+    local apxTimerW = ui.measureText(apxTimerTxt).x
+    ui.textColored(apxTimerTxt, stateCol)
     ENGINE.popFontStyle()
     local topMidY = y0 + 4 + math.max(0, math.floor((timerM.y - smallH) * 0.5))
-    telRec.drawLiveCutPenalty(rx0 + 6 + apxTimerW, topMidY, rx0 + rW - bW - 6)
+    local penW = telRec.drawLiveCutPenalty(rx0 + 6 + apxTimerW, topMidY, rx0 + rW - bW - 6)
     ENGINE.pushFontStyle("small")
     ui.setCursor(vec2(rx0 + rW - bW, topMidY))
     ui.textColored("[" .. stateLbl .. "]", stateCol)
 
-    -- Live 0-100 km/h Sprint Timer Callout when launch-armed
+    local rightUsed = bW + 8
     if telRec.launchStartActive and (telRec.zeroTo100 or (telRec.launchTimer or 0) > 0) then
       local zStr = telRec.zeroTo100 and string.format("0-100: %.2fs", telRec.zeroTo100) or string.format("0-100: %.1fs", telRec.launchTimer)
       local zW = ui.measureText(zStr).x
-      if rx0 + math.ceil(timerM.x) + zW + 16 < rx0 + rW - bW then
-        ui.setCursor(vec2(rx0 + rW - bW - zW - 8, topMidY))
+      if rx0 + apxTimerW + penW + zW + 16 < rx0 + rW - rightUsed then
+        ui.setCursor(vec2(rx0 + rW - rightUsed - zW, topMidY))
         ui.textColored(zStr, telRec.zeroTo100 and t.accent or t.titleText)
+        rightUsed = rightUsed + zW + 8
       end
     end
+    local pace = STATE.computeLivePaceDelta()
+    local paceTxt = pace.hasLiveDelta and string.format("%+.2fs (%s)", pace.deltaSec, pace.refTag)
+      or ((pace.targetMs > 0) and string.format("%s %s", pace.refTag, STATE.formatLiveTimer(pace.targetMs)) or pace.refTag)
+    local paceCol = pace.hasLiveDelta and (pace.isAhead and t.gainText or t.gapText) or ((pace.targetMs > 0) and t.accent or t.textMuted)
+    local paceX = rx0 + 8 + apxTimerW + penW
+    if paceX + ui.measureText(paceTxt).x + 6 < rx0 + rW - rightUsed then
+      ui.setCursor(vec2(paceX, topMidY))
+      ui.textColored(paceTxt, paceCol)
+    end
 
-    -- Stepped 16-bar exponential RPM curve strip
     local rpm = (cC and cC.rpm) or 0
     local lim = (cC and cC.rpmLimiter and cC.rpmLimiter > 0) and cC.rpmLimiter or 8000
     local litBars = math.floor(math.max(0, math.min(1, rpm / lim)) * 16 + 0.5)
@@ -6016,24 +6032,7 @@ THEME_RENDERERS.apexi = {
       ui.drawRectFilled(vec2(bx, barY - bh), vec2(bx + math.max(2, barStep), barY), (b <= litBars) and ((b >= 14) and t.titleText or t.accent) or t.btnBg, 0)
     end
 
-    local pbSplits = STATE.refSectorsByBucket[string.lower(STATE.getCarId())]
-    local boxW = math.floor((rW - 32) / 9)
-    local bY, prevCum = barY + 3, 0
-    for s = 1, 9 do
-      local bx = rx0 + (s - 1) * (boxW + 4)
-      local cum = telRec.sectors[s] or 0
-      local hit = cum > 0
-      local splitVal = hit and math.max(0, cum - prevCum) or 0
-      if hit then prevCum = cum end
-      local pbVal = (pbSplits and pbSplits[s] and pbSplits[s] > 0) and pbSplits[s] or nil
-      local delta = (hit and pbVal) and (splitVal - pbVal) or nil
-      local isF = not (delta ~= nil and delta > 0.005)
-      ui.drawRectFilled(vec2(bx, bY), vec2(bx + boxW, bY + botH), not hit and t.secIdleBg or (isF and t.secFastBg or t.secSlowBg), 1)
-      ui.setCursor(vec2(bx + 3, bY + 2))
-      ui.textColored("S" .. s, t.accent)
-      ui.setCursor(vec2(bx + 3, bY + 2 + smallH))
-      ui.textColored(not hit and "--" or (delta and string.format("%+.2f", delta) or string.format("%.2f", splitVal)), not hit and t.secIdleTx or (isF and t.secFastTx or t.secSlowTx))
-    end
+    UI.drawSectorGridCells(rx0, barY + 3, rW, botH, smallH, t, { prefix = "S", showBorder = false })
     ENGINE.popFontStyle()
     return stripH
   end,
@@ -6067,11 +6066,15 @@ THEME_RENDERERS.apexi = {
     ui.setCursor(vec2(sx + 10, y0 + 10)); ui.textColored("RSM-GP", t.titleText)
     ui.setCursor(vec2(sx + 10, y0 + 30)); ui.textColored("CONFIG", t.accent)
     ENGINE.popFontStyle()
-    local gC = vec2(sx + math.floor(sideW * 0.5), y0 + vH - 46)
-    local gR = math.min(28, math.floor(sideW * 0.34))
+    local gC = vec2(sx + math.floor(sideW * 0.5), y0 + vH - 58)
+    local gR = math.min(26, math.floor(sideW * 0.32))
     ui.drawCircle(gC, gR, t.btnBorder, 18, 1.0)
     ui.drawCircle(gC, math.floor(gR * 0.5), t.accent, 14, 1.0)
     ui.drawCircleFilled(gC + vec2(math.sin((STATE.timer or 0) * 2.2) * 6, math.cos((STATE.timer or 0) * 1.7) * 5), 3.0, t.accent, 8)
+    ENGINE.pushFontStyle("small")
+    ui.setCursor(vec2(sx + 8, y0 + vH - 22))
+    ui.textColored("Powered by [RACE] Engine", t.accent)
+    ENGINE.popFontStyle()
     return { x = x0, y = y0, w = w - sideW - 6 }
   end,
   optionsCard = function(cx, cy, cw, ch, t)
@@ -6096,7 +6099,7 @@ THEME_RENDERERS.apexi = {
     ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + heroW, y0 + 6), t.accent, 0)
     ENGINE.pushFontStyle("title")
     ui.setCursor(vec2(x0 + 10, y0 + 14)); ui.textColored("RSM-GP", t.accent)
-    ui.setCursor(vec2(x0 + 10, y0 + 34)); ui.textColored("STAGE", t.titleText)
+    ui.setCursor(vec2(x0 + 10, y0 + 34)); ui.textColored(ENGINE.getModeLabels().modeBadge, t.titleText)
     ui.setCursor(vec2(x0 + 10, y0 + 52)); ui.textColored("TIMING", t.titleText)
     ENGINE.popFontStyle()
     ENGINE.pushFontStyle("small")
@@ -6127,10 +6130,15 @@ THEME_RENDERERS.apexi = {
 
     local bY = y0 + h - 22
     local qW = math.floor((w - 12) / 3)
-    if UI.drawBtn(vec2(x0, bY), vec2(qW, 20), "SYNC (!lb)", false, "small") then NET.sendCmd("LB"); UI.navigateToPage("hud") end
-    if UI.drawBtn(vec2(x0 + qW + 6, bY), vec2(qW, 20), "0-100 GATE", false, "small") then NET.sendCmd("SYNCARM"); UI.navigateToPage("hud") end
-    if UI.drawBtn(vec2(x0 + (qW + 6) * 2, bY), vec2(w - (qW + 6) * 2, 20), "G-CAL BOOT", false, "small") then
-      animState.previewBootStyle = "apexi"; animState.bootReturnPage = "menu"; animState.bootTimer = 0; animState.bootDur = ENGINE.nextBootDuration()
+    if UI.drawBtn(vec2(x0, bY), vec2(qW, 20), "Reset to Pits", false, "small") then
+      pcall(function() if ac.tryToTeleportToPits then ac.tryToTeleportToPits() end end)
+      UI.navigateToPage("hud")
+    end
+    if UI.drawBtn(vec2(x0 + qW + 6, bY), vec2(qW, 20), "Open Mobile", false, "small") then
+      if ac.broadcastSharedEvent then ac.broadcastSharedEvent("race.mobile.toggle", {}) end
+    end
+    if UI.drawBtn(vec2(x0 + (qW + 6) * 2, bY), vec2(w - (qW + 6) * 2, 20), "Hide HUD (Alt+L)", false, "small") then
+      STATE.hudVisible = false
     end
   end,
   appLoaderPage = function(pos, sz, registry, t)
@@ -6225,42 +6233,13 @@ THEME_RENDERERS.apexi = {
     end
     ENGINE.pushFontStyle("small")
     ui.setCursor(vec2(rx, y0 + 80))
-    ui.textColored("GATE: " .. info.node.gate, t.textMuted)
+    ui.textColored(string.format("MODE: %s  |  %s", STATE.mode or "STAGE", info.node.gate), t.textMuted)
     ENGINE.popFontStyle()
 
     local wy = y0 + 110
     ui.drawRectFilled(vec2(x0, wy), vec2(x0 + w, wy + 96), t.cardBg, 2)
     ui.drawRect(vec2(x0, wy), vec2(x0 + w, wy + 96), t.winBorder, 2, 1.0)
-    ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(x0 + 10, wy + 6))
-    ui.textColored("METEO RADAR // MARKOV FORECAST", t.accent)
-    if UI.drawBtn(vec2(x0 + w - 84, wy + 4), vec2(74, 20), "Re-Scan", false, "small") then APPS.rollMarkovForecast(info.curWeather, true) end
-    ENGINE.popFontStyle()
-
-    local isBlending = (info.transition > 0.02 and info.nextWeather ~= info.curWeather)
-    local nextId = isBlending and info.nextWeather or info.forecast.predictedId
-    local riskCol = (info.node.risk == "HIGH") and t.accent or ((info.node.risk == "MED") and t.titleText or t.gainText)
-    local halfW = math.floor((w - 26) / 2)
-    ui.drawRectFilled(vec2(x0 + 10, wy + 28), vec2(x0 + 10 + halfW, wy + 72), t.btnBg, 2)
-    ui.drawRectFilled(vec2(x0 + 16 + halfW, wy + 28), vec2(x0 + w - 10, wy + 72), t.btnBg, 2)
-    ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(x0 + 16, wy + 31)); ui.textColored("CURRENT", t.textMuted)
-    ui.setCursor(vec2(x0 + 22 + halfW, wy + 31)); ui.textColored(isBlending and "INCOMING" or "NEXT UP", riskCol)
-    ENGINE.popFontStyle()
-    ENGINE.pushFontStyle("title")
-    ui.setCursor(vec2(x0 + 16, wy + 46)); ui.textColored(APPS.weatherLabel(info.curWeather), t.titleText)
-    ui.setCursor(vec2(x0 + 22 + halfW, wy + 46)); ui.textColored(APPS.weatherLabel(nextId), riskCol)
-    ENGINE.popFontStyle()
-
-    ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(x0 + 10, wy + 76))
-    if isBlending then
-      ui.textColored(string.format("FRONT SHIFT: %d%% COMPLETE", math.floor(info.transition * 100)), t.textPrimary)
-    else
-      local fc = info.forecast
-      ui.textColored(string.format("OUTLOOK (~%dm): %s (%d%%)  |  ALT: %s (%d%%)", fc.etaMins, APPS.weatherLabel(nextId), fc.predictedProb, APPS.weatherLabel(fc.runnerUpId), fc.runnerUpProb), t.textPrimary)
-    end
-    ENGINE.popFontStyle()
+    UI.drawForecastCard(x0, wy, w, info, t, "METEO RADAR // FORECAST", t.accent)
     return (wy + 98 - y0)
   end,
   helpBanner = function(sx, sy, sw, hInfo, t)
@@ -6291,11 +6270,11 @@ THEME_RENDERERS.apexi = {
     ui.drawCircleFilled(gC + vec2(math.sin((STATE.timer or 0) * 2.1) * 9, math.cos((STATE.timer or 0) * 1.6) * 8), 3.5, t.accent, 10)
 
     ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(sx + 20, sy + 32)); ui.textColored("UNIT ROM:   v1.75-RSM (" .. hInfo.version .. " • " .. hInfo.author .. ")", t.accent)
+    ui.setCursor(vec2(sx + 20, sy + 32)); ui.textColored("UNIT ROM:   v1.75-RSM  •  Powered by [RACE] Engine", t.accent)
     ui.setCursor(vec2(sx + 20, sy + 49)); ui.textColored("ABOUT UNIT: JDM street & circuit acceleration performance computer.", t.textPrimary)
-    ui.setCursor(vec2(sx + 20, sy + 66)); ui.textColored("G-SENSOR:   Live 2D G-force target, peak speed & 0-100 sprint timer.", t.textPrimary)
+    ui.setCursor(vec2(sx + 20, sy + 66)); ui.textColored("G-SENSOR:   Live 2D G-force target, live pace delta & 0-100 sprint.", t.textPrimary)
     ui.setCursor(vec2(sx + 20, sy + 83)); ui.textColored("TACH BAR:   Rising exponential RPM curve with peak-hold memory.", t.textMuted)
-    ui.setCursor(vec2(sx + 20, sy + 100)); ui.textColored("ACTIVE RUN: " .. hInfo.trackName, t.textMuted)
+    ui.setCursor(vec2(sx + 20, sy + 100)); ui.textColored("MODE: " .. tostring(STATE.mode or "STAGE") .. "  |  TRACK: " .. hInfo.trackName, t.textMuted)
     ENGINE.popFontStyle()
     return h
   end,
