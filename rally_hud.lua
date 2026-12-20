@@ -1,7 +1,7 @@
 -- ============================================================================
 -- [RACE] HUD & TELEMETRY SUITE (rally_hud.lua)
 -- ============================================================================
-local HUD_VERSION = "v1.6.0-beta"
+local HUD_VERSION = "1.7.0-beta"
 
 
 -- === 00. [RACE] ENGINE NAMESPACE ARCHITECTURE (v1.7.0-core) =================
