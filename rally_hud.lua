@@ -6873,6 +6873,12 @@ function UI.drawPs2CrystalPod(x0, y0, stripH, podW, cC)
 end
 
 THEME_RENDERERS.sony = {
+  meta = {
+    ver = "v2.00-EE",
+    unitCode = "EE-128",
+    tagline = "Powered by [RACE] Engine",
+    desc = "Deep blue console menu with 3D spinning crystal (reacts to crashes!), floating orbs & live pace delta."
+  },
   hoverRate = 12,
   cascadeRate = 4.0,
   frame = function(pos, sz, t)
@@ -6922,7 +6928,7 @@ THEME_RENDERERS.sony = {
     ENGINE.pushFontStyle("small")
     local sH = ui.measureText("Ag").y
     ui.setCursor(vec2(x0 + 10, y0 + 8))
-    ui.textColored("BROWSER // SYSTEM MENU", t.accent)
+    ui.textColored("BROWSER // " .. ENGINE.getModeLabels().modeBadge, t.accent)
     local secTick = math.floor(STATE.timer or 0)
     if animState.lastClockSec ~= secTick then
       animState.lastClockSec = secTick
@@ -6963,17 +6969,18 @@ THEME_RENDERERS.sony = {
     end
 
     local botY = y0 + h - 22
-    ui.drawLine(vec2(x0 + 6, botY - 4), vec2(x0 + w - 6, botY - 4), t.btnBorder, 1.0)
-    ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(x0 + 12, botY))
-    ui.textColored("[X] Enter     [O] Return to HUD", t.textMuted)
-    if UI.drawBtn(vec2(x0 + w - 104, botY - 2), vec2(98, 20), "Replay Boot", false, "small") then
-      animState.previewBootStyle = "sony"
-      animState.bootReturnPage = "menu"
-      animState.bootTimer = 0
-      animState.bootDur = ENGINE.nextBootDuration()
-    end
+    local qW = math.floor((w - 12) / 3)
     ENGINE.popFontStyle()
+    if UI.drawBtn(vec2(x0, botY - 2), vec2(qW, 20), "Reset to Pits", false, "small") then
+      pcall(function() if ac.tryToTeleportToPits then ac.tryToTeleportToPits() end end)
+      UI.navigateToPage("hud")
+    end
+    if UI.drawBtn(vec2(x0 + qW + 6, botY - 2), vec2(qW, 20), "Open Mobile", false, "small") then
+      if ac.broadcastSharedEvent then ac.broadcastSharedEvent("race.mobile.toggle", {}) end
+    end
+    if UI.drawBtn(vec2(x0 + (qW + 6) * 2, botY - 2), vec2(w - (qW + 6) * 2, 20), "Hide HUD (Alt+L)", false, "small") then
+      STATE.hudVisible = false
+    end
   end,
   helpBanner = function(sx, sy, sw, hInfo, t)
     local h = 128
@@ -6990,10 +6997,10 @@ THEME_RENDERERS.sony = {
     ENGINE.pushFontStyle("small")
     local rows = {
       { k = "Console",        v = "Emotion Engine 128-Bit  (v2.00-EE)" },
-      { k = "Browser",        v = "PS2 BIOS OS  (" .. hInfo.version .. " • " .. hInfo.author .. ")" },
-      { k = "About System",   v = "2000 console dashboard with memory-card paddock blocks." },
+      { k = "Engine",         v = "Powered by [RACE] Engine  [" .. tostring(STATE.mode or "STAGE") .. "]" },
+      { k = "About System",   v = "2000 console dashboard with live pace delta & paddock grid." },
       { k = "3D Crystal Core",v = "Glows with headlights & flashes red on hard crashes!" },
-      { k = "Disc / Event",   v = hInfo.trackName .. "  (" .. hInfo.serverName .. ")" }
+      { k = "Track / Event",  v = hInfo.trackName .. "  (" .. hInfo.serverName .. ")" }
     }
     for i, r in ipairs(rows) do
       local ry = sy + 32 + (i - 1) * 18
@@ -7009,34 +7016,31 @@ THEME_RENDERERS.sony = {
     local textY = y0 + math.max(2, math.floor((barSize.y - smallLineH) * 0.5))
     local cC = STATE.getCar()
 
+    local lb = STATE.getLaunchBarState()
     ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, 2)
     ENGINE.pushFontStyle("small")
-    if STATE.armDesynced then
+    if lb.isAlert then
       ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, 2)
       ui.drawRect(barPos, barPos + barSize, rgbm(1, 0.55, 0.55, 0.85), 2, 1.0)
       ui.setCursor(vec2(x0 + 10, textY))
-      ui.textColored("DISC READ ERR // RE-ARM AT START", rgbm(1, 0.95, 0.95, 1))
-    elseif STATE.stageArmed then
-      ui.drawRectFilled(barPos, barPos + barSize, STATE.serverConfirmedArm and t.armedBg or t.syncingBg, 2)
-      ui.drawRect(barPos, barPos + barSize, STATE.serverConfirmedArm and t.gainText or t.accent, 2, 1.0)
+      ui.textColored(lb.text, rgbm(1, 0.95, 0.95, 1))
+    elseif lb.isArmed then
+      ui.drawRectFilled(barPos, barPos + barSize, lb.confirmed and t.armedBg or t.syncingBg, 2)
+      ui.drawRect(barPos, barPos + barSize, lb.confirmed and t.gainText or t.accent, 2, 1.0)
       ui.setCursor(vec2(x0 + 10, textY))
-      ui.textColored(STATE.serverConfirmedArm and "EE LAUNCH GATE: ARMED - GO!" or "MEMCARD SYNC // ARMING...", rgbm(0.95, 1, 0.96, 1))
-    elseif STATE.holdTimer > 0 then
-      local pct = math.min(1, STATE.holdTimer / STATE.armDuration)
-      ui.drawRectFilled(barPos, vec2(x0 + barSize.x * pct, y1), t.syncingBg, 2)
+      ui.textColored(lb.confirmed and "EE LAUNCH GATE: ARMED - GO!" or "MEMCARD SYNC // ARMING...", rgbm(0.95, 1, 0.96, 1))
+    elseif lb.isArming then
+      ui.drawRectFilled(barPos, vec2(x0 + barSize.x * lb.progress, y1), t.syncingBg, 2)
       ui.drawRect(barPos, barPos + barSize, t.accent, 2, 1.0)
       ui.setCursor(vec2(x0 + 10, textY))
-      ui.textColored(string.format("LOCKING OPTICAL GATE... %d%%", math.floor(pct * 100)), rgbm(1, 0.96, 0.88, 1))
+      ui.textColored(string.format("LOCKING OPTICAL GATE... %d%%", math.floor(lb.progress * 100)), rgbm(1, 0.96, 0.88, 1))
     else
       ui.drawRect(barPos, barPos + barSize, t.btnBorder, 2, 1.0)
-      local sp = cC and cC.splinePosition or 0
-      local inZone = STATE.inStartBox
       ui.setCursor(vec2(x0 + 10, textY))
-      ui.textColored(inZone and "START GATE: LOCKED (Hold HB 1.5s)" or string.format("SECTOR POS: %.3f  //  GATE %.3f", sp, STATE.targetStartSp or 0), inZone and t.accent or t.textMuted)
+      ui.textColored(lb.text, lb.isReady and t.accent or t.textMuted)
     end
     ENGINE.popFontStyle()
 
-    -- Always-on-top left accent bar, Throttle/Brake vector scope & spinning PS2 Optical Disc
     ui.drawRectFilled(vec2(x0, y0), vec2(x0 + 3, y1), t.accent, 0)
     local discC = vec2(x1 - 14, y0 + math.floor(barSize.y * 0.5))
     local discR = math.max(6, math.floor(barSize.y * 0.36))
@@ -7045,8 +7049,9 @@ THEME_RENDERERS.sony = {
     local spinAng = (STATE.timer or 0) * (telRec.active and 12.0 or 3.5)
     ui.drawLine(discC + vec2(math.cos(spinAng) * 2.5, math.sin(spinAng) * 2.5), discC + vec2(math.cos(spinAng) * (discR - 1), math.sin(spinAng) * (discR - 1)), t.titleText, 1.3)
 
+    local linkPad = NET.isDataLinkActive() and UI.drawDataLinkIcon(x1 - 46, y0, barSize.y, t) or 0
     local gas, brk = (cC and cC.gas) or 0, (cC and cC.brake) or 0
-    local midX = x1 - 66
+    local midX = x1 - 66 - linkPad
     ui.drawRectFilled(vec2(midX - 32, y0 + 5), vec2(midX + 32, y1 - 5), t.btnBg, 1)
     ui.drawRectFilled(vec2(midX - math.floor(31 * brk), y0 + 5), vec2(midX, y1 - 5), rgbm(0.98, 0.30, 0.38, 1.0), 0)
     ui.drawRectFilled(vec2(midX + 1, y0 + 5), vec2(midX + 1 + math.floor(31 * gas), y1 - 5), t.accent, 0)
@@ -7081,10 +7086,10 @@ THEME_RENDERERS.sony = {
     local podW = math.max(82, stripH + 10)
     UI.drawPs2CrystalPod(x0, y0, stripH, podW, cC)
 
-    -- Right Side: Futuristic PS2 Chronometer + Emotion Engine Telemetry + 9 Crystal Splits
+    local mLbl = ENGINE.getModeLabels()
     local rx0 = x0 + podW + 8
     local rW = contentW - podW - 14
-    local sonyTimerTxt = (tSizeMode == "small") and ("EE // " .. timeStr) or timeStr
+    local sonyTimerTxt = (tSizeMode == "small") and (mLbl.timerTitle .. " // " .. timeStr) or timeStr
     ui.setCursor(vec2(rx0, y0 + 4))
     ENGINE.pushFontStyle(timerRole)
     local sonyTimerW = ui.measureText(sonyTimerTxt).x
@@ -7092,39 +7097,27 @@ THEME_RENDERERS.sony = {
     ENGINE.popFontStyle()
 
     local topMidY = y0 + 5 + math.max(0, math.floor((timerTextH - smallH) * 0.5))
-    telRec.drawLiveCutPenalty(rx0 + 6 + sonyTimerW, topMidY, rx0 + rW - badgeW - 6)
+    local penW = telRec.drawLiveCutPenalty(rx0 + 6 + sonyTimerW, topMidY, rx0 + rW - badgeW - 6)
     ENGINE.pushFontStyle("small")
     ui.setCursor(vec2(rx0 + rW - badgeW, topMidY))
     ui.textColored("[" .. stateLbl .. "]", telRec.active and t.accent or stateCol)
 
+    local pace = STATE.computeLivePaceDelta()
     local latG = (cC and cC.acceleration) and math.min(1.8, math.abs(cC.acceleration.x or 0)) or 0
     local rpmPct = math.max(0, math.min(100, math.floor((((cC and cC.rpm) or 0) / math.max(1000, (cC and cC.rpmLimiter) or 8000)) * 100 + 0.5)))
-    local eeTxt = string.format("EE %d%%  |  %.2fG", rpmPct, latG)
-    local eeW = ui.measureText(eeTxt).x
-    if rx0 + 130 + eeW < rx0 + rW - badgeW - 8 then
-      ui.setCursor(vec2(rx0 + rW - badgeW - eeW - 10, topMidY))
-      ui.textColored(eeTxt, t.textMuted)
+    local subTxt = pace.hasLiveDelta and string.format("%+.2fs (%s)", pace.deltaSec, pace.refTag)
+      or ((pace.targetMs > 0) and string.format("%s %s", pace.refTag, STATE.formatLiveTimer(pace.targetMs))
+      or string.format("EE %d%%  |  %.2fG", rpmPct, latG))
+    local subCol = pace.hasLiveDelta and (pace.isAhead and t.gainText or t.gapText) or ((pace.targetMs > 0) and t.accent or t.textMuted)
+    local subW = ui.measureText(subTxt).x
+    if rx0 + sonyTimerW + penW + subW + 16 < rx0 + rW - badgeW - 8 then
+      ui.setCursor(vec2(rx0 + rW - badgeW - subW - 10, topMidY))
+      ui.textColored(subTxt, subCol)
     end
 
-    local pbSplits = STATE.refSectorsByBucket[string.lower(STATE.getCarId())]
-    local boxW = math.floor((rW - 32) / 9)
-    local bY, prevCum = y0 + topH + 3, 0
-    for s = 1, 9 do
-      local bx = rx0 + (s - 1) * (boxW + 4)
-      local cum = telRec.sectors[s] or 0
-      local hit = cum > 0
-      local splitVal = hit and math.max(0, cum - prevCum) or 0
-      if hit then prevCum = cum end
-      local pbVal = (pbSplits and pbSplits[s] and pbSplits[s] > 0) and pbSplits[s] or nil
-      local delta = (hit and pbVal) and (splitVal - pbVal) or nil
-      local isF = not (delta ~= nil and delta > 0.005)
-      ui.drawRectFilled(vec2(bx, bY), vec2(bx + boxW, bY + bH), not hit and t.secIdleBg or (isF and t.secFastBg or t.secSlowBg), 2)
-      ui.drawRectFilled(vec2(bx, bY), vec2(bx + boxW, bY + 2), not hit and t.btnBorder or (isF and t.accent or rgbm(0.98, 0.34, 0.42, 1.0)), 0)
-      ui.setCursor(vec2(bx + 4, bY + 3))
-      ui.textColored("S" .. s, hit and t.titleText or t.textMuted)
-      ui.setCursor(vec2(bx + 4, bY + 3 + smallH))
-      ui.textColored(not hit and "--" or (delta and string.format("%+.2f", delta) or string.format("%.2f", splitVal)), not hit and t.secIdleTx or (isF and t.secFastTx or t.secSlowTx))
-    end
+    UI.drawSectorGridCells(rx0, y0 + topH + 3, rW, bH, smallH, t, {
+      prefix = "S", radius = 2, showBorder = false, lblHitCol = t.titleText
+    })
     ENGINE.popFontStyle()
     return stripH
   end,
@@ -7152,7 +7145,7 @@ THEME_RENDERERS.sony = {
     ui.setCursor(vec2(x0 + 10, y0 + 8))
     ui.textColored("BROWSER // UTILITY DISC", t.accent)
     ui.setCursor(vec2(x0 + 10, y0 + h - sH - 28))
-    ui.textColored("5 MODULES REGISTERED", t.textMuted)
+    ui.textColored(tostring(#registry) .. " MODULES REGISTERED", t.textMuted)
     ENGINE.popFontStyle()
 
     local listX = x0 + math.floor(w * 0.42)
@@ -7246,51 +7239,20 @@ THEME_RENDERERS.sony = {
 
     ENGINE.pushFontStyle("small")
     ui.setCursor(vec2(x0 + 10, y0 + 80))
-    ui.textColored("GATE: " .. info.node.gate, t.textMuted)
+    ui.textColored(string.format("MODE: %s  |  RULE: %s  |  %s", STATE.mode or "STAGE", STATE.startRule or "ROLLING_OR_ARM", info.node.gate), t.textMuted)
     ENGINE.popFontStyle()
 
     local wy = y0 + 110
     ui.drawRectFilled(vec2(x0, wy), vec2(x0 + w, wy + 96), t.cardBg, 3)
     ui.drawRect(vec2(x0, wy), vec2(x0 + w, wy + 96), t.winBorder, 3, 1.0)
-    ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(x0 + 10, wy + 6))
-    ui.textColored("WEATHERFX MARKOV FORECAST", t.accent)
-    if UI.drawBtn(vec2(x0 + w - 84, wy + 4), vec2(74, 20), "Re-Scan", false, "small") then
-      APPS.rollMarkovForecast(info.curWeather, true)
-    end
-    ENGINE.popFontStyle()
+    UI.drawForecastCard(x0, wy, w, info, t, "WEATHERFX FORECAST", t.accent)
 
     local isBlending = (info.transition > 0.02 and info.nextWeather ~= info.curWeather)
     local nextId = isBlending and info.nextWeather or info.forecast.predictedId
     local riskCol = (info.node.risk == "HIGH") and t.gapText or ((info.node.risk == "MED") and t.accent or t.gainText)
     local halfW = math.floor((w - 26) / 2)
-    ui.drawRectFilled(vec2(x0 + 10, wy + 28), vec2(x0 + 10 + halfW, wy + 72), t.btnBg, 2)
-    ui.drawRectFilled(vec2(x0 + 16 + halfW, wy + 28), vec2(x0 + w - 10, wy + 72), t.btnBg, 2)
     drawMiniWeatherIcon(x0 + 8 + halfW - 16, wy + 50, info.curWeather, t.accent)
     drawMiniWeatherIcon(x0 + w - 26, wy + 50, nextId, riskCol)
-
-    ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(x0 + 16, wy + 31))
-    ui.textColored("CURRENT", t.textMuted)
-    ui.setCursor(vec2(x0 + 22 + halfW, wy + 31))
-    ui.textColored(isBlending and "INCOMING" or "NEXT UP", riskCol)
-    ENGINE.popFontStyle()
-    ENGINE.pushFontStyle("title")
-    ui.setCursor(vec2(x0 + 16, wy + 46))
-    ui.textColored(APPS.weatherLabel(info.curWeather), t.titleText)
-    ui.setCursor(vec2(x0 + 22 + halfW, wy + 46))
-    ui.textColored(APPS.weatherLabel(nextId), riskCol)
-    ENGINE.popFontStyle()
-
-    ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(x0 + 10, wy + 76))
-    if isBlending then
-      ui.textColored(string.format("FRONT TRANSITION: %d%% COMPLETE", math.floor(info.transition * 100)), t.textPrimary)
-    else
-      local fc = info.forecast
-      ui.textColored(string.format("OUTLOOK (~%dm): %s (%d%%)  |  ALT: %s (%d%%)", fc.etaMins, APPS.weatherLabel(nextId), fc.predictedProb, APPS.weatherLabel(fc.runnerUpId), fc.runnerUpProb), t.textPrimary)
-    end
-    ENGINE.popFontStyle()
     return (wy + 98 - y0)
   end,
   optionsBounds = function(wPos, wSz, vTop, vBot, vH, t)
@@ -7302,6 +7264,10 @@ THEME_RENDERERS.sony = {
     ui.textColored("System", t.titleText)
     ui.setCursor(vec2(x0 + 4, y0 + 26))
     ui.textColored("Config", t.accent)
+    ENGINE.popFontStyle()
+    ENGINE.pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 4, y0 + vH - 22))
+    ui.textColored("Powered by [RACE] Engine", t.accent)
     ENGINE.popFontStyle()
     return { x = x0 + sideW + 6, y = y0, w = w - sideW - 6 }
   end,
@@ -7887,7 +7853,7 @@ ENGINE.FIRMWARE_META = {
   defi     = { ver = "v2.10-BUS", desc = "Black & orange gauge unit with RPM warning light, live gear/speed readout & node menu." },
   apexi    = { ver = "v1.75-RSM", desc = "Red & black performance meter with live G-force target, 0-100 sprint timer & RPM curve." },
   trip     = { ver = "v4.12-ST8", desc = "Bright orange co-driver computer with shift lights, live trip distance & stage progress bar." },
-  sony     = { ver = "v2.00-EE",  desc = "Deep blue console menu with 3D spinning crystal (reacts to crashes!), floating orbs & disc boot." }
+  sony     = { ver = "v2.00-EE",  desc = "Deep blue console menu with 3D spinning crystal (reacts to crashes!), floating orbs & live pace delta." }
 }
 
 function UI.closeAllMenus()
