@@ -7613,7 +7613,6 @@ THEME_RENDERERS.sony = {
 
     local botY = y0 + h - 22
     local qW = math.floor((w - 12) / 3)
-    ENGINE.popFontStyle()
     if UI.drawBtn(vec2(x0, botY - 2), vec2(qW, 20), "Reset to Pits", false, "small") then
       pcall(function() if ac.tryToTeleportToPits then ac.tryToTeleportToPits() end end)
       UI.navigateToPage("hud")
