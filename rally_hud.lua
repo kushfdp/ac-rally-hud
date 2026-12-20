@@ -3902,7 +3902,6 @@ THEME_RENDERERS.flagship = {
     UI.drawForecastCard(x0, wy, w, info, t, "WEATHER FORECAST", t.accent)
     return (wy + 100 - y0), "< BACK TO [RACE] MENU"
   end,
-  optionsPage = function(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, smallLineH, gap, t) end,
   helpBanner = function(sx, sy, sw, hInfo, t)
     local h, c = 114, 8
     ui.pathClear()
@@ -4663,91 +4662,6 @@ THEME_RENDERERS.alpine = {
     end
     ENGINE.popFontStyle()
     return (wy + 98 - y0), "< BACK TO SOURCE MENU"
-  end,
-  optionsPage = function(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, smallLineH, gap, t)
-    local alpAmb = rgbm(1.00, 0.62, 0.14, 1.0)
-    local inView = UI.isHovered(STATE.winPos.x, viewTop, winSize.x, viewH)
-    if inView and STATE.maxScrollY > 0 and ui.mouseWheel then
-      local mw = ui.mouseWheel()
-      local wy = (type(mw) == "number") and mw or (mw and mw.y or 0)
-      if wy ~= 0 then STATE.scrollY = math.max(0, math.min(STATE.maxScrollY, STATE.scrollY - wy * 28)) end
-    end
-    STATE.scrollY = math.max(0, math.min(STATE.maxScrollY, STATE.scrollY))
-    local sbPad = (STATE.maxScrollY > 0) and 8 or 0
-    local sx, sy, sw = STATE.winPos.x + 12, viewTop + 2 - STATE.scrollY, STATE.winWidth - 24 - sbPad
-    local curThemeId = uiStore.themeId or "alpine"
-    local curFontId = uiStore.fontId or "sans"
-    local accIdx = uiStore.accentIdx or 0
-    local rSteps, scSteps = { -1, 0, 4, 8 }, { 0.85, 1.0, 1.15, 1.30 }
-    local tmModes = { "compact", "medium", "large" }
-    local tmNames = { compact = "Compact", medium = "Medium", large = "Large" }
-    local fxOn, isBootLinked = ENGINE.isThemeFxEnabled(), ENGINE.isBootLinkedToTheme()
-
-    local rows = {
-      { k = "HEAD UNIT SKIN",  v = (ENGINE.THEMES[curThemeId] and ENGINE.THEMES[curThemeId].name) or "ALPINE CVA", id = 1 },
-      { k = "DISPLAY FONT",    v = (ENGINE.FONTS[curFontId] and ENGINE.FONTS[curFontId].name) or "Modern Sans", id = 2 },
-      { k = "ILLUMINATION",    v = (ENGINE.ACCENT_SWATCHES[accIdx + 1] and ENGINE.ACCENT_SWATCHES[accIdx + 1].name) or "Theme Default", id = 3 },
-      { k = "DIMMER LEVEL",    v = string.format("%d%%", math.floor((uiStore.bgAlpha or 0.92) * 100 + 0.5)), id = 4 },
-      { k = "BEZEL RADIUS",    v = ((uiStore.cornerRadius or -1) < 0) and "Default" or (tostring(uiStore.cornerRadius) .. "px"), id = 5 },
-      { k = "SCREEN ZOOM",     v = string.format("%d%%", math.floor((uiStore.uiScale or 1.0) * 100 + 0.5)), id = 6 },
-      { k = "CHRONO DISPLAY",  v = tmNames[uiStore.timerSize or "medium"] or "Medium", id = 7 },
-      { k = "DYNAMIC SKINS",   v = fxOn and "ON" or "OFF", id = 8 },
-      { k = "MOTORIZED BOOT",  v = uiStore.animBoot and "ON" or "OFF", id = 9 },
-      { k = "BOOT ON REOPEN",  v = uiStore.bootOnReopen and "ON" or "OFF", id = 10 },
-      { k = "LINK BOOT DECK",  v = isBootLinked and "LINKED" or "MANUAL", id = 11 },
-      { k = "DSP SECTOR BAR",  v = uiStore.showLiveStrip and "ON" or "OFF", id = 12 }
-    }
-
-    ui.pushClipRect(vec2(STATE.winPos.x + 2, viewTop), vec2(STATE.winPos.x + winSize.x - 2, viewBot), true)
-    ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(sx + 4, sy + 2))
-    ui.textColored("CVA-1014R // DSP & ILLUMINATION SETUP", alpAmb)
-
-    local rowH, curY = 24, sy + 22
-    for _, r in ipairs(rows) do
-      local hov = inView and UI.isHovered(sx, curY, sw, rowH - 2)
-      ui.drawRectFilled(vec2(sx, curY), vec2(sx + sw, curY + rowH - 2), hov and t.btnHover or t.cardBg, 2)
-      ui.drawRectFilled(vec2(sx, curY), vec2(sx + 3, curY + rowH - 2), hov and alpAmb or t.accent, 0)
-      ui.setCursor(vec2(sx + 12, curY + 4))
-      ui.textColored(r.k, hov and t.titleText or t.textPrimary)
-      local vTxt = "< " .. r.v .. " >"
-      ui.setCursor(vec2(sx + sw - ui.measureText(vTxt).x - 10, curY + 4))
-      ui.textColored(vTxt, hov and alpAmb or t.accent)
-      if hov and ui.mouseClicked(ui.MouseButton.Left) then
-        if r.id == 1 then for i, tid in ipairs(ENGINE.THEME_ORDER) do if tid == curThemeId then uiStore.themeId = ENGINE.THEME_ORDER[(i % #ENGINE.THEME_ORDER) + 1] break end end
-        elseif r.id == 2 then for i, fid in ipairs(ENGINE.FONT_ORDER) do if fid == curFontId then uiStore.fontId = ENGINE.FONT_ORDER[(i % #ENGINE.FONT_ORDER) + 1] break end end
-        elseif r.id == 3 then uiStore.accentIdx = (accIdx + 1) % #ENGINE.ACCENT_SWATCHES
-        elseif r.id == 4 then local nxt = (uiStore.bgAlpha or 0.92) + 0.12; uiStore.bgAlpha = (nxt > 1.01) and 0.40 or math.min(1.0, nxt)
-        elseif r.id == 5 then local curR = uiStore.cornerRadius or -1; for i, v in ipairs(rSteps) do if curR == v then uiStore.cornerRadius = rSteps[(i % #rSteps) + 1] break end end
-        elseif r.id == 6 then local curS = uiStore.uiScale or 1.0; for i, v in ipairs(scSteps) do if math.abs(curS - v) < 0.04 then uiStore.uiScale = scSteps[(i % #scSteps) + 1] break end end
-        elseif r.id == 7 then local curM = uiStore.timerSize or "medium"; for i, m in ipairs(tmModes) do if m == curM then uiStore.timerSize = tmModes[(i % #tmModes) + 1] break end end
-        elseif r.id == 8 then ENGINE.setThemeFxEnabled(not fxOn)
-        elseif r.id == 9 then uiStore.animBoot = not uiStore.animBoot
-        elseif r.id == 10 then uiStore.bootOnReopen = not uiStore.bootOnReopen
-        elseif r.id == 11 then ENGINE.setBootLinkedToTheme(not isBootLinked)
-        elseif r.id == 12 then uiStore.showLiveStrip = not uiStore.showLiveStrip
-        end
-      end
-      curY = curY + rowH
-    end
-
-    curY = curY + 4
-    local hW = math.floor((sw - gap) / 2)
-    if UI.drawBtn(vec2(sx, curY), vec2(hW, 24), "Play Boot Demo", false, "small") then
-      animState.previewBootStyle = nil; animState.bootReturnPage = "options"; animState.bootTimer = 0; animState.bootDur = ENGINE.nextBootDuration()
-    end
-    if UI.drawBtn(vec2(sx + hW + gap, curY), vec2(sw - hW - gap, 24), "Factory Reset", false, "small") then
-      STATE.winPos, STATE.winWidth, STATE.customWinH, TEL.winPos = vec2(30, 180), 520, 0, vec2(564, 180)
-      uiStore.winX, uiStore.winY, uiStore.winW, uiStore.winH, uiStore.extraH = 30, 180, 520, 0, 0
-      uiStore.telX, uiStore.telY = 564, 180; uiStore.themeId, uiStore.fontId, uiStore.accentIdx = "flagship", "sans", 0
-      uiStore.bgAlpha, uiStore.cornerRadius = 0.88, -1; uiStore.uiScale, uiStore.timerSize = 1.0, "medium"
-    end
-    curY = curY + 30
-    if UI.drawBtn(vec2(sx, curY), vec2(sw, btnH), "< BACK TO SOURCE MENU", true, "main") then UI.navigateToPage("menu") end
-    ENGINE.popFontStyle()
-    STATE.maxScrollY = math.max(0, (curY + btnH + 8 + STATE.scrollY) - viewTop - viewH)
-    ui.popClipRect()
-    UI.drawPageChrome(winSize, t)
   end,
   helpBanner = function(sx, sy, sw, hInfo, t)
     local h, alpAmb = 122, rgbm(1.00, 0.62, 0.14, 1.0)
