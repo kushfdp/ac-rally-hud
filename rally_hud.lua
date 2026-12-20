@@ -428,7 +428,7 @@ function SPEC.drawInputsZone(x0, y0, w, h, car)
 
   local g = (car and car.gear) or 1
   local gStr = (g == 0) and "R" or ((g == 1) and "N" or tostring(g - 1))
-  ENGINE.pushFontStyle("huge")
+  ENGINE.pushFontStyle("title")
   local gM = ui.measureText(gStr)
   ui.setCursor(vec2(x0 + math.floor((w - gM.x) * 0.5), pTop + math.max(0, math.floor((pH - gM.y) * 0.5) - 4)))
   ui.textColored(gStr, rgbm(0.96, 0.97, 0.99, 1.0))
