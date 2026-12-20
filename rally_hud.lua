@@ -25,6 +25,24 @@ function ENGINE.setActiveMode(mode, scoring, startRule, cutPolicy, isMaster)
   if scoring and scoring ~= "" then STATE.scoring = string.upper(tostring(scoring)) end
   if startRule and startRule ~= "" then STATE.startRule = string.upper(tostring(startRule)) end
   if cutPolicy and cutPolicy ~= "" then STATE.cutPolicy = string.upper(tostring(cutPolicy)) end
+  ENGINE._modeLabelsCacheKey = nil
+end
+
+ENGINE.MODE_DICTIONARY = {
+  STAGE    = { runNoun = "Stage", runsPlural = "Stages", timerTitle = "STAGE TIMER", metricLabel = "Stage Time", pbLabel = "STAGE PB", modeBadge = "STAGE" },
+  CIRCUIT  = { runNoun = "Lap",   runsPlural = "Laps",   timerTitle = "LAP TIMER",   metricLabel = "Lap Time",   pbLabel = "LAP PB",   modeBadge = "CIRCUIT" },
+  DRAG     = { runNoun = "Pass",  runsPlural = "Passes", timerTitle = "STRIP TIMER", metricLabel = "ET Time",    pbLabel = "STRIP PB", modeBadge = "DRAG" },
+  DRIFT    = { runNoun = "Run",   runsPlural = "Runs",   timerTitle = "DRIFT TIMER", metricLabel = "Drift Run",  pbLabel = "DRIFT PB", modeBadge = "DRIFT" },
+  FREEROAM = { runNoun = "Route", runsPlural = "Routes", timerTitle = "ROUTE TIMER", metricLabel = "Route Time", pbLabel = "ROUTE PB", modeBadge = "FREEROAM" }
+}
+
+function ENGINE.getModeLabels()
+  local m = string.upper(tostring(STATE.mode or "STAGE"))
+  if ENGINE._modeLabelsCacheKey ~= m or not ENGINE._modeLabelsCache then
+    ENGINE._modeLabelsCacheKey = m
+    ENGINE._modeLabelsCache = ENGINE.MODE_DICTIONARY[m] or ENGINE.MODE_DICTIONARY.STAGE
+  end
+  return ENGINE._modeLabelsCache
 end
 local NET = { transport = "chat" }
 local TEL = { rules = {}, integrity = {} }
@@ -104,7 +122,7 @@ local uiStore = ac.storage({
   telX = 564, telY = 180,
   showLiveStrip = true,
   finishSpMap = "",
-  themeId = "wrc_dark",
+  themeId = "flagship",
   fontId = "sans",
   accentIdx = 0,
   bgOpacity = 86,
@@ -140,7 +158,7 @@ function ENGINE.setThemeFxEnabled(v)
 end
 
 function ENGINE.isFirmwareDownloaded(tid)
-  if not tid or tid == "" or tid == "wrc_dark" then return true end
+  if not tid or tid == "" or tid == "flagship" then return true end
   local raw = string.match(uiStore.finishSpMap or "", "_fwDl=([^;]*)") or ""
   return string.find("," .. raw .. ",", "," .. tid .. ",", 1, true) ~= nil
 end
@@ -197,9 +215,60 @@ function STATE.getSplitRefVerbose(refTag)
   elseif refTag == "VS CAR WR*" then
     return "Car Record (No personal best set yet — using fastest run in this car)"
   elseif refTag == "VS OV #1" then
-    return "Overall Stage #1 (Fastest clean run across all cars)"
+    return "Overall #1 (Fastest clean run across all cars)"
   end
   return "Your Personal Best (Your fastest clean run in this car)"
+end
+
+function STATE.getLaunchBarState()
+  if telRec.desyncInvalid then
+    return { state = "invalid", text = "INVALID: " .. tostring(telRec.invalidReason or "RUN INVALID") .. " — Return to Pits", progress = 1.0, isAlert = true }
+  end
+  if STATE.armDesynced then
+    return { state = "desync", text = "DESYNC — Re-Arm at Start", progress = 1.0, isAlert = true }
+  end
+  if STATE.stageArmed then
+    return { state = "armed", text = STATE.serverConfirmedArm and "ARMED — Go!" or "ARMED — Syncing Start...", progress = 1.0, isArmed = true, confirmed = STATE.serverConfirmedArm }
+  end
+  if (STATE.holdTimer or 0) > 0 then
+    local pct = math.max(0, math.min(1, STATE.holdTimer / math.max(0.1, STATE.armDuration or 1.5)))
+    return { state = "arming", text = string.format("ARMING... %d%%", math.floor(pct * 100)), progress = pct, isArming = true }
+  end
+  if STATE.inStartBox then
+    return { state = "ready", text = "START BOX: Ready (Hold Handbrake 1.5s)", progress = 0, isReady = true }
+  end
+  local m = STATE.mode or "STAGE"
+  local idleTxt = (m == "DRAG") and "Stage Beams at Start Box"
+    or ((m == "CIRCUIT") and "Ready for Flying or Standing Lap"
+    or ((m == "DRIFT") and "Drift Scoring Active on Route"
+    or ((m == "FREEROAM") and "Freeroam Active — Drive to Start Box" or "Ready for Run")))
+  return { state = "idle", text = idleTxt, progress = 0 }
+end
+
+function STATE.computeLivePaceDelta()
+  local splits, refTag = STATE.getActiveRefSectors(STATE.getCarId())
+  local targetTotalMs, lastHit = 0, 0
+  if splits then
+    for s = 1, 9 do
+      if (splits[s] or 0) <= 0 then targetTotalMs = 0 break end
+      targetTotalMs = targetTotalMs + math.floor(splits[s] * 1000 + 0.5)
+    end
+  end
+  for s = 1, 9 do
+    if (telRec.sectors[s] or 0) > 0 then lastHit = s end
+  end
+  if telRec.active and lastHit > 0 and splits then
+    local refCum = 0
+    for s = 1, lastHit do
+      if (splits[s] or 0) <= 0 then refCum = 0 break end
+      refCum = refCum + splits[s]
+    end
+    if refCum > 0 then
+      local dSec = (telRec.sectors[lastHit] or 0) - refCum
+      return { hasLiveDelta = true, deltaSec = dSec, isAhead = dSec <= 0.005, refTag = refTag, targetMs = targetTotalMs }
+    end
+  end
+  return { hasLiveDelta = false, deltaSec = 0, isAhead = true, refTag = refTag, targetMs = targetTotalMs }
 end
 
 
@@ -491,9 +560,9 @@ local animState = {
 }
 
 -- === 01B. MODULAR THEME & TYPOGRAPHY ENGINE =================================
-ENGINE.THEME_ORDER = { "wrc_dark", "alpine", "motec", "hks", "defi", "apexi", "trip", "sony" }
+ENGINE.THEME_ORDER = { "flagship", "alpine", "motec", "hks", "defi", "apexi", "trip", "sony" }
 ENGINE.THEMES = {
-  wrc_dark = {
+  flagship = {
     name = "[RACE] 2.0",
     winBg = rgbm(0.06, 0.07, 0.09, 0.88),
     winBorder = rgbm(0.36, 0.42, 0.52, 0.85),
@@ -738,7 +807,8 @@ ENGINE.FONT_PRESETS = ENGINE.FONTS
 
 ENGINE.activeThemeCache = {}
 function ENGINE.getTheme()
-  local tid = uiStore.themeId or "wrc_dark"
+  local tid = uiStore.themeId or "flagship"
+  if tid == "wrc_dark" then tid = "flagship" end
   local aIdx = uiStore.accentIdx or 0
   local op = math.max(0.10, math.min(1.0, uiStore.bgAlpha ~= nil and uiStore.bgAlpha or ((uiStore.bgOpacity or 88) / 100.0)))
   local cRad = uiStore.cornerRadius ~= nil and uiStore.cornerRadius or -1
@@ -746,7 +816,7 @@ function ENGINE.getTheme()
   if cacheKey == animState.lastThemeCacheKey then return ENGINE.activeThemeCache end
   animState.lastThemeCacheKey = cacheKey
 
-  local base = ENGINE.THEMES[tid] or ENGINE.THEMES.wrc_dark
+  local base = ENGINE.THEMES[tid] or ENGINE.THEMES.flagship
   for k, v in pairs(base) do ENGINE.activeThemeCache[k] = v end
   local sw = ENGINE.ACCENT_SWATCHES[aIdx + 1]
   if sw and sw.col then
@@ -785,7 +855,7 @@ local THEME_RENDERERS = {}
 
 function ENGINE.getActiveThemeRenderer()
   if not ENGINE.isThemeFxEnabled() then return nil end
-  return THEME_RENDERERS[uiStore.themeId or "wrc_dark"]
+  return THEME_RENDERERS[uiStore.themeId or "flagship"]
 end
 
 function ENGINE.drawWinFrame(pos, sz)
@@ -1780,6 +1850,95 @@ end
 function UI.drawAccentCard(pX, y, cW, h, T)
   ui.drawRectFilled(vec2(pX, y), vec2(pX + cW, y + h), T.cardBg, T.cardRadius)
   ui.drawRectFilled(vec2(pX, y + 3), vec2(pX + 3, y + h - 3), T.accent, 1.5)
+end
+
+function NET.isDataLinkActive()
+  if pfpState.masterQueue and #pfpState.masterQueue > 0 then return true end
+  if pfpState.socSyncInFlight or SOCIAL.searchInFlight then return true end
+  if STATE.lbSyncInFlight and next(STATE.lbSyncInFlight) ~= nil then return true end
+  if pfpState.inboundBuf and next(pfpState.inboundBuf) ~= nil then return true end
+  return false
+end
+
+function UI.drawDataLinkIcon(x, y, h, t)
+  if not NET.isDataLinkActive() then return 0 end
+  local cy, cx = y + math.floor(h * 0.5), x + 6
+  local phase = math.floor((STATE.timer or 0) * 6.0) % 4
+  ui.drawCircleFilled(vec2(cx, cy + 2), 2.0, t.accent, 8)
+  for arc = 1, 3 do
+    local rad = 3.0 + arc * 2.8
+    local col = (arc <= phase) and t.accent or rgbm(t.textMuted.r, t.textMuted.g, t.textMuted.b, 0.28)
+    ui.drawLine(vec2(cx - rad * 0.7, cy + 2 - rad * 0.7), vec2(cx, cy + 2 - rad), col, 1.3)
+    ui.drawLine(vec2(cx, cy + 2 - rad), vec2(cx + rad * 0.7, cy + 2 - rad * 0.7), col, 1.3)
+  end
+  return 18
+end
+
+function UI.drawSectorGridCells(x0, y0, w, h, smallH, t, opts)
+  opts = opts or {}
+  local pbSplits = STATE.refSectorsByBucket[string.lower(STATE.getCarId())]
+  local gap = opts.gap or 4
+  local boxW = math.floor((w - gap * 8) / 9)
+  local rad = opts.radius or 1
+  local prefix = opts.prefix or "0"
+  local prevCum = 0
+  for s = 1, 9 do
+    local bx = x0 + (s - 1) * (boxW + gap)
+    local cum = telRec.sectors[s] or 0
+    local hit = cum > 0
+    local splitVal = hit and math.max(0, cum - prevCum) or 0
+    if hit then prevCum = cum end
+    local pbVal = (pbSplits and pbSplits[s] and pbSplits[s] > 0) and pbSplits[s] or nil
+    local delta = (hit and pbVal) and (splitVal - pbVal) or nil
+    local isF = not (delta ~= nil and delta > 0.005)
+    local bgCol = not hit and t.secIdleBg or (isF and t.secFastBg or t.secSlowBg)
+    local txCol = not hit and t.secIdleTx or (isF and (opts.fastTx or t.secFastTx) or (opts.slowTx or t.secSlowTx))
+    ui.drawRectFilled(vec2(bx, y0), vec2(bx + boxW, y0 + h), bgCol, rad)
+    if opts.showBorder ~= false then
+      ui.drawRect(vec2(bx, y0), vec2(bx + boxW, y0 + h), hit and t.accent or t.btnBorder, rad, 1.0)
+    end
+    ui.setCursor(vec2(bx + 3, y0 + 2))
+    ui.textColored(prefix .. s, hit and (opts.lblHitCol or t.accent) or (opts.lblIdleCol or t.textMuted))
+    ui.setCursor(vec2(bx + 3, y0 + 2 + smallH))
+    ui.textColored(not hit and "--" or (delta and string.format("%+.2f", delta) or string.format("%.2f", splitVal)), txCol)
+  end
+end
+
+function UI.drawForecastCard(x0, wy, w, info, t, headerTitle, accentCol)
+  local ac = accentCol or t.accent
+  local isBlending = (info.transition > 0.02 and info.nextWeather ~= info.curWeather)
+  local nextId = isBlending and info.nextWeather or info.forecast.predictedId
+  local riskCol = (info.node.risk == "HIGH") and t.gapText or ((info.node.risk == "MED") and ac or t.gainText)
+  local halfW = math.floor((w - 26) / 2)
+
+  ENGINE.pushFontStyle("small")
+  ui.setCursor(vec2(x0 + 12, wy + 6))
+  ui.textColored(headerTitle or "WEATHER FORECAST", ac)
+  if UI.drawBtn(vec2(x0 + w - 84, wy + 4), vec2(74, 20), "Re-Scan", false, "small") then
+    APPS.rollMarkovForecast(info.curWeather, true)
+  end
+  ENGINE.popFontStyle()
+
+  ui.drawRectFilled(vec2(x0 + 10, wy + 28), vec2(x0 + 10 + halfW, wy + 72), t.btnBg, 2)
+  ui.drawRectFilled(vec2(x0 + 16 + halfW, wy + 28), vec2(x0 + w - 10, wy + 72), t.btnBg, 2)
+  ENGINE.pushFontStyle("small")
+  ui.setCursor(vec2(x0 + 16, wy + 31)); ui.textColored("CURRENT", t.textMuted)
+  ui.setCursor(vec2(x0 + 22 + halfW, wy + 31)); ui.textColored(isBlending and "INCOMING" or "NEXT UP", riskCol)
+  ENGINE.popFontStyle()
+  ENGINE.pushFontStyle("title")
+  ui.setCursor(vec2(x0 + 16, wy + 46)); ui.textColored(APPS.weatherLabel(info.curWeather), t.titleText)
+  ui.setCursor(vec2(x0 + 22 + halfW, wy + 46)); ui.textColored(APPS.weatherLabel(nextId), riskCol)
+  ENGINE.popFontStyle()
+
+  ENGINE.pushFontStyle("small")
+  ui.setCursor(vec2(x0 + 12, wy + 76))
+  if isBlending then
+    ui.textColored(string.format("FRONT TRANSITION: %d%% COMPLETE", math.floor(info.transition * 100)), t.textPrimary)
+  else
+    local fc = info.forecast
+    ui.textColored(string.format("OUTLOOK (~%dm): %s (%d%%)  |  ALT: %s (%d%%)", fc.etaMins, APPS.weatherLabel(nextId), fc.predictedProb, APPS.weatherLabel(fc.runnerUpId), fc.runnerUpProb), t.textPrimary)
+  end
+  ENGINE.popFontStyle()
 end
 
 function UI.drawBadge(pos, sz, txt, bgCol, txCol, rad)
@@ -3376,7 +3535,13 @@ end
 
 
 -- === 08. MAIN LEADERBOARD UI & MODULE EXPORTS ===============================
-THEME_RENDERERS.wrc_dark = {
+THEME_RENDERERS.flagship = {
+  meta = {
+    ver = "v2.0",
+    unitCode = "FIA-CTRL",
+    tagline = "Powered by [RACE] Engine",
+    desc = "Flagship multi-discipline [RACE] 2.0 display with live pace delta, 12-bar RPM & 9-sector splits."
+  },
   hoverRate = 14,
   cascadeRate = 4.2,
   frame = function(pos, sz, t)
@@ -3425,54 +3590,45 @@ THEME_RENDERERS.wrc_dark = {
   launchBar = function(barPos, barSize, smallLineH, t)
     local x0, y0, x1, y1 = barPos.x, barPos.y, barPos.x + barSize.x, barPos.y + barSize.y
     local textY = y0 + math.max(2, math.floor((barSize.y - smallLineH) * 0.5))
-    local cC = STATE.getCar()
-    local sp = cC and cC.splinePosition or 0
-    local delta = STATE.signedSplineDelta(sp, STATE.targetStartSp or 0)
-    local inZone = STATE.inStartBox
+    local lb = STATE.getLaunchBarState()
 
     ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, 2)
     ENGINE.pushFontStyle("small")
-    if telRec.desyncInvalid or STATE.armDesynced then
+    if lb.isAlert then
       local flash = 0.72 + 0.28 * math.abs(math.sin((STATE.timer or 0) * 8.0))
       ui.drawRectFilled(barPos, barPos + barSize, rgbm(t.desyncBg.r, t.desyncBg.g, t.desyncBg.b, flash), 2)
       ui.setCursor(vec2(x0 + 10, textY))
-      ui.textColored(telRec.desyncInvalid and "[!] TIMING DESYNC - RETURN TO PITS TO RESET" or "[!] LAUNCH DESYNC - RE-ARM AT START", rgbm(1, 0.95, 0.95, 1))
-    elseif STATE.stageArmed then
-      ui.drawRectFilled(barPos, barPos + barSize, STATE.serverConfirmedArm and t.armedBg or t.syncingBg, 2)
+      ui.textColored(lb.text, rgbm(1, 0.95, 0.95, 1))
+    elseif lb.isArmed then
+      ui.drawRectFilled(barPos, barPos + barSize, lb.confirmed and t.armedBg or t.syncingBg, 2)
       ui.setCursor(vec2(x0 + 10, textY))
-      ui.textColored(STATE.serverConfirmedArm and "[ARMED] LAUNCH START READY - GO!" or "[SYNC] ARMING LAUNCH GATE...", rgbm(0.95, 1, 0.96, 1))
-    elseif STATE.holdTimer > 0 then
-      local pct = math.min(1, STATE.holdTimer / STATE.armDuration)
-      ui.drawRectFilled(barPos, vec2(x0 + barSize.x * pct, y1), t.syncingBg, 2)
+      ui.textColored(lb.text, rgbm(0.95, 1, 0.96, 1))
+    elseif lb.isArming then
+      ui.drawRectFilled(barPos, vec2(x0 + barSize.x * lb.progress, y1), t.syncingBg, 2)
       ui.setCursor(vec2(x0 + 10, textY))
-      ui.textColored(string.format("[HOLD] ENGAGING LAUNCH... %d%%", math.floor(pct * 100)), rgbm(1, 0.96, 0.88, 1))
+      ui.textColored(lb.text, rgbm(1, 0.96, 0.88, 1))
     else
       ui.setCursor(vec2(x0 + 10, textY))
-      ui.textColored(inZone and "START BOX: IN POSITION (Hold Handbrake 1.5s)" or string.format("START GATE: sp %.3f -> %.3f", sp, STATE.targetStartSp or 0), inZone and t.accent or t.textMuted)
+      ui.textColored(lb.text, lb.isReady and t.accent or t.textMuted)
     end
     ENGINE.popFontStyle()
 
-    -- Always-on-top left accent bar & right-side start-gate radar
     ui.drawRectFilled(vec2(x0, y0), vec2(x0 + 3, y1), t.accent, 0)
-    local gW = 74
-    local gx0 = x1 - gW - 8
-    local gyMid = y0 + math.floor(barSize.y * 0.5)
-    ui.drawLine(vec2(gx0, gyMid), vec2(gx0 + gW, gyMid), t.btnBorder, 1.2)
-    ui.drawLine(vec2(gx0 + math.floor(gW * 0.5), gyMid - 4), vec2(gx0 + math.floor(gW * 0.5), gyMid + 4), t.accent, 1.5)
-    local normD = math.max(-1, math.min(1, delta / 0.025))
-    local dotX = gx0 + math.floor(gW * 0.5 + normD * (gW * 0.45))
-    ui.drawCircleFilled(vec2(dotX, gyMid), 3.2, inZone and t.gainText or t.accent, 10)
+    if NET.isDataLinkActive() then
+      UI.drawDataLinkIcon(x1 - 24, y0, barSize.y, t)
+    end
   end,
   
   timerStrip = function(stPos, contentW, tSizeMode, t)
+    local mLbl = ENGINE.getModeLabels()
     local liveMs = telRec.active and (telRec.runElapsed * 1000) or STATE.lastRunTimeMs
     local stateLbl = telRec.active and "RUN" or (telRec.finishedRun and "END" or "STBY")
     local stateCol = telRec.active and t.titleText or (telRec.finishedRun and t.accent or t.textMuted)
     local timeStr = STATE.formatLiveTimer(liveMs)
 
     local timerRole = (tSizeMode == "large") and "huge" or ((tSizeMode == "medium") and "title" or "small")
-    local dispTimer = (tSizeMode == "small") and ("TIME // " .. timeStr) or timeStr
-    local refTimer  = (tSizeMode == "small") and "TIME // 00:00.0" or "00:00.0"
+    local dispTimer = (tSizeMode == "small") and (mLbl.timerTitle .. " // " .. timeStr) or timeStr
+    local refTimer  = (tSizeMode == "small") and (mLbl.timerTitle .. " // 00:00.0") or "00:00.0"
     ENGINE.pushFontStyle(timerRole)
     local timerM = ui.measureText(refTimer)
     ENGINE.popFontStyle()
@@ -3498,51 +3654,38 @@ THEME_RENDERERS.wrc_dark = {
     local topMidY = y0 + 4 + math.max(0, math.floor((timerM.y - smallH) * 0.5))
     local penW = telRec.drawLiveCutPenalty(x0 + 14 + actualTimerW, topMidY, x0 + contentW - bW - 12)
 
+    local pace = STATE.computeLivePaceDelta()
     ENGINE.pushFontStyle("small")
+    local paceTxt = pace.hasLiveDelta and string.format("%+.2fs (%s)", pace.deltaSec, pace.refTag)
+      or ((pace.targetMs > 0) and string.format("%s %s", pace.refTag, STATE.formatLiveTimer(pace.targetMs)) or pace.refTag)
+    local paceCol = pace.hasLiveDelta and (pace.isAhead and t.gainText or t.gapText) or ((pace.targetMs > 0) and t.accent or t.textMuted)
+    local wfW = 72
+    local wfX0 = x0 + contentW - bW - wfW - 16
+    local paceX = x0 + 14 + actualTimerW + penW
+    if paceX + ui.measureText(paceTxt).x + 8 < wfX0 then
+      ui.setCursor(vec2(paceX, topMidY))
+      ui.textColored(paceTxt, paceCol)
+    end
+
     ui.setCursor(vec2(x0 + contentW - bW - 8, topMidY))
     ui.textColored("[" .. stateLbl .. "]", telRec.active and t.accent or stateCol)
 
-    -- Rock-solid, compact 12-block true Engine RPM meter with Peak-RPM hold block
-    local wfW = 72
-    local wfX0 = x0 + contentW - bW - wfW - 16
     if wfX0 > x0 + math.ceil(actualTimerW) + penW + 14 then
       local cC = STATE.getCar()
       local rpm = (cC and cC.rpm) or 0
       local lim = (cC and cC.rpmLimiter and cC.rpmLimiter > 0) and cC.rpmLimiter or 8000
       local rpmFrac = math.max(0, math.min(1, rpm / lim))
       local pkFrac  = math.max(rpmFrac, math.min(1, (telRec.maxRpm or 0) / lim))
-      local blocks = 12
-      local lit = math.floor(rpmFrac * blocks + 0.5)
-      local pkBlk = math.floor(pkFrac * blocks + 0.5)
+      local lit, pkBlk = math.floor(rpmFrac * 12 + 0.5), math.floor(pkFrac * 12 + 0.5)
       local barTop = y0 + math.max(4, math.floor((topH - 6) * 0.5))
-      for b = 1, blocks do
+      for b = 1, 12 do
         local bx = wfX0 + (b - 1) * 6
-        local isPk = (pkBlk > 1 and b == pkBlk)
-        local col = isPk and t.accent or ((b <= lit) and ((b >= 10) and t.accent or t.titleText) or t.btnBg)
+        local col = (pkBlk > 1 and b == pkBlk) and t.accent or ((b <= lit) and ((b >= 10) and t.accent or t.titleText) or t.btnBg)
         ui.drawRectFilled(vec2(bx, barTop), vec2(bx + 4, barTop + 6), col, 0)
       end
     end
 
-    -- Bottom: 9 Dot-Matrix Daisy-Chain Sector Registers (01 .. 09)
-    local pbSplits = STATE.refSectorsByBucket[string.lower(STATE.getCarId())]
-    local boxW = math.floor((contentW - 44) / 9)
-    local bY, prevCum = y0 + topH + 3, 0
-    for s = 1, 9 do
-      local bx = x0 + 6 + (s - 1) * (boxW + 4)
-      local cum = telRec.sectors[s] or 0
-      local hit = cum > 0
-      local splitVal = hit and math.max(0, cum - prevCum) or 0
-      if hit then prevCum = cum end
-      local pbVal = (pbSplits and pbSplits[s] and pbSplits[s] > 0) and pbSplits[s] or nil
-      local delta = (hit and pbVal) and (splitVal - pbVal) or nil
-      local isF = not (delta ~= nil and delta > 0.005)
-      ui.drawRectFilled(vec2(bx, bY), vec2(bx + boxW, bY + botH), not hit and t.secIdleBg or (isF and t.secFastBg or t.secSlowBg), 1)
-      ui.drawRect(vec2(bx, bY), vec2(bx + boxW, bY + botH), hit and t.accent or t.btnBorder, 1, 1.0)
-      ui.setCursor(vec2(bx + 3, bY + 2))
-      ui.textColored("0" .. s, hit and t.accent or t.textMuted)
-      ui.setCursor(vec2(bx + 3, bY + 2 + smallH))
-      ui.textColored(not hit and "--" or (delta and string.format("%+.2f", delta) or string.format("%.2f", splitVal)), not hit and t.secIdleTx or (isF and t.secFastTx or t.secSlowTx))
-    end
+    UI.drawSectorGridCells(x0 + 6, y0 + topH + 3, contentW - 12, botH, smallH, t)
     ENGINE.popFontStyle()
     return stripH
   end,
@@ -3583,20 +3726,21 @@ THEME_RENDERERS.wrc_dark = {
     ui.drawRectFilled(vec2(x0, y0 + c), vec2(x0 + 3, y0 + vH - 6), t.accent, 0)
 
     ENGINE.pushFontStyle("title")
-    ui.setCursor(vec2(x0 + 10, y0 + 8)); ui.textColored("WRC", t.accent)
-    ui.setCursor(vec2(x0 + 10, y0 + 28)); ui.textColored("SETUP", t.titleText)
+    ui.setCursor(vec2(x0 + 10, y0 + 8)); ui.textColored("[RACE]", t.accent)
+    ui.setCursor(vec2(x0 + 10, y0 + 28)); ui.textColored("DISPLAY", t.titleText)
     ENGINE.popFontStyle()
     ENGINE.pushFontStyle("small")
     ui.setCursor(vec2(x0 + 10, y0 + 54)); ui.textColored("HUD & TELEM", t.textMuted)
     ui.setCursor(vec2(x0 + 10, y0 + 68)); ui.textColored("CONFIG DECK", t.textMuted)
-    -- Decorative 9-block sector calibration ticks
     for s = 1, 9 do
       local bx = x0 + 10 + ((s - 1) % 3) * 14
-      local by = y0 + vH - 52 + math.floor((s - 1) / 3) * 10
+      local by = y0 + vH - 66 + math.floor((s - 1) / 3) * 10
       ui.drawRectFilled(vec2(bx, by), vec2(bx + 10, by + 6), (s <= 6) and t.accent or t.btnBg, 1)
     end
+    ui.setCursor(vec2(x0 + 10, y0 + vH - 24))
+    ui.textColored("Powered by [RACE] Engine", t.accent)
     ENGINE.popFontStyle()
-    return { x = x0 + sideW + 6, y = y0, w = w - sideW - 6, backLabel = "< BACK TO COMMAND DECK" }
+    return { x = x0 + sideW + 6, y = y0, w = w - sideW - 6, backLabel = "< BACK TO [RACE] MENU" }
   end,
   optionsCard = function(cx, cy, cw, ch, t)
     local c = 5
@@ -3609,18 +3753,18 @@ THEME_RENDERERS.wrc_dark = {
   end,
   menuPage = function(pos, sz, sections, onSelect, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
-    local trk = "ACTIVE STAGE"
+    local mLbl = ENGINE.getModeLabels()
+    local trk = "ACTIVE TRACK"
     pcall(function() if ac.getTrackName then trk = string.upper(ac.getTrackName() or trk) end end)
 
-    -- Top WRC Broadcast Stage Banner
     ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 26), t.cardBg, 2)
     ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + 3.5, y0 + 26), t.accent, 0)
     ENGINE.pushFontStyle("small")
     ui.setCursor(vec2(x0 + 10, y0 + 7))
-    ui.textColored("WRC COMMAND // " .. trk, t.accent)
-    local gateTxt = STATE.stageArmed and "[GATE ARMED]" or "[STANDBY]"
-    ui.setCursor(vec2(x0 + w - ui.measureText(gateTxt).x - 10, y0 + 7))
-    ui.textColored(gateTxt, STATE.stageArmed and t.gainText or t.textMuted)
+    ui.textColored("[RACE] // " .. trk, t.accent)
+    local modeTxt = "[" .. mLbl.modeBadge .. "]"
+    ui.setCursor(vec2(x0 + w - ui.measureText(modeTxt).x - 10, y0 + 7))
+    ui.textColored(modeTxt, t.gainText)
     ENGINE.popFontStyle()
 
     -- 2x3 Chamfered WRC Tactical Cards
@@ -3655,13 +3799,17 @@ THEME_RENDERERS.wrc_dark = {
       if hov and ui.mouseClicked(ui.MouseButton.Left) then onSelect(sec.target) end
     end
 
-    -- Bottom WRC Broadcast Quick Keys
     local bY = y0 + h - 24
     local qW = math.floor((w - 12) / 3)
-    if UI.drawBtn(vec2(x0, bY), vec2(qW, 22), "SYNC (!lb)", false, "small") then NET.sendCmd("LB"); UI.navigateToPage("hud") end
-    if UI.drawBtn(vec2(x0 + qW + 6, bY), vec2(qW, 22), "SYNC GATE", false, "small") then NET.sendCmd("SYNCARM"); UI.navigateToPage("hud") end
-    if UI.drawBtn(vec2(x0 + (qW + 6) * 2, bY), vec2(w - (qW + 6) * 2, 22), "REPLAY BOOT", false, "small") then
-      animState.previewBootStyle = "modern"; animState.bootReturnPage = "menu"; animState.bootTimer = 0; animState.bootDur = ENGINE.nextBootDuration()
+    if UI.drawBtn(vec2(x0, bY), vec2(qW, 22), "Reset to Pits", false, "small") then
+      pcall(function() if ac.tryToTeleportToPits then ac.tryToTeleportToPits() end end)
+      UI.navigateToPage("hud")
+    end
+    if UI.drawBtn(vec2(x0 + qW + 6, bY), vec2(qW, 22), "Open Mobile", false, "small") then
+      if ac.broadcastSharedEvent then ac.broadcastSharedEvent("race.mobile.toggle", {}) end
+    end
+    if UI.drawBtn(vec2(x0 + (qW + 6) * 2, bY), vec2(w - (qW + 6) * 2, 22), "Hide HUD (Alt+L)", false, "small") then
+      STATE.hudVisible = false
     end
   end,
   appLoaderPage = function(pos, sz, registry, t)
@@ -3669,7 +3817,7 @@ THEME_RENDERERS.wrc_dark = {
     local c = 5
     ENGINE.pushFontStyle("small")
     ui.setCursor(vec2(x0 + 4, y0 + 4))
-    ui.textColored("WRC // AUXILIARY TELEMETRY & TRAINER MODULES", t.accent)
+    ui.textColored("[RACE] // AUXILIARY TELEMETRY & TRAINER MODULES", t.accent)
     ENGINE.popFontStyle()
 
     local curY = y0 + 22
@@ -3697,12 +3845,11 @@ THEME_RENDERERS.wrc_dark = {
       curY = curY + itemH + 6
     end
 
-    return (curY - y0), "< BACK TO COMMAND DECK"
+    return (curY - y0), "< BACK TO [RACE] MENU"
   end,
   trackInfoPage = function(pos, sz, info, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
     local c = 5
-    -- Chamfered Surface Card
     ui.pathClear()
     ui.pathLineTo(vec2(x0 + c, y0 + 2)); ui.pathLineTo(vec2(x0 + w, y0 + 2))
     ui.pathLineTo(vec2(x0 + w, y0 + 106 - c)); ui.pathLineTo(vec2(x0 + w - c, y0 + 106))
@@ -3712,7 +3859,7 @@ THEME_RENDERERS.wrc_dark = {
 
     ENGINE.pushFontStyle("small")
     ui.setCursor(vec2(x0 + 12, y0 + 7))
-    ui.textColored("STAGE ROADBOOK // " .. string.upper(info.trackName), t.accent)
+    ui.textColored("TRACK CONDITIONS // " .. string.upper(info.trackName), t.accent)
     local clkTxt = "TIME " .. info.clock
     ui.setCursor(vec2(x0 + w - ui.measureText(clkTxt).x - 10, y0 + 7))
     ui.textColored(clkTxt, t.titleText)
@@ -3741,10 +3888,9 @@ THEME_RENDERERS.wrc_dark = {
 
     ENGINE.pushFontStyle("small")
     ui.setCursor(vec2(x0 + 12, y0 + 80))
-    ui.textColored(string.format("STAGE SPAN: %.3f -> %.3f   |   %s", STATE.targetStartSp or 0, STATE.learnedFinishSp or 1, info.node.gate), t.textMuted)
+    ui.textColored(string.format("MODE: %s  |  RULE: %s  |  %s", STATE.mode or "STAGE", STATE.startRule or "ROLLING_OR_ARM", info.node.gate), t.textMuted)
     ENGINE.popFontStyle()
 
-    -- Chamfered Meteo Radar Card
     local wy = y0 + 112
     ui.pathClear()
     ui.pathLineTo(vec2(x0 + c, wy)); ui.pathLineTo(vec2(x0 + w, wy))
@@ -3753,41 +3899,12 @@ THEME_RENDERERS.wrc_dark = {
     ui.pathFillConvex(t.cardBg)
     ui.drawRectFilled(vec2(x0, wy + c), vec2(x0 + 3, wy + 94), t.accent, 0)
 
-    ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(x0 + 12, wy + 6))
-    ui.textColored("METEO RADAR // MARKOV FORECAST", t.accent)
-    if UI.drawBtn(vec2(x0 + w - 84, wy + 4), vec2(74, 20), "Re-Scan", false, "small") then APPS.rollMarkovForecast(info.curWeather, true) end
-    ENGINE.popFontStyle()
-
-    local isBlending = (info.transition > 0.02 and info.nextWeather ~= info.curWeather)
-    local nextId = isBlending and info.nextWeather or info.forecast.predictedId
-    local riskCol = (info.node.risk == "HIGH") and t.gapText or ((info.node.risk == "MED") and t.accent or t.gainText)
-    local halfW = math.floor((w - 26) / 2)
-    ui.drawRectFilled(vec2(x0 + 10, wy + 28), vec2(x0 + 10 + halfW, wy + 72), t.btnBg, 2)
-    ui.drawRectFilled(vec2(x0 + 16 + halfW, wy + 28), vec2(x0 + w - 10, wy + 72), t.btnBg, 2)
-    ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(x0 + 16, wy + 31)); ui.textColored("CURRENT", t.textMuted)
-    ui.setCursor(vec2(x0 + 22 + halfW, wy + 31)); ui.textColored(isBlending and "INCOMING" or "NEXT UP", riskCol)
-    ENGINE.popFontStyle()
-    ENGINE.pushFontStyle("title")
-    ui.setCursor(vec2(x0 + 16, wy + 46)); ui.textColored(APPS.weatherLabel(info.curWeather), t.titleText)
-    ui.setCursor(vec2(x0 + 22 + halfW, wy + 46)); ui.textColored(APPS.weatherLabel(nextId), riskCol)
-    ENGINE.popFontStyle()
-
-    ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(x0 + 12, wy + 76))
-    if isBlending then
-      ui.textColored(string.format("FRONT TRANSITION: %d%% COMPLETE", math.floor(info.transition * 100)), t.textPrimary)
-    else
-      local fc = info.forecast
-      ui.textColored(string.format("OUTLOOK (~%dm): %s (%d%%)  |  ALT: %s (%d%%)", fc.etaMins, APPS.weatherLabel(nextId), fc.predictedProb, APPS.weatherLabel(fc.runnerUpId), fc.runnerUpProb), t.textPrimary)
-    end
-    ENGINE.popFontStyle()
-    return (wy + 100 - y0), "< BACK TO COMMAND DECK"
+    UI.drawForecastCard(x0, wy, w, info, t, "WEATHER FORECAST", t.accent)
+    return (wy + 100 - y0), "< BACK TO [RACE] MENU"
   end,
   optionsPage = function(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, smallLineH, gap, t) end,
   helpBanner = function(sx, sy, sw, hInfo, t)
-    local h, c = 122, 8
+    local h, c = 114, 8
     ui.pathClear()
     ui.pathLineTo(vec2(sx + c, sy)); ui.pathLineTo(vec2(sx + sw, sy))
     ui.pathLineTo(vec2(sx + sw, sy + h - c)); ui.pathLineTo(vec2(sx + sw - c, sy + h))
@@ -3798,28 +3915,23 @@ THEME_RENDERERS.wrc_dark = {
     ui.drawLine(vec2(sx, sy + h), vec2(sx + sw - c, sy + h), t.winBorder, 1.1)
 
     ENGINE.pushFontStyle("title")
-    ui.setCursor(vec2(sx + 14, sy + 8)); ui.textColored("[RACE] HUD 2.0  //  WRC TELEMETRY DECK", t.accent)
+    ui.setCursor(vec2(sx + 14, sy + 8)); ui.textColored("[RACE] HUD 2.0  //  Powered by [RACE] Engine", t.accent)
     ENGINE.popFontStyle()
 
-    -- Right Decorative 9-Sector Signal Calibration Matrix
-    local mW = 104
-    local mx0 = sx + sw - mW - 12
-    ui.drawRectFilled(vec2(mx0, sy + 32), vec2(mx0 + mW, sy + h - 10), t.btnBg, 2)
-    ui.drawRect(vec2(mx0, sy + 32), vec2(mx0 + mW, sy + h - 10), t.btnBorder, 2, 1.0)
+    local mW = 154
+    local mx0 = sx + sw - mW - 10
+    ui.drawRectFilled(vec2(mx0, sy + 30), vec2(mx0 + mW, sy + h - 10), t.btnBg, 2)
+    ui.drawRect(vec2(mx0, sy + 30), vec2(mx0 + mW, sy + h - 10), t.btnBorder, 2, 1.0)
     ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(mx0 + 6, sy + 35)); ui.textColored("9-GATE TELEM", t.accent)
-    local pulseIdx = (math.floor((STATE.timer or 0) * 6) % 9) + 1
-    for s = 1, 9 do
-      local bx = mx0 + 6 + (s - 1) * 10
-      local bh = 8 + ((s * 5) % 16)
-      local col = (s == pulseIdx) and t.titleText or ((s <= 6) and t.accent or t.gainText)
-      ui.drawRectFilled(vec2(bx, sy + h - 15 - bh), vec2(bx + 7, sy + h - 15), col, 1)
-    end
+    ui.setCursor(vec2(mx0 + 8, sy + 34)); ui.textColored("ACTIVE MODE: " .. tostring(STATE.mode or "STAGE"), t.gainText)
+    ui.setCursor(vec2(mx0 + 8, sy + 50)); ui.textColored("SCORING: " .. tostring(STATE.scoring or "TIME_ASC"), t.titleText)
+    ui.setCursor(vec2(mx0 + 8, sy + 66)); ui.textColored("START: " .. tostring(STATE.startRule or "ROLLING_OR_ARM"), t.textPrimary)
+    ui.setCursor(vec2(mx0 + 8, sy + 82)); ui.textColored("CUTS: " .. tostring(STATE.cutPolicy or "PENALTY_METER"), t.accent)
 
-    ui.setCursor(vec2(sx + 14, sy + 32)); ui.textColored("FIRMWARE:  v2.0.4-WRC (" .. hInfo.version .. " • " .. hInfo.author .. ")", t.titleText)
-    ui.setCursor(vec2(sx + 14, sy + 49)); ui.textColored("ABOUT UNIT: Official stage timing suite built for clean WRC control.", t.textPrimary)
-    ui.setCursor(vec2(sx + 14, sy + 66)); ui.textColored("HUD SUITE:  Start-gate alignment radar, 12-bar RPM & 9-sector LEDs.", t.textPrimary)
-    ui.setCursor(vec2(sx + 14, sy + 83)); ui.textColored("STAGE LOG:  " .. hInfo.trackName .. " (" .. hInfo.serverName .. ")", t.textMuted)
+    ui.setCursor(vec2(sx + 14, sy + 32)); ui.textColored("FIRMWARE: " .. hInfo.activeTheme .. " (" .. hInfo.version .. " • " .. hInfo.author .. ")", t.titleText)
+    ui.setCursor(vec2(sx + 14, sy + 49)); ui.textColored("SERVER:   " .. hInfo.serverName, t.textPrimary)
+    ui.setCursor(vec2(sx + 14, sy + 66)); ui.textColored("TRACK:    " .. hInfo.trackName, t.textPrimary)
+    ui.setCursor(vec2(sx + 14, sy + 83)); ui.textColored("ENGINE:   Modular multi-discipline telemetry & timing OS", t.textMuted)
     ENGINE.popFontStyle()
     return h
   end,
@@ -3833,10 +3945,10 @@ THEME_RENDERERS.wrc_dark = {
     ui.drawRectFilled(vec2(x0, y0 + c), vec2(x0 + 3, y0 + h - 2), t.accent, 0)
     ENGINE.pushFontStyle("small")
     local rawQ = quote
-    local disp = "RADIO // \"" .. rawQ .. "\""
+    local disp = "Quote: \"" .. rawQ .. "\""
     while #rawQ > 1 and ui.measureText(disp).x > (w - 18) do
       rawQ = string.sub(rawQ, 1, #rawQ - 1)
-      disp = "RADIO // \"" .. rawQ .. "...\""
+      disp = "Quote: \"" .. rawQ .. "...\""
     end
     ui.setCursor(vec2(x0 + 10, y0 + math.max(2, math.floor((h - ui.measureText("Ag").y) * 0.5))))
     ui.textColored(disp, t.textPrimary)
@@ -4618,7 +4730,7 @@ THEME_RENDERERS.alpine = {
     if UI.drawBtn(vec2(sx + hW + gap, curY), vec2(sw - hW - gap, 24), "Factory Reset", false, "small") then
       STATE.winPos, STATE.winWidth, STATE.customWinH, TEL.winPos = vec2(30, 180), 520, 0, vec2(564, 180)
       uiStore.winX, uiStore.winY, uiStore.winW, uiStore.winH, uiStore.extraH = 30, 180, 520, 0, 0
-      uiStore.telX, uiStore.telY = 564, 180; uiStore.themeId, uiStore.fontId, uiStore.accentIdx = "wrc_dark", "sans", 0
+      uiStore.telX, uiStore.telY = 564, 180; uiStore.themeId, uiStore.fontId, uiStore.accentIdx = "flagship", "sans", 0
       uiStore.bgAlpha, uiStore.cornerRadius = 0.88, -1; uiStore.uiScale, uiStore.timerSize = 1.0, "medium"
     end
     curY = curY + 30
@@ -7905,8 +8017,8 @@ function ENGINE.drawBootScreen(winPos, winSize, t, bootDur)
   local p = animState.bootTimer / bootDur
   local alpha = (p < 0.16) and (p / 0.16) or ((p > 0.84) and ((1.0 - p) / 0.16) or 1.0)
   alpha = math.max(0, math.min(1, alpha))
-  local activeTid = uiStore.themeId or "wrc_dark"
-  local linkedStyle = (activeTid == "wrc_dark") and "modern" or activeTid
+  local activeTid = uiStore.themeId or "flagship"
+  local linkedStyle = (activeTid == "flagship") and "modern" or activeTid
   local bStyle = animState.previewBootStyle or (ENGINE.isBootLinkedToTheme() and linkedStyle or (uiStore.bootStyle or "modern"))
   local pad = 12
   local ix, iy = winPos.x + pad, winPos.y + pad
@@ -7950,7 +8062,7 @@ UI.PAGE_TITLES = {
 }
 
 ENGINE.FIRMWARE_META = {
-  wrc_dark = { ver = "v2.0.4-WRC", desc = "Dark gold-accented rally HUD with start-gate radar, 12-bar RPM meter & 9-sector lights." },
+  flagship = { ver = "v2.0.0-RACE", desc = "Flagship multi-discipline [RACE] 2.0 display with live pace delta, 12-bar RPM & 9-sector splits." },
   alpine   = { ver = "v1.01-CVA", desc = "Blue & amber car stereo with music controls, live visualizer, compass & disc carousel." },
   motec    = { ver = "v3.42-ADL", desc = "Green racing logger with 10-LED shift bar, tire temp/fuel readouts & estimated finish time." },
   hks      = { ver = "v1.98-OSD", desc = "Purple & cyan TV display with analog boost/RPM dial, throttle/G bars & TV channel menu." },
@@ -8131,7 +8243,7 @@ function UI.drawSkeletonStubPage(winSize, viewTop, viewBot, viewH, btnH, smallLi
 end
 
 function SOCIAL.classifyDrivingStyle(p)
-  if not p or (p.runs or 0) == 0 then return "UNRANKED", "No stage runs logged yet." end
+  if not p or (p.runs or 0) == 0 then return "UNRANKED", "No runs logged yet." end
   if (p.spins or 0) >= 0.8 or (p.dmg or 0) >= 22 then
     return "CARELESS", string.format("Heavy impacts (%d%% avg dmg) & high-risk recovery.", p.dmg or 0)
   end
@@ -8637,11 +8749,12 @@ function SOCIAL.drawLicenseProfile(ctx)
   ENGINE.popFontStyle()
   ctx.curY = ctx.curY + rAvSz + 6
 
-  local kpiW, kpiH = math.floor((cW - 12) / 3), 50
+  local kpiW, kpiH = math.floor((cW - 18) / 4), 50
   for idx, k in ipairs({
-    { num = tostring(p.stages or 0),  lbl = "STAGES",     col = t.titleText },
-    { num = tostring(p.runs or 0),    lbl = "CLEAN RUNS", col = t.accent },
-    { num = tostring(p.podiums or 0), lbl = "PODIUMS",    col = t.gold }
+    { num = tostring(p.stages or 0),  lbl = "TRACKS",  col = t.titleText },
+    { num = tostring(p.runs or 0),    lbl = "LAPS",    col = t.accent },
+    { num = tostring(p.runs or 0),    lbl = "RUNS",    col = t.textPrimary },
+    { num = tostring(p.podiums or 0), lbl = "PODIUMS", col = t.gold }
   }) do
     local kx = pX + (idx - 1) * (kpiW + 6)
     ui.drawRectFilled(vec2(kx, ctx.curY), vec2(kx + kpiW, ctx.curY + kpiH), t.cardBg, barRad)
@@ -8952,11 +9065,12 @@ function SOCIAL.drawMyCard(ctx)
     curY = curY + editDrawerH
   end
 
-  local kpiW = math.floor((iw - 12) / 3)
+  local kpiW = math.floor((iw - 18) / 4)
   for idx, k in ipairs({
-    { num = tostring(myProf.stages or 0),  lbl = "STAGES",     col = t.titleText },
-    { num = tostring(myProf.runs or 0),    lbl = "CLEAN RUNS", col = t.accent },
-    { num = tostring(myProf.podiums or 0), lbl = "PODIUMS",    col = t.gold }
+    { num = tostring(myProf.stages or 0),  lbl = "TRACKS",  col = t.titleText },
+    { num = tostring(myProf.runs or 0),    lbl = "LAPS",    col = t.accent },
+    { num = tostring(myProf.runs or 0),    lbl = "RUNS",    col = t.textPrimary },
+    { num = tostring(myProf.podiums or 0), lbl = "PODIUMS", col = t.gold }
   }) do
     local kx = ix + (idx - 1) * (kpiW + 6)
     ui.drawRectFilled(vec2(kx, curY), vec2(kx + kpiW, curY + kpiH), t.btnBg, barRad)
@@ -9856,7 +9970,7 @@ function UI.getHelpSystemData()
       if trk and trk ~= "" then trkName = trk end
     end
   end)
-  local activeTh = (ENGINE.THEMES[uiStore.themeId or "wrc_dark"] and ENGINE.THEMES[uiStore.themeId or "wrc_dark"].name) or "[RACE] 2.0"
+  local activeTh = (ENGINE.THEMES[uiStore.themeId or "flagship"] and ENGINE.THEMES[uiStore.themeId or "flagship"].name) or "[RACE] 2.0"
   return {
     version = HUD_VERSION,
     author = "DBWorks",
@@ -9903,37 +10017,45 @@ function UI.drawHelpPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap
     curY = curY + tr.helpBanner(sx, curY, sw, hInfo, t) + gap
   end
 
+  local mCur = tostring(STATE.mode or "STAGE")
+  local ruleDesc = (mCur == "DRAG")
+    and "Stop in the Start Box, hold Handbrake 1.5s until ARMED, and launch on green."
+    or ((mCur == "CIRCUIT")
+    and "Flying laps wrap automatically at the line, or hold Handbrake 1.5s in Start Box for standing start."
+    or ((mCur == "DRIFT")
+    and "Maintain slip angle (>12 deg) above 25 km/h to chain drift combos without spinning."
+    or ((mCur == "FREEROAM")
+    and "Open-world freeroam active — drive into any 3D route start box to begin a timed run."
+    or "Rolling start or hold Handbrake 1.5s in Start Box for Launch Start; stay inside route gates.")))
+
   local cards = {
     {
-      title = "1. ABOUT [RACE] HUD 2.0  (" .. hInfo.version .. "  •  BY " .. hInfo.author .. ")",
+      title = "1. ACTIVE SERVER RULES & STARTS  (" .. mCur .. ")",
       lines = {
-        "Event / Server: " .. hInfo.serverName,
-        "Active Stage: " .. hInfo.trackName .. "   |   Firmware: " .. hInfo.activeTheme,
-        "Switch between 8 hardware firmwares anytime inside [05 | OPTIONS -> Change Firmware...]."
+        ruleDesc,
+        "Scoring: " .. tostring(STATE.scoring or "TIME_ASC") .. "  |  Start Rule: " .. tostring(STATE.startRule or "ROLLING_OR_ARM") .. "  |  Cuts: " .. tostring(STATE.cutPolicy or "PENALTY_METER")
       }
     },
     {
-      title = "2. [RACE] MENU PORTAL DIRECTORY",
+      title = "2. TIMING, SPLITS & TELEMETRY",
       lines = {
-        "01 GAMEPLAY: Live leaderboards, Launch Start gate & 9-sector stage timer.",
-        "02 SOCIAL: Your all-map Driver License, PFP/quote, friends & rival compare.",
-        "03 APP LOADER: Start-light reaction trainer, boot bench & external .lua toys.",
-        "04 TRACK INFO: Live road grip, surface temps, wind & WeatherFX radar forecast."
+        "Live Pace Delta: Displays real-time cumulative gap beside the timer during active runs.",
+        "Split Reference: Click the timer strip to cycle VS MY PB / VS CAR WR / VS OV #1.",
+        "Run Inspector: Click any leaderboard row to inspect full 26-metric telemetry & sector deltas."
       }
     },
     {
-      title = "3. HOW STAGE TIMING & TELEMETRY WORK",
+      title = "3. SOCIAL & [RACE] MOBILE",
       lines = {
-        "Launch Start: Stop in the start box & hold Handbrake for 1.5s until ARMED.",
-        "9-Sector Splits: Green = faster than car PB; Red = slower than car PB.",
-        "Run Inspector: Click any row on the leaderboard to inspect 26 run metrics."
+        "Driver License (02 | SOCIAL): Customize your Imgur avatar/quote, add friends & compare stats.",
+        "[RACE] MOBILE: Open from [RACE] MENU -> Open Mobile for driver SMS & Discord relay."
       }
     },
     {
-      title = "4. CONTROLS & CHAT SHORTCUTS",
+      title = "4. CONTROLS & SHORTCUTS",
       lines = {
-        "Alt + L  or  !hud  —  Show or hide the entire HUD overlay.",
-        "!lb  —  Force-sync latest stage times   |   Drag header to move, bottom-right to resize."
+        "Alt + L  or  !hud  —  Toggle HUD visibility  |  !lb  —  Sync leaderboards.",
+        "Drag top header to move window; drag bottom-right corner to resize."
       }
     }
   }
@@ -10191,7 +10313,7 @@ function UI.drawFirmwarePage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, 
 
   local sbPad = (STATE.maxScrollY > 0) and 8 or 0
   local cw = sw - sbPad
-  local curThemeId = uiStore.themeId or "wrc_dark"
+  local curThemeId = uiStore.themeId or "flagship"
 
   ui.pushClipRect(vec2(STATE.winPos.x + 2, viewTop), vec2(STATE.winPos.x + winSize.x - 2, viewBot), true)
   local curY = sy - STATE.scrollY
@@ -10294,7 +10416,7 @@ function UI.drawOptionsThemeCard(ctx)
   ENGINE.popFontStyle()
 
   local bW, r1Y = smallBtnH, sy + cardHdrH
-  local curThemeId = uiStore.themeId or "wrc_dark"
+  local curThemeId = uiStore.themeId or "flagship"
   local thName = (ENGINE.THEMES[curThemeId] and ENGINE.THEMES[curThemeId].name) or "[RACE] 2.0"
   local hasCachedRoms = (string.match(uiStore.finishSpMap or "", "_fwDl=([^;]*)") or "") ~= ""
   local purgeLbl = hasCachedRoms and "Purge ROMs" or "ROMs Clean"
@@ -10489,7 +10611,7 @@ function UI.drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, s
     STATE.winPos, STATE.winWidth, STATE.customWinH, TEL.winPos = vec2(30, 180), 520, 0, vec2(564, 180)
     uiStore.winX, uiStore.winY, uiStore.winW, uiStore.winH, uiStore.extraH = 30, 180, 520, 0, 0
     uiStore.telX, uiStore.telY = 564, 180
-    uiStore.themeId, uiStore.fontId, uiStore.accentIdx = "wrc_dark", "sans", 0
+    uiStore.themeId, uiStore.fontId, uiStore.accentIdx = "flagship", "sans", 0
     uiStore.bgAlpha, uiStore.cornerRadius = 0.88, -1
     uiStore.uiScale, uiStore.timerSize = 1.0, "medium"
   end
@@ -10623,7 +10745,7 @@ function UI.drawStatusBar(ctx)
   ctx.ddPos, ctx.ddSize, ctx.selGrp = ddPos, ddSize, selGrp
 
   if not ctx.isByCar then
-    local dispGrp = (STATE.selectedGroup ~= "") and STATE.selectedGroup or "All Rally"
+    local dispGrp = (STATE.selectedGroup ~= "") and STATE.selectedGroup or "All Cars"
     local gClicked, _, gH = UI.drawBtn(ddPos, ddSize, "Group: " .. dispGrp .. (STATE.groupDropdownOpen and " [v]" or " [>]"), STATE.groupDropdownOpen)
     if gClicked then STATE.groupDropdownOpen = not STATE.groupDropdownOpen end
     ctx.curY = ctx.curY + gH + gap
@@ -10686,32 +10808,29 @@ function UI.drawStatusBar(ctx)
     return
   end
 
+  local lb = STATE.getLaunchBarState()
   ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, ctx.barRad)
   ENGINE.pushFontStyle("small")
-  if telRec.desyncInvalid then
+  if lb.isAlert then
     ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, ctx.barRad)
     ui.setCursor(vec2(barPos.x + 8, barTextY))
-    ui.textColored("[!] " .. (telRec.invalidReason or "OUT OF SYNC") .. " — RETURN TO PITS TO RESET", rgbm(1, 0.95, 0.95, 1))
-  elseif STATE.armDesynced then
-    ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, ctx.barRad)
+    ui.textColored(lb.text, rgbm(1, 0.95, 0.95, 1))
+  elseif lb.isArmed then
+    ui.drawRectFilled(barPos, barPos + barSize, lb.confirmed and t.armedBg or t.syncingBg, ctx.barRad)
     ui.setCursor(vec2(barPos.x + 8, barTextY))
-    ui.textColored("LAUNCH START: SERVER DESYNC - RE-ARM AT START!", rgbm(1, 0.95, 0.95, 1))
-  elseif STATE.stageArmed then
-    ui.drawRectFilled(barPos, barPos + barSize, STATE.serverConfirmedArm and t.armedBg or t.syncingBg, ctx.barRad)
+    ui.textColored(lb.text, rgbm(0.95, 1, 0.96, 1))
+  elseif lb.isArming then
+    ui.drawRectFilled(barPos, barPos + vec2(barSize.x * lb.progress, barSize.y), t.syncingBg, ctx.barRad)
     ui.setCursor(vec2(barPos.x + 8, barTextY))
-    ui.textColored(STATE.serverConfirmedArm and "SYNCED - LAUNCH START ARMED! GO!" or "LAUNCH START: SYNCING WITH SERVER...", rgbm(0.95, 1, 0.96, 1))
-  elseif STATE.holdTimer > 0 then
-    local pct = math.min(1, STATE.holdTimer / STATE.armDuration)
-    ui.drawRectFilled(barPos, barPos + vec2(barSize.x * pct, barSize.y), t.syncingBg, ctx.barRad)
-    ui.setCursor(vec2(barPos.x + 8, barTextY))
-    ui.textColored(string.format("LAUNCH START: ARMING... %d%%", math.floor(pct * 100)), rgbm(1, 0.96, 0.88, 1))
+    ui.textColored(lb.text, rgbm(1, 0.96, 0.88, 1))
   else
-    local cC = STATE.getCar()
-    local spS = cC and string.format("sp: %.3f", cC.splinePosition) or "sp: ?"
     ui.setCursor(vec2(barPos.x + 8, barTextY))
-    ui.textColored("LAUNCH START: DISENGAGED (" .. spS .. " | Handbrake 1.5s at start line)", t.textMuted)
+    ui.textColored(lb.text, lb.isReady and t.accent or t.textMuted)
   end
   ENGINE.popFontStyle()
+  if NET.isDataLinkActive() then
+    UI.drawDataLinkIcon(barPos.x + barSize.x - 24, barPos.y, barSize.y, t)
+  end
   ctx.curY = ctx.curY + barH + gap
 end
 
@@ -10749,19 +10868,20 @@ function UI.drawTimerStrip(ctx)
     return
   end
 
+  local mLbl = ENGINE.getModeLabels()
   local liveMs = telRec.desyncInvalid and 0 or (telRec.active and (telRec.runElapsed * 1000) or STATE.lastRunTimeMs)
-  local stateLbl = telRec.desyncInvalid and "DESYNC" or (telRec.active and "LIVE" or (telRec.finishedRun and "FINISHED" or "READY"))
+  local stateLbl = telRec.desyncInvalid and "INVALID" or (telRec.active and "LIVE" or (telRec.finishedRun and "FINISHED" or "READY"))
   local stateCol = telRec.desyncInvalid and rgbm(1.0, 0.24, 0.24, 1.0) or (telRec.active and t.gainText or (telRec.finishedRun and t.gold or t.textMuted))
   local timeStr = STATE.formatLiveTimer(liveMs)
 
   local timerRole = (tSizeMode == "large") and "huge" or ((tSizeMode == "medium") and "title" or "small")
   ENGINE.pushFontStyle(timerRole)
   local timerTextH = ui.measureText(timeStr).y
-  local defTimerW = ui.measureText(tSizeMode == "small" and ("STAGE TIMER: " .. timeStr) or timeStr).x
+  local defTimerW = ui.measureText(tSizeMode == "small" and (mLbl.timerTitle .. ": " .. timeStr) or timeStr).x
   ENGINE.popFontStyle()
 
   ENGINE.pushFontStyle("small")
-  local lblSize = ui.measureText("STAGE TIMER")
+  local lblSize = ui.measureText(mLbl.timerTitle)
   local badgeW = ui.measureText("[" .. stateLbl .. "]").x
   local splitLineH = lblSize.y
   ENGINE.popFontStyle()
@@ -10777,12 +10897,12 @@ function UI.drawTimerStrip(ctx)
     ENGINE.pushFontStyle("huge"); ui.textColored(timeStr, stateCol); ENGINE.popFontStyle()
   elseif tSizeMode == "medium" then
     ui.setCursor(vec2(stPos.x + 8, stPos.y + 4 + math.max(0, math.floor((timerTextH - splitLineH) * 0.5))))
-    ENGINE.pushFontStyle("small"); ui.textColored("STAGE TIMER", t.textMuted); ENGINE.popFontStyle()
+    ENGINE.pushFontStyle("small"); ui.textColored(mLbl.timerTitle, t.textMuted); ENGINE.popFontStyle()
     ui.setCursor(vec2(stPos.x + 14 + lblSize.x, stPos.y + 4))
     ENGINE.pushFontStyle("title"); ui.textColored(timeStr, stateCol); ENGINE.popFontStyle()
   else
     ui.setCursor(stPos + vec2(8, 4))
-    ENGINE.pushFontStyle("small"); ui.textColored("STAGE TIMER: " .. timeStr, stateCol); ENGINE.popFontStyle()
+    ENGINE.pushFontStyle("small"); ui.textColored(mLbl.timerTitle .. ": " .. timeStr, stateCol); ENGINE.popFontStyle()
   end
 
   local badgeY = stPos.y + 4 + math.max(0, math.floor((timerTextH - splitLineH) * 0.5))
