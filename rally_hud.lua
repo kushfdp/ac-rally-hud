@@ -4717,6 +4717,12 @@ THEME_RENDERERS.alpine = {
 
 -- MoTeC ADL (motec) 80s/90s Reflective Supertwist LCD + Live Engineer Telemetry Suite (Pass 2)
 THEME_RENDERERS.motec = {
+  meta = {
+    ver = "v3.42-ADL",
+    unitCode = "ADL-CAN",
+    tagline = "Powered by [RACE] Engine",
+    desc = "Green racing logger with 10-LED shift bar, tire temp/fuel readouts & live pace delta."
+  },
   hoverRate = 28,
   cascadeRate = 7.5,
   frame = function(pos, sz, t)
@@ -4757,42 +4763,41 @@ THEME_RENDERERS.motec = {
     local lcdDim = rgbm(0.16, 0.26, 0.08, 0.85)
     local cC = STATE.getCar()
 
+    local lb = STATE.getLaunchBarState()
     ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, 1)
     ENGINE.pushFontStyle("small")
-    if STATE.armDesynced then
+    if lb.isAlert then
       ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, 1)
       ui.setCursor(vec2(x0 + 8, textY))
-      ui.textColored("ERR: CAN DESYNC - RE-ARM AT START", rgbm(1, 0.95, 0.95, 1))
-    elseif STATE.stageArmed then
-      ui.drawRectFilled(barPos, barPos + barSize, STATE.serverConfirmedArm and t.armedBg or t.syncingBg, 1)
+      ui.textColored(lb.text, rgbm(1, 0.95, 0.95, 1))
+    elseif lb.isArmed then
+      ui.drawRectFilled(barPos, barPos + barSize, lb.confirmed and t.armedBg or t.syncingBg, 1)
       ui.setCursor(vec2(x0 + 8, textY))
-      ui.textColored(STATE.serverConfirmedArm and "LAUNCH CTRL: ARMED [OK]" or "LAUNCH CTRL: CAN SYNC...", rgbm(0.95, 1, 0.96, 1))
-    elseif STATE.holdTimer > 0 then
-      local pct = math.min(1, STATE.holdTimer / STATE.armDuration)
-      ui.drawRectFilled(barPos, vec2(x0 + barSize.x * pct, y1), t.syncingBg, 1)
+      ui.textColored(lb.confirmed and "LAUNCH CTRL: ARMED [OK]" or "LAUNCH CTRL: CAN SYNC...", rgbm(0.95, 1, 0.96, 1))
+    elseif lb.isArming then
+      ui.drawRectFilled(barPos, vec2(x0 + barSize.x * lb.progress, y1), t.syncingBg, 1)
       ui.setCursor(vec2(x0 + 8, textY))
-      ui.textColored(string.format("ZEROING LAUNCH... %d%%", math.floor(pct * 100)), rgbm(1, 0.96, 0.88, 1))
-    else
-      local sp = cC and cC.splinePosition or 0
-      local inZone = STATE.inStartBox
+      ui.textColored(string.format("ZEROING LAUNCH... %d%%", math.floor(lb.progress * 100)), rgbm(1, 0.96, 0.88, 1))
+    elseif telRec.active then
       local tSum = 0
       if cC and cC.wheels then
         for w = 0, 3 do tSum = tSum + ((cC.wheels[w] and cC.wheels[w].tyreCoreTemperature) or 0) end
       end
       local avgT = math.floor((tSum / 4) + 0.5)
       local fuelL = TEL.getCarFuelLiters(cC)
-      local leftStr = telRec.active and string.format("TYRE:%dC | FUEL:%.1fL", avgT, fuelL)
-        or (inZone and "START BOX: READY (HB 1.5s)" or string.format("TYRE:%dC | SP %.3f", avgT, sp))
-      local tCol = (avgT > 105) and rgbm(1.0, 0.30, 0.22, 1.0) or ((avgT < 50 and avgT > 0) and rgbm(0.38, 0.84, 1.0, 1.0) or (inZone and t.accent or t.textPrimary))
+      local tCol = (avgT > 105) and rgbm(1.0, 0.30, 0.22, 1.0) or ((avgT < 50 and avgT > 0) and rgbm(0.38, 0.84, 1.0, 1.0) or t.textPrimary)
       ui.setCursor(vec2(x0 + 8, textY))
-      ui.textColored(leftStr, tCol)
+      ui.textColored(string.format("TYRE:%dC | FUEL:%.1fL", avgT, fuelL), tCol)
+    else
+      ui.setCursor(vec2(x0 + 8, textY))
+      ui.textColored(lb.text, lb.isReady and t.accent or t.textPrimary)
     end
     ENGINE.popFontStyle()
 
-    -- Always-on-top border & live TPS/BRK dual mini-bars
     ui.drawRect(barPos, barPos + barSize, lcdDim, 1, 1.0)
+    local linkPad = NET.isDataLinkActive() and UI.drawDataLinkIcon(x1 - 24, y0, barSize.y, t) or 0
     local gas, brk = (cC and cC.gas) or 0, (cC and cC.brake) or 0
-    local bx0 = x1 - 76
+    local bx0 = x1 - 76 - linkPad
     ui.drawRectFilled(vec2(bx0, y0 + 4), vec2(bx0 + 34, y1 - 4), t.btnBg, 0)
     ui.drawRect(vec2(bx0, y0 + 4), vec2(bx0 + 34, y1 - 4), lcdDim, 0, 1)
     ui.drawRectFilled(vec2(bx0 + 1, y0 + 5), vec2(bx0 + 1 + math.floor(32 * gas), y1 - 5), t.accent, 0)
@@ -4802,13 +4807,15 @@ THEME_RENDERERS.motec = {
   end,
   
   timerStrip = function(stPos, contentW, tSizeMode, t)
+    local mLbl = ENGINE.getModeLabels()
     local liveMs = telRec.active and (telRec.runElapsed * 1000) or STATE.lastRunTimeMs
     local timeStr = STATE.formatLiveTimer(liveMs)
+    local dispTimer = (tSizeMode == "small") and (mLbl.timerTitle .. " // " .. timeStr) or timeStr
     local lcdDim = rgbm(0.16, 0.26, 0.08, 0.85)
 
     local timerRole = (tSizeMode == "large") and "huge" or ((tSizeMode == "medium") and "title" or "small")
     ENGINE.pushFontStyle(timerRole)
-    local timerM = ui.measureText(timeStr)
+    local timerM = ui.measureText(dispTimer)
     ENGINE.popFontStyle()
     ENGINE.pushFontStyle("small")
     local smallH = ui.measureText("Ag").y
@@ -4836,20 +4843,24 @@ THEME_RENDERERS.motec = {
     end
     local spdStr = string.format("%03d km/h", math.floor((telRec.topSpeed or (cC and cC.speedKmh or 0)) + 0.5))
 
-    -- Left Box: Scaled RUN TIME
+    local pace = STATE.computeLivePaceDelta()
+    local midLbl = (pace.hasLiveDelta or pace.targetMs > 0) and pace.refTag or "EST FINISH"
+    local midVal = pace.hasLiveDelta and string.format("%+.2fs", pace.deltaSec)
+      or ((pace.targetMs > 0) and STATE.formatLiveTimer(pace.targetMs) or estStr)
+    local midCol = pace.hasLiveDelta and (pace.isAhead and t.accent or t.gapText) or t.textPrimary
+
     local leftW = math.max(math.ceil(timerM.x) + 18, math.floor(contentW * 0.44))
     ui.drawRect(vec2(x0 + 4, y0 + 3), vec2(x0 + leftW, y0 + topH), lcdDim, 0, 1)
     ui.setCursor(vec2(x0 + 10, y0 + math.max(4, math.floor((topH - timerM.y) * 0.5) + 1)))
     ENGINE.pushFontStyle(timerRole)
-    ui.textColored(timeStr, telRec.active and t.accent or t.textPrimary)
+    ui.textColored(dispTimer, telRec.active and t.accent or t.textPrimary)
     ENGINE.popFontStyle()
 
-    -- Right 2 Cells: EST FINISH & PEAK SPEED
     local remW = contentW - leftW - 8
     local subW = math.floor((remW - 2) / 2)
     local subCells = {
-      { lbl = "EST FINISH", val = estStr, col = t.textPrimary },
-      { lbl = "PEAK SPD",   val = spdStr, col = t.accent }
+      { lbl = midLbl,     val = midVal, col = midCol },
+      { lbl = "PEAK SPD", val = spdStr, col = t.accent }
     }
     ENGINE.pushFontStyle("small")
     for i, sc in ipairs(subCells) do
@@ -4910,7 +4921,7 @@ THEME_RENDERERS.motec = {
     ui.drawRectFilled(vec2(x0, y0), vec2(x0 + 96, y0 + 28), t.accent, 0)
     ENGINE.pushFontStyle("small")
     ui.setCursor(vec2(x0 + 8, y0 + 7)); ui.textColored("ADL // SETUP", darkInk)
-    ui.setCursor(vec2(x0 + 106, y0 + 7)); ui.textColored("CAN: 1MBPS LOCKED   |   SRAM: 0x7FFF [OK]", t.accent)
+    ui.setCursor(vec2(x0 + 106, y0 + 7)); ui.textColored("Powered by [RACE] Engine   |   CAN: 1MBPS [OK]", t.accent)
     ENGINE.popFontStyle()
     return { x = x0, y = y0 + 34, w = w }
   end,
@@ -4959,18 +4970,22 @@ THEME_RENDERERS.motec = {
     local spd = math.floor((cC and cC.speedKmh or 0) + 0.5)
     local fuel = TEL.getCarFuelLiters(cC)
     ui.setCursor(vec2(x0 + 10, vpY + 48))
-    ui.textColored(string.format("ECU BUS:  RPM %04d  |  SPD %03d km/h  |  FUEL %.1f L  |  GATE %s", rpm, spd, fuel, STATE.stageArmed and "ARMED" or "STBY"), t.accent)
+    ui.textColored(string.format("ECU BUS:  RPM %04d  |  SPD %03d km/h  |  FUEL %.1f L  |  MODE %s", rpm, spd, fuel, ENGINE.getModeLabels().modeBadge), t.accent)
     if UI.drawBtn(vec2(x0 + 10, vpY + vpH - 30), vec2(w - 20, 22), "EXECUTE REGISTER P" .. focIdx .. " (" .. foc.title .. ")", true, "small") then
       onSelect(foc.target)
     end
     ENGINE.popFontStyle()
 
-    -- Bottom MoTeC F1-F4 Soft-Keys
     local fkY, fkW = y0 + h - 22, math.floor((w - 18) / 4)
-    if UI.drawBtn(vec2(x0, fkY), vec2(fkW, 20), "F1:SYNC !LB", false, "small") then NET.sendCmd("LB"); UI.navigateToPage("hud") end
-    if UI.drawBtn(vec2(x0 + fkW + 6, fkY), vec2(fkW, 20), "F2:GATE CAL", false, "small") then NET.sendCmd("SYNCARM"); UI.navigateToPage("hud") end
-    if UI.drawBtn(vec2(x0 + (fkW + 6) * 2, fkY), vec2(fkW, 20), "F3:TEST", false, "small") then
-      animState.previewBootStyle = "motec"; animState.bootReturnPage = "menu"; animState.bootTimer = 0; animState.bootDur = ENGINE.nextBootDuration()
+    if UI.drawBtn(vec2(x0, fkY), vec2(fkW, 20), "F1:PITS", false, "small") then
+      pcall(function() if ac.tryToTeleportToPits then ac.tryToTeleportToPits() end end)
+      UI.navigateToPage("hud")
+    end
+    if UI.drawBtn(vec2(x0 + fkW + 6, fkY), vec2(fkW, 20), "F2:MOBILE", false, "small") then
+      if ac.broadcastSharedEvent then ac.broadcastSharedEvent("race.mobile.toggle", {}) end
+    end
+    if UI.drawBtn(vec2(x0 + (fkW + 6) * 2, fkY), vec2(fkW, 20), "F3:HIDE", false, "small") then
+      STATE.hudVisible = false
     end
     if UI.drawBtn(vec2(x0 + (fkW + 6) * 3, fkY), vec2(w - (fkW + 6) * 3, 20), "F4:LIVE", true, "small") then UI.navigateToPage("hud") end
   end,
@@ -5021,7 +5036,7 @@ THEME_RENDERERS.motec = {
     ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 20), t.accent, 0)
     ENGINE.pushFontStyle("small")
     ui.setCursor(vec2(x0 + 8, y0 + 4))
-    ui.textColored("ADL SENSOR LOG // " .. string.upper(info.trackName) .. " (" .. info.clock .. ")", darkInk)
+    ui.textColored(string.format("ADL SENSOR LOG // %s [%s] (%s)", string.upper(info.trackName), STATE.mode or "STAGE", info.clock), darkInk)
     if UI.drawBtn(vec2(x0 + w - 76, y0 + 23), vec2(68, 18), "SAMPLE", false, "small") then APPS.rollMarkovForecast(info.curWeather, true) end
 
     local chRows = {
@@ -5070,11 +5085,11 @@ THEME_RENDERERS.motec = {
       ui.drawRectFilled(vec2(bx0 + 1, ry + 3), vec2(bx0 + 1 + math.floor((bx1 - bx0 - 2) * animP), ry + 10), t.accent, 0)
     end
 
-    ui.setCursor(vec2(sx + 10, sy + 28)); ui.textColored("FIRMWARE: v3.42-ADL (" .. hInfo.version .. " • " .. hInfo.author .. ")", t.accent)
+    ui.setCursor(vec2(sx + 10, sy + 28)); ui.textColored("FIRMWARE: v3.42-ADL  •  Powered by [RACE] Engine", t.accent)
     ui.setCursor(vec2(sx + 10, sy + 45)); ui.textColored("ABOUT UNIT: Motorsport data logger for live race engineering.", t.titleText)
     ui.setCursor(vec2(sx + 10, sy + 62)); ui.textColored("CHANNELS: 10-LED shift bar, tire temp, fuel & pedal meters.", t.textPrimary)
-    ui.setCursor(vec2(sx + 10, sy + 79)); ui.textColored("PREDICT:  Live estimated finish time & peak speed cells.", t.textPrimary)
-    ui.setCursor(vec2(sx + 10, sy + 96)); ui.textColored("LOG FILE: " .. hInfo.trackName, t.textMuted)
+    ui.setCursor(vec2(sx + 10, sy + 79)); ui.textColored("PACE DELTA: Live target benchmark & peak speed cells.", t.textPrimary)
+    ui.setCursor(vec2(sx + 10, sy + 96)); ui.textColored("MODE: " .. tostring(STATE.mode or "STAGE") .. "  |  TRACK: " .. hInfo.trackName, t.textMuted)
     ENGINE.popFontStyle()
     return h
   end,
