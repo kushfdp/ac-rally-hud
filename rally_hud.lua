@@ -6303,6 +6303,12 @@ THEME_RENDERERS.apexi = {
 
 -- STACK ST8100 (trip) 90s WRC Co-Driver & Rally Stage Computer Suite (Pass 2)
 THEME_RENDERERS.trip = {
+  meta = {
+    ver = "v4.12-ST8",
+    unitCode = "ST8100",
+    tagline = "Powered by [RACE] Engine",
+    desc = "Bright orange co-driver computer with shift lights, live trip distance & pace delta."
+  },
   hoverRate = 24,
   cascadeRate = 6.5,
   frame = function(pos, sz, t)
@@ -6341,51 +6347,51 @@ THEME_RENDERERS.trip = {
     local spd = math.floor((cC and cC.speedKmh or 0) + 0.5)
     local rTxt = string.format("G:%s | %03d km/h", gStr, spd)
 
+    local lb = STATE.getLaunchBarState()
     ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, 2)
     ENGINE.pushFontStyle("small")
     local rW = ui.measureText(rTxt).x
-    if STATE.armDesynced then
+    if lb.isAlert then
       ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, 2)
       ui.setCursor(vec2(x0 + 9, textY))
-      ui.textColored("STACK ERR // RE-ARM AT START", rgbm(1, 0.95, 0.95, 1))
-    elseif STATE.stageArmed then
-      ui.drawRectFilled(barPos, barPos + barSize, STATE.serverConfirmedArm and t.armedBg or t.syncingBg, 2)
+      ui.textColored(lb.text, rgbm(1, 0.95, 0.95, 1))
+    elseif lb.isArmed then
+      ui.drawRectFilled(barPos, barPos + barSize, lb.confirmed and t.armedBg or t.syncingBg, 2)
       ui.setCursor(vec2(x0 + 9, textY))
-      ui.textColored(STATE.serverConfirmedArm and "STAGE START: ARMED - GO!" or "ST8100 // SYNCING GATE...", rgbm(0.95, 1, 0.96, 1))
-    elseif STATE.holdTimer > 0 then
-      local pct = math.min(1, STATE.holdTimer / STATE.armDuration)
-      ui.drawRectFilled(barPos, vec2(x0 + barSize.x * pct, y1), t.syncingBg, 2)
+      ui.textColored(lb.confirmed and "LAUNCH START: ARMED - GO!" or "ST8100 // SYNCING GATE...", rgbm(0.95, 1, 0.96, 1))
+    elseif lb.isArming then
+      ui.drawRectFilled(barPos, vec2(x0 + barSize.x * lb.progress, y1), t.syncingBg, 2)
       ui.setCursor(vec2(x0 + 9, textY))
-      ui.textColored(string.format("CALIBRATING START... %d%%", math.floor(pct * 100)), rgbm(1, 0.96, 0.88, 1))
+      ui.textColored(string.format("CALIBRATING START... %d%%", math.floor(lb.progress * 100)), rgbm(1, 0.96, 0.88, 1))
     elseif telRec.active then
       local kmCov = (telRec.distMeters or 0) / 1000.0
       local avgKmh = (telRec.runElapsed > 0.5) and (((telRec.distMeters or 0) / telRec.runElapsed) * 3.6) or spd
       ui.setCursor(vec2(x0 + 9, textY))
       ui.textColored(string.format("DIST: %.2f km  |  AVG: %d km/h", kmCov, math.floor(avgKmh + 0.5)), stGlow)
     else
-      local sp = cC and cC.splinePosition or 0
-      local inZone = STATE.inStartBox
       ui.setCursor(vec2(x0 + 9, textY))
-      ui.textColored(inZone and "START LINE: READY (HB 1.5s)" or string.format("TRIP SP: %.3f // START %.3f", sp, STATE.targetStartSp or 0), inZone and t.accent or t.textMuted)
+      ui.textColored(lb.text, lb.isReady and t.accent or t.textMuted)
     end
 
-    -- Always-on-top border, orange marker & live Gear/Speed readout
     ui.drawRect(barPos, barPos + barSize, t.btnBorder, 2, 1.0)
     ui.drawRectFilled(vec2(x0, y0), vec2(x0 + 3, y1), t.accent, 0)
-    ui.setCursor(vec2(x1 - rW - 8, textY))
+    local linkPad = NET.isDataLinkActive() and UI.drawDataLinkIcon(x1 - 24, y0, barSize.y, t) or 0
+    ui.setCursor(vec2(x1 - rW - 8 - linkPad, textY))
     ui.textColored(rTxt, t.titleText)
     ENGINE.popFontStyle()
   end,
 
   timerStrip = function(stPos, contentW, tSizeMode, t)
+    local mLbl = ENGINE.getModeLabels()
     local liveMs = telRec.active and (telRec.runElapsed * 1000) or STATE.lastRunTimeMs
     local stGlow = rgbm(1.00, 0.78, 0.30, 1.0)
     local timeStr = STATE.formatLiveTimer(liveMs)
+    local dispTimer = (tSizeMode == "small") and (mLbl.timerTitle .. " // " .. timeStr) or timeStr
 
     local timerRole = (tSizeMode == "large") and "huge" or ((tSizeMode == "medium") and "title" or "small")
     ENGINE.pushFontStyle(timerRole)
-    local timerTextH = ui.measureText(timeStr).y
-    local timerTextW = ui.measureText((tSizeMode == "small") and ("ST8100 // " .. timeStr) or timeStr).x
+    local timerTextH = ui.measureText(dispTimer).y
+    local timerTextW = ui.measureText(dispTimer).x
     ENGINE.popFontStyle()
     ENGINE.pushFontStyle("small")
     local smallH = ui.measureText("Ag").y
@@ -6412,31 +6418,24 @@ THEME_RENDERERS.trip = {
       progPct = math.max(0, math.min(1, cov / span))
     end
 
-    local nextSec, lastHitSec = 10, 0
+    local nextSec = 10
     for s = 1, 9 do
-      if (telRec.sectors[s] or 0) > 0 then lastHitSec = s elseif nextSec == 10 then nextSec = s end
+      if (telRec.sectors[s] or 0) == 0 then nextSec = s break end
     end
     local pbSplits = STATE.refSectorsByBucket[string.lower(STATE.getCarId())]
-    local cumDelta = nil
-    if lastHitSec > 0 and pbSplits then
-      local pbCum = 0
-      for k = 1, lastHitSec do
-        if (pbSplits[k] or 0) <= 0 then pbCum = 0 break end
-        pbCum = pbCum + pbSplits[k]
-      end
-      if pbCum > 0 then cumDelta = (telRec.sectors[lastHitSec] or 0) - pbCum end
-    end
+    local pace = STATE.computeLivePaceDelta()
 
-    -- Top Row: Scaled Timer + Next Gate Info + Live PB Pace Delta
     local stateCol = telRec.active and stGlow or (telRec.finishedRun and t.accent or t.textMuted)
     ui.setCursor(vec2(x0 + 10, y0 + 3))
     ENGINE.pushFontStyle(timerRole)
-    ui.textColored((tSizeMode == "small") and ("ST8100 // " .. timeStr) or timeStr, stateCol)
+    ui.textColored(dispTimer, stateCol)
     ENGINE.popFontStyle()
 
     local topMidY = y0 + 4 + math.max(0, math.floor((timerTextH - smallH) * 0.5))
-    local rightBadge = cumDelta and string.format("PB %+.2fs", cumDelta) or (telRec.active and string.format("%d%% STAGE", math.floor(progPct * 100)) or "[STBY]")
-    local rbCol = cumDelta and ((cumDelta <= 0.005) and t.secFastTx or t.secSlowTx) or stateCol
+    local rightBadge = pace.hasLiveDelta and string.format("%+.2fs (%s)", pace.deltaSec, pace.refTag)
+      or (telRec.active and string.format("%d%% %s", math.floor(progPct * 100), mLbl.modeBadge)
+      or ((pace.targetMs > 0) and string.format("%s %s", pace.refTag, STATE.formatLiveTimer(pace.targetMs)) or "[STBY]"))
+    local rbCol = pace.hasLiveDelta and (pace.isAhead and t.secFastTx or t.secSlowTx) or stateCol
     ENGINE.pushFontStyle("small")
     local rbW = ui.measureText(rightBadge).x
     ENGINE.popFontStyle()
@@ -6520,9 +6519,10 @@ THEME_RENDERERS.trip = {
     ENGINE.popFontStyle()
     ENGINE.pushFontStyle("small")
     ui.setCursor(vec2(x0 + 10, y0 + 68)); ui.textColored("CO-DRIVER", t.textMuted)
-    ui.setCursor(vec2(x0 + 10, y0 + 82)); ui.textColored("RALLY UNIT", t.textMuted)
-    ui.setCursor(vec2(x0 + 10, y0 + vH - 36)); ui.textColored(string.format("DST %.2fkm", (telRec.distMeters or 0) / 1000.0), stGlow)
-    ui.setCursor(vec2(x0 + 10, y0 + vH - 22)); ui.textColored("14.2V [OK]", rgbm(0.32, 0.96, 0.44, 1.0))
+    ui.setCursor(vec2(x0 + 10, y0 + 82)); ui.textColored("TELEM UNIT", t.textMuted)
+    ui.setCursor(vec2(x0 + 10, y0 + vH - 50)); ui.textColored(string.format("DST %.2fkm", (telRec.distMeters or 0) / 1000.0), stGlow)
+    ui.setCursor(vec2(x0 + 10, y0 + vH - 36)); ui.textColored("14.2V [OK]", rgbm(0.32, 0.96, 0.44, 1.0))
+    ui.setCursor(vec2(x0 + 8, y0 + vH - 22)); ui.textColored("Powered by [RACE] Engine", t.accent)
     ENGINE.popFontStyle()
     return { x = x0 + sideW + 6, y = y0, w = w - sideW - 6 }
   end,
@@ -6544,9 +6544,9 @@ THEME_RENDERERS.trip = {
     ENGINE.pushFontStyle("small")
     ui.setCursor(vec2(x0 + 8, y0 + 6))
     ui.textColored(string.format("ST8100 TRIP // DIST: %.2f km  |  AVG: %d km/h", kmCov, math.floor(avgKmh + 0.5)), stGlow)
-    local spanTxt = string.format("SP %.3f->%.3f", STATE.targetStartSp or 0, STATE.learnedFinishSp or 1)
-    ui.setCursor(vec2(x0 + w - ui.measureText(spanTxt).x - 8, y0 + 6))
-    ui.textColored(spanTxt, t.accent)
+    local modeTxt = "[" .. ENGINE.getModeLabels().modeBadge .. "]"
+    ui.setCursor(vec2(x0 + w - ui.measureText(modeTxt).x - 8, y0 + 6))
+    ui.textColored(modeTxt, t.accent)
     ENGINE.popFontStyle()
 
     -- 9-Gate Mini Progress Bar inside Trip Strip
@@ -6567,7 +6567,7 @@ THEME_RENDERERS.trip = {
     ui.drawRectFilled(vec2(x0, heroY), vec2(x0 + w, heroY + 2.5), stGlow, 0)
     ENGINE.pushFontStyle("main")
     ui.setCursor(vec2(x0 + 10, heroY + 7))
-    ui.textColored("FN-01 // GAMEPLAY — STAGE TIMING & LEADERBOARDS", hHov and stGlow or t.titleText)
+    ui.textColored("FN-01 // GAMEPLAY — LIVE TIMING & LEADERBOARDS", hHov and stGlow or t.titleText)
     ENGINE.popFontStyle()
     ENGINE.pushFontStyle("small")
     ui.setCursor(vec2(x0 + w - ui.measureText("[ACTIVE]").x - 10, heroY + 10))
@@ -6614,13 +6614,17 @@ THEME_RENDERERS.trip = {
     ENGINE.popFontStyle()
     if helpHov and ui.mouseClicked(ui.MouseButton.Left) then onSelect("help") end
 
-    -- Bottom Stack Hardware Keys
     local bY = y0 + h - 22
     local qW = math.floor((w - 12) / 3)
-    if UI.drawBtn(vec2(x0, bY), vec2(qW, 20), "SYNC (!lb)", false, "small") then NET.sendCmd("LB"); UI.navigateToPage("hud") end
-    if UI.drawBtn(vec2(x0 + qW + 6, bY), vec2(qW, 20), "ZERO TRIP", false, "small") then NET.sendCmd("SYNCARM"); UI.navigateToPage("hud") end
-    if UI.drawBtn(vec2(x0 + (qW + 6) * 2, bY), vec2(w - (qW + 6) * 2, 20), "LAMP TEST", false, "small") then
-      animState.previewBootStyle = "trip"; animState.bootReturnPage = "menu"; animState.bootTimer = 0; animState.bootDur = ENGINE.nextBootDuration()
+    if UI.drawBtn(vec2(x0, bY), vec2(qW, 20), "Reset to Pits", false, "small") then
+      pcall(function() if ac.tryToTeleportToPits then ac.tryToTeleportToPits() end end)
+      UI.navigateToPage("hud")
+    end
+    if UI.drawBtn(vec2(x0 + qW + 6, bY), vec2(qW, 20), "Open Mobile", false, "small") then
+      if ac.broadcastSharedEvent then ac.broadcastSharedEvent("race.mobile.toggle", {}) end
+    end
+    if UI.drawBtn(vec2(x0 + (qW + 6) * 2, bY), vec2(w - (qW + 6) * 2, 20), "Hide HUD (Alt+L)", false, "small") then
+      STATE.hudVisible = false
     end
   end,
   appLoaderPage = function(pos, sz, registry, t)
@@ -6700,42 +6704,13 @@ THEME_RENDERERS.trip = {
     end
     ENGINE.pushFontStyle("small")
     ui.setCursor(vec2(x0 + 10, y0 + 89))
-    ui.textColored(string.format("START %.3f -> FINISH %.3f  |  %s", STATE.targetStartSp or 0, STATE.learnedFinishSp or 1, info.node.gate), t.textMuted)
+    ui.textColored(string.format("MODE: %s  |  RULE: %s  |  %s", STATE.mode or "STAGE", STATE.startRule or "ROLLING_OR_ARM", info.node.gate), t.textMuted)
     ENGINE.popFontStyle()
 
     local wy = y0 + 112
     ui.drawRectFilled(vec2(x0, wy), vec2(x0 + w, wy + 94), t.cardBg, 2)
     ui.drawRect(vec2(x0, wy), vec2(x0 + w, wy + 94), t.winBorder, 2, 1.0)
-    ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(x0 + 10, wy + 6))
-    ui.textColored("METEO BRIEFING // MARKOV FORECAST", stGlow)
-    if UI.drawBtn(vec2(x0 + w - 84, wy + 4), vec2(74, 20), "Re-Scan", false, "small") then APPS.rollMarkovForecast(info.curWeather, true) end
-    ENGINE.popFontStyle()
-
-    local isBlending = (info.transition > 0.02 and info.nextWeather ~= info.curWeather)
-    local nextId = isBlending and info.nextWeather or info.forecast.predictedId
-    local riskCol = (info.node.risk == "HIGH") and t.gapText or ((info.node.risk == "MED") and stGlow or t.gainText)
-    local halfW = math.floor((w - 26) / 2)
-    ui.drawRectFilled(vec2(x0 + 10, wy + 28), vec2(x0 + 10 + halfW, wy + 70), t.btnBg, 2)
-    ui.drawRectFilled(vec2(x0 + 16 + halfW, wy + 28), vec2(x0 + w - 10, wy + 70), t.btnBg, 2)
-    ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(x0 + 16, wy + 31)); ui.textColored("CURRENT", t.textMuted)
-    ui.setCursor(vec2(x0 + 22 + halfW, wy + 31)); ui.textColored(isBlending and "INCOMING" or "NEXT UP", riskCol)
-    ENGINE.popFontStyle()
-    ENGINE.pushFontStyle("title")
-    ui.setCursor(vec2(x0 + 16, wy + 45)); ui.textColored(APPS.weatherLabel(info.curWeather), t.titleText)
-    ui.setCursor(vec2(x0 + 22 + halfW, wy + 45)); ui.textColored(APPS.weatherLabel(nextId), riskCol)
-    ENGINE.popFontStyle()
-
-    ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(x0 + 10, wy + 75))
-    if isBlending then
-      ui.textColored(string.format("FRONT SHIFT: %d%% COMPLETE", math.floor(info.transition * 100)), t.textPrimary)
-    else
-      local fc = info.forecast
-      ui.textColored(string.format("OUTLOOK (~%dm): %s (%d%%)  |  ALT: %s (%d%%)", fc.etaMins, APPS.weatherLabel(nextId), fc.predictedProb, APPS.weatherLabel(fc.runnerUpId), fc.runnerUpProb), t.textPrimary)
-    end
-    ENGINE.popFontStyle()
+    UI.drawForecastCard(x0, wy, w, info, t, "METEO BRIEFING // FORECAST", stGlow)
     return (wy + 96 - y0)
   end,
   helpBanner = function(sx, sy, sw, hInfo, t)
@@ -6754,9 +6729,9 @@ THEME_RENDERERS.trip = {
     ENGINE.popFontStyle()
 
     ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(sx + 12, sy + 32)); ui.textColored("UNIT ROM:   v4.12-ST8 (" .. hInfo.version .. " • " .. hInfo.author .. ")", t.accent)
-    ui.setCursor(vec2(sx + 12, sy + 49)); ui.textColored("ABOUT UNIT: British stage rally computer built for driver & co-driver.", t.textPrimary)
-    ui.setCursor(vec2(sx + 12, sy + 66)); ui.textColored("TRIP SUITE: 4 shift lamps, live km distance, avg speed & 9-gate bar.", t.textMuted)
+    ui.setCursor(vec2(sx + 12, sy + 32)); ui.textColored("UNIT ROM:   v4.12-ST8  •  Powered by [RACE] Engine  [" .. tostring(STATE.mode or "STAGE") .. "]", t.accent)
+    ui.setCursor(vec2(sx + 12, sy + 49)); ui.textColored("ABOUT UNIT: British motorsport trip computer for driver & navigator.", t.textPrimary)
+    ui.setCursor(vec2(sx + 12, sy + 66)); ui.textColored("TRIP SUITE: 4 shift lamps, live pace delta, avg speed & 9-gate bar.", t.textMuted)
 
     -- Bottom 9-Gate Rally Stage Spline Calibration Strip
     local barY, barW = sy + h - 22, sw - 24
