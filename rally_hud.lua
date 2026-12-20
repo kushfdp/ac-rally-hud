@@ -220,57 +220,6 @@ function STATE.getSplitRefVerbose(refTag)
   return "Your Personal Best (Your fastest clean run in this car)"
 end
 
-function STATE.getLaunchBarState()
-  if telRec.desyncInvalid then
-    return { state = "invalid", text = "INVALID: " .. tostring(telRec.invalidReason or "RUN INVALID") .. " — Return to Pits", progress = 1.0, isAlert = true }
-  end
-  if STATE.armDesynced then
-    return { state = "desync", text = "DESYNC — Re-Arm at Start", progress = 1.0, isAlert = true }
-  end
-  if STATE.stageArmed then
-    return { state = "armed", text = STATE.serverConfirmedArm and "ARMED — Go!" or "ARMED — Syncing Start...", progress = 1.0, isArmed = true, confirmed = STATE.serverConfirmedArm }
-  end
-  if (STATE.holdTimer or 0) > 0 then
-    local pct = math.max(0, math.min(1, STATE.holdTimer / math.max(0.1, STATE.armDuration or 1.5)))
-    return { state = "arming", text = string.format("ARMING... %d%%", math.floor(pct * 100)), progress = pct, isArming = true }
-  end
-  if STATE.inStartBox then
-    return { state = "ready", text = "START BOX: Ready (Hold Handbrake 1.5s)", progress = 0, isReady = true }
-  end
-  local m = STATE.mode or "STAGE"
-  local idleTxt = (m == "DRAG") and "Stage Beams at Start Box"
-    or ((m == "CIRCUIT") and "Ready for Flying or Standing Lap"
-    or ((m == "DRIFT") and "Drift Scoring Active on Route"
-    or ((m == "FREEROAM") and "Freeroam Active — Drive to Start Box" or "Ready for Run")))
-  return { state = "idle", text = idleTxt, progress = 0 }
-end
-
-function STATE.computeLivePaceDelta()
-  local splits, refTag = STATE.getActiveRefSectors(STATE.getCarId())
-  local targetTotalMs, lastHit = 0, 0
-  if splits then
-    for s = 1, 9 do
-      if (splits[s] or 0) <= 0 then targetTotalMs = 0 break end
-      targetTotalMs = targetTotalMs + math.floor(splits[s] * 1000 + 0.5)
-    end
-  end
-  for s = 1, 9 do
-    if (telRec.sectors[s] or 0) > 0 then lastHit = s end
-  end
-  if telRec.active and lastHit > 0 and splits then
-    local refCum = 0
-    for s = 1, lastHit do
-      if (splits[s] or 0) <= 0 then refCum = 0 break end
-      refCum = refCum + splits[s]
-    end
-    if refCum > 0 then
-      local dSec = (telRec.sectors[lastHit] or 0) - refCum
-      return { hasLiveDelta = true, deltaSec = dSec, isAhead = dSec <= 0.005, refTag = refTag, targetMs = targetTotalMs }
-    end
-  end
-  return { hasLiveDelta = false, deltaSec = 0, isAhead = true, refTag = refTag, targetMs = targetTotalMs }
-end
-
 
 ENGINE.fwFlashState = {
   active = false,
@@ -930,6 +879,57 @@ ENGINE.anim = animState
 ENGINE.themes = THEME_RENDERERS
 NET.pfp = pfpState
 TEL.rec = telRec
+
+function STATE.getLaunchBarState()
+  if telRec.desyncInvalid then
+    return { state = "invalid", text = "INVALID: " .. tostring(telRec.invalidReason or "RUN INVALID") .. " — Return to Pits", progress = 1.0, isAlert = true }
+  end
+  if STATE.armDesynced then
+    return { state = "desync", text = "DESYNC — Re-Arm at Start", progress = 1.0, isAlert = true }
+  end
+  if STATE.stageArmed then
+    return { state = "armed", text = STATE.serverConfirmedArm and "ARMED — Go!" or "ARMED — Syncing Start...", progress = 1.0, isArmed = true, confirmed = STATE.serverConfirmedArm }
+  end
+  if (STATE.holdTimer or 0) > 0 then
+    local pct = math.max(0, math.min(1, STATE.holdTimer / math.max(0.1, STATE.armDuration or 1.5)))
+    return { state = "arming", text = string.format("ARMING... %d%%", math.floor(pct * 100)), progress = pct, isArming = true }
+  end
+  if STATE.inStartBox then
+    return { state = "ready", text = "START BOX: Ready (Hold Handbrake 1.5s)", progress = 0, isReady = true }
+  end
+  local m = STATE.mode or "STAGE"
+  local idleTxt = (m == "DRAG") and "Stage Beams at Start Box"
+    or ((m == "CIRCUIT") and "Ready for Flying or Standing Lap"
+    or ((m == "DRIFT") and "Drift Scoring Active on Route"
+    or ((m == "FREEROAM") and "Freeroam Active — Drive to Start Box" or "Ready for Run")))
+  return { state = "idle", text = idleTxt, progress = 0 }
+end
+
+function STATE.computeLivePaceDelta()
+  local splits, refTag = STATE.getActiveRefSectors(STATE.getCarId())
+  local targetTotalMs, lastHit = 0, 0
+  if splits then
+    for s = 1, 9 do
+      if (splits[s] or 0) <= 0 then targetTotalMs = 0 break end
+      targetTotalMs = targetTotalMs + math.floor(splits[s] * 1000 + 0.5)
+    end
+  end
+  for s = 1, 9 do
+    if (telRec.sectors[s] or 0) > 0 then lastHit = s end
+  end
+  if telRec.active and lastHit > 0 and splits then
+    local refCum = 0
+    for s = 1, lastHit do
+      if (splits[s] or 0) <= 0 then refCum = 0 break end
+      refCum = refCum + splits[s]
+    end
+    if refCum > 0 then
+      local dSec = (telRec.sectors[lastHit] or 0) - refCum
+      return { hasLiveDelta = true, deltaSec = dSec, isAhead = dSec <= 0.005, refTag = refTag, targetMs = targetTotalMs }
+    end
+  end
+  return { hasLiveDelta = false, deltaSec = 0, isAhead = true, refTag = refTag, targetMs = targetTotalMs }
+end
 
 -- === 02. INPUT, ASSIST & WEATHER HELPERS ====================================
 APPS.wLabels = {
