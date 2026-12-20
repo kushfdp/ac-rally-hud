@@ -3924,17 +3924,16 @@ THEME_RENDERERS.flagship = {
     ui.drawRect(vec2(mx0, sy + 30), vec2(mx0 + mW, sy + h - 10), t.btnBorder, 2, 1.0)
     ENGINE.pushFontStyle("small")
     ui.setCursor(vec2(mx0 + 8, sy + 33))
-    ui.textColored("ENGINE // " .. tostring(STATE.mode or "STAGE"), t.gainText)
+    ui.textColored("ENGINE // " .. tostring(STATE.mode or "STAGE"), t.accent)
 
-    -- Animated 9-Channel Live Telemetry Sweep + Mode Pulse Wave
-    local nowT = STATE.timer or 0
-    local pulseIdx = (math.floor(nowT * 7.0) % 9) + 1
+    local scanIdx = (math.floor((STATE.timer or 0) * 5.0) % 9) + 1
     local baseLineY = sy + h - 16
+    local barHeights = { 16, 22, 12, 24, 19, 14, 25, 20, 27 }
+    local isFastBar  = { true, true, false, true, true, false, true, true, true }
     for s = 1, 9 do
       local bx = mx0 + 8 + (s - 1) * 15
-      local wave = 0.35 + 0.65 * math.abs(math.sin(nowT * 3.4 + s * 0.65))
-      local bh = 6 + math.floor(wave * 24)
-      local col = (s == pulseIdx) and t.titleText or ((s <= 6) and t.accent or t.gainText)
+      local bh = barHeights[s]
+      local col = (s == scanIdx) and t.titleText or (isFastBar[s] and t.gainText or t.gapText)
       ui.drawRectFilled(vec2(bx, baseLineY - bh), vec2(bx + 10, baseLineY), col, 1)
     end
 
