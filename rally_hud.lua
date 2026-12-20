@@ -99,6 +99,308 @@ APPS.appLoaderState = {
   lastReactMs = nil,
   bestReactMs = nil
 }
+
+APPS.drag = {
+  phase = "idle",          -- idle | callout | incoming | lineup | countdown | racing | done | canceled
+  isPvp = false,
+  oppPid = "",
+  oppName = "",
+  oppCarIdx = -1,
+  timer = 0,
+  dropDelay = 3.2,
+  lightStage = 0,          -- 0=off, 1=RED, 2=AMBER, 3=GREEN, 4=RED_FOUL
+  lastLights = nil,
+  flashCount = 0,
+  flashWindow = 0,
+  abortBanner = nil,
+  abortUntil = 0,
+  my = { rt = nil, z100 = nil, t200 = nil, t400 = nil, trap = nil, startPos = nil, sent200 = false, sent400 = false, sentFinish = false },
+  opp = { rt = nil, z100 = nil, t200 = nil, t400 = nil, trap = nil }
+}
+
+function APPS.drag.reset(keepBanner)
+  local d = APPS.drag
+  d.phase, d.isPvp, d.oppPid, d.oppName, d.oppCarIdx = "idle", false, "", "", -1
+  d.timer, d.dropDelay, d.lightStage = 0, 3.2, 0
+  if not keepBanner then d.abortBanner, d.abortUntil = nil, 0 end
+  d.my = { rt = nil, z100 = nil, t200 = nil, t400 = nil, trap = nil, startPos = nil, sent200 = false, sent400 = false, sentFinish = false }
+  d.opp = { rt = nil, z100 = nil, t200 = nil, t400 = nil, trap = nil }
+end
+
+function APPS.drag.findNearestRival(myPos, maxDistM)
+  local sim = ac.getSim()
+  local bestIdx, bestDist, bestName, bestPid = -1, maxDistM or 25.0, "", ""
+  if not (sim and myPos) then return -1, 999, "", "" end
+  for i = 1, (sim.carsCount or 1) - 1 do
+    local oc = ac.getCar(i)
+    local dName = string.gsub((ac.getDriverName and ac.getDriverName(i)) or "", "^%s*(.-)%s*$", "%1")
+    if oc and oc.position and dName ~= "" then
+      local dx, dy, dz = oc.position.x - myPos.x, oc.position.y - myPos.y, oc.position.z - myPos.z
+      local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
+      if dist <= bestDist then
+        local pid = SOCIAL.getDriverPid(dName)
+        if pid ~= "" and pid ~= "0000" then
+          bestIdx, bestDist, bestName, bestPid = i, dist, dName, pid
+        end
+      end
+    end
+  end
+  return bestIdx, bestDist, bestName, bestPid
+end
+
+function APPS.drag.step(dt, car, inPits, inBox)
+  local d = APPS.drag
+  local nowT = STATE.timer or 0
+  if not car or inPits then
+    if d.phase ~= "idle" then d.reset(false) end
+    return
+  end
+
+  local lightsOn = (car.headlightsActive and true or false)
+  if d.lastLights ~= nil and lightsOn ~= d.lastLights then
+    if d.flashWindow <= 0 then d.flashCount = 0 end
+    d.flashCount = d.flashCount + 1
+    d.flashWindow = 1.2
+    if d.flashCount >= 2 then
+      d.flashCount, d.flashWindow = 0, 0
+      if d.phase == "incoming" and d.oppPid ~= "" then
+        pfpState.queueCmd("!dragacc|" .. d.oppPid, true)
+        d.phase, d.timer = "lineup", 0
+      elseif d.phase == "idle" and not telRec.active and (STATE.mode == "FREEROAM" or STATE.mode == "STAGE" or STATE.mode == "DRAG") then
+        local rIdx, _, rName, rPid = APPS.drag.findNearestRival(car.position, 25.0)
+        if rIdx >= 0 and rPid ~= "" then
+          d.reset(false)
+          d.phase, d.isPvp, d.oppCarIdx, d.oppName, d.oppPid, d.timer = "callout", true, rIdx, rName, rPid, 0
+        end
+      end
+    end
+  end
+  d.lastLights = lightsOn
+  if d.flashWindow > 0 then d.flashWindow = math.max(0, d.flashWindow - dt) end
+
+  local holdingHb = (((car.handbrake or 0) + 0) > 0.70) or (((car.brake or 0) + 0) > 0.70 and (car.speedKmh or 0) < 1.5)
+  local spd = car.speedKmh or 0
+
+  if d.phase == "callout" or d.phase == "incoming" then
+    d.timer = d.timer + dt
+    if d.timer >= 15.0 then
+      d.reset(false)
+      d.abortBanner, d.abortUntil = "DRAG CALLOUT EXPIRED", nowT + 4.0
+    end
+  elseif d.phase == "lineup" then
+    d.timer = d.timer + dt
+    local oc = (d.oppCarIdx >= 0) and ac.getCar(d.oppCarIdx) or nil
+    if oc and oc.position and car.position then
+      local dx, dz = oc.position.x - car.position.x, oc.position.z - car.position.z
+      if math.sqrt(dx * dx + dz * dz) > 45.0 then
+        d.reset(false)
+        d.abortBanner, d.abortUntil = "DRAG RACE CANCELED — TOO FAR", nowT + 5.0
+        return
+      end
+    end
+    if d.timer >= 30.0 then
+      d.reset(false)
+      d.abortBanner, d.abortUntil = "DRAG LINEUP TIMED OUT", nowT + 4.0
+    end
+  elseif d.phase == "countdown" then
+    d.timer = d.timer + dt
+    if spd > 3.5 and not holdingHb then
+      d.lightStage = 4
+      if d.isPvp and d.oppPid ~= "" then
+        pfpState.queueCmd("!dragsplit|" .. d.oppPid .. "|FOUL|0|0", true)
+        d.reset(false)
+        d.abortBanner, d.abortUntil = "RED LIGHT FOUL — JUMP START!", nowT + 5.0
+      else
+        TEL.rules.invalidateRun("DRAG RED-LIGHT FALSE START")
+        d.reset(false)
+      end
+      return
+    end
+    local amberAt = math.max(0.6, d.dropDelay - 0.55)
+    d.lightStage = (d.timer >= d.dropDelay) and 3 or ((d.timer >= amberAt) and 2 or 1)
+    if d.lightStage == 3 then
+      d.phase, d.timer = "racing", 0
+      d.my.startPos = car.position and vec3(car.position.x, car.position.y, car.position.z) or nil
+      if not d.isPvp then
+        TEL.resetRecorder(car, true)
+        telRec.reactionMs = 0
+      end
+    end
+  elseif d.phase == "racing" then
+    d.timer = d.timer + dt
+    if not d.my.rt and (spd > 2.2 or not holdingHb) then
+      d.my.rt = math.max(1, math.floor(d.timer * 1000 + 0.5))
+      if not d.isPvp then telRec.reactionMs = d.my.rt end
+      if d.isPvp and d.oppPid ~= "" then
+        pfpState.queueCmd(string.format("!dragsplit|%s|RT|%d|0", d.oppPid, d.my.rt), true)
+      end
+    end
+    if not d.my.z100 and spd >= 100.0 then
+      d.my.z100 = math.floor(d.timer * 1000 + 0.5)
+      if d.isPvp and d.oppPid ~= "" then
+        pfpState.queueCmd(string.format("!dragsplit|%s|Z100|%d|100", d.oppPid, d.my.z100), true)
+      end
+    end
+    if d.my.startPos and car.position then
+      local dx, dz = car.position.x - d.my.startPos.x, car.position.z - d.my.startPos.z
+      local dist = math.sqrt(dx * dx + dz * dz)
+      if not d.my.sent200 and dist >= 200.0 then
+        d.my.sent200 = true
+        d.my.t200 = math.floor(d.timer * 1000 + 0.5)
+        if d.isPvp and d.oppPid ~= "" then
+          pfpState.queueCmd(string.format("!dragsplit|%s|200M|%d|%d", d.oppPid, d.my.t200, math.floor(spd + 0.5)), true)
+        end
+      end
+      if not d.my.sent400 and dist >= 400.0 then
+        d.my.sent400 = true
+        d.my.t400 = math.floor(d.timer * 1000 + 0.5)
+        d.my.trap = math.floor(spd + 0.5)
+        if d.isPvp and d.oppPid ~= "" then
+          pfpState.queueCmd(string.format("!dragsplit|%s|400M|%d|%d", d.oppPid, d.my.t400, d.my.trap), true)
+          if not d.opp.t400 then pfpState.queueCmd("!dragwin|" .. d.oppPid, true) end
+        end
+        d.phase, d.timer = "done", 0
+      end
+    end
+    if d.timer >= 35.0 then d.phase, d.timer = "done", 0 end
+  elseif d.phase == "done" then
+    d.timer = d.timer + dt
+    if d.timer >= 10.0 then d.reset(false) end
+  end
+end
+
+function APPS.drag.drawGantryStrip(x0, y0, w, t)
+  local d = APPS.drag
+  local h = 58
+  local rad = math.max(1, (t.radius or 4) - 2)
+  ui.drawRectFilled(vec2(x0, y0), vec2(x0 + w, y0 + h), t.cardBg, rad)
+  ui.drawRect(vec2(x0, y0), vec2(x0 + w, y0 + h), t.accent, rad, 1.1)
+
+  -- 3-Light Christmas Tree Gantry (RED -> AMBER -> GREEN)
+  local lights = {
+    { on = (d.lightStage == 1 or d.lightStage == 4), col = rgbm(0.96, 0.20, 0.20, 1.0), lbl = "RED" },
+    { on = (d.lightStage == 2),                       col = rgbm(1.00, 0.68, 0.12, 1.0), lbl = "AMB" },
+    { on = (d.lightStage == 3),                       col = rgbm(0.20, 0.94, 0.42, 1.0), lbl = "GRN" }
+  }
+  for idx, lt in ipairs(lights) do
+    local cx = x0 + 22 + (idx - 1) * 28
+    local cy = y0 + 22
+    ui.drawCircleFilled(vec2(cx, cy), 9, lt.on and lt.col or t.btnBg, 16)
+    ui.drawCircle(vec2(cx, cy), 9, lt.on and t.titleText or t.btnBorder, 16, 1.1)
+  end
+
+  ENGINE.pushFontStyle("small")
+  local stTxt = (d.lightStage == 4) and "FOUL!" or ((d.lightStage == 3) and "GREEN — GO!" or ((d.lightStage == 2) and "SET..." or ((d.lightStage == 1) and "HOLD BRAKE..." or "STAGE BOX")))
+  local stCol = (d.lightStage == 4) and t.gapText or ((d.lightStage == 3) and t.gainText or t.accent)
+  ui.setCursor(vec2(x0 + 14, y0 + 38)); ui.textColored(stTxt, stCol)
+
+  -- Live RT / 0-100 / Trap KPIs on Right
+  local rx = x0 + 104
+  local rw = w - 112
+  local cW = math.floor((rw - 8) / 3)
+  local kpis = {
+    { k = "RT",    v = d.my.rt and (tostring(d.my.rt) .. "ms") or "--" },
+    { k = "0-100", v = d.my.z100 and string.format("%.2fs", d.my.z100 / 1000) or "--" },
+    { k = "TRAP",  v = (d.my.trap or math.floor(telRec.topSpeed or 0)) > 0 and (tostring(d.my.trap or math.floor(telRec.topSpeed or 0)) .. "km/h") or "--" }
+  }
+  for i, kp in ipairs(kpis) do
+    local bx = rx + (i - 1) * (cW + 4)
+    ui.drawRectFilled(vec2(bx, y0 + 6), vec2(bx + cW, y0 + h - 6), t.btnBg, 2)
+    ui.setCursor(vec2(bx + 6, y0 + 9));  ui.textColored(kp.k, t.textMuted)
+    ui.setCursor(vec2(bx + 6, y0 + 27)); ui.textColored(kp.v, t.titleText)
+  end
+  ENGINE.popFontStyle()
+  return h
+end
+
+function APPS.drag.drawOverlay()
+  local d = APPS.drag
+  local nowT = STATE.timer or 0
+  local hasBanner = (d.abortBanner ~= nil and (d.abortUntil or 0) > nowT)
+  if d.phase == "idle" and not hasBanner then return end
+
+  local t = ENGINE.getTheme()
+  local vSz = ui.windowSize and ui.windowSize() or vec2(1920, 1080)
+  local w = 420
+  local x0 = math.floor((vSz.x - w) * 0.5)
+  local y0 = 76
+
+  if hasBanner and d.phase == "idle" then
+    ENGINE.drawWinFrame(vec2(x0, y0), vec2(w, 34))
+    ENGINE.pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 12, y0 + 9)); ui.textColored(d.abortBanner, t.gapText)
+    ENGINE.popFontStyle()
+    return
+  end
+
+  if d.phase == "callout" then
+    local rem = math.max(0, 15.0 - d.timer)
+    ENGINE.drawWinFrame(vec2(x0, y0), vec2(w, 84))
+    ENGINE.pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 12, y0 + 8)); ui.textColored(string.format("HEADLIGHT CALLOUT -> %s (%.0fs)", string.upper(d.oppName), rem), t.accent)
+    if UI.drawBtn(vec2(x0 + 12, y0 + 30), vec2(188, 24), "DRAG RACE (400m)", true, "small") then
+      pfpState.queueCmd("!dragreq|" .. d.oppPid, true)
+      d.phase, d.timer = "lineup", 0
+    end
+    UI.drawBtn(vec2(x0 + 208, y0 + 30), vec2(140, 24), "QUICK RACE [SOON]", false, "small")
+    if UI.drawBtn(vec2(x0 + 354, y0 + 30), vec2(54, 24), "ESC", false, "small") then d.reset(false) end
+    ui.setCursor(vec2(x0 + 12, y0 + 60)); ui.textColored("Keep within 45m while lining up.", t.textMuted)
+    ENGINE.popFontStyle()
+  elseif d.phase == "incoming" then
+    local rem = math.max(0, 15.0 - d.timer)
+    ENGINE.drawWinFrame(vec2(x0, y0), vec2(w, 68))
+    ENGINE.pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 12, y0 + 8)); ui.textColored(string.format("STREET DRAG CHALLENGE FROM %s (%.0fs)", string.upper(d.oppName), rem), t.gold)
+    if UI.drawBtn(vec2(x0 + 12, y0 + 32), vec2(250, 24), "ACCEPT (OR FLASH HEADLIGHTS 2x)", true, "small") then
+      pfpState.queueCmd("!dragacc|" .. d.oppPid, true)
+      d.phase, d.timer = "lineup", 0
+    end
+    if UI.drawBtn(vec2(x0 + 270, y0 + 32), vec2(138, 24), "DECLINE", false, "small") then d.reset(false) end
+    ENGINE.popFontStyle()
+  elseif d.phase == "lineup" then
+    local rem = math.max(0, 30.0 - d.timer)
+    ENGINE.drawWinFrame(vec2(x0, y0), vec2(w, 56))
+    ENGINE.pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 12, y0 + 8)); ui.textColored(string.format("LINEUP VS %s — HOLD HANDBRAKE (%.0fs)", string.upper(d.oppName), rem), t.accent)
+    ui.setCursor(vec2(x0 + 12, y0 + 28)); ui.textColored("Abort triggers automatically if separation exceeds 45m.", t.textMuted)
+    ENGINE.popFontStyle()
+  elseif d.isPvp and (d.phase == "countdown" or d.phase == "racing" or d.phase == "done") then
+    -- Progressive 2-Row Rival KPI Card (YOU vs RIVAL across RT, 0-100, 200m, 400m + live GAP)
+    local h = 104
+    ENGINE.drawWinFrame(vec2(x0, y0), vec2(w, h))
+    ENGINE.pushFontStyle("small")
+    local stHdr = (d.phase == "countdown") and ((d.lightStage == 2) and "AMBER — READY!" or "RED — HOLD BRAKE!")
+      or ((d.phase == "racing") and "GREEN — 400m SPRINT LIVE" or "400m SPRINT COMPLETE")
+    ui.setCursor(vec2(x0 + 12, y0 + 7)); ui.textColored(stHdr, (d.lightStage == 3) and t.gainText or t.accent)
+
+    local gapTxt = "GAP: --"
+    if d.my.t400 and d.opp.t400 then gapTxt = string.format("400m GAP: %+.3fs", (d.my.t400 - d.opp.t400) / 1000)
+    elseif d.my.t200 and d.opp.t200 then gapTxt = string.format("200m GAP: %+.3fs", (d.my.t200 - d.opp.t200) / 1000)
+    elseif d.my.rt and d.opp.rt and d.opp.rt > 0 then gapTxt = string.format("RT GAP: %+dms", d.my.rt - d.opp.rt) end
+    ui.setCursor(vec2(x0 + w - ui.measureText(gapTxt).x - 12, y0 + 7)); ui.textColored(gapTxt, t.gold)
+
+    local cols = { "DRIVER", "RT", "0-100", "200m", "400m" }
+    local cX = { x0 + 12, x0 + 126, x0 + 190, x0 + 264, x0 + 338 }
+    for i, lbl in ipairs(cols) do ui.setCursor(vec2(cX[i], y0 + 27)); ui.textColored(lbl, t.textMuted) end
+
+    local function fmtMs(v) return v and string.format("%.2fs", v / 1000) or "--" end
+    local rows = {
+      { name = "YOU",     rt = d.my.rt and (d.my.rt .. "ms") or "--",  z = fmtMs(d.my.z100),  m2 = fmtMs(d.my.t200),  m4 = fmtMs(d.my.t400),  col = t.accent },
+      { name = d.oppName, rt = (d.opp.rt == -1) and "FOUL" or (d.opp.rt and (d.opp.rt .. "ms") or "--"), z = fmtMs(d.opp.z100), m2 = fmtMs(d.opp.t200), m4 = fmtMs(d.opp.t400), col = t.titleText }
+    }
+    for rIdx, r in ipairs(rows) do
+      local ry = y0 + 46 + (rIdx - 1) * 24
+      ui.drawRectFilled(vec2(x0 + 8, ry - 2), vec2(x0 + w - 8, ry + 18), (rIdx == 1) and t.accentSoft or t.cardBg, 2)
+      local dShort = (#r.name > 13) and (string.sub(r.name, 1, 11) .. "..") or r.name
+      ui.setCursor(vec2(cX[1], ry)); ui.textColored(dShort, r.col)
+      ui.setCursor(vec2(cX[2], ry)); ui.textColored(r.rt, r.col)
+      ui.setCursor(vec2(cX[3], ry)); ui.textColored(r.z, r.col)
+      ui.setCursor(vec2(cX[4], ry)); ui.textColored(r.m2, r.col)
+      ui.setCursor(vec2(cX[5], ry)); ui.textColored(r.m4, r.col)
+    end
+    ENGINE.popFontStyle()
+  end
+end
 APPS.weatherForecastState = {
   lastWeatherId = -1,
   predictedId = 15,
@@ -1012,6 +1314,204 @@ TEL.rules = {
   driftBankTimer = 0
 }
 
+TEL.drift = {
+  banked = 0,
+  chain = 0,
+  mult = 1,
+  graceTimer = 0,
+  cornerHold = 0,
+  curAngle = 0,
+  maxAngle = 0,
+  bestChain = 0,
+  clipHits = 0,
+  clipCooldown = 0,
+  lastClipIdx = 0,
+  statusMsg = nil,
+  statusUntil = 0,
+  sessionPb = 0,
+  runTime = 0,
+  distM = 0
+}
+
+function TEL.drift.reset(keepPb)
+  local d = TEL.drift
+  local prevPb = d.sessionPb or 0
+  d.banked, d.chain, d.mult, d.graceTimer, d.cornerHold = 0, 0, 1, 0, 0
+  d.curAngle, d.maxAngle, d.bestChain, d.clipHits, d.clipCooldown, d.lastClipIdx = 0, 0, 0, 0, 0, 0
+  d.statusMsg, d.statusUntil, d.runTime, d.distM = nil, 0, 0, 0
+  d.sessionPb = keepPb and prevPb or 0
+end
+
+function TEL.drift.commitDriftRun(car, forceRouteFinish)
+  local d = TEL.drift
+  local totalPts = math.floor((d.banked or 0) + 0.5)
+  if totalPts < 250 then return end
+  if totalPts > (d.sessionPb or 0) then
+    d.sessionPb = totalPts
+    d.statusMsg = "NEW DRIFT HIGH SCORE: " .. tostring(totalPts) .. " PTS!"
+    d.statusUntil = (STATE.timer or 0) + 5.0
+  end
+  telRec.driftScore = totalPts
+  telRec.runElapsed = math.max(10.5, d.runTime or 12.0)
+  telRec.distMeters = d.distM or 0
+  telRec.slideTime = math.max(telRec.slideTime or 0, (d.maxAngle or 0) * 0.1)
+  STATE.lastRunTimeMs = math.floor(telRec.runElapsed * 1000 + 0.5)
+  TEL.sendRunTelemetry(car)
+  if not forceRouteFinish then
+    d.banked, d.chain, d.mult, d.runTime, d.distM = 0, 0, 1, 0, 0
+  end
+end
+
+function TEL.drift.step(dt, car, inPits, activeRoute)
+  local isDriftMode = (STATE.mode == "DRIFT") or (string.find(string.lower(STATE.routeId or ""), "drift", 1, true) ~= nil)
+  if not isDriftMode or not car then return false end
+  local d = TEL.drift
+  local nowT = STATE.timer or 0
+
+  if inPits then
+    if (d.banked or 0) >= 250 then d.commitDriftRun(car, false) end
+    d.reset(true)
+    return true
+  end
+
+  local spd = car.speedKmh or 0
+  if spd > 10.0 then
+    d.runTime = (d.runTime or 0) + dt
+    d.distM = (d.distM or 0) + ((spd / 3.6) * dt)
+    if spd > (telRec.topSpeed or 0) then telRec.topSpeed = spd end
+  end
+
+  local maxSlip = 0
+  for w = 0, 3 do
+    local wh = car.wheels and car.wheels[w]
+    if wh then
+      local sl = math.abs(wh.slipAngle or 0)
+      if sl > maxSlip then maxSlip = sl end
+    end
+  end
+  d.curAngle = maxSlip
+
+  if (d.clipCooldown or 0) > 0 then d.clipCooldown = math.max(0, d.clipCooldown - dt) end
+  local wallHit = ((car.collisionDepth or 0) + 0) > 0.002
+  local spinOut = (maxSlip > 95.0) or ((car.angularVelocity and math.abs(car.angularVelocity.y or 0) or 0) > 3.4 and spd > 15.0)
+
+  if (wallHit or spinOut) and (d.chain or 0) > 0 then
+    d.chain, d.mult, d.graceTimer, d.cornerHold = 0, 1, 0, 0
+    d.statusMsg = wallHit and "DRIFT LOST — WALL IMPACT!" or "DRIFT LOST — SPINOUT!"
+    d.statusUntil = nowT + 3.0
+    return true
+  end
+
+  -- Clipping-zone proximity check against route checkpoints
+  if (d.chain or 0) > 0 and (d.clipCooldown or 0) <= 0 and activeRoute and activeRoute.checkpoints and car.position then
+    for idx, cp in ipairs(activeRoute.checkpoints) do
+      if idx ~= d.lastClipIdx then
+        local dx, dy, dz = car.position.x - cp.posX, car.position.y - cp.posY, car.position.z - cp.posZ
+        if math.abs(dy) <= 4.5 and (dx * dx + dz * dz) <= ((cp.halfWidth or 10.0) + 3.0)^2 then
+          d.lastClipIdx = idx
+          d.clipHits = (d.clipHits or 0) + 1
+          d.clipCooldown = 3.0
+          local bonus = 500 * (d.mult or 1)
+          d.chain = (d.chain or 0) + bonus
+          d.statusMsg = string.format("CLIPPING ZONE +%d!", bonus)
+          d.statusUntil = nowT + 2.0
+          break
+        end
+      end
+    end
+  end
+
+  local isSliding = (maxSlip > 12.0 and spd > 25.0)
+  if isSliding then
+    if (d.graceTimer or 0) > 0 and (d.chain or 0) > 0 then
+      d.mult = math.min(5, (d.mult or 1) + 1)
+    end
+    d.graceTimer = 2.5
+    d.cornerHold = (d.cornerHold or 0) + dt
+    if d.cornerHold >= 1.6 and (d.mult or 1) < 5 then
+      d.mult = math.min(5, (d.mult or 1) + 1)
+      d.cornerHold = 0
+    end
+    if maxSlip > (d.maxAngle or 0) then d.maxAngle = maxSlip end
+    local rate = (maxSlip * 14.0) + (spd * 2.2)
+    d.chain = (d.chain or 0) + (rate * dt * (d.mult or 1))
+    if d.chain > (d.bestChain or 0) then d.bestChain = d.chain end
+  elseif (d.chain or 0) > 0 then
+    d.graceTimer = (d.graceTimer or 0) - dt
+    if d.graceTimer <= 0 then
+      local bankedGain = math.floor(d.chain + 0.5)
+      d.banked = (d.banked or 0) + bankedGain
+      d.chain, d.mult, d.graceTimer, d.cornerHold, d.lastClipIdx = 0, 1, 0, 0, 0
+      d.statusMsg = string.format("DRIFT BANKED +%d PTS", bankedGain)
+      d.statusUntil = nowT + 2.4
+      if (d.banked or 0) > (d.sessionPb or 0) and (d.banked or 0) >= 250 then
+        d.commitDriftRun(car, false)
+      end
+    end
+  end
+
+  if activeRoute and activeRoute.finishGate and STATE.checkGate3DCrossing(STATE.prevCarPos, car.position, activeRoute.finishGate) then
+    if (d.chain or 0) > 0 then
+      d.banked = (d.banked or 0) + math.floor(d.chain + 0.5)
+      d.chain, d.mult = 0, 1
+    end
+    d.commitDriftRun(car, true)
+    d.reset(true)
+  end
+  return true
+end
+
+function TEL.drift.drawDriftStrip(x0, y0, w, t)
+  local d = TEL.drift
+  local h = 64
+  local rad = math.max(1, (t.radius or 4) - 2)
+  local nowT = STATE.timer or 0
+  ui.drawRectFilled(vec2(x0, y0), vec2(x0 + w, y0 + h), t.cardBg, rad)
+  ui.drawRect(vec2(x0, y0), vec2(x0 + w, y0 + h), (d.chain > 0) and t.accent or t.winBorder, rad, 1.1)
+
+  -- Top Row: Banked Score + Active Chain & Multiplier + Status Toast
+  ENGINE.pushFontStyle("title")
+  local bankStr = string.format("%d PTS", math.floor((d.banked or 0) + 0.5))
+  ui.setCursor(vec2(x0 + 10, y0 + 5)); ui.textColored(bankStr, t.gold)
+  local bankW = ui.measureText(bankStr).x
+  ENGINE.popFontStyle()
+
+  ENGINE.pushFontStyle("small")
+  local hasToast = (d.statusMsg ~= nil and (d.statusUntil or 0) > nowT)
+  if hasToast then
+    local isLost = string.find(d.statusMsg, "LOST", 1, true) ~= nil
+    ui.setCursor(vec2(x0 + 18 + bankW, y0 + 9))
+    ui.textColored(d.statusMsg, isLost and t.gapText or t.gainText)
+  elseif (d.chain or 0) > 0 then
+    local chTxt = string.format("+%d  (%dx CHAIN)", math.floor(d.chain + 0.5), d.mult or 1)
+    ui.setCursor(vec2(x0 + 18 + bankW, y0 + 9))
+    ui.textColored(chTxt, t.accent)
+  else
+    ui.setCursor(vec2(x0 + 18 + bankW, y0 + 9))
+    ui.textColored(string.format("PB: %d PTS", math.floor(d.sessionPb or 0)), t.textMuted)
+  end
+
+  local multBadge = string.format("[%dx]", d.mult or 1)
+  local mbW = ui.measureText(multBadge).x + 12
+  ui.drawRectFilled(vec2(x0 + w - mbW - 8, y0 + 6), vec2(x0 + w - 8, y0 + 24), (d.mult or 1) >= 3 and t.accentSoft or t.btnBg, 2)
+  ui.setCursor(vec2(x0 + w - mbW - 2, y0 + 8)); ui.textColored(multBadge, (d.mult or 1) >= 3 and t.accent or t.titleText)
+
+  -- Bottom Row: Grace/Bank Progress Bar + Slip Angle, Speed & Clipping Hits
+  local barY, barW = y0 + 29, w - 20
+  local graceFrac = math.max(0, math.min(1, (d.graceTimer or 0) / 2.5))
+  ui.drawRectFilled(vec2(x0 + 10, barY), vec2(x0 + 10 + barW, barY + 5), t.btnBg, 1)
+  if graceFrac > 0 then
+    ui.drawRectFilled(vec2(x0 + 10, barY), vec2(x0 + 10 + math.floor(barW * graceFrac), barY + 5), t.accent, 1)
+  end
+
+  local cC = STATE.getCar()
+  local spd = math.floor(((cC and cC.speedKmh) or 0) + 0.5)
+  ui.setCursor(vec2(x0 + 10, y0 + 40))
+  ui.textColored(string.format("ANGLE: %02d deg   |   SPEED: %03d km/h   |   CLIPS: %d", math.floor((d.curAngle or 0) + 0.5), spd, d.clipHits or 0), t.textPrimary)
+  ENGINE.popFontStyle()
+  return h
+end
+
 function TEL.rules.invalidateRun(reason)
   TEL.flushQueuedTelemetry()
   telRec.desyncInvalid = true
@@ -1227,6 +1727,7 @@ function TEL.resetRecorder(car, isStanding)
   telRec.prevTrackSp = nil
   telRec.invalidReason = nil
   telRec.lastPassedCpIdx = 0
+  telRec.cpSplits = {}
   telRec.driftScore = 0
   telRec.inputMode = TEL.detectInputMode(car)
   TEL.captureEnvironmentIntegrity(car)
@@ -1364,10 +1865,16 @@ function TEL.sendRunTelemetry(car, src)
     end
   end)
   
-  local secs = d.sectors or {}
+  local activeRt = STATE.gates.routes and STATE.gates.routes[STATE.routeId or "default"] or nil
+  local routeCps = activeRt and activeRt.checkpoints or nil
+  local hasRouteCps = (routeCps ~= nil and #routeCps > 0)
+  local isTougeLight = hasRouteCps and (STATE.mode == "FREEROAM" or string.find(string.lower(STATE.routeId or ""), "touge", 1, true) ~= nil)
+
+  local secs = hasRouteCps and (d.cpSplits or {}) or (d.sectors or {})
+  local slotCount = hasRouteCps and math.min(9, #routeCps) or 9
   local secParts = {}
   for s = 1, 9 do
-    table.insert(secParts, string.format("%.2f", secs[s] or 0))
+    table.insert(secParts, (s <= slotCount) and string.format("%.2f", secs[s] or 0) or "0.00")
   end
 
   local lazyValid = (telRec.savedLaunchUntil or 0) >= (STATE.timer or 0)
@@ -1397,7 +1904,16 @@ function TEL.sendRunTelemetry(car, src)
   STATE.lastRunTimeMs = baseRunMs
 
   local ok, p1, p2 = pcall(function()
-    local pkt1 = table.concat({
+    local pkt1 = isTougeLight and table.concat({
+      "!tel1",
+      tostring(math.floor((d.topSpeed or 0) + 0.5)),
+      string.format("%.1f", avgKmh),
+      z100,
+      "0", "0", "0", "0.0", "0.0", "0.0", "0.0", "0.00", "0.00",
+      "0", "0", "0", "0.0", "0", "Street:100", "0", "0.0",
+      "Touge:" .. (d.inputMode or TEL.detectInputMode(car)),
+      tostring(d.runSeq or 1)
+    }, "|") or table.concat({
       "!tel1",
       tostring(math.floor((d.topSpeed or 0) + 0.5)),
       string.format("%.1f", avgKmh),
@@ -1422,7 +1938,8 @@ function TEL.sendRunTelemetry(car, src)
       string.sub(TEL.getAssistSummary(car), 1, 12) .. ":" .. (d.inputMode or TEL.detectInputMode(car)),
       tostring(d.runSeq or 1)
     }, "|")
-    local scorePrimary = (STATE.scoring == "POINTS_DESC")
+    local isDriftScore = (STATE.scoring == "POINTS_DESC") or (STATE.mode == "DRIFT") or ((d.driftScore or 0) > 0)
+    local scorePrimary = isDriftScore
       and tostring(math.floor((d.driftScore or 0) + 0.5))
       or tostring(finalRunMs)
     local physTag = TEL.captureEnvironmentIntegrity(car)
@@ -1872,17 +2389,27 @@ function UI.drawDataLinkIcon(x, y, h, t)
   return 18
 end
 
+function STATE.getActiveSplitRegisterSource()
+  local activeRt = STATE.gates.routes and STATE.gates.routes[STATE.routeId or "default"] or nil
+  local cps = activeRt and activeRt.checkpoints or nil
+  if cps and #cps > 0 then
+    return math.min(9, #cps), (telRec.cpSplits or {}), "CP"
+  end
+  return 9, (telRec.sectors or {}), nil
+end
+
 function UI.drawSectorGridCells(x0, y0, w, h, smallH, t, opts)
   opts = opts or {}
+  local count, cumArr, cpPrefix = STATE.getActiveSplitRegisterSource()
   local pbSplits = STATE.refSectorsByBucket[string.lower(STATE.getCarId())]
   local gap = opts.gap or 4
-  local boxW = math.floor((w - gap * 8) / 9)
+  local boxW = math.floor((w - gap * (count - 1)) / count)
   local rad = opts.radius or 1
-  local prefix = opts.prefix or "0"
+  local prefix = cpPrefix or (opts.prefix or "0")
   local prevCum = 0
-  for s = 1, 9 do
+  for s = 1, count do
     local bx = x0 + (s - 1) * (boxW + gap)
-    local cum = telRec.sectors[s] or 0
+    local cum = cumArr[s] or 0
     local hit = cum > 0
     local splitVal = hit and math.max(0, cum - prevCum) or 0
     if hit then prevCum = cum end
@@ -2470,6 +2997,11 @@ function STATE.updateHud(dt)
 
   if not car then return end
   STATE.tryAutoCaptureRoute(car)
+  APPS.drag.step(dt, car, car.isInPit or car.isInPitlane, STATE.inStartBox)
+  local activeRouteForDrift = STATE.gates.routes and STATE.gates.routes[STATE.routeId or "default"] or nil
+  if TEL.drift.step(dt, car, car.isInPit or car.isInPitlane, activeRouteForDrift) then
+    return
+  end
 
   local sp = car.splinePosition
   local inPits = car.isInPit or car.isInPitlane
@@ -2574,12 +3106,16 @@ function STATE.updateHud(dt)
                 end
                 telRec.lastPassedCpIdx = checkIdx
                 telRec.nextCpIdx = checkIdx + 1
+                telRec.cpSplits = telRec.cpSplits or {}
+                telRec.cpSplits[checkIdx] = telRec.runElapsed
                 break
               end
             end
           elseif curIdx <= #cps and STATE.checkGate3DCrossing(prevPos, curPos, cps[curIdx]) then
             telRec.lastPassedCpIdx = curIdx
             telRec.nextCpIdx = curIdx + 1
+            telRec.cpSplits = telRec.cpSplits or {}
+            telRec.cpSplits[curIdx] = telRec.runElapsed
           end
         end
       end
@@ -2805,6 +3341,14 @@ function STATE.updateHud(dt)
         STATE.awaitingSyncTime = 0
         STATE.armRetryTimer = 0
         NET.sendCmd("ARM")
+        local isDragRoute = (STATE.mode == "DRAG") or (string.find(string.lower(STATE.routeId or ""), "drag", 1, true) ~= nil)
+        if isDragRoute and APPS.drag.phase == "idle" then
+          APPS.drag.reset(false)
+          APPS.drag.phase = "countdown"
+          APPS.drag.isPvp = false
+          APPS.drag.dropDelay = 2.6 + math.random() * 1.8
+          APPS.drag.lightStage = 1
+        end
       end
     else
       STATE.holdTimer = math.max(0, STATE.holdTimer - dt * 2)
@@ -3140,6 +3684,44 @@ NET.CMD_HANDLERS = {
     end
   end,
   ADMIN = function(payload) pfpState.isServerAdmin = (string.match(payload, "^ADMIN|(%d)$") == "1") end,
+  DRAGREQ = function(payload)
+    local fromPid, fromName = string.match(payload, "^DRAGREQ|([%w]+)|(.+)$")
+    if fromPid and fromName and APPS.drag.phase == "idle" and not telRec.active then
+      APPS.drag.reset(false)
+      APPS.drag.phase, APPS.drag.isPvp = "incoming", true
+      APPS.drag.oppPid, APPS.drag.oppName = string.upper(fromPid), fromName
+      local sim = ac.getSim()
+      for i = 1, ((sim and sim.carsCount) or 1) - 1 do
+        if string.lower((ac.getDriverName and ac.getDriverName(i)) or "") == string.lower(fromName) then
+          APPS.drag.oppCarIdx = i; break
+        end
+      end
+    end
+  end,
+  TREE = function(payload)
+    local pA, pB, delayStr = string.match(payload, "^TREE|([%w]+)|([%w]+)|(%d+)$")
+    if pA and pB and delayStr then
+      local myPid = pfpState.getMyPid()
+      local oppPid = (string.upper(pA) == myPid) and string.upper(pB) or string.upper(pA)
+      local _, oppName = SOCIAL.resolveDriverKeyFromToken(oppPid)
+      APPS.drag.reset(false)
+      APPS.drag.phase, APPS.drag.isPvp = "countdown", true
+      APPS.drag.oppPid, APPS.drag.oppName = oppPid, oppName or APPS.drag.oppName
+      APPS.drag.dropDelay = math.max(1.5, (tonumber(delayStr) or 3000) / 1000.0)
+      APPS.drag.lightStage = 1
+    end
+  end,
+  DRAGSPLIT = function(payload)
+    local fromPid, stg, msStr, kmhStr = string.match(payload, "^DRAGSPLIT|([%w]+)|([^|]+)|(%d+)|(%d+)$")
+    if fromPid and stg and string.upper(fromPid) == APPS.drag.oppPid then
+      local msVal, kmhVal = tonumber(msStr) or 0, tonumber(kmhStr) or 0
+      if stg == "RT" then APPS.drag.opp.rt = msVal
+      elseif stg == "Z100" then APPS.drag.opp.z100 = msVal
+      elseif stg == "200M" then APPS.drag.opp.t200 = msVal
+      elseif stg == "400M" then APPS.drag.opp.t400 = msVal; APPS.drag.opp.trap = kmhVal
+      elseif stg == "FOUL" then APPS.drag.opp.rt = -1 end
+    end
+  end,
   WARN = function(payload)
     local reason, strike = string.match(payload, "^WARN|([^|]+)|(.*)$")
     if reason then
@@ -3302,10 +3884,16 @@ NET.CMD_HANDLERS.PROFBULK = function(payload)
   local prof = {
     isServerSynced = true, fetchedAt = STATE.timer or 0, pid = pid, rev = srvRev, driver = dName,
     stages = tonumber(f[4]) or 0, runs = tonumber(f[5]) or 0, podiums = tonumber(f[6]) or 0,
-    favCar = STATE.getCarLabel(f[7]), wot = tonumber(f[8]) or 0, brk = tonumber(f[9]) or 0,
+    wot = tonumber(f[8]) or 0, brk = tonumber(f[9]) or 0,
     slide = tonumber(f[10]) or 0, air = tonumber(f[11]) or 0, latG = tonumber(f[12]) or 0,
     dmg = tonumber(f[13]) or 0, coast = tonumber(f[14]) or 0, hb = tonumber(f[15]) or 0,
     dirt = tonumber(f[16]) or 0, brkG = tonumber(f[17]) or 0, spins = tonumber(f[18]) or 0,
+    stageRuns = tonumber(f[20]) or (tonumber(f[5]) or 0),
+    circuitLaps = tonumber(f[21]) or 0,
+    dragWins = tonumber(f[22]) or 0,
+    driftPts = tonumber(f[23]) or 0,
+    driftLast5 = f[24] or "",
+    driftPbsBeaten = tonumber(f[25]) or 0,
     pfpUrl = prev and prev.pfpUrl or nil, quote = (prev and prev.quote) or ""
   }
   local statsSlice = table.concat({ f[4], f[5], f[6], f[7], f[8], f[9], f[10], f[11], f[12], f[13], f[14], f[15], f[16], f[17], f[18] }, "|")
@@ -3431,6 +4019,32 @@ end
 NET.CMD_HANDLERS.SOCSYNC = function(payload)
   if payload == "SOCSYNC|DONE" then pfpState.socSyncInFlight = false; pfpState.lastSocSyncAt = STATE.timer or 0 end
 end
+
+SOCIAL.titleRules = SOCIAL.titleRules or { ranks = {}, signatures = {} }
+
+function SOCIAL.parseHexRgb(hex, fallbackCol)
+  local h = string.match(hex or "", "^#?(%x%x%x%x%x%x)$")
+  if not h then return fallbackCol end
+  return rgbm(tonumber(string.sub(h, 1, 2), 16) / 255, tonumber(string.sub(h, 3, 4), 16) / 255, tonumber(string.sub(h, 5, 6), 16) / 255, 1.0)
+end
+
+NET.CMD_HANDLERS.TITLES = function(payload)
+  local body = string.match(payload, "^TITLES|(.*)$") or ""
+  if body == "" or body == "NONE" then return end
+  local ranks, sigs = {}, {}
+  for item in string.gmatch(body, "([^;]+)") do
+    local kind, rest = string.match(item, "^([RS]):(.*)$")
+    if kind == "R" then
+      local lbl, col, cond = string.match(rest, "^([^,]*),([^,]*),(.*)$")
+      if lbl and cond then table.insert(ranks, { label = lbl, color = col, cond = cond }) end
+    elseif kind == "S" then
+      local lbl, cond, desc = string.match(rest, "^([^,]*),([^,]*),(.*)$")
+      if lbl and cond then table.insert(sigs, { label = lbl, cond = cond, desc = desc or "" }) end
+    end
+  end
+  if #ranks > 0 then SOCIAL.titleRules.ranks = ranks end
+  if #sigs > 0 then SOCIAL.titleRules.signatures = sigs end
+end
 NET.CMD_HANDLERS.PROF = function(payload)
   local f = {}
   for tok in string.gmatch(payload .. "|", "([^|]*)|") do table.insert(f, tok) end
@@ -3498,6 +4112,8 @@ function NET.onChatHud(message, sender)
   end
   if clean == "!gates" then STATE.gates.debugDraw = not STATE.gates.debugDraw; return true end
   if clean == "!arm" or clean == "!disarm" or clean == "!syncarm" or clean == "!lb" or clean == "!mynum"
+     or string.sub(clean, 1, 9) == "!dragreq|" or string.sub(clean, 1, 9) == "!dragacc|"
+     or string.sub(clean, 1, 11) == "!dragsplit|" or string.sub(clean, 1, 9) == "!dragwin|"
      or string.sub(clean, 1, 3) == "!p|" or string.sub(clean, 1, 7) == "!batch|" or string.sub(clean, 1, 9) == "!socsync|" or string.sub(clean, 1, 8) == "!lbsync|"
      or string.sub(clean, 1, 6) == "!fadd|" or string.sub(clean, 1, 6) == "!fdel|" or string.sub(clean, 1, 9) == "!psearch|"
      or string.sub(clean, 1, 5) == "!sms|" or string.sub(clean, 1, 8) == "!finish|"
@@ -8014,60 +8630,64 @@ function UI.drawSkeletonStubPage(winSize, viewTop, viewBot, viewH, btnH, smallLi
   UI.drawPageChrome(winSize, t)
 end
 
+function SOCIAL.buildTitleMetricVars(p)
+  p = p or {}
+  return {
+    runs = p.runs or 0, pods = p.podiums or 0, dmg = p.dmg or 0, spins = p.spins or 0,
+    wr = (p.bestRank == "#1") and 1 or 0, wot = p.wot or 0, brk = p.brk or 0,
+    coast = p.coast or 0, hb = p.hb or 0, slide = p.slide or 0, air = p.air or 0,
+    dirt = p.dirt or 0, latG = p.latG or 0, brkG = p.brkG or 0,
+    stageRuns = p.stageRuns or (p.runs or 0), circuitLaps = p.circuitLaps or 0,
+    dragWins = p.dragWins or 0, driftPts = p.driftPts or 0
+  }
+end
+
+function SOCIAL.evalTitleCond(condStr, vars)
+  if not condStr or condStr == "" or condStr == "default" then return true end
+  for orBranch in string.gmatch(condStr, "([^|]+)") do
+    local branchOk = true
+    for term in string.gmatch(orBranch, "([^&]+)") do
+      local k, op, vStr = string.match(term, "^%s*([%w_]+)%s*([<>=!]+)%s*([%-%.%d]+)%s*$")
+      local lhs, rhs = k and vars[k], tonumber(vStr)
+      if lhs ~= nil and rhs ~= nil then
+        local ok = (op == ">=" and lhs >= rhs) or (op == "<=" and lhs <= rhs)
+          or (op == ">" and lhs > rhs) or (op == "<" and lhs < rhs)
+          or (op == "==" and lhs == rhs) or (op == "!=" and lhs ~= rhs)
+        if not ok then branchOk = false; break end
+      else
+        branchOk = false; break
+      end
+    end
+    if branchOk then return true end
+  end
+  return false
+end
+
 function SOCIAL.classifyDrivingStyle(p)
-  if not p or (p.runs or 0) == 0 then return "UNRANKED", "No runs logged yet." end
-  if (p.spins or 0) >= 0.8 or (p.dmg or 0) >= 22 then
-    return "CARELESS", string.format("Heavy impacts (%d%% avg dmg) & high-risk recovery.", p.dmg or 0)
+  local vars = SOCIAL.buildTitleMetricVars(p)
+  for _, rule in ipairs(SOCIAL.titleRules.signatures or {}) do
+    if SOCIAL.evalTitleCond(rule.cond, vars) then
+      return rule.label, (rule.desc ~= "" and rule.desc or "Balanced motorsport pace.")
+    end
   end
-  if (p.hb or 0) >= 1.8 and (p.slide or 0) >= 4.0 then
-    return "HANDBRAKE HERO", string.format("Aggressive hairpin rotation (%.1fs HB, %.1fs slide).", p.hb or 0, p.slide or 0)
-  end
-  if (p.air or 0) >= 2.0 then
-    return "AIRBORNE", string.format("Sends crests flat-out (%.1fs avg 4-wheel airtime).", p.air or 0)
-  end
-  if (p.slide or 0) >= 5.5 then
-    return "DRIFTER", string.format("Sustained slip-angle attack (%.1fs avg drift/slide).", p.slide or 0)
-  end
-  if (p.dirt or 0) >= 3.5 then
-    return "GRAVEL CUTTER", string.format("Hugs inner ditches & loose surfaces (%.1fs off-line).", p.dirt or 0)
-  end
-  if (p.wot or 0) >= 66 and (p.dmg or 0) <= 6 then
-    return "FLAT OUT", string.format("Relentless %d%% full-throttle commitment with clean lines.", p.wot or 0)
-  end
-  if (p.brkG or 0) >= 1.25 and (p.brk or 0) >= 20 then
-    return "LATE BRAKER", string.format("Deep threshold braking (%.2fG peak) into tight corners.", p.brkG or 0)
-  end
-  if (p.latG or 0) >= 1.12 and (p.slide or 0) < 3.5 then
-    return "GRIP RACER", string.format("Planted apex traction (%.2fG peak lateral load).", p.latG or 0)
-  end
-  if (p.coast or 0) >= 24 or ((p.dmg or 0) <= 2 and (p.wot or 0) < 52) then
-    return "CAUTIOUS", string.format("Smooth, low-risk pacing (%d%% WOT, %d%% coast).", p.wot or 0, p.coast or 0)
-  end
-  return "CLEAN DRIVER", string.format("Balanced %d%% WOT, tidy apexes & %d%% avg wear.", p.wot or 0, p.dmg or 0)
+  if vars.runs <= 0 and vars.driftPts <= 0 then return "UNRANKED", "No runs logged yet." end
+  if vars.driftPts >= 50000 or vars.slide >= 6.5 then return "DRIFT KING", "Dominates drift zones with linked chains." end
+  if vars.dragWins >= 5 then return "LAUNCH SPEC", "Dialed-in reaction times and clean launches." end
+  if vars.latG >= 1.15 and vars.dmg <= 6 then return "APEX HUNTER", "Surgical cornering load with minimal wear." end
+  if vars.wot >= 66 and vars.dmg <= 6 then return "FLAT OUT", "Relentless full-throttle commitment." end
+  return "CLEAN DRIVER", "Balanced throttle, tidy apexes & low wear."
 end
 
 function pfpState.getLicenseRank(p, t)
-  local runs = (p and p.runs) or 0
-  if runs <= 0 then return "ROOKIE", t.textMuted end
-  local pods = (p and p.podiums) or 0
-  local dmg = (p and p.dmg) or 0
-  local spins = (p and p.spins) or 0
-  local isWr = (p and p.bestRank == "#1")
-  local safeClean = (dmg <= 10 and spins < 0.4)
-
-  if dmg >= 22 or spins >= 0.8 then
-    return "D  HAZARD", t.gapText
-  elseif runs >= 25 and pods >= 5 and isWr and dmg <= 5 and spins < 0.25 then
-    return "S+ LEGEND", t.gold
-  elseif runs >= 15 and pods >= 3 and dmg <= 8 and spins < 0.3 then
-    return "S  PRO", t.gold
-  elseif (isWr or (runs >= 10 and pods >= 2)) and safeClean then
-    return "A+ ACE", t.accent
-  elseif runs >= 8 and dmg <= 12 and spins < 0.5 then
-    return "A  RALLY", t.gainText
-  elseif runs >= 4 and dmg <= 16 then
-    return "B  CLUB", t.titleText
+  local vars = SOCIAL.buildTitleMetricVars(p)
+  for _, rule in ipairs(SOCIAL.titleRules.ranks or {}) do
+    if SOCIAL.evalTitleCond(rule.cond, vars) then
+      return rule.label, SOCIAL.parseHexRgb(rule.color, t.titleText)
+    end
   end
+  if vars.runs <= 0 and vars.driftPts <= 0 then return "ROOKIE", t.textMuted end
+  if vars.dmg >= 22 or vars.spins >= 0.8 then return "D  HAZARD", t.gapText end
+  if vars.runs >= 10 then return "A  RALLY", t.gainText end
   return "C  AMATEUR", t.textPrimary
 end
 
@@ -8422,6 +9042,47 @@ function SOCIAL.drawLicenseCompare(ctx)
   ctx.curY = ctx.curY + 78
 end
 
+function SOCIAL.drawDisciplineVaultCards(x, y, w, p, barRad, t)
+  local cards = {
+    { num = tostring(p.stageRuns or (p.runs or 0)), lbl = "STAGE RUNS",   col = t.accent,    unlocked = true },
+    { num = tostring(p.circuitLaps or 0),           lbl = "CIRCUIT LAPS", col = t.gainText,  unlocked = (p.circuitLaps or 0) > 0 },
+    { num = tostring(p.dragWins or 0),              lbl = "DRAG WINS",    col = t.gold,      unlocked = (p.dragWins or 0) > 0 },
+    { num = tostring(p.driftPts or 0),              lbl = "DRIFT PTS",    col = t.titleText, unlocked = (p.driftPts or 0) > 0 }
+  }
+  local cW = math.floor((w - 18) / 4)
+  local cH = 44
+  for idx, c in ipairs(cards) do
+    local cx = x + (idx - 1) * (cW + 6)
+    ui.drawRectFilled(vec2(cx, y), vec2(cx + cW, y + cH), c.unlocked and t.btnBg or t.cardBg, barRad)
+    ui.drawRectFilled(vec2(cx, y), vec2(cx + cW, y + 2), c.unlocked and c.col or t.btnBorder, 0)
+    ENGINE.pushFontStyle("main")
+    local vTxt = c.unlocked and c.num or "--"
+    ui.setCursor(vec2(cx + math.max(2, math.floor((cW - ui.measureText(vTxt).x) * 0.5)), y + 5))
+    ui.textColored(vTxt, c.unlocked and c.col or t.textMuted)
+    ENGINE.popFontStyle()
+    ENGINE.pushFontStyle("small")
+    ui.setCursor(vec2(cx + math.max(2, math.floor((cW - ui.measureText(c.lbl).x) * 0.5)), y + 25))
+    ui.textColored(c.lbl, t.textMuted)
+    ENGINE.popFontStyle()
+  end
+  local usedH = cH
+  if (p.driftPts or 0) > 0 or (p.driftLast5 and p.driftLast5 ~= "") then
+    local dY = y + cH + 5
+    local dH = 22
+    ui.drawRectFilled(vec2(x, dY), vec2(x + w, dY + dH), t.btnBg, barRad)
+    ENGINE.pushFontStyle("small")
+    local hist = (p.driftLast5 and p.driftLast5 ~= "") and p.driftLast5 or tostring(p.driftPts or 0)
+    ui.setCursor(vec2(x + 8, dY + 4))
+    ui.textColored("DRIFT TOP 5: " .. hist, t.textPrimary)
+    local beatTxt = "PBS BEATEN: " .. tostring(p.driftPbsBeaten or 0)
+    ui.setCursor(vec2(x + w - ui.measureText(beatTxt).x - 8, dY + 4))
+    ui.textColored(beatTxt, t.gold)
+    ENGINE.popFontStyle()
+    usedH = usedH + 5 + dH
+  end
+  return usedH
+end
+
 function SOCIAL.drawLicenseProfile(ctx)
   local t, p, pX, cW, inView, barRad = ctx.t, ctx.p, ctx.pX, ctx.cW, ctx.inView, ctx.barRad
   if p.quote and p.quote ~= "" then
@@ -8485,6 +9146,9 @@ function SOCIAL.drawLicenseProfile(ctx)
     ENGINE.popFontStyle()
   end
   ctx.curY = ctx.curY + kpiH + 6
+
+  local vaultH = SOCIAL.drawDisciplineVaultCards(pX, ctx.curY, cW, p, barRad, t)
+  ctx.curY = ctx.curY + vaultH + 6
 
   ui.drawRectFilled(vec2(pX, ctx.curY), vec2(pX + cW, ctx.curY + 24), t.cardBg, barRad)
   ENGINE.pushFontStyle("small")
@@ -8686,8 +9350,10 @@ function SOCIAL.drawMyCard(ctx)
   local qExtraH = hasMyQuote and (qStripH + gap) or 0
   local photoSz, plateH = 56, 56
   local editDrawerH = pfpState.editOpen and 54 or 0
+  local hasDriftVault = ((myProf.driftPts or 0) > 0 or (myProf.driftLast5 and myProf.driftLast5 ~= ""))
+  local vaultBoxH = hasDriftVault and 71 or 44
   local kpiH, barH, sigH, detH = 48, 24, 84, 42
-  local licCardH = qExtraH + plateH + editDrawerH + kpiH + barH + sigH + detH + (gap * 5) + 14
+  local licCardH = qExtraH + plateH + editDrawerH + kpiH + vaultBoxH + barH + sigH + detH + (gap * 6) + 14
   UI.drawAccentCard(sx, sy, sw, licCardH, t)
 
   local ix, iw, curY = sx + 10, sw - 20, sy + 7
@@ -8801,6 +9467,8 @@ function SOCIAL.drawMyCard(ctx)
     ENGINE.popFontStyle()
   end
   curY = curY + kpiH + gap
+  local myVaultH = SOCIAL.drawDisciplineVaultCards(ix, curY, iw, myProf, barRad, t)
+  curY = curY + myVaultH + gap
 
   ui.drawRectFilled(vec2(ix, curY), vec2(ix + iw, curY + barH), t.btnBg, barRad)
   ENGINE.pushFontStyle("small")
@@ -9103,102 +9771,11 @@ function SOCIAL.drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLine
 end
 
 APPS.REGISTRY = {
-  { id = "react_tree",      code = "01", title = "LAUNCH LIGHT TRAINER", desc = "5-lamp start tree reaction timer (ms) — hold brake & release on green", kind = "builtin" },
-  { id = "boot_bench",      code = "02", title = "BOOT SCREEN BENCH",    desc = "Preview all 8 brand startup sequences on demand",                     kind = "builtin" },
-  { id = "race_pager",      code = "03", title = "PAGER",                desc = "DBWorks DW-2001 collapsible pager & Discord pocket PDA",              kind = "external", module = "race_pager", frameless = true },
-  { id = "race_toy_rhythm", code = "04", title = "PEDAL MODULATION LAB", desc = "Smooth throttle & trail-braking trainer (race_toy_rhythm.lua)",       kind = "external", module = "race_toy_rhythm" },
-  { id = "race_minigame",   code = "05", title = "PADDOCK ARCADE",       desc = "Keyboard mini-game for start-line downtime (race_minigame.lua)",      kind = "external", module = "race_minigame" }
+  { id = "boot_bench",      code = "01", title = "BOOT SCREEN BENCH",    desc = "Preview all 8 brand startup sequences on demand",                     kind = "builtin" },
+  { id = "race_pager",      code = "02", title = "PAGER",                desc = "DBWorks DW-2001 collapsible pager & Discord pocket PDA",              kind = "external", module = "race_pager", frameless = true },
+  { id = "race_toy_rhythm", code = "03", title = "PEDAL MODULATION LAB", desc = "Smooth throttle & trail-braking trainer (race_toy_rhythm.lua)",       kind = "external", module = "race_toy_rhythm" },
+  { id = "race_minigame",   code = "04", title = "PADDOCK ARCADE",       desc = "Keyboard mini-game for start-line downtime (race_minigame.lua)",      kind = "external", module = "race_minigame" }
 }
-
-function APPS.drawBuiltinReactTree(sx, sy, sw, smallBtnH, smallLineH, gap, t)
-  local dt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
-  local car = STATE.getCar()
-  local holding = false
-  if car then
-    holding = (((car.brake or 0) + 0) > 0.35) or (((car.handbrake or 0) + 0) > 0.35)
-  end
-
-  if APPS.appLoaderState.treePhase == "staging" then
-    if not holding then
-      APPS.appLoaderState.treePhase = "idle"
-      APPS.appLoaderState.treeTimer = 0
-    else
-      APPS.appLoaderState.treeTimer = APPS.appLoaderState.treeTimer + dt
-      if APPS.appLoaderState.treeTimer >= APPS.appLoaderState.treeDropDelay then
-        APPS.appLoaderState.treePhase = "go"
-        APPS.appLoaderState.treeTimer = 0
-      end
-    end
-  elseif APPS.appLoaderState.treePhase == "go" then
-    APPS.appLoaderState.treeTimer = APPS.appLoaderState.treeTimer + dt
-    if not holding then
-      local ms = math.max(1, math.floor(APPS.appLoaderState.treeTimer * 1000 + 0.5))
-      APPS.appLoaderState.lastReactMs = ms
-      if not APPS.appLoaderState.bestReactMs or ms < APPS.appLoaderState.bestReactMs then
-        APPS.appLoaderState.bestReactMs = ms
-      end
-      APPS.appLoaderState.treePhase = "done"
-    elseif APPS.appLoaderState.treeTimer > 4.0 then
-      APPS.appLoaderState.treePhase = "idle"
-    end
-  end
-
-  local cardH = 128
-  UI.drawAccentCard(sx, sy, sw, cardH, t)
-  local ix, iw = sx + 10, sw - 20
-
-  ENGINE.pushFontStyle("small")
-  ui.setCursor(vec2(ix, sy + 6))
-  ui.textColored("TOY // LAUNCH LIGHT REACTION TRAINER", t.cardTitle)
-
-  -- 5 Start-Tree Lamps (lights 1..5 over 1.2s, then random 0.0-1.0s hold before green!)
-  local lampR = 11
-  local spanW = math.min(iw - 20, 240)
-  local startX = ix + math.floor((iw - spanW) * 0.5) + math.floor(spanW / 10)
-  local stepX = math.floor(spanW / 5)
-  local lampY = sy + 44
-  local litCount = 0
-  if APPS.appLoaderState.treePhase == "staging" then
-    litCount = math.min(5, math.floor((APPS.appLoaderState.treeTimer / 1.20) * 5) + 1)
-  end
-  for l = 1, 5 do
-    local lx = startX + (l - 1) * stepX
-    local col = t.btnBg
-    if APPS.appLoaderState.treePhase == "go" then
-      col = t.gainText
-    elseif APPS.appLoaderState.treePhase == "staging" and l <= litCount then
-      col = rgbm(0.96, 0.22, 0.22, 1.0)
-    end
-    ui.drawCircleFilled(vec2(lx, lampY), lampR, col, 18)
-    ui.drawCircle(vec2(lx, lampY), lampR, t.btnBorder, 18, 1.2)
-  end
-
-  local promptTxt, promptCol = "Hold BRAKE or HANDBRAKE (or click Stage) to arm lights", t.textMuted
-  if APPS.appLoaderState.treePhase == "staging" then
-    promptTxt = "STAGED — Release immediately when lights turn GREEN!"
-    promptCol = t.accent
-  elseif APPS.appLoaderState.treePhase == "go" then
-    promptTxt = string.format("GO! RELEASE NOW!  (%.3fs)", APPS.appLoaderState.treeTimer)
-    promptCol = t.gainText
-  elseif APPS.appLoaderState.treePhase == "done" and APPS.appLoaderState.lastReactMs then
-    promptTxt = string.format("REACTION: %d ms   |   SESSION BEST: %d ms", APPS.appLoaderState.lastReactMs, APPS.appLoaderState.bestReactMs or APPS.appLoaderState.lastReactMs)
-    promptCol = t.gold
-  end
-  ui.setCursor(vec2(ix + math.max(0, math.floor((iw - ui.measureText(promptTxt).x) * 0.5)), sy + 68))
-  ui.textColored(promptTxt, promptCol)
-
-  if holding and (APPS.appLoaderState.treePhase == "idle" or APPS.appLoaderState.treePhase == "done") then
-    APPS.appLoaderState.treePhase = "staging"
-    APPS.appLoaderState.treeTimer = 0
-    APPS.appLoaderState.treeDropDelay = 1.20 + math.random() * 1.00
-  end
-  if UI.drawBtn(vec2(ix, sy + 92), vec2(iw, smallBtnH), (APPS.appLoaderState.treePhase == "staging" or APPS.appLoaderState.treePhase == "go") and "Reset Tree" or "Arm Start Tree (Hold Brake/HB)", false, "small") then
-    APPS.appLoaderState.treePhase = "idle"
-    APPS.appLoaderState.treeTimer = 0
-  end
-  ENGINE.popFontStyle()
-  return cardH + gap
-end
 
 function APPS.drawBuiltinBootBench(sx, sy, sw, smallBtnH, gap, t)
   local bStyles = {
@@ -9264,8 +9841,7 @@ function APPS.drawAppPopoutWindow(frameDt)
   end
   local t = ENGINE.getTheme()
   local isBoot = (APPS.appLoaderState.activeBuiltin == "boot_bench")
-  local isTree = (APPS.appLoaderState.activeBuiltin == "react_tree")
-  local wSz = vec2(420, isBoot and 196 or (isTree and 180 or 260))
+  local wSz = vec2(420, isBoot and 196 or 260)
   local mp = ui.mousePos()
 
   local inH = mp.x >= APPS.appLoaderState.winPos.x and mp.x <= (APPS.appLoaderState.winPos.x + wSz.x - 32)
@@ -9283,9 +9859,8 @@ function APPS.drawAppPopoutWindow(frameDt)
   end
 
   ENGINE.drawWinFrame(APPS.appLoaderState.winPos, wSz)
-  local titleStr = isTree and "[APP] LAUNCH LIGHT TRAINER"
-    or (isBoot and "[APP] BOOT SCREEN BENCH"
-    or ("[APP] " .. string.upper(STATE.activeAppletTitle ~= "" and STATE.activeAppletTitle or "MODULE")))
+  local titleStr = isBoot and "[APP] BOOT SCREEN BENCH"
+    or ("[APP] " .. string.upper(STATE.activeAppletTitle ~= "" and STATE.activeAppletTitle or "MODULE"))
   ui.setCursor(APPS.appLoaderState.winPos + vec2(12, 6))
   ENGINE.pushFontStyle("title")
   ui.textColored(titleStr, t.accent)
@@ -9299,9 +9874,7 @@ function APPS.drawAppPopoutWindow(frameDt)
   end
 
   local bx, by, bw = APPS.appLoaderState.winPos.x + 12, APPS.appLoaderState.winPos.y + 36, wSz.x - 24
-  if isTree then
-    APPS.drawBuiltinReactTree(bx, by, bw, 22, 14, 6, t)
-  elseif isBoot then
+  if isBoot then
     APPS.drawBuiltinBootBench(bx, by, bw, 22, 6, t)
   else
     local entry = STATE.activeAppletId and APPS.loadedApplets[STATE.activeAppletId] or nil
@@ -10519,8 +11092,20 @@ function UI.drawStatusBar(ctx)
 end
 
 function UI.drawTimerStrip(ctx)
-  if not uiStore.showLiveStrip or STATE.mode == "FREEROAM" then return end
+  local isDragActive = (STATE.mode == "DRAG") or (string.find(string.lower(STATE.routeId or ""), "drag", 1, true) ~= nil) or (APPS.drag.phase ~= "idle")
+  local isDriftActive = (STATE.mode == "DRIFT") or (string.find(string.lower(STATE.routeId or ""), "drift", 1, true) ~= nil)
+  if not uiStore.showLiveStrip or (STATE.mode == "FREEROAM" and not isDragActive and not isDriftActive) then return end
   local t, padX, contentW, tSizeMode, gap = ctx.t, ctx.padX, ctx.contentW, ctx.tSizeMode, ctx.gap
+  if isDragActive then
+    local gH = APPS.drag.drawGantryStrip(padX, ctx.curY, contentW, t)
+    ctx.curY = ctx.curY + gH + gap
+    return
+  end
+  if isDriftActive then
+    local dH = TEL.drift.drawDriftStrip(padX, ctx.curY, contentW, t)
+    ctx.curY = ctx.curY + dH + gap
+    return
+  end
   local myCarLow = string.lower(STATE.getCarId())
   local origPb = STATE.refSectorsByBucket[myCarLow]
   local activeRef, refTag = STATE.getActiveRefSectors(myCarLow)
@@ -10596,15 +11181,18 @@ function UI.drawTimerStrip(ctx)
   ENGINE.pushFontStyle("small"); ui.textColored("[" .. stateLbl .. "]", stateCol); ENGINE.popFontStyle()
 
   local bY = stPos.y + secTopOff
-  if isSpec or not telRec.finishCalibrated then
+  local regCount, regCumArr, regPrefix = STATE.getActiveSplitRegisterSource()
+  local hasRouteOrCal = (regPrefix == "CP") or telRec.finishCalibrated
+  if isSpec or not hasRouteOrCal then
     telRec.drawCalibrationStrip(stPos.x + 8, bY, stSize.x - 16, bH, t, specCoverMsg)
   else
     local pbSplits = activeRef
-    local boxW, sRad, prevCum = math.floor((stSize.x - 48) / 9), math.max(0, t.radius - 3), 0
+    local boxW, sRad, prevCum = math.floor((stSize.x - 16 - (regCount - 1) * 4) / regCount), math.max(0, t.radius - 3), 0
+    local cellLbl = regPrefix or "S"
     ENGINE.pushFontStyle("small")
-    for s = 1, 9 do
+    for s = 1, regCount do
       local bx = stPos.x + 8 + (s - 1) * (boxW + 4)
-      local cum = telRec.sectors[s] or 0
+      local cum = regCumArr[s] or 0
       local hit = cum > 0
       local splitVal = hit and math.max(0, cum - prevCum) or 0
       if hit then prevCum = cum end
@@ -10612,7 +11200,7 @@ function UI.drawTimerStrip(ctx)
       local delta = (hit and pbVal) and (splitVal - pbVal) or nil
       local isF = not (delta ~= nil and delta > 0.005)
       ui.drawRectFilled(vec2(bx, bY), vec2(bx + boxW, bY + bH), not hit and t.secIdleBg or (isF and t.secFastBg or t.secSlowBg), sRad)
-      ui.setCursor(vec2(bx + 4, bY + 2)); ui.textColored("S" .. s, t.textMain)
+      ui.setCursor(vec2(bx + 4, bY + 2)); ui.textColored(cellLbl .. s, t.textMain)
       ui.setCursor(vec2(bx + 4, bY + math.floor(bH * 0.48)))
       ui.textColored(not hit and "--" or (delta and string.format("%+.2f", delta) or string.format("%.2f", splitVal)), not hit and t.secIdleTx or (isF and t.secFastTx or t.secSlowTx))
     end
@@ -10693,17 +11281,19 @@ function UI.drawLeaderboardCardRow(rX, rY, rW, cardH, row, idx, firstMs, maxGapM
   end
   ENGINE.popFontStyle()
 
-  -- TIME (Top) + GAP & Proportional Pace Bar (Bottom)
+  -- TIME / DRIFT PTS (Top) + GAP & Proportional Pace Bar (Bottom)
+  local isDriftBoard = (STATE.scoring == "POINTS_DESC") or (STATE.mode == "DRIFT")
+  local rawNum = tonumber(row.time)
   ENGINE.pushFontStyle("main")
-  local tTxt = row.time or "--:--.---"
+  local tTxt = (isDriftBoard and rawNum) and (tostring(math.floor(rawNum + 0.5)) .. " PTS") or (row.time or "--:--.---")
   ui.setCursor(vec2(timeX + math.max(0, timeW - ui.measureText(tTxt).x), rY + 3))
   ui.textColored(tTxt, rkCol)
   ENGINE.popFontStyle()
 
   ENGINE.pushFontStyle("small")
-  local rMs = STATE.parseLapTimeMs(row.time)
-  local gapMs = (idx > 1 and firstMs and rMs) and math.max(0, rMs - firstMs) or 0
-  local gTxt = (idx == 1) and "LEADER" or STATE.formatGapMs(gapMs)
+  local rMs = isDriftBoard and rawNum or STATE.parseLapTimeMs(row.time)
+  local gapMs = (idx > 1 and firstMs and rMs) and (isDriftBoard and math.max(0, firstMs - rMs) or math.max(0, rMs - firstMs)) or 0
+  local gTxt = (idx == 1) and "LEADER" or (isDriftBoard and string.format("-%d PTS", math.floor(gapMs + 0.5)) or STATE.formatGapMs(gapMs))
   local gY = rY + math.floor(cardH * 0.54)
   if idx > 1 and maxGapMs > 0 and gapMs > 0 then
     local frac = math.max(0.06, math.min(1.0, gapMs / maxGapMs))
@@ -10987,7 +11577,7 @@ function UI.drawHudUI()
   end
 
   UI.drawDropdownMenus(ctx); UI.drawPageChrome(winSize, t)
-  TEL.drawTelemetryWindow(); SOCIAL.drawLicenseViewerWindow(); APPS.drawAppPopoutWindow(frameDt); SOCIAL.drawPfpZoomModal()
+  TEL.drawTelemetryWindow(); SOCIAL.drawLicenseViewerWindow(); APPS.drawAppPopoutWindow(frameDt); SOCIAL.drawPfpZoomModal(); APPS.drag.drawOverlay()
 end
 
 function STATE.emitQuad3D(p1, p2, p3, p4, col)
