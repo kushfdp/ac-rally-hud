@@ -463,20 +463,19 @@ function SPEC.drawSpeedoZone(x0, y0, w, h, car)
 end
 
 function SPEC.drawBroadcastOverlay()
-  local activeSpec = STATE.isSpectating() or (pfpState.isServerAdmin and SPEC.forcePreview)
-  if not activeSpec or not uiStore.specVisible then return end
-  local car = STATE.getCar()
+  local isForced = (pfpState.isServerAdmin == true and SPEC.forcePreview == true)
+  local activeSpec = isForced or (STATE.isSpectating() and uiStore.specVisible ~= false)
+  if not activeSpec then return end
+  local car = STATE.getCar() or ac.getCar(0)
   if not car then return end
 
   SPEC.drawTopTimerBox(car)
 
-  local sim = ac.getSim and ac.getSim() or nil
-  local scrW = (sim and sim.windowWidth and sim.windowWidth > 300) and sim.windowWidth or 1920
-  local scrH = (sim and sim.windowHeight and sim.windowHeight > 300) and sim.windowHeight or 1080
-  local vSz = vec2(scrW, scrH)
+  local vSz = (ui.windowSize and ui.windowSize()) or vec2(1920, 1080)
+  if vSz.x < 300 or vSz.y < 300 then vSz = vec2(1920, 1080) end
   local minW, minH = 440, 112
-  local bw = math.max(minW, math.min(vSz.x - 40, uiStore.specW or 860))
-  local bh = math.max(minH, math.min(220, uiStore.specH or 126))
+  local bw = math.max(minW, math.min(vSz.x - 40, (uiStore.specW and uiStore.specW >= minW) and uiStore.specW or 860))
+  local bh = math.max(minH, math.min(220, (uiStore.specH and uiStore.specH >= minH) and uiStore.specH or 126))
   local bx = (uiStore.specX and uiStore.specX >= 10 and uiStore.specX <= vSz.x - 100) and uiStore.specX or math.floor((vSz.x - bw) * 0.5)
   local by = (uiStore.specY and uiStore.specY >= 40 and uiStore.specY <= vSz.y - 60) and uiStore.specY or math.floor(vSz.y - bh - 26)
   bx = math.max(10, math.min(vSz.x - bw - 10, bx))
