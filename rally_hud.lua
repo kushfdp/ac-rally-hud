@@ -12129,7 +12129,8 @@ function UI.drawHudUI()
     else STATE.resizing = false end
   end
 
-  if not STATE.resizing and mp.x >= STATE.winPos.x and mp.x <= (STATE.winPos.x + winSize.x - 84) and mp.y >= STATE.winPos.y and mp.y <= (STATE.winPos.y + hdrH) and ui.mouseClicked(ui.MouseButton.Left) then
+  local adminTagsEndX = STATE.winPos.x + 28 + titleM.x + 56 + (pfpState.isServerAdmin and 126 or 0)
+  if not STATE.resizing and mp.x >= adminTagsEndX and mp.x <= (STATE.winPos.x + winSize.x - 84) and mp.y >= STATE.winPos.y and mp.y <= (STATE.winPos.y + hdrH) and ui.mouseClicked(ui.MouseButton.Left) then
     STATE.dragging, STATE.dragOffset = true, mp - STATE.winPos
   end
   if STATE.dragging then
