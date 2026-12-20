@@ -3918,15 +3918,25 @@ THEME_RENDERERS.flagship = {
     ui.setCursor(vec2(sx + 14, sy + 8)); ui.textColored("[RACE] HUD 2.0  //  Powered by [RACE] Engine", t.accent)
     ENGINE.popFontStyle()
 
-    local mW = 154
+    local mW = 148
     local mx0 = sx + sw - mW - 10
     ui.drawRectFilled(vec2(mx0, sy + 30), vec2(mx0 + mW, sy + h - 10), t.btnBg, 2)
     ui.drawRect(vec2(mx0, sy + 30), vec2(mx0 + mW, sy + h - 10), t.btnBorder, 2, 1.0)
     ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(mx0 + 8, sy + 34)); ui.textColored("ACTIVE MODE: " .. tostring(STATE.mode or "STAGE"), t.gainText)
-    ui.setCursor(vec2(mx0 + 8, sy + 50)); ui.textColored("SCORING: " .. tostring(STATE.scoring or "TIME_ASC"), t.titleText)
-    ui.setCursor(vec2(mx0 + 8, sy + 66)); ui.textColored("START: " .. tostring(STATE.startRule or "ROLLING_OR_ARM"), t.textPrimary)
-    ui.setCursor(vec2(mx0 + 8, sy + 82)); ui.textColored("CUTS: " .. tostring(STATE.cutPolicy or "PENALTY_METER"), t.accent)
+    ui.setCursor(vec2(mx0 + 8, sy + 33))
+    ui.textColored("ENGINE // " .. tostring(STATE.mode or "STAGE"), t.gainText)
+
+    -- Animated 9-Channel Live Telemetry Sweep + Mode Pulse Wave
+    local nowT = STATE.timer or 0
+    local pulseIdx = (math.floor(nowT * 7.0) % 9) + 1
+    local baseLineY = sy + h - 16
+    for s = 1, 9 do
+      local bx = mx0 + 8 + (s - 1) * 15
+      local wave = 0.35 + 0.65 * math.abs(math.sin(nowT * 3.4 + s * 0.65))
+      local bh = 6 + math.floor(wave * 24)
+      local col = (s == pulseIdx) and t.titleText or ((s <= 6) and t.accent or t.gainText)
+      ui.drawRectFilled(vec2(bx, baseLineY - bh), vec2(bx + 10, baseLineY), col, 1)
+    end
 
     ui.setCursor(vec2(sx + 14, sy + 32)); ui.textColored("FIRMWARE: " .. hInfo.activeTheme .. " (" .. hInfo.version .. " • " .. hInfo.author .. ")", t.titleText)
     ui.setCursor(vec2(sx + 14, sy + 49)); ui.textColored("SERVER:   " .. hInfo.serverName, t.textPrimary)
