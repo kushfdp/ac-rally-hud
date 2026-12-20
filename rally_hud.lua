@@ -78,6 +78,7 @@ function STATE.syncFocusedCar()
 end
 
 SPEC = {
+  forcePreview = false,
   lastFocusIdx = -1,
   active = false,
   midRun = false,
@@ -462,7 +463,8 @@ function SPEC.drawSpeedoZone(x0, y0, w, h, car)
 end
 
 function SPEC.drawBroadcastOverlay()
-  if not STATE.isSpectating() or not uiStore.specVisible then return end
+  local activeSpec = STATE.isSpectating() or (pfpState.isServerAdmin and SPEC.forcePreview)
+  if not activeSpec or not uiStore.specVisible then return end
   local car = STATE.getCar()
   if not car then return end
 
@@ -512,7 +514,9 @@ function SPEC.drawBroadcastOverlay()
   ui.pushFont(ui.Font.Small)
   if UI.drawBtn(vec2(bx + 2, dirY + 1), vec2(56, 20), "< PREV", false, "small") then SPEC.cycleCameraTarget(-1) end
   if UI.drawBtn(vec2(bx + bw - 82, dirY + 1), vec2(56, 20), "NEXT >", false, "small") then SPEC.cycleCameraTarget(1) end
-  if UI.drawBtn(vec2(bx + bw - 24, dirY + 1), vec2(22, 20), "X", false, "small") then uiStore.specVisible = false end
+  if UI.drawBtn(vec2(bx + bw - 24, dirY + 1), vec2(22, 20), "X", false, "small") then
+    if SPEC.forcePreview then SPEC.forcePreview = false else uiStore.specVisible = false end
+  end
 
   local dName = STATE.getDriverName()
   local cLbl = STATE.getCarLabel(STATE.getCarId())
@@ -3576,6 +3580,9 @@ function STATE.updateHud(dt)
   end
 
   if not car then return end
+  if pfpState.isServerAdmin and SPEC.forcePreview then
+    SPEC.update(dt)
+  end
   STATE.tryAutoCaptureRoute(car)
   APPS.drag.step(dt, car, car.isInPit or car.isInPitlane, STATE.inStartBox)
   local activeRouteForDrift = STATE.gates.routes and STATE.gates.routes[STATE.routeId or "default"] or nil
@@ -4693,6 +4700,13 @@ function NET.onChatHud(message, sender)
     return true
   end
   if clean == "!gates" then STATE.gates.debugDraw = not STATE.gates.debugDraw; return true end
+  if clean == "!vbox" then
+    if pfpState.isServerAdmin then
+      SPEC.forcePreview = not SPEC.forcePreview
+      if SPEC.forcePreview then uiStore.specVisible = true end
+    end
+    return true
+  end
   if clean == "!arm" or clean == "!disarm" or clean == "!syncarm" or clean == "!lb" or clean == "!mynum"
      or string.sub(clean, 1, 9) == "!dragreq|" or string.sub(clean, 1, 9) == "!dragacc|"
      or string.sub(clean, 1, 11) == "!dragsplit|" or string.sub(clean, 1, 9) == "!dragwin|"
@@ -11496,9 +11510,19 @@ function UI.drawHudHeader(ctx)
     if admHov and ui.mouseClicked(ui.MouseButton.Left) then
       if pfpState.toggleAdmin then pfpState.toggleAdmin() else ac.sendChatMessage("!debug") end
     end
+    local tagX = admX + admW + 6
     if STATE.gates.debugDraw then
-      ui.setCursor(vec2(admX + admW + 6, verY))
+      ui.setCursor(vec2(tagX, verY))
       ui.textColored("[3D]", t.gainText)
+      tagX = tagX + ui.measureText("[3D]").x + 6
+    end
+    local vbW = ui.measureText("[VBOX]").x
+    local vbHov = UI.isHovered(tagX - 2, verY - 1, vbW + 4, smallLineH + 2)
+    ui.setCursor(vec2(tagX, verY))
+    ui.textColored("[VBOX]", SPEC.forcePreview and t.gainText or (vbHov and t.titleText or t.textMuted))
+    if vbHov and ui.mouseClicked(ui.MouseButton.Left) then
+      SPEC.forcePreview = not SPEC.forcePreview
+      if SPEC.forcePreview then uiStore.specVisible = true end
     end
   end
   ENGINE.popFontStyle()
