@@ -470,12 +470,15 @@ function SPEC.drawBroadcastOverlay()
 
   SPEC.drawTopTimerBox(car)
 
-  local vSz = ui.windowSize and ui.windowSize() or vec2(1920, 1080)
+  local sim = ac.getSim and ac.getSim() or nil
+  local scrW = (sim and sim.windowWidth and sim.windowWidth > 300) and sim.windowWidth or 1920
+  local scrH = (sim and sim.windowHeight and sim.windowHeight > 300) and sim.windowHeight or 1080
+  local vSz = vec2(scrW, scrH)
   local minW, minH = 440, 112
   local bw = math.max(minW, math.min(vSz.x - 40, uiStore.specW or 860))
   local bh = math.max(minH, math.min(220, uiStore.specH or 126))
-  local bx = (uiStore.specX and uiStore.specX >= 0) and uiStore.specX or math.floor((vSz.x - bw) * 0.5)
-  local by = (uiStore.specY and uiStore.specY >= 0) and uiStore.specY or math.floor(vSz.y - bh - 26)
+  local bx = (uiStore.specX and uiStore.specX >= 10 and uiStore.specX <= vSz.x - 100) and uiStore.specX or math.floor((vSz.x - bw) * 0.5)
+  local by = (uiStore.specY and uiStore.specY >= 40 and uiStore.specY <= vSz.y - 60) and uiStore.specY or math.floor(vSz.y - bh - 26)
   bx = math.max(10, math.min(vSz.x - bw - 10, bx))
   by = math.max(40, math.min(vSz.y - bh - 10, by))
 
