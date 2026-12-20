@@ -321,7 +321,8 @@ function ED.saveAllToServer()
     local sg, fg = rt.startGate, rt.finishGate
     local sCsv = string.format("%.2f,%.2f,%.2f,%.3f,%.3f,%.1f", sg.posX, sg.posY, sg.posZ, sg.dirX, sg.dirZ, sg.halfWidth or 12)
     local fCsv = string.format("%.2f,%.2f,%.2f,%.3f,%.3f,%.1f", fg.posX, fg.posY, fg.posZ, fg.dirX, fg.dirZ, fg.halfWidth or 12)
-    ED.queueCmd(string.format("!routeedit|%s|%s|%s|%s", ED.selRouteId, rt.isLoop and "1" or "0", sCsv, fCsv))
+    local rMode = string.upper(rt.routeMode or "DEFAULT")
+    ED.queueCmd(string.format("!routeedit|%s|%s|%s|%s|%s", ED.selRouteId, rt.isLoop and "1" or "0", sCsv, fCsv, rMode))
     if rt.startBox then
       local sb = rt.startBox
       local bCsv = string.format("%.2f,%.2f,%.2f,%.3f,%.3f,%.1f,%.1f", sb.posX, sb.posY, sb.posZ, sb.dirX, sb.dirZ, sb.halfWidth or 12, sb.halfLength or 4)
@@ -848,11 +849,23 @@ function ED.draw3D()
       ED.drawVolumeBox3D(g.posX, g.posY, g.posZ, g.dirX, g.dirZ, g.halfWidth or 12, 0.35, 3.0,
         rgbm(1.0, 0.22, 0.28, sel and 0.38 or 0.18), sel and rgbm(1, 1, 1, 1) or rgbm(1.0, 0.25, 0.30, 0.85))
     end
+    local rMode = string.upper(rt.routeMode or "DEFAULT")
+    if rMode == "DRAG" and rt.startGate then
+      local sg = rt.startGate
+      for _, trap in ipairs({ { dist = 200.0, col = rgbm(1.0, 0.72, 0.15, 0.92), fill = rgbm(1.0, 0.72, 0.15, 0.18) },
+                              { dist = 400.0, col = rgbm(0.20, 0.95, 0.45, 0.95), fill = rgbm(0.20, 0.95, 0.45, 0.20) } }) do
+        local tx, tz = sg.posX + sg.dirX * trap.dist, sg.posZ + sg.dirZ * trap.dist
+        local ty = ED.snapPosToRoad(tx, sg.posY, tz)
+        ED.drawVolumeBox3D(tx, ty, tz, sg.dirX, sg.dirZ, sg.halfWidth or 12, 0.25, 2.2, trap.fill, trap.col, true)
+      end
+    end
     if rt.checkpoints then
+      local isDriftRt = (rMode == "DRIFT")
       for idx, cp in ipairs(rt.checkpoints) do
         local sel = (isSelRt and ED.selKind == "checkpoint" and ED.selCpIdx == idx)
-        ED.drawVolumeBox3D(cp.posX, cp.posY, cp.posZ, cp.dirX, cp.dirZ, cp.halfWidth or 12, 0.35, 2.8,
-          rgbm(1.0, 0.62, 0.12, sel and 0.40 or 0.20), sel and rgbm(1, 1, 1, 1) or rgbm(1.0, 0.72, 0.20, 0.90))
+        local fillCol = isDriftRt and rgbm(0.15, 0.90, 0.85, sel and 0.42 or 0.22) or rgbm(1.0, 0.62, 0.12, sel and 0.40 or 0.20)
+        local edgeCol = sel and rgbm(1, 1, 1, 1) or (isDriftRt and rgbm(0.25, 1.0, 0.92, 0.95) or rgbm(1.0, 0.72, 0.20, 0.90))
+        ED.drawVolumeBox3D(cp.posX, cp.posY, cp.posZ, cp.dirX, cp.dirZ, cp.halfWidth or 12, isDriftRt and 1.2 or 0.35, isDriftRt and 1.8 or 2.8, fillCol, edgeCol, isDriftRt)
       end
     end
   end
@@ -1218,7 +1231,7 @@ function UI_ED.drawInspectorPanel(vSz)
     local car = ac.getCar(0)
     local p = (car and car.position) or CAM.pivot
     ED.routes[ED.newRouteDraft] = {
-      routeId = ED.newRouteDraft, isLoop = false,
+      routeId = ED.newRouteDraft, routeMode = "DEFAULT", isLoop = false,
       startBox = { posX = p.x, posY = p.y, posZ = p.z, dirX = 0, dirZ = 1, halfWidth = 12, halfLength = 4 },
       startGate = { posX = p.x, posY = p.y, posZ = p.z + 5, dirX = 0, dirZ = 1, halfWidth = 12 },
       finishGate = { posX = p.x, posY = p.y, posZ = p.z + 50, dirX = 0, dirZ = 1, halfWidth = 12 }
@@ -1237,31 +1250,35 @@ function UI_ED.drawInspectorPanel(vSz)
   local curRt = ED.selRouteId and ED.routes[ED.selRouteId] or nil
   if curRt then
     curRt.checkpoints = curRt.checkpoints or {}
+    local isDriftRt = (string.upper(curRt.routeMode or "DEFAULT") == "DRIFT")
+    local addLbl = isDriftRt and ("+ Clip Zone (#" .. (#curRt.checkpoints + 1) .. ")") or ("+ Add CP (#" .. (#curRt.checkpoints + 1) .. ")")
+    local delLbl = isDriftRt and "Del Clip" or "Del CP"
+    local pillPrefix = isDriftRt and "CL#" or "CP#"
     local halfW = math.floor((iw - 4) / 2)
-    if UI_ED.btn(vec2(ix, y), vec2(halfW, 20), "+ Add CP (#" .. (#curRt.checkpoints + 1) .. ")", "amber") then
+    if UI_ED.btn(vec2(ix, y), vec2(halfW, 20), addLbl, isDriftRt and "active" or "amber") then
       ED.pushUndo()
       local hitPos, fwd = ED.raycastCursorToGround()
       local p = hitPos or CAM.pivot
       local dx, dz = (fwd and fwd.x) or 0, (fwd and fwd.z) or 1
-      table.insert(curRt.checkpoints, { posX = p.x, posY = p.y, posZ = p.z, dirX = dx, dirZ = dz, halfWidth = 12.0 })
+      table.insert(curRt.checkpoints, { posX = p.x, posY = p.y, posZ = p.z, dirX = dx, dirZ = dz, halfWidth = isDriftRt and 8.0 or 12.0 })
       ED.selKind = "checkpoint"
       ED.selCpIdx = #curRt.checkpoints
-      ED.statusMsg = "Added Checkpoint #" .. ED.selCpIdx
+      ED.statusMsg = (isDriftRt and "Added Clipping Zone #" or "Added Checkpoint #") .. ED.selCpIdx
     end
-    if UI_ED.btn(vec2(ix + halfW + 4, y), vec2(iw - halfW - 4, 20), "Del CP", (#curRt.checkpoints > 0 and ED.selKind == "checkpoint") and "danger" or nil) then
+    if UI_ED.btn(vec2(ix + halfW + 4, y), vec2(iw - halfW - 4, 20), delLbl, (#curRt.checkpoints > 0 and ED.selKind == "checkpoint") and "danger" or nil) then
       if #curRt.checkpoints > 0 and ED.selKind == "checkpoint" and curRt.checkpoints[ED.selCpIdx] then
         ED.pushUndo()
         table.remove(curRt.checkpoints, ED.selCpIdx)
         ED.selCpIdx = math.max(1, math.min(#curRt.checkpoints, ED.selCpIdx))
         if #curRt.checkpoints == 0 then ED.selKind = "startBox" end
-        ED.statusMsg = "Deleted checkpoint"
+        ED.statusMsg = isDriftRt and "Deleted clipping zone" or "Deleted checkpoint"
       end
     end
     y = y + 23
     if #curRt.checkpoints > 0 then
       local cpx = ix
       for idx = 1, #curRt.checkpoints do
-        if UI_ED.btn(vec2(cpx, y), vec2(46, 19), "CP#" .. idx, (ED.selKind == "checkpoint" and ED.selCpIdx == idx) and "amber" or nil) then
+        if UI_ED.btn(vec2(cpx, y), vec2(46, 19), pillPrefix .. idx, (ED.selKind == "checkpoint" and ED.selCpIdx == idx) and "amber" or nil) then
           ED.selKind = "checkpoint"; ED.selCpIdx = idx; CAM.focusOnTarget()
         end
         cpx = cpx + 50
@@ -1397,12 +1414,21 @@ function UI_ED.drawSelectedProperties(ix, y, iw, maxBotY)
       ED.pushUndo()
       if ED.TOOLS.syncStartBoxBehindGate(rt) then ED.statusMsg = "StartBox placed 5.5m behind StartGate" end
     end
-    if UI_ED.btn(vec2(ix + hW + 4, y), vec2(iw - hW - 4, 20), "Finish = Start", nil) and rt.startGate and rt.finishGate then
+    local isDragRt = (string.upper(rt.routeMode or "DEFAULT") == "DRAG")
+    if UI_ED.btn(vec2(ix + hW + 4, y), vec2(iw - hW - 4, 20), isDragRt and "Snap 400m Strip" or "Finish = Start", isDragRt and "active" or nil) and rt.startGate and rt.finishGate then
       ED.pushUndo()
       local sg = rt.startGate
-      rt.finishGate = { posX = sg.posX, posY = sg.posY, posZ = sg.posZ, dirX = sg.dirX, dirZ = sg.dirZ, halfWidth = sg.halfWidth }
-      rt.isLoop = true
-      ED.statusMsg = "Closed circuit loop (Finish = Start)"
+      if isDragRt then
+        local fx, fz = sg.posX + sg.dirX * 400.0, sg.posZ + sg.dirZ * 400.0
+        local fy = ED.snapPosToRoad(fx, sg.posY, fz)
+        rt.finishGate = { posX = fx, posY = fy, posZ = fz, dirX = sg.dirX, dirZ = sg.dirZ, halfWidth = sg.halfWidth }
+        rt.isLoop = false
+        ED.statusMsg = "Snapped FinishGate 400m down-strip"
+      else
+        rt.finishGate = { posX = sg.posX, posY = sg.posY, posZ = sg.posZ, dirX = sg.dirX, dirZ = sg.dirZ, halfWidth = sg.halfWidth }
+        rt.isLoop = true
+        ED.statusMsg = "Closed circuit loop (Finish = Start)"
+      end
     end
     y = y + 23
     local diagTxt, isWarn = ED.TOOLS.getRouteDiagnostics(rt)
@@ -1473,7 +1499,20 @@ function UI_ED.drawSelectedProperties(ix, y, iw, maxBotY)
   elseif ED.selKind == "noColBox" and y + 24 <= maxBotY then
     if UI_ED.btn(vec2(ix, y), vec2(iw, 21), "Delete NoColBox #" .. tostring(ED.selNoColId), "danger") then ED.pushUndo(); ED.noCol3D[ED.selNoColId] = nil; ED.selNoColId = nil end
   elseif rt and y + 24 <= maxBotY then
-    if UI_ED.btn(vec2(ix, y), vec2(iw, 21), rt.isLoop and "Route Type: Loop (Circuit)" or "Route Type: Point-to-Point", "active") then ED.pushUndo(); rt.isLoop = not rt.isLoop end
+    local modeOrder = { "DEFAULT", "STAGE", "CIRCUIT", "DRAG", "DRIFT", "TOUGE" }
+    local curM = string.upper(rt.routeMode or "DEFAULT")
+    local hW2 = math.floor((iw - 4) / 2)
+    if UI_ED.btn(vec2(ix, y), vec2(hW2, 21), "Mode: " .. curM, (curM ~= "DEFAULT") and "amber" or "active") then
+      ED.pushUndo()
+      local nxt = "STAGE"
+      for i, m in ipairs(modeOrder) do if m == curM then nxt = modeOrder[(i % #modeOrder) + 1]; break end end
+      rt.routeMode = nxt
+      if nxt == "CIRCUIT" then rt.isLoop = true elseif nxt == "DRAG" or nxt == "TOUGE" then rt.isLoop = false end
+      ED.statusMsg = "Route discipline: " .. nxt
+    end
+    if UI_ED.btn(vec2(ix + hW2 + 4, y), vec2(iw - hW2 - 4, 21), rt.isLoop and "Loop (Circuit)" or "Point-to-Point", "active") then
+      ED.pushUndo(); rt.isLoop = not rt.isLoop
+    end
   end
 end
 
@@ -1521,11 +1560,12 @@ function ED.onChat(msg, sender)
     local p = string.sub(trimmed, 6)
     if p == "ROUTES|NONE" then ED.routes = {}
     elseif string.sub(p, 1, 6) == "ROUTE|" then
-      local rId, lf, sCsv, fCsv = string.match(p, "^ROUTE|([^|]+)|([01])|([^|]+)|([^|]+)$")
+      local rId, lf, sCsv, fCsv, rMode = string.match(p, "^ROUTE|([^|]+)|([01])|([^|]+)|([^|]+)|?(.*)$")
       local sg, fg = ED.parseGateCsv(sCsv), ED.parseGateCsv(fCsv)
       if rId and sg and fg then
         local prev = ED.routes[rId]
-        ED.routes[rId] = { routeId = rId, isLoop = (lf == "1"), startBox = prev and prev.startBox or nil, startGate = sg, finishGate = fg, checkpoints = {} }
+        local cleanMode = (rMode and rMode ~= "") and string.upper(rMode) or "DEFAULT"
+        ED.routes[rId] = { routeId = rId, routeMode = cleanMode, isLoop = (lf == "1"), startBox = prev and prev.startBox or nil, startGate = sg, finishGate = fg, checkpoints = {} }
       end
     elseif string.sub(p, 1, 9) == "ROUTEBOX|" then
       local rId, bCsv = string.match(p, "^ROUTEBOX|([^|]+)|([^|]+)$")
