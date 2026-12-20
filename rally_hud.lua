@@ -8144,10 +8144,6 @@ function UI.drawSkeletonStubPage(winSize, viewTop, viewBot, viewH, btnH, smallLi
   end
   ENGINE.popFontStyle()
 
-  local backY = sy + cardH + gap + 2
-  if UI.drawBtn(vec2(sx, backY), vec2(sw, btnH), "< Back to [RACE] MENU", true, "main") then
-    UI.navigateToPage("menu")
-  end
   STATE.maxScrollY = 0
   UI.drawPageChrome(winSize, t)
 end
@@ -9232,10 +9228,6 @@ function SOCIAL.drawSocialPage(winSize, viewTop, viewBot, viewH, btnH, smallLine
   SOCIAL.drawMyCard(ctx)
   SOCIAL.drawPaddockGrid(ctx)
 
-  if UI.drawBtn(vec2(sx, ctx.curY), vec2(sw, btnH), "< Back to [RACE] MENU", true, "main") then
-    UI.navigateToPage("menu")
-  end
-
   local totalH = (ctx.curY + btnH + 8 + STATE.scrollY) - viewTop
   STATE.maxScrollY = math.max(0, totalH - viewH)
   ui.popClipRect()
@@ -9488,13 +9480,9 @@ function APPS.drawAppLoaderPage(winSize, viewTop, viewBot, viewH, btnH, smallLin
     local sbPad = (STATE.maxScrollY > 0) and 8 or 0
     local sx, sy, sw = STATE.winPos.x + 12, viewTop - STATE.scrollY, STATE.winWidth - 24 - sbPad
     ui.pushClipRect(vec2(STATE.winPos.x + 2, viewTop), vec2(STATE.winPos.x + winSize.x - 2, viewBot), true)
-    local usedH, backLbl = tr.appLoaderPage(vec2(sx, sy), vec2(sw, viewH), APPS.REGISTRY, t)
+    local usedH = tr.appLoaderPage(vec2(sx, sy), vec2(sw, viewH), APPS.REGISTRY, t)
     if usedH then
-      local backY = sy + usedH + gap
-      if UI.drawBtn(vec2(sx, backY), vec2(sw, btnH), backLbl or "< Back to [RACE] MENU", true, "main") then
-        UI.navigateToPage("menu")
-      end
-      local totalH = (backY + btnH + 8 + STATE.scrollY) - viewTop
+      local totalH = (sy + usedH + 8 + STATE.scrollY) - viewTop
       STATE.maxScrollY = math.max(0, totalH - viewH)
     end
     ui.popClipRect()
@@ -9543,10 +9531,6 @@ function APPS.drawAppLoaderPage(winSize, viewTop, viewBot, viewH, btnH, smallLin
     ENGINE.popFontStyle()
 
     curY = curY + itemH + gap
-  end
-
-  if UI.drawBtn(vec2(sx, curY), vec2(sw, btnH), "< Back to [RACE] MENU", true, "main") then
-    UI.navigateToPage("menu")
   end
 
   local totalH = (curY + btnH + 8 + STATE.scrollY) - viewTop
@@ -9676,13 +9660,9 @@ function UI.drawTrackInfoPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
     local sbPad = (STATE.maxScrollY > 0) and 8 or 0
     local sx, sy, sw = STATE.winPos.x + 12, viewTop - STATE.scrollY, STATE.winWidth - 24 - sbPad
     ui.pushClipRect(vec2(STATE.winPos.x + 2, viewTop), vec2(STATE.winPos.x + winSize.x - 2, viewBot), true)
-    local usedH, backLbl = tr.trackInfoPage(vec2(sx, sy), vec2(sw, viewH), info, t)
+    local usedH = tr.trackInfoPage(vec2(sx, sy), vec2(sw, viewH), info, t)
     if usedH then
-      local backY = sy + usedH + gap
-      if UI.drawBtn(vec2(sx, backY), vec2(sw, btnH), backLbl or "< Back to [RACE] MENU", true, "main") then
-        UI.navigateToPage("menu")
-      end
-      local totalH = (backY + btnH + 8 + STATE.scrollY) - viewTop
+      local totalH = (sy + usedH + 8 + STATE.scrollY) - viewTop
       STATE.maxScrollY = math.max(0, totalH - viewH)
     end
     ui.popClipRect()
@@ -9802,9 +9782,6 @@ function UI.drawTrackInfoPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
   ENGINE.popFontStyle()
 
   curY = curY + wxCardH + gap
-  if UI.drawBtn(vec2(sx, curY), vec2(sw, btnH), "< Back to [RACE] MENU", true, "main") then
-    UI.navigateToPage("menu")
-  end
 
   local totalH = (curY + btnH + 8 + STATE.scrollY) - viewTop
   STATE.maxScrollY = math.max(0, totalH - viewH)
@@ -9927,10 +9904,6 @@ function UI.drawHelpPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap
     end
     ENGINE.popFontStyle()
     curY = curY + cH + gap
-  end
-
-  if UI.drawBtn(vec2(sx, curY), vec2(sw, btnH), "< Back to [RACE] MENU", true, "main") then
-    UI.navigateToPage("menu")
   end
 
   local totalH = (curY + btnH + 8 + STATE.scrollY) - viewTop
@@ -10231,10 +10204,6 @@ function UI.drawFirmwarePage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, 
     curY = curY + cardH + gap
   end
 
-  if UI.drawBtn(vec2(sx, curY + 2), vec2(cw, btnH), "< Back to [RACE] OPTIONS", true, "main") then
-    UI.navigateToPage("options")
-  end
-
   local totalH = (curY + btnH + 10 + STATE.scrollY) - viewTop
   STATE.maxScrollY = math.max(0, totalH - viewH)
   ui.popClipRect()
@@ -10414,7 +10383,6 @@ function UI.drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, s
   local sx = (customBounds and customBounds.x) or padX
   local sy = ((customBounds and customBounds.y) or (viewTop + 2)) - STATE.scrollY
   local sw = ((customBounds and customBounds.w) or (STATE.winWidth - 24)) - sbPad
-  local backLbl = (customBounds and customBounds.backLabel) or "< Back to [RACE] MENU"
 
   local ctx = UI._ctx
   ctx.sx, ctx.sy, ctx.sw, ctx.mp = sx, sy, sw, mp
@@ -10469,11 +10437,6 @@ function UI.drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, s
     uiStore.themeId, uiStore.fontId, uiStore.accentIdx = "flagship", "sans", 0
     uiStore.bgAlpha, uiStore.cornerRadius = 0.88, -1
     uiStore.uiScale, uiStore.timerSize = 1.0, "medium"
-  end
-
-  optY = optY + smallBtnH + gap
-  if UI.drawBtn(vec2(sx, optY), vec2(sw, btnH), backLbl, true, "main") and not anyOptDrop then
-    UI.navigateToPage("menu")
   end
 
   local totalOptH = (optY + btnH + 8 + STATE.scrollY) - viewTop
