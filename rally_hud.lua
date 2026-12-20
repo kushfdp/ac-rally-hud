@@ -1363,7 +1363,8 @@ function TEL.drift.commitDriftRun(car, forceRouteFinish)
 end
 
 function TEL.drift.step(dt, car, inPits, activeRoute)
-  local isDriftMode = (STATE.mode == "DRIFT") or (string.find(string.lower(STATE.routeId or ""), "drift", 1, true) ~= nil)
+  local rtMode = activeRoute and activeRoute.routeMode or "DEFAULT"
+  local isDriftMode = (STATE.mode == "DRIFT") or (rtMode == "DRIFT") or (string.find(string.lower(STATE.routeId or ""), "drift", 1, true) ~= nil)
   if not isDriftMode or not car then return false end
   local d = TEL.drift
   local nowT = STATE.timer or 0
@@ -1868,7 +1869,8 @@ function TEL.sendRunTelemetry(car, src)
   local activeRt = STATE.gates.routes and STATE.gates.routes[STATE.routeId or "default"] or nil
   local routeCps = activeRt and activeRt.checkpoints or nil
   local hasRouteCps = (routeCps ~= nil and #routeCps > 0)
-  local isTougeLight = hasRouteCps and (STATE.mode == "FREEROAM" or string.find(string.lower(STATE.routeId or ""), "touge", 1, true) ~= nil)
+  local rtMode = activeRt and activeRt.routeMode or "DEFAULT"
+  local isTougeLight = hasRouteCps and (rtMode == "TOUGE" or STATE.mode == "FREEROAM" or string.find(string.lower(STATE.routeId or ""), "touge", 1, true) ~= nil)
 
   local secs = hasRouteCps and (d.cpSplits or {}) or (d.sectors or {})
   local slotCount = hasRouteCps and math.min(9, #routeCps) or 9
@@ -3341,7 +3343,8 @@ function STATE.updateHud(dt)
         STATE.awaitingSyncTime = 0
         STATE.armRetryTimer = 0
         NET.sendCmd("ARM")
-        local isDragRoute = (STATE.mode == "DRAG") or (string.find(string.lower(STATE.routeId or ""), "drag", 1, true) ~= nil)
+        local curRt = STATE.gates.routes and STATE.gates.routes[STATE.routeId or "default"] or nil
+        local isDragRoute = (STATE.mode == "DRAG") or (curRt and curRt.routeMode == "DRAG") or (string.find(string.lower(STATE.routeId or ""), "drag", 1, true) ~= nil)
         if isDragRoute and APPS.drag.phase == "idle" then
           APPS.drag.reset(false)
           APPS.drag.phase = "countdown"
@@ -3615,13 +3618,14 @@ NET.CMD_HANDLERS = {
     end
   end,
   ROUTE = function(payload)
-    local rId, loopFlag, sCsv, fCsv = string.match(payload, "^ROUTE|([^|]+)|([01])|([^|]+)|([^|]+)$")
+    local rId, loopFlag, sCsv, fCsv, rMode = string.match(payload, "^ROUTE|([^|]+)|([01])|([^|]+)|([^|]+)|?(.*)$")
     if rId and sCsv and fCsv then
       local sg, fg = STATE.parseGateCsv(sCsv), STATE.parseGateCsv(fCsv)
       if sg and fg then
         STATE.gates.routes = STATE.gates.routes or {}
         local prev = STATE.gates.routes[rId]
-        STATE.gates.routes[rId] = { routeId = rId, isLoop = (loopFlag == "1"), startBox = prev and prev.startBox or nil, startGate = sg, finishGate = fg, checkpoints = {} }
+        local cleanMode = (rMode and rMode ~= "") and string.upper(rMode) or "DEFAULT"
+        STATE.gates.routes[rId] = { routeId = rId, routeMode = cleanMode, isLoop = (loopFlag == "1"), startBox = prev and prev.startBox or nil, startGate = sg, finishGate = fg, checkpoints = {} }
         STATE.gates.routesMissing = false
       end
     end
@@ -11091,8 +11095,10 @@ function UI.drawStatusBar(ctx)
 end
 
 function UI.drawTimerStrip(ctx)
-  local isDragActive = (STATE.mode == "DRAG") or (string.find(string.lower(STATE.routeId or ""), "drag", 1, true) ~= nil) or (APPS.drag.phase ~= "idle")
-  local isDriftActive = (STATE.mode == "DRIFT") or (string.find(string.lower(STATE.routeId or ""), "drift", 1, true) ~= nil)
+  local curRt = STATE.gates.routes and STATE.gates.routes[STATE.routeId or "default"] or nil
+  local rtMode = curRt and curRt.routeMode or "DEFAULT"
+  local isDragActive = (STATE.mode == "DRAG") or (rtMode == "DRAG") or (string.find(string.lower(STATE.routeId or ""), "drag", 1, true) ~= nil) or (APPS.drag.phase ~= "idle")
+  local isDriftActive = (STATE.mode == "DRIFT") or (rtMode == "DRIFT") or (string.find(string.lower(STATE.routeId or ""), "drift", 1, true) ~= nil)
   if not uiStore.showLiveStrip or (STATE.mode == "FREEROAM" and not isDragActive and not isDriftActive) then return end
   local t, padX, contentW, tSizeMode, gap = ctx.t, ctx.padX, ctx.contentW, ctx.tSizeMode, ctx.gap
   if isDragActive then
