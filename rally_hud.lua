@@ -8749,12 +8749,12 @@ function SOCIAL.drawLicenseProfile(ctx)
   ENGINE.popFontStyle()
   ctx.curY = ctx.curY + rAvSz + 6
 
-  local kpiW, kpiH = math.floor((cW - 18) / 4), 50
+  local mLbl = ENGINE.getModeLabels()
+  local kpiW, kpiH = math.floor((cW - 12) / 3), 50
   for idx, k in ipairs({
-    { num = tostring(p.stages or 0),  lbl = "TRACKS",  col = t.titleText },
-    { num = tostring(p.runs or 0),    lbl = "LAPS",    col = t.accent },
-    { num = tostring(p.runs or 0),    lbl = "RUNS",    col = t.textPrimary },
-    { num = tostring(p.podiums or 0), lbl = "PODIUMS", col = t.gold }
+    { num = tostring(p.stages or 0),  lbl = "TRACKS",                     col = t.titleText },
+    { num = tostring(p.runs or 0),    lbl = string.upper(mLbl.runsPlural), col = t.accent },
+    { num = tostring(p.podiums or 0), lbl = "PODIUMS",                    col = t.gold }
   }) do
     local kx = pX + (idx - 1) * (kpiW + 6)
     ui.drawRectFilled(vec2(kx, ctx.curY), vec2(kx + kpiW, ctx.curY + kpiH), t.cardBg, barRad)
@@ -9065,12 +9065,12 @@ function SOCIAL.drawMyCard(ctx)
     curY = curY + editDrawerH
   end
 
-  local kpiW = math.floor((iw - 18) / 4)
+  local mLbl = ENGINE.getModeLabels()
+  local kpiW = math.floor((iw - 12) / 3)
   for idx, k in ipairs({
-    { num = tostring(myProf.stages or 0),  lbl = "TRACKS",  col = t.titleText },
-    { num = tostring(myProf.runs or 0),    lbl = "LAPS",    col = t.accent },
-    { num = tostring(myProf.runs or 0),    lbl = "RUNS",    col = t.textPrimary },
-    { num = tostring(myProf.podiums or 0), lbl = "PODIUMS", col = t.gold }
+    { num = tostring(myProf.stages or 0),  lbl = "TRACKS",                     col = t.titleText },
+    { num = tostring(myProf.runs or 0),    lbl = string.upper(mLbl.runsPlural), col = t.accent },
+    { num = tostring(myProf.podiums or 0), lbl = "PODIUMS",                    col = t.gold }
   }) do
     local kx = ix + (idx - 1) * (kpiW + 6)
     ui.drawRectFilled(vec2(kx, curY), vec2(kx + kpiW, curY + kpiH), t.btnBg, barRad)
