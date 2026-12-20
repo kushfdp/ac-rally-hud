@@ -469,10 +469,19 @@ function SPEC.drawBroadcastOverlay()
   local car = STATE.getCar() or ac.getCar(0)
   if not car then return end
 
+  local sim = ac.getSim and ac.getSim() or nil
+  local scrW = (sim and sim.windowSize and sim.windowSize.x > 300 and sim.windowSize.x) or (ui.windowSize and ui.windowSize().x > 300 and ui.windowSize().x) or 1920
+  local scrH = (sim and sim.windowSize and sim.windowSize.y > 300 and sim.windowSize.y) or (ui.windowSize and ui.windowSize().y > 300 and ui.windowSize().y) or 1080
+  local vSz = vec2(scrW, scrH)
+
+  local ownWinOpened = false
+  if ui.beginTransparentWindow then
+    local okW = pcall(ui.beginTransparentWindow, "##raceVboxBroadcast", vec2(0, 0), vSz, true)
+    ownWinOpened = okW
+  end
+
   SPEC.drawTopTimerBox(car)
 
-  local vSz = (ui.windowSize and ui.windowSize()) or vec2(1920, 1080)
-  if vSz.x < 300 or vSz.y < 300 then vSz = vec2(1920, 1080) end
   local minW, minH = 440, 112
   local bw = math.max(minW, math.min(vSz.x - 40, (uiStore.specW and uiStore.specW >= minW) and uiStore.specW or 860))
   local bh = math.max(minH, math.min(220, (uiStore.specH and uiStore.specH >= minH) and uiStore.specH or 126))
@@ -558,6 +567,9 @@ function SPEC.drawBroadcastOverlay()
 
   ui.drawLine(vec2(bx + bw - 12, by + bh - 3), vec2(bx + bw - 3, by + bh - 12), rgbm(0.75, 0.78, 0.84, 0.75), 1.4)
   ui.drawLine(vec2(bx + bw - 7, by + bh - 3), vec2(bx + bw - 3, by + bh - 7), rgbm(0.75, 0.78, 0.84, 0.75), 1.4)
+  if ownWinOpened and ui.endTransparentWindow then
+    pcall(ui.endTransparentWindow)
+  end
 end
 
 -- === 01. STATE & CONFIGURATION ==============================================
