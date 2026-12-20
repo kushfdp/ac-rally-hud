@@ -5119,6 +5119,12 @@ THEME_RENDERERS.motec = {
 
 -- HKS CAMP (hks) 1998 JDM Composite Video OSD + Live EVC-IV Turbo Boost & Peak-Hold Suite (Pass 2)
 THEME_RENDERERS.hks = {
+  meta = {
+    ver = "v1.98-OSD",
+    unitCode = "CAMP-OSD",
+    tagline = "Powered by [RACE] Engine",
+    desc = "Purple & cyan TV display with analog boost/RPM dial, live pace delta & TV channel menu."
+  },
   hoverRate = 20,
   cascadeRate = 5.5,
   frame = function(pos, sz, t)
@@ -5154,36 +5160,35 @@ THEME_RENDERERS.hks = {
     local cC = STATE.getCar()
     local boost = (cC and cC.turboBoost) or 0
 
+    local lb = STATE.getLaunchBarState()
     ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, 2)
     ENGINE.pushFontStyle("small")
-    if STATE.armDesynced then
+    if lb.isAlert then
       ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, 2)
       ui.setCursor(vec2(x0 + 10, textY))
-      ui.textColored("OSD ERR // RE-ARM AT START", rgbm(1, 0.95, 0.95, 1))
-    elseif STATE.stageArmed then
-      ui.drawRectFilled(barPos, barPos + barSize, STATE.serverConfirmedArm and t.armedBg or t.syncingBg, 2)
+      ui.textColored(lb.text, rgbm(1, 0.95, 0.95, 1))
+    elseif lb.isArmed then
+      ui.drawRectFilled(barPos, barPos + barSize, lb.confirmed and t.armedBg or t.syncingBg, 2)
       ui.setCursor(vec2(x0 + 10, textY))
-      ui.textColored(STATE.serverConfirmedArm and "F-CON LAUNCH: ARMED - GO!" or "F-CON LINK // SYNCING...", rgbm(0.95, 1, 0.96, 1))
-    elseif STATE.holdTimer > 0 then
-      local pct = math.min(1, STATE.holdTimer / STATE.armDuration)
-      ui.drawRectFilled(barPos, vec2(x0 + barSize.x * pct, y1), t.syncingBg, 2)
+      ui.textColored(lb.confirmed and "F-CON LAUNCH: ARMED - GO!" or "F-CON LINK // SYNCING...", rgbm(0.95, 1, 0.96, 1))
+    elseif lb.isArming then
+      ui.drawRectFilled(barPos, vec2(x0 + barSize.x * lb.progress, y1), t.syncingBg, 2)
       ui.setCursor(vec2(x0 + 10, textY))
-      ui.textColored(string.format("EVC LAUNCH HOLD... %d%%", math.floor(pct * 100)), rgbm(1, 0.96, 0.88, 1))
+      ui.textColored(string.format("EVC LAUNCH HOLD... %d%%", math.floor(lb.progress * 100)), rgbm(1, 0.96, 0.88, 1))
+    elseif telRec.active then
+      ui.setCursor(vec2(x0 + 10, textY))
+      ui.textColored(string.format("EVC BOOST: %.2f bar  |  TPS: %d%%", boost, math.floor(((cC and cC.gas) or 0) * 100)), hksLime)
     else
-      local sp = cC and cC.splinePosition or 0
-      local inZone = STATE.inStartBox
-      local leftTxt = telRec.active and string.format("EVC BOOST: %.2f bar  |  TPS: %d%%", boost, math.floor(((cC and cC.gas) or 0) * 100))
-        or (inZone and "START BOX: LOCKED (HB 1.5s)" or string.format("EVC BOOST: %.2f bar // SP %.3f", boost, sp))
       ui.setCursor(vec2(x0 + 10, textY))
-      ui.textColored(leftTxt, (telRec.active or inZone) and hksLime or hksCyn)
+      ui.textColored(lb.text, lb.isReady and hksLime or hksCyn)
     end
     ENGINE.popFontStyle()
 
-    -- Always-on-top magenta edge bar & live boost/lat-G twin meters
     ui.drawRectFilled(vec2(x0, y0), vec2(x0 + 3, y1), hksMag, 0)
+    local linkPad = NET.isDataLinkActive() and UI.drawDataLinkIcon(x1 - 24, y0, barSize.y, t) or 0
     local bPct = math.max(0, math.min(1, (boost > 0.01) and (boost / 2.2) or ((cC and cC.gas) or 0)))
     local latG = (cC and cC.acceleration) and math.min(1, math.abs(cC.acceleration.x or 0) / 1.8) or 0
-    local bx0 = x1 - 76
+    local bx0 = x1 - 76 - linkPad
     ui.drawRectFilled(vec2(bx0, y0 + 5), vec2(bx0 + 34, y1 - 5), t.btnBg, 1)
     ui.drawRectFilled(vec2(bx0, y0 + 5), vec2(bx0 + math.floor(34 * bPct), y1 - 5), hksCyn, 1)
     ui.drawRectFilled(vec2(bx0 + 38, y0 + 5), vec2(bx0 + 72, y1 - 5), t.btnBg, 1)
@@ -5238,39 +5243,35 @@ THEME_RENDERERS.hks = {
     ui.textColored(podTxt, hksLime)
     ui.popFont()
 
-    -- Right Side: Scaled HKS OSD Stage Timer + 9-Sector Splits
+    local mLbl = ENGINE.getModeLabels()
     local rx0 = x0 + podW + 4
     local rW = contentW - podW - 10
-    local hksTimerTxt = (tSizeMode == "small") and ("CAMP // " .. timeStr) or timeStr
+    local hksTimerTxt = (tSizeMode == "small") and (mLbl.timerTitle .. " // " .. timeStr) or timeStr
     ui.setCursor(vec2(rx0, y0 + 3))
     ENGINE.pushFontStyle(timerRole)
     local hksTimerW = ui.measureText(hksTimerTxt).x
     ui.textColored(hksTimerTxt, stateCol)
     ENGINE.popFontStyle()
     local hksMidY = y0 + 4 + math.max(0, math.floor((timerM.y - smallH) * 0.5))
-    telRec.drawLiveCutPenalty(rx0 + 6 + hksTimerW, hksMidY, rx0 + rW - badgeW - 6)
+    local penW = telRec.drawLiveCutPenalty(rx0 + 6 + hksTimerW, hksMidY, rx0 + rW - badgeW - 6)
+
+    local pace = STATE.computeLivePaceDelta()
     ENGINE.pushFontStyle("small")
+    local paceTxt = pace.hasLiveDelta and string.format("%+.2fs (%s)", pace.deltaSec, pace.refTag)
+      or ((pace.targetMs > 0) and string.format("%s %s", pace.refTag, STATE.formatLiveTimer(pace.targetMs)) or pace.refTag)
+    local paceCol = pace.hasLiveDelta and (pace.isAhead and hksLime or hksMag) or ((pace.targetMs > 0) and hksCyn or t.textMuted)
+    local paceX = rx0 + 8 + hksTimerW + penW
+    if paceX + ui.measureText(paceTxt).x + 6 < rx0 + rW - badgeW then
+      ui.setCursor(vec2(paceX, hksMidY))
+      ui.textColored(paceTxt, paceCol)
+    end
+
     ui.setCursor(vec2(rx0 + rW - badgeW, hksMidY))
     ui.textColored("[" .. stateLbl .. "]", stateCol)
 
-    local pbSplits = STATE.refSectorsByBucket[string.lower(STATE.getCarId())]
-    local boxW = math.floor((rW - 32) / 9)
-    local bY, prevCum = y0 + topH + 2, 0
-    for s = 1, 9 do
-      local bx = rx0 + (s - 1) * (boxW + 4)
-      local cum = telRec.sectors[s] or 0
-      local hit = cum > 0
-      local splitVal = hit and math.max(0, cum - prevCum) or 0
-      if hit then prevCum = cum end
-      local pbVal = (pbSplits and pbSplits[s] and pbSplits[s] > 0) and pbSplits[s] or nil
-      local delta = (hit and pbVal) and (splitVal - pbVal) or nil
-      local isF = not (delta ~= nil and delta > 0.005)
-      ui.drawRectFilled(vec2(bx, bY), vec2(bx + boxW, bY + botH), not hit and t.secIdleBg or (isF and t.secFastBg or t.secSlowBg), 1)
-      ui.setCursor(vec2(bx + 3, bY + 2))
-      ui.textColored("S" .. s, hksCyn)
-      ui.setCursor(vec2(bx + 3, bY + 2 + smallH))
-      ui.textColored(not hit and "--" or (delta and string.format("%+.2f", delta) or string.format("%.2f", splitVal)), not hit and t.secIdleTx or (isF and hksLime or hksMag))
-    end
+    UI.drawSectorGridCells(rx0, y0 + topH + 2, rW, botH, smallH, t, {
+      prefix = "S", showBorder = false, lblHitCol = hksCyn, lblIdleCol = hksCyn, fastTx = hksLime, slowTx = hksMag
+    })
     ENGINE.popFontStyle()
     return stripH
   end,
@@ -5302,7 +5303,7 @@ THEME_RENDERERS.hks = {
     ui.drawRectFilled(vec2(x0, sy), vec2(x0 + w, sy + stripH), t.cardBg, 2)
     ui.drawRect(vec2(x0, sy), vec2(x0 + w, sy + stripH), t.winBorder, 2, 1.0)
     ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(x0 + 8, sy + 6)); ui.textColored("CAMP OSD // VIDEO SETUP", hksCyn)
+    ui.setCursor(vec2(x0 + 8, sy + 6)); ui.textColored("CAMP OSD // Powered by [RACE] Engine", hksCyn)
     ui.setCursor(vec2(x0 + w - 165, sy + 6)); ui.textColored("F-CON V PRO  |  EVC-IV", hksLime)
     ENGINE.popFontStyle()
     return { x = x0, y = y0, w = w }
@@ -5337,8 +5338,9 @@ THEME_RENDERERS.hks = {
     end
     local nAng = math.rad(135) + math.rad(270) * sweep
     ui.drawLine(podC, podC + vec2(math.cos(nAng) * (podR - 6), math.sin(nAng) * (podR - 6)), hksMag, 2.0)
-    ui.setCursor(vec2(podC.x - math.floor(ui.measureText("CAMP").x * 0.5), podC.y + 4))
-    ui.textColored("CAMP", hksLime)
+    local mBadge = ENGINE.getModeLabels().modeBadge
+    ui.setCursor(vec2(podC.x - math.floor(ui.measureText(mBadge).x * 0.5), podC.y + 4))
+    ui.textColored(mBadge, hksLime)
     ENGINE.popFontStyle()
 
     -- Right 3-Row x 2-Column Channel Grid
@@ -5362,10 +5364,15 @@ THEME_RENDERERS.hks = {
 
     local bY = y0 + h - 24
     local qW = math.floor((w - 12) / 3)
-    if UI.drawBtn(vec2(x0, bY), vec2(qW, 22), "SYNC (!lb)", false, "small") then NET.sendCmd("LB"); UI.navigateToPage("hud") end
-    if UI.drawBtn(vec2(x0 + qW + 6, bY), vec2(qW, 22), "EVC GATE", false, "small") then NET.sendCmd("SYNCARM"); UI.navigateToPage("hud") end
-    if UI.drawBtn(vec2(x0 + (qW + 6) * 2, bY), vec2(w - (qW + 6) * 2, 22), "OSD BOOT", false, "small") then
-      animState.previewBootStyle = "hks"; animState.bootReturnPage = "menu"; animState.bootTimer = 0; animState.bootDur = ENGINE.nextBootDuration()
+    if UI.drawBtn(vec2(x0, bY), vec2(qW, 22), "Reset to Pits", false, "small") then
+      pcall(function() if ac.tryToTeleportToPits then ac.tryToTeleportToPits() end end)
+      UI.navigateToPage("hud")
+    end
+    if UI.drawBtn(vec2(x0 + qW + 6, bY), vec2(qW, 22), "Open Mobile", false, "small") then
+      if ac.broadcastSharedEvent then ac.broadcastSharedEvent("race.mobile.toggle", {}) end
+    end
+    if UI.drawBtn(vec2(x0 + (qW + 6) * 2, bY), vec2(w - (qW + 6) * 2, 22), "Hide HUD (Alt+L)", false, "small") then
+      STATE.hudVisible = false
     end
   end,
   appLoaderPage = function(pos, sz, registry, t)
@@ -5452,42 +5459,13 @@ THEME_RENDERERS.hks = {
     end
     ENGINE.pushFontStyle("small")
     ui.setCursor(vec2(rx, y0 + 80))
-    ui.textColored("GATE: " .. info.node.gate, t.textMuted)
+    ui.textColored(string.format("MODE: %s  |  %s", STATE.mode or "STAGE", info.node.gate), t.textMuted)
     ENGINE.popFontStyle()
 
     local wy = y0 + 110
     ui.drawRectFilled(vec2(x0, wy), vec2(x0 + w, wy + 96), t.cardBg, 2)
     ui.drawRect(vec2(x0, wy), vec2(x0 + w, wy + 96), t.winBorder, 2, 1.0)
-    ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(x0 + 10, wy + 6))
-    ui.textColored("NTSC WEATHER RADAR // MARKOV FORECAST", hksMag)
-    if UI.drawBtn(vec2(x0 + w - 84, wy + 4), vec2(74, 20), "Re-Scan", false, "small") then APPS.rollMarkovForecast(info.curWeather, true) end
-    ENGINE.popFontStyle()
-
-    local isBlending = (info.transition > 0.02 and info.nextWeather ~= info.curWeather)
-    local nextId = isBlending and info.nextWeather or info.forecast.predictedId
-    local riskCol = (info.node.risk == "HIGH") and hksMag or ((info.node.risk == "MED") and t.accent or hksLime)
-    local halfW = math.floor((w - 26) / 2)
-    ui.drawRectFilled(vec2(x0 + 10, wy + 28), vec2(x0 + 10 + halfW, wy + 72), t.btnBg, 2)
-    ui.drawRectFilled(vec2(x0 + 16 + halfW, wy + 28), vec2(x0 + w - 10, wy + 72), t.btnBg, 2)
-    ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(x0 + 16, wy + 31)); ui.textColored("NOW", hksCyn)
-    ui.setCursor(vec2(x0 + 22 + halfW, wy + 31)); ui.textColored(isBlending and "INCOMING" or "NEXT UP", riskCol)
-    ENGINE.popFontStyle()
-    ENGINE.pushFontStyle("title")
-    ui.setCursor(vec2(x0 + 16, wy + 46)); ui.textColored(APPS.weatherLabel(info.curWeather), t.titleText)
-    ui.setCursor(vec2(x0 + 22 + halfW, wy + 46)); ui.textColored(APPS.weatherLabel(nextId), riskCol)
-    ENGINE.popFontStyle()
-
-    ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(x0 + 10, wy + 76))
-    if isBlending then
-      ui.textColored(string.format("FRONT SHIFT: %d%% COMPLETE", math.floor(info.transition * 100)), t.textPrimary)
-    else
-      local fc = info.forecast
-      ui.textColored(string.format("OUTLOOK (~%dm): %s (%d%%)  |  ALT: %s (%d%%)", fc.etaMins, APPS.weatherLabel(nextId), fc.predictedProb, APPS.weatherLabel(fc.runnerUpId), fc.runnerUpProb), t.textPrimary)
-    end
-    ENGINE.popFontStyle()
+    UI.drawForecastCard(x0, wy, w, info, t, "NTSC WEATHER RADAR // FORECAST", hksMag)
     return (wy + 98 - y0)
   end,
   helpBanner = function(sx, sy, sw, hInfo, t)
@@ -5518,11 +5496,11 @@ THEME_RENDERERS.hks = {
 
     ENGINE.pushFontStyle("small")
     ui.setCursor(vec2(podC.x - math.floor(ui.measureText("OSD").x * 0.5), podC.y + 6)); ui.textColored("OSD", hksLime)
-    ui.setCursor(vec2(sx + 12, sy + 32)); ui.textColored("UNIT ROM:   v1.98-OSD (" .. hInfo.version .. " • " .. hInfo.author .. ")", hksLime)
+    ui.setCursor(vec2(sx + 12, sy + 32)); ui.textColored("UNIT ROM:   v1.98-OSD  •  Powered by [RACE] Engine", hksLime)
     ui.setCursor(vec2(sx + 12, sy + 49)); ui.textColored("ABOUT UNIT: 1998 in-dash TV tuner & F-CON engine video overlay.", t.textPrimary)
-    ui.setCursor(vec2(sx + 12, sy + 66)); ui.textColored("OSD GAUGES: Analog boost/RPM dial, throttle & lateral-G bars.", hksCyn)
-    ui.setCursor(vec2(sx + 12, sy + 83)); ui.textColored("AV INPUTS:  Switch between stage tools via CH-01..CH-06 rack.", t.textPrimary)
-    ui.setCursor(vec2(sx + 12, sy + 100)); ui.textColored("VIDEO FEED: " .. hInfo.trackName, hksMag)
+    ui.setCursor(vec2(sx + 12, sy + 66)); ui.textColored("OSD GAUGES: Analog boost/RPM dial, live pace delta & lateral-G.", hksCyn)
+    ui.setCursor(vec2(sx + 12, sy + 83)); ui.textColored("AV INPUTS:  Switch between modules via CH-01..CH-06 rack.", t.textPrimary)
+    ui.setCursor(vec2(sx + 12, sy + 100)); ui.textColored("MODE: " .. tostring(STATE.mode or "STAGE") .. "  |  TRACK: " .. hInfo.trackName, hksMag)
     ENGINE.popFontStyle()
     return h
   end,
