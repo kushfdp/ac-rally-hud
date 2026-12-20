@@ -1902,6 +1902,31 @@ function UI.drawSectorGridCells(x0, y0, w, h, smallH, t, opts)
   end
 end
 
+function UI.drawMiniWeatherIcon(cx, cy, wId, col)
+  if wId == 15 or wId == 30 then
+    ui.drawCircle(vec2(cx, cy), 5, col, 14, 1.4)
+    for a = 0, 7 do
+      local ang = a * (math.pi / 4)
+      ui.drawLine(vec2(cx + math.cos(ang) * 7, cy + math.sin(ang) * 7), vec2(cx + math.cos(ang) * 10, cy + math.sin(ang) * 10), col, 1.2)
+    end
+  elseif wId >= 0 and wId <= 2 then
+    ui.drawLine(vec2(cx + 2, cy - 8), vec2(cx - 3, cy), col, 1.6)
+    ui.drawLine(vec2(cx - 3, cy), vec2(cx + 2, cy), col, 1.6)
+    ui.drawLine(vec2(cx + 2, cy), vec2(cx - 3, cy + 8), col, 1.6)
+  elseif wId >= 3 and wId <= 14 then
+    ui.drawRectFilled(vec2(cx - 8, cy - 5), vec2(cx + 8, cy), col, 2)
+    ui.drawLine(vec2(cx - 4, cy + 3), vec2(cx - 6, cy + 8), col, 1.3)
+    ui.drawLine(vec2(cx + 3, cy + 3), vec2(cx + 1, cy + 8), col, 1.3)
+  elseif wId == 20 or wId == 21 or wId == 31 then
+    ui.drawLine(vec2(cx - 8, cy - 4), vec2(cx + 8, cy - 4), col, 1.4)
+    ui.drawLine(vec2(cx - 6, cy),     vec2(cx + 9, cy),     col, 1.4)
+    ui.drawLine(vec2(cx - 8, cy + 4), vec2(cx + 6, cy + 4), col, 1.4)
+  else
+    ui.drawCircle(vec2(cx - 3, cy - 2), 4.5, col, 12, 1.3)
+    ui.drawRectFilled(vec2(cx - 7, cy - 1), vec2(cx + 8, cy + 4), col, 2)
+  end
+end
+
 function UI.drawForecastCard(x0, wy, w, info, t, headerTitle, accentCol)
   local ac = accentCol or t.accent
   local isBlending = (info.transition > 0.02 and info.nextWeather ~= info.curWeather)
@@ -1919,6 +1944,8 @@ function UI.drawForecastCard(x0, wy, w, info, t, headerTitle, accentCol)
 
   ui.drawRectFilled(vec2(x0 + 10, wy + 28), vec2(x0 + 10 + halfW, wy + 72), t.btnBg, 2)
   ui.drawRectFilled(vec2(x0 + 16 + halfW, wy + 28), vec2(x0 + w - 10, wy + 72), t.btnBg, 2)
+  UI.drawMiniWeatherIcon(x0 + 8 + halfW - 16, wy + 50, info.curWeather, ac)
+  UI.drawMiniWeatherIcon(x0 + w - 26, wy + 50, nextId, riskCol)
   ENGINE.pushFontStyle("small")
   ui.setCursor(vec2(x0 + 16, wy + 31)); ui.textColored("CURRENT", t.textMuted)
   ui.setCursor(vec2(x0 + 22 + halfW, wy + 31)); ui.textColored(isBlending and "INCOMING" or "NEXT UP", riskCol)
@@ -7181,31 +7208,6 @@ THEME_RENDERERS.sony = {
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
     UI.drawPs2BiosOrbs(x0 + w * 0.85, y0 + h * 0.72, 54, 34, STATE.timer or 0, 0.50)
 
-    local function drawMiniWeatherIcon(cx, cy, wId, col)
-      if wId == 15 or wId == 30 then
-        ui.drawCircle(vec2(cx, cy), 5, col, 14, 1.4)
-        for a = 0, 7 do
-          local ang = a * (math.pi / 4)
-          ui.drawLine(vec2(cx + math.cos(ang) * 7, cy + math.sin(ang) * 7), vec2(cx + math.cos(ang) * 10, cy + math.sin(ang) * 10), col, 1.2)
-        end
-      elseif wId >= 0 and wId <= 2 then
-        ui.drawLine(vec2(cx + 2, cy - 8), vec2(cx - 3, cy), col, 1.6)
-        ui.drawLine(vec2(cx - 3, cy), vec2(cx + 2, cy), col, 1.6)
-        ui.drawLine(vec2(cx + 2, cy), vec2(cx - 3, cy + 8), col, 1.6)
-      elseif wId >= 3 and wId <= 14 then
-        ui.drawRectFilled(vec2(cx - 8, cy - 5), vec2(cx + 8, cy), col, 2)
-        ui.drawLine(vec2(cx - 4, cy + 3), vec2(cx - 6, cy + 8), col, 1.3)
-        ui.drawLine(vec2(cx + 3, cy + 3), vec2(cx + 1, cy + 8), col, 1.3)
-      elseif wId == 20 or wId == 21 or wId == 31 then
-        ui.drawLine(vec2(cx - 8, cy - 4), vec2(cx + 8, cy - 4), col, 1.4)
-        ui.drawLine(vec2(cx - 6, cy),     vec2(cx + 9, cy),     col, 1.4)
-        ui.drawLine(vec2(cx - 8, cy + 4), vec2(cx + 6, cy + 4), col, 1.4)
-      else
-        ui.drawCircle(vec2(cx - 3, cy - 2), 4.5, col, 12, 1.3)
-        ui.drawRectFilled(vec2(cx - 7, cy - 1), vec2(cx + 8, cy + 4), col, 2)
-      end
-    end
-
     ui.drawRectFilled(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 104), t.cardBg, 3)
     ui.drawRect(vec2(x0, y0 + 2), vec2(x0 + w, y0 + 104), t.winBorder, 3, 1.0)
     ENGINE.pushFontStyle("small")
@@ -7246,13 +7248,6 @@ THEME_RENDERERS.sony = {
     ui.drawRectFilled(vec2(x0, wy), vec2(x0 + w, wy + 96), t.cardBg, 3)
     ui.drawRect(vec2(x0, wy), vec2(x0 + w, wy + 96), t.winBorder, 3, 1.0)
     UI.drawForecastCard(x0, wy, w, info, t, "WEATHERFX FORECAST", t.accent)
-
-    local isBlending = (info.transition > 0.02 and info.nextWeather ~= info.curWeather)
-    local nextId = isBlending and info.nextWeather or info.forecast.predictedId
-    local riskCol = (info.node.risk == "HIGH") and t.gapText or ((info.node.risk == "MED") and t.accent or t.gainText)
-    local halfW = math.floor((w - 26) / 2)
-    drawMiniWeatherIcon(x0 + 8 + halfW - 16, wy + 50, info.curWeather, t.accent)
-    drawMiniWeatherIcon(x0 + w - 26, wy + 50, nextId, riskCol)
     return (wy + 98 - y0)
   end,
   optionsBounds = function(wPos, wSz, vTop, vBot, vH, t)
