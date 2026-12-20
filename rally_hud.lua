@@ -4035,6 +4035,12 @@ end
 
 -- ALPINE CVA (alpine) Motorized Wide-Screen Head-Unit + Live Media Player Suite
 THEME_RENDERERS.alpine = {
+  meta = {
+    ver = "v1.01-CVA",
+    unitCode = "CVA-1014R",
+    tagline = "Powered by [RACE] Engine",
+    desc = "Blue & amber car stereo with music controls, live visualizer, compass & disc carousel."
+  },
   hoverRate = 10,
   cascadeRate = 3.8,
   frame = function(pos, sz, t)
@@ -4077,50 +4083,47 @@ THEME_RENDERERS.alpine = {
     local okM, media = pcall(function() return ac.currentlyPlaying and ac.currentlyPlaying() end)
     local hasMedia = okM and media and media.isPlaying and (media.title or "") ~= ""
 
+    local lb = STATE.getLaunchBarState()
     ui.drawRectFilled(barPos, barPos + barSize, t.cardBg, 3)
     ENGINE.pushFontStyle("small")
-    if STATE.armDesynced then
+    if lb.isAlert then
       ui.drawRectFilled(barPos, barPos + barSize, t.desyncBg, 3)
       ui.setCursor(vec2(x0 + 14, textY))
-      ui.textColored("SYS ERR // RE-ARM AT START", rgbm(1, 0.95, 0.95, 1))
-    elseif STATE.stageArmed then
-      ui.drawRectFilled(barPos, barPos + barSize, STATE.serverConfirmedArm and t.armedBg or t.syncingBg, 3)
+      ui.textColored(lb.text, rgbm(1, 0.95, 0.95, 1))
+    elseif lb.isArmed then
+      ui.drawRectFilled(barPos, barPos + barSize, lb.confirmed and t.armedBg or t.syncingBg, 3)
       ui.setCursor(vec2(x0 + 14, textY))
-      ui.textColored(STATE.serverConfirmedArm and "NAV LOCK // LAUNCH ARMED - GO!" or "NAV SYNC // LINKING DECK...", rgbm(0.95, 1, 0.96, 1))
-    elseif STATE.holdTimer > 0 then
-      local pct = math.min(1, STATE.holdTimer / STATE.armDuration)
-      ui.drawRectFilled(barPos, vec2(x0 + barSize.x * pct, y1), t.syncingBg, 3)
+      ui.textColored(lb.confirmed and "NAV LOCK // ARMED - GO!" or "NAV SYNC // LINKING DECK...", rgbm(0.95, 1, 0.96, 1))
+    elseif lb.isArming then
+      ui.drawRectFilled(barPos, vec2(x0 + barSize.x * lb.progress, y1), t.syncingBg, 3)
       ui.setCursor(vec2(x0 + 14, textY))
-      ui.textColored(string.format("LOCKING TRK 01... %d%%", math.floor(pct * 100)), rgbm(1, 0.96, 0.88, 1))
+      ui.textColored(string.format("LOCKING TRK 01... %d%%", math.floor(lb.progress * 100)), rgbm(1, 0.96, 0.88, 1))
+    elseif hasMedia and not lb.isReady then
+      local song = ((media.artist and media.artist ~= "") and (media.artist .. " - ") or "") .. media.title
+      if #song > 34 then song = string.sub(song, 1, 32) .. ".." end
+      ui.setCursor(vec2(x0 + 14, textY))
+      ui.textColored("CD/MEDIA: " .. song, t.accent)
     else
-      local cC = STATE.getCar()
-      local sp = cC and cC.splinePosition or 0
-      local inZone = STATE.inStartBox
-      if hasMedia then
-        local song = ((media.artist and media.artist ~= "") and (media.artist .. " - ") or "") .. media.title
-        if #song > 34 then song = string.sub(song, 1, 32) .. ".." end
-        ui.setCursor(vec2(x0 + 14, textY))
-        ui.textColored("CD/MEDIA: " .. song, t.accent)
-      else
-        ui.setCursor(vec2(x0 + 14, textY))
-        ui.textColored(inZone and "TRK 01: START BOX (Hold Handbrake 1.5s)" or string.format("NAV POS: %.3f // TGT: %.3f", sp, STATE.targetStartSp or 0), inZone and t.accent or t.textMuted)
-      end
+      ui.setCursor(vec2(x0 + 14, textY))
+      ui.textColored(lb.text, lb.isReady and t.accent or t.textMuted)
     end
     ENGINE.popFontStyle()
 
-    -- Always-on-top border, amber slant & media progress bar
     ui.drawRect(barPos, barPos + barSize, t.btnBorder, 3, 1.0)
     ui.pathClear()
     ui.pathLineTo(vec2(x0 + 3, y0 + 2)); ui.pathLineTo(vec2(x0 + 10, y0 + 2))
     ui.pathLineTo(vec2(x0 + 7, y1 - 2)); ui.pathLineTo(vec2(x0, y1 - 2))
     ui.pathFillConvex(alpAmb)
+    local linkPad = NET.isDataLinkActive() and UI.drawDataLinkIcon(x1 - 24, y0, barSize.y, t) or 0
     if hasMedia then
       local pFrac = math.max(0, math.min(1, media.trackProgress or 0))
-      ui.drawRectFilled(vec2(x1 - 68, y0 + 6), vec2(x1 - 8, y1 - 6), t.btnBg, 1)
-      ui.drawRectFilled(vec2(x1 - 68, y0 + 6), vec2(x1 - 68 + math.floor(60 * pFrac), y1 - 6), alpAmb, 1)
+      local mRight = x1 - 8 - linkPad
+      ui.drawRectFilled(vec2(mRight - 56, y0 + 6), vec2(mRight, y1 - 6), t.btnBg, 1)
+      ui.drawRectFilled(vec2(mRight - 56, y0 + 6), vec2(mRight - 56 + math.floor(56 * pFrac), y1 - 6), alpAmb, 1)
     end
   end,
   timerStrip = function(stPos, contentW, tSizeMode, t)
+    local mLbl = ENGINE.getModeLabels()
     local liveMs = telRec.active and (telRec.runElapsed * 1000) or STATE.lastRunTimeMs
     local stateLbl = telRec.active and "PLAY" or (telRec.finishedRun and "FIN" or "STBY")
     local alpAmb = rgbm(1.00, 0.62, 0.14, 1.0)
@@ -4205,9 +4208,21 @@ THEME_RENDERERS.alpine = {
     end
 
     ENGINE.pushFontStyle(timerRole)
-    local tY = y0 + math.max(smallH + 6, math.floor((stripH - timerM.y) * 0.5) - 2)
+    local tY = y0 + math.max(smallH + 6, math.floor((stripH - timerM.y) * 0.5) - 4)
     ui.setCursor(vec2(x0 + math.max(10, math.floor((leftW - timerM.x) * 0.5)), tY))
     ui.textColored(timeStr, stateCol)
+    ENGINE.popFontStyle()
+
+    local pace = STATE.computeLivePaceDelta()
+    ENGINE.pushFontStyle("small")
+    local paceTxt = pace.hasLiveDelta and string.format("%+.2fs (%s)", pace.deltaSec, pace.refTag)
+      or string.format("%s // %s", mLbl.modeBadge, pace.refTag)
+    local paceCol = pace.hasLiveDelta and (pace.isAhead and t.gainText or t.gapText) or alpAmb
+    local pW = ui.measureText(paceTxt).x
+    if pW < leftW - 14 then
+      ui.setCursor(vec2(x0 + math.floor((leftW - pW) * 0.5), y0 + stripH - smallH - 14))
+      ui.textColored(paceTxt, paceCol)
+    end
     ENGINE.popFontStyle()
 
     -- Sleek Low-Profile Alpine DSP EQ Bars along bottom of HUD Timer Pod (never overlaps timer digits)
@@ -4300,16 +4315,19 @@ THEME_RENDERERS.alpine = {
     ui.setCursor(vec2(x0 + 10, y0 + 68)); ui.textColored("ILLUM & EQ", t.textMuted)
     ENGINE.popFontStyle()
 
-    -- Live 8-Band DSP EQ Tower inside left panel
-    local eqBase = y0 + vH - 12
+    local eqBase = y0 + vH - 28
     local cols = 8
     local step = math.max(5, math.floor((sideW - 18) / cols))
     for c = 1, cols do
       local ex = x0 + 9 + (c - 1) * step
       local wv = 0.22 + 0.72 * math.abs(math.sin((STATE.timer or 0) * 3.2 + c * 0.65))
-      local bh = 4 + math.floor(wv * 36)
+      local bh = 4 + math.floor(wv * 32)
       ui.drawRectFilled(vec2(ex, eqBase - bh), vec2(ex + math.max(2, step - 3), eqBase), (wv > 0.75) and alpAmb or t.accent, 0)
     end
+    ENGINE.pushFontStyle("small")
+    ui.setCursor(vec2(x0 + 8, y0 + vH - 22))
+    ui.textColored("Powered by [RACE] Engine", t.accent)
+    ENGINE.popFontStyle()
     return { x = x0 + sideW + 6, y = y0, w = w - sideW - 6 }
   end,
   optionsCard = function(cx, cy, cw, ch, t)
@@ -4416,7 +4434,7 @@ THEME_RENDERERS.alpine = {
 
     ENGINE.pushFontStyle("small")
     ui.setCursor(vec2(rx + 8, y0 + 7))
-    ui.textColored("GPS NAV", t.accent)
+    ui.textColored("GPS // " .. ENGINE.getModeLabels().modeBadge, t.accent)
     local spdStr = string.format("%d km/h", math.floor(((cC and cC.speedKmh) or 0) + 0.5))
     ui.setCursor(vec2(rx + rightW - ui.measureText(spdStr).x - 8, y0 + topH - 18))
     ui.textColored(spdStr, t.titleText)
@@ -4446,13 +4464,17 @@ THEME_RENDERERS.alpine = {
       if hov and ui.mouseClicked(ui.MouseButton.Left) then onSelect(sec.target) end
     end
 
-    -- Bottom DIN Hard-Keys
     local dkY = y0 + h - 22
     local qW = math.floor((w - 12) / 3)
-    if UI.drawBtn(vec2(x0, dkY), vec2(qW, 20), "SYNC (!lb)", false, "small") then NET.sendCmd("LB"); UI.navigateToPage("hud") end
-    if UI.drawBtn(vec2(x0 + qW + 6, dkY), vec2(qW, 20), "GATE SYNC", false, "small") then NET.sendCmd("SYNCARM"); UI.navigateToPage("hud") end
-    if UI.drawBtn(vec2(x0 + (qW + 6) * 2, dkY), vec2(w - (qW + 6) * 2, 20), "DEMO BOOT", false, "small") then
-      animState.previewBootStyle = "alpine"; animState.bootReturnPage = "menu"; animState.bootTimer = 0; animState.bootDur = ENGINE.nextBootDuration()
+    if UI.drawBtn(vec2(x0, dkY), vec2(qW, 20), "Reset to Pits", false, "small") then
+      pcall(function() if ac.tryToTeleportToPits then ac.tryToTeleportToPits() end end)
+      UI.navigateToPage("hud")
+    end
+    if UI.drawBtn(vec2(x0 + qW + 6, dkY), vec2(qW, 20), "Open Mobile", false, "small") then
+      if ac.broadcastSharedEvent then ac.broadcastSharedEvent("race.mobile.toggle", {}) end
+    end
+    if UI.drawBtn(vec2(x0 + (qW + 6) * 2, dkY), vec2(w - (qW + 6) * 2, 20), "Hide HUD (Alt+L)", false, "small") then
+      STATE.hudVisible = false
     end
   end,
   appLoaderPage = function(pos, sz, registry, t)
@@ -4615,42 +4637,13 @@ THEME_RENDERERS.alpine = {
     end
     ENGINE.pushFontStyle("small")
     ui.setCursor(vec2(x0 + 10, y0 + 80))
-    ui.textColored("SECTOR GATE: " .. info.node.gate, t.textMuted)
+    ui.textColored(string.format("MODE: %s  |  %s", STATE.mode or "STAGE", info.node.gate), t.textMuted)
     ENGINE.popFontStyle()
 
     local wy = y0 + 108
     ui.drawRectFilled(vec2(x0, wy), vec2(x0 + w, wy + 96), t.cardBg, 3)
     ui.drawRect(vec2(x0, wy), vec2(x0 + w, wy + 96), t.winBorder, 3, 1.0)
-    ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(x0 + 10, wy + 6))
-    ui.textColored("RDS-TMC // WEATHER BULLETIN", alpAmb)
-    if UI.drawBtn(vec2(x0 + w - 84, wy + 4), vec2(74, 20), "Re-Scan", false, "small") then APPS.rollMarkovForecast(info.curWeather, true) end
-    ENGINE.popFontStyle()
-
-    local isBlending = (info.transition > 0.02 and info.nextWeather ~= info.curWeather)
-    local nextId = isBlending and info.nextWeather or info.forecast.predictedId
-    local riskCol = (info.node.risk == "HIGH") and t.gapText or ((info.node.risk == "MED") and alpAmb or t.gainText)
-    local halfW = math.floor((w - 26) / 2)
-    ui.drawRectFilled(vec2(x0 + 10, wy + 28), vec2(x0 + 10 + halfW, wy + 72), t.btnBg, 2)
-    ui.drawRectFilled(vec2(x0 + 16 + halfW, wy + 28), vec2(x0 + w - 10, wy + 72), t.btnBg, 2)
-    ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(x0 + 16, wy + 31)); ui.textColored("CURRENT", t.textMuted)
-    ui.setCursor(vec2(x0 + 22 + halfW, wy + 31)); ui.textColored(isBlending and "INCOMING" or "FORECAST", riskCol)
-    ENGINE.popFontStyle()
-    ENGINE.pushFontStyle("title")
-    ui.setCursor(vec2(x0 + 16, wy + 46)); ui.textColored(APPS.weatherLabel(info.curWeather), t.titleText)
-    ui.setCursor(vec2(x0 + 22 + halfW, wy + 46)); ui.textColored(APPS.weatherLabel(nextId), riskCol)
-    ENGINE.popFontStyle()
-
-    ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(x0 + 10, wy + 76))
-    if isBlending then
-      ui.textColored(string.format("RDS ALERT: FRONT %d%% COMPLETE", math.floor(info.transition * 100)), t.textPrimary)
-    else
-      local fc = info.forecast
-      ui.textColored(string.format("OUTLOOK (~%dm): %s (%d%%)  |  ALT: %s (%d%%)", fc.etaMins, APPS.weatherLabel(nextId), fc.predictedProb, APPS.weatherLabel(fc.runnerUpId), fc.runnerUpProb), t.textPrimary)
-    end
-    ENGINE.popFontStyle()
+    UI.drawForecastCard(x0, wy, w, info, t, "RDS-TMC // WEATHER BULLETIN", alpAmb)
     return (wy + 98 - y0)
   end,
   helpBanner = function(sx, sy, sw, hInfo, t)
@@ -4679,11 +4672,11 @@ THEME_RENDERERS.alpine = {
     UI.drawAlpineOelVisualizer(vx0 + 2, sy + 34, vW - 4, h - 46, true, t, alpAmb, true)
 
     ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(sx + 12, sy + 32)); ui.textColored("SYSTEM ROM: v1.01-CVA (" .. hInfo.version .. " • " .. hInfo.author .. ")", alpAmb)
-    ui.setCursor(vec2(sx + 12, sy + 49)); ui.textColored("ABOUT UNIT: Motorized 1-DIN cockpit stereo & stage navigator.", t.textPrimary)
+    ui.setCursor(vec2(sx + 12, sy + 32)); ui.textColored("SYSTEM ROM: v1.01-CVA  •  Powered by [RACE] Engine", alpAmb)
+    ui.setCursor(vec2(sx + 12, sy + 49)); ui.textColored("ABOUT UNIT: Motorized 1-DIN cockpit stereo & track navigator.", t.textPrimary)
     ui.setCursor(vec2(sx + 12, sy + 66)); ui.textColored("AUDIO/NAV:  Live music controls, OEL visualizer & GPS compass.", t.accent)
-    ui.setCursor(vec2(sx + 12, sy + 83)); ui.textColored("DISC MENU:  Revolving disc selector for auxiliary stage tools.", t.textPrimary)
-    ui.setCursor(vec2(sx + 12, sy + 100)); ui.textColored("NOW TUNED:  " .. hInfo.trackName, t.textMuted)
+    ui.setCursor(vec2(sx + 12, sy + 83)); ui.textColored("DISC MENU:  Revolving disc selector for auxiliary modules.", t.textPrimary)
+    ui.setCursor(vec2(sx + 12, sy + 100)); ui.textColored("MODE: " .. tostring(STATE.mode or "STAGE") .. "  |  TRACK: " .. hInfo.trackName, t.textMuted)
     ENGINE.popFontStyle()
     return h
   end,
