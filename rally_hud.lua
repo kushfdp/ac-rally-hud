@@ -3730,7 +3730,7 @@ THEME_RENDERERS.flagship = {
     ui.setCursor(vec2(x0 + 10, y0 + vH - 24))
     ui.textColored("Powered by [RACE] Engine", t.accent)
     ENGINE.popFontStyle()
-    return { x = x0 + sideW + 6, y = y0, w = w - sideW - 6, backLabel = "< BACK TO [RACE] MENU" }
+    return { x = x0 + sideW + 6, y = y0, w = w - sideW - 6 }
   end,
   optionsCard = function(cx, cy, cw, ch, t)
     local c = 5
@@ -3835,7 +3835,7 @@ THEME_RENDERERS.flagship = {
       curY = curY + itemH + 6
     end
 
-    return (curY - y0), "< BACK TO [RACE] MENU"
+    return (curY - y0)
   end,
   trackInfoPage = function(pos, sz, info, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
@@ -3890,7 +3890,7 @@ THEME_RENDERERS.flagship = {
     ui.drawRectFilled(vec2(x0, wy + c), vec2(x0 + 3, wy + 94), t.accent, 0)
 
     UI.drawForecastCard(x0, wy, w, info, t, "WEATHER FORECAST", t.accent)
-    return (wy + 100 - y0), "< BACK TO [RACE] MENU"
+    return (wy + 100 - y0)
   end,
   helpBanner = function(sx, sy, sw, hInfo, t)
     local h, c = 114, 8
@@ -4310,7 +4310,7 @@ THEME_RENDERERS.alpine = {
       local bh = 4 + math.floor(wv * 36)
       ui.drawRectFilled(vec2(ex, eqBase - bh), vec2(ex + math.max(2, step - 3), eqBase), (wv > 0.75) and alpAmb or t.accent, 0)
     end
-    return { x = x0 + sideW + 6, y = y0, w = w - sideW - 6, backLabel = "< EJECT TO SOURCE MENU" }
+    return { x = x0 + sideW + 6, y = y0, w = w - sideW - 6 }
   end,
   optionsCard = function(cx, cy, cw, ch, t)
     local alpAmb = rgbm(1.00, 0.62, 0.14, 1.0)
@@ -4576,7 +4576,7 @@ THEME_RENDERERS.alpine = {
     if UI.drawBtn(vec2(x0 + w - sideW, navY), vec2(sideW, 24), "NEXT >>", false, "small") then
       APPS.appLoaderState.alpineIdx = (selIdx % total) + 1
     end
-    return (navY + 26 - y0), "< EJECT TO SOURCE MENU"
+    return (navY + 26 - y0)
   end,
   trackInfoPage = function(pos, sz, info, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
@@ -4651,7 +4651,7 @@ THEME_RENDERERS.alpine = {
       ui.textColored(string.format("OUTLOOK (~%dm): %s (%d%%)  |  ALT: %s (%d%%)", fc.etaMins, APPS.weatherLabel(nextId), fc.predictedProb, APPS.weatherLabel(fc.runnerUpId), fc.runnerUpProb), t.textPrimary)
     end
     ENGINE.popFontStyle()
-    return (wy + 98 - y0), "< BACK TO SOURCE MENU"
+    return (wy + 98 - y0)
   end,
   helpBanner = function(sx, sy, sw, hInfo, t)
     local h, alpAmb = 122, rgbm(1.00, 0.62, 0.14, 1.0)
@@ -4919,7 +4919,7 @@ THEME_RENDERERS.motec = {
     ui.setCursor(vec2(x0 + 8, y0 + 7)); ui.textColored("ADL // SETUP", darkInk)
     ui.setCursor(vec2(x0 + 106, y0 + 7)); ui.textColored("CAN: 1MBPS LOCKED   |   SRAM: 0x7FFF [OK]", t.accent)
     ENGINE.popFontStyle()
-    return { x = x0, y = y0 + 34, w = w, backLabel = "[F1] RETURN TO ECU DIRECTORY" }
+    return { x = x0, y = y0 + 34, w = w }
   end,
   optionsCard = function(cx, cy, cw, ch, t)
     ui.drawRectFilled(vec2(cx, cy), vec2(cx + cw, cy + ch), t.cardBg, 1)
@@ -5014,7 +5014,7 @@ THEME_RENDERERS.motec = {
       curY = curY + itemH + 6
     end
 
-    return (curY - y0), "[F1] RETURN TO ECU DIRECTORY"
+    return (curY - y0)
   end,
   trackInfoPage = function(pos, sz, info, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
@@ -5049,9 +5049,8 @@ THEME_RENDERERS.motec = {
       ui.drawRectFilled(vec2(bx0 + 1, ry + 7), vec2(bx0 + 1 + math.floor((bx1 - bx0 - 2) * r.pct), ry + 15), t.accent, 0)
       ui.setCursor(vec2(bx1 + 10, ry + 5)); ui.textColored(r.val, t.titleText)
     end
-    local btnY = math.max(y0 + 206, y0 + h - 28)
     ENGINE.popFontStyle()
-    return 202, "[F1] RETURN TO ECU DIRECTORY"
+    return 202
   end,
   helpBanner = function(sx, sy, sw, hInfo, t)
     local h, darkInk, lcdDim = 122, rgbm(0.04, 0.07, 0.02, 1.0), rgbm(0.16, 0.26, 0.08, 0.85)
@@ -5298,7 +5297,7 @@ THEME_RENDERERS.hks = {
     ui.setCursor(vec2(x0 + 8, sy + 6)); ui.textColored("CAMP OSD // VIDEO SETUP", hksCyn)
     ui.setCursor(vec2(x0 + w - 165, sy + 6)); ui.textColored("F-CON V PRO  |  EVC-IV", hksLime)
     ENGINE.popFontStyle()
-    return { x = x0, y = y0, w = w, backLabel = "< EXIT OSD SETUP" }
+    return { x = x0, y = y0, w = w }
   end,
   optionsCard = function(cx, cy, cw, ch, t)
     local hksMag, hksCyn = rgbm(0.92, 0.18, 0.52, 1.0), rgbm(0.16, 0.90, 0.96, 1.0)
@@ -5391,7 +5390,7 @@ THEME_RENDERERS.hks = {
       curY = curY + itemH + 6
     end
 
-    return (curY - y0), "< EXIT TO OSD CHANNELS"
+    return (curY - y0)
   end,
   trackInfoPage = function(pos, sz, info, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
@@ -5481,7 +5480,7 @@ THEME_RENDERERS.hks = {
       ui.textColored(string.format("OUTLOOK (~%dm): %s (%d%%)  |  ALT: %s (%d%%)", fc.etaMins, APPS.weatherLabel(nextId), fc.predictedProb, APPS.weatherLabel(fc.runnerUpId), fc.runnerUpProb), t.textPrimary)
     end
     ENGINE.popFontStyle()
-    return (wy + 98 - y0), "< EXIT TO OSD CHANNELS"
+    return (wy + 98 - y0)
   end,
   helpBanner = function(sx, sy, sw, hInfo, t)
     local h, hksMag, hksCyn, hksLime = 122, rgbm(0.92, 0.18, 0.52, 1.0), rgbm(0.16, 0.90, 0.96, 1.0), rgbm(0.74, 0.96, 0.20, 1.0)
@@ -5718,7 +5717,7 @@ THEME_RENDERERS.defi = {
       ui.textColored("0" .. n .. ":LINK", t.textMuted)
     end
     ENGINE.popFontStyle()
-    return { x = x0 + sideW + 6, y = y0, w = w - sideW - 6, backLabel = "< RETURN TO BUS NODES" }
+    return { x = x0 + sideW + 6, y = y0, w = w - sideW - 6 }
   end,
   optionsCard = function(cx, cy, cw, ch, t)
     ui.drawRectFilled(vec2(cx, cy), vec2(cx + cw, cy + ch), t.cardBg, 1)
@@ -5793,7 +5792,7 @@ THEME_RENDERERS.defi = {
       curY = curY + itemH + 6
     end
 
-    return (curY - y0), "< RETURN TO BUS NODES"
+    return (curY - y0)
   end,
   trackInfoPage = function(pos, sz, info, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
@@ -5867,7 +5866,7 @@ THEME_RENDERERS.defi = {
       ui.textColored(string.format("OUTLOOK (~%dm): %s (%d%%)  |  ALT: %s (%d%%)", fc.etaMins, APPS.weatherLabel(nextId), fc.predictedProb, APPS.weatherLabel(fc.runnerUpId), fc.runnerUpProb), t.textPrimary)
     end
     ENGINE.popFontStyle()
-    return (wy + 98 - y0), "< RETURN TO BUS NODES"
+    return (wy + 98 - y0)
   end,
   helpBanner = function(sx, sy, sw, hInfo, t)
     local h = 122
@@ -6116,7 +6115,7 @@ THEME_RENDERERS.apexi = {
     ui.drawCircle(gC, gR, t.btnBorder, 18, 1.0)
     ui.drawCircle(gC, math.floor(gR * 0.5), t.accent, 14, 1.0)
     ui.drawCircleFilled(gC + vec2(math.sin((STATE.timer or 0) * 2.2) * 6, math.cos((STATE.timer or 0) * 1.7) * 5), 3.0, t.accent, 8)
-    return { x = x0, y = y0, w = w - sideW - 6, backLabel = "< EXIT RSM-GP MENU" }
+    return { x = x0, y = y0, w = w - sideW - 6 }
   end,
   optionsCard = function(cx, cy, cw, ch, t)
     ui.drawRectFilled(vec2(cx, cy), vec2(cx + cw, cy + ch), t.cardBg, 2)
@@ -6217,7 +6216,7 @@ THEME_RENDERERS.apexi = {
     end
 
     local endY = startY + math.ceil(#registry / 2) * (cardH + 6)
-    return (endY - y0), "< EXIT RSM-GP MENU"
+    return (endY - y0)
   end,
   trackInfoPage = function(pos, sz, info, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
@@ -6305,7 +6304,7 @@ THEME_RENDERERS.apexi = {
       ui.textColored(string.format("OUTLOOK (~%dm): %s (%d%%)  |  ALT: %s (%d%%)", fc.etaMins, APPS.weatherLabel(nextId), fc.predictedProb, APPS.weatherLabel(fc.runnerUpId), fc.runnerUpProb), t.textPrimary)
     end
     ENGINE.popFontStyle()
-    return (wy + 98 - y0), "< EXIT RSM-GP MENU"
+    return (wy + 98 - y0)
   end,
   helpBanner = function(sx, sy, sw, hInfo, t)
     local h = 122
@@ -6589,7 +6588,7 @@ THEME_RENDERERS.trip = {
     ui.setCursor(vec2(x0 + 10, y0 + vH - 36)); ui.textColored(string.format("DST %.2fkm", (telRec.distMeters or 0) / 1000.0), stGlow)
     ui.setCursor(vec2(x0 + 10, y0 + vH - 22)); ui.textColored("14.2V [OK]", rgbm(0.32, 0.96, 0.44, 1.0))
     ENGINE.popFontStyle()
-    return { x = x0 + sideW + 6, y = y0, w = w - sideW - 6, backLabel = "< BACK TO CO-DRIVER DECK" }
+    return { x = x0 + sideW + 6, y = y0, w = w - sideW - 6 }
   end,
   optionsCard = function(cx, cy, cw, ch, t)
     ui.drawRectFilled(vec2(cx, cy), vec2(cx + cw, cy + ch), t.cardBg, 2)
@@ -6718,7 +6717,7 @@ THEME_RENDERERS.trip = {
       curY = curY + itemH + 6
     end
 
-    return (curY - y0), "< BACK TO CO-DRIVER DECK"
+    return (curY - y0)
   end,
   trackInfoPage = function(pos, sz, info, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
@@ -6801,7 +6800,7 @@ THEME_RENDERERS.trip = {
       ui.textColored(string.format("OUTLOOK (~%dm): %s (%d%%)  |  ALT: %s (%d%%)", fc.etaMins, APPS.weatherLabel(nextId), fc.predictedProb, APPS.weatherLabel(fc.runnerUpId), fc.runnerUpProb), t.textPrimary)
     end
     ENGINE.popFontStyle()
-    return (wy + 96 - y0), "< BACK TO CO-DRIVER DECK"
+    return (wy + 96 - y0)
   end,
   helpBanner = function(sx, sy, sw, hInfo, t)
     local h, stGlow = 122, rgbm(1.00, 0.78, 0.30, 1.0)
@@ -7272,7 +7271,7 @@ THEME_RENDERERS.sony = {
     end
 
     local listEnd = y0 + 10 + (#registry * rowStep)
-    return math.max(listEnd - y0, h - 38), "[O] Back to BIOS Browser"
+    return math.max(listEnd - y0, h - 38)
   end,
   trackInfoPage = function(pos, sz, info, t)
     local x0, y0, w, h = pos.x, pos.y, sz.x, sz.y
@@ -7381,12 +7380,11 @@ THEME_RENDERERS.sony = {
       ui.textColored(string.format("OUTLOOK (~%dm): %s (%d%%)  |  ALT: %s (%d%%)", fc.etaMins, APPS.weatherLabel(nextId), fc.predictedProb, APPS.weatherLabel(fc.runnerUpId), fc.runnerUpProb), t.textPrimary)
     end
     ENGINE.popFontStyle()
-    return (wy + 98 - y0), "[O] Back to BIOS Browser"
+    return (wy + 98 - y0)
   end,
   optionsBounds = function(wPos, wSz, vTop, vBot, vH, t)
     local x0, y0, w = wPos.x + 12, vTop + 2, wSz.x - 24
     local sideW = math.floor(w * 0.30)
-    -- Left PS2 BIOS System Configuration Column + Dancing Luminous Orbs
     UI.drawPs2BiosOrbs(x0 + sideW * 0.48, y0 + vH * 0.52, math.min(sideW * 0.42, 54), math.min(vH * 0.26, 44), STATE.timer or 0, 0.85)
     ENGINE.pushFontStyle("title")
     ui.setCursor(vec2(x0 + 4, y0 + 6))
@@ -7394,11 +7392,7 @@ THEME_RENDERERS.sony = {
     ui.setCursor(vec2(x0 + 4, y0 + 26))
     ui.textColored("Config", t.accent)
     ENGINE.popFontStyle()
-    ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(x0 + 4, y0 + vH - 22))
-    ui.textColored("[O] Back", t.textMuted)
-    ENGINE.popFontStyle()
-    return { x = x0 + sideW + 6, y = y0, w = w - sideW - 6, backLabel = "[O] Back to BIOS Browser" }
+    return { x = x0 + sideW + 6, y = y0, w = w - sideW - 6 }
   end,
   optionsCard = function(cx, cy, cw, ch, t)
     ui.drawRectFilled(vec2(cx, cy), vec2(cx + cw, cy + ch), t.cardBg, 3)
