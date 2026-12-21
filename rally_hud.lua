@@ -8682,7 +8682,7 @@ end
 function SOCIAL.classifyDrivingStyle(p)
   local vars = SOCIAL.buildTitleMetricVars(p)
   for _, rule in ipairs(SOCIAL.titleRules.signatures or {}) do
-    if not (rule.label == "DRIFT KING" and (vars.driftPts or 0) <= 0) and SOCIAL.evalTitleCond(rule.cond, vars) then
+    if SOCIAL.evalTitleCond(rule.cond, vars) then
       return rule.label, (rule.desc ~= "" and rule.desc or "Balanced motorsport pace.")
     end
   end
