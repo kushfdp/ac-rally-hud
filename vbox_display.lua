@@ -17,9 +17,7 @@ local VBOX = {
   longG = 0,
   peakG = 0,
   illumAlpha = 0,
-  dragging = false,
-  resizing = false,
-  carMaxKmh = 220,
+  carMaxKmh = 200,
   chromeAlpha = 0,
   dragging = false,
   resizing = false,
@@ -53,14 +51,6 @@ local function clamp(v, lo, hi)
   if v < lo then return lo end
   if v > hi then return hi end
   return v
-end
-
-local function formatTimer(ms)
-  local total = math.max(0, math.floor(ms or 0))
-  local m = math.floor(total / 60000)
-  local s = math.floor((total % 60000) / 1000)
-  local t = math.floor((total % 1000) / 100)
-  return string.format("%02d:%02d.%d", m, s, t)
 end
 
 local function isHov(x, y, w, h)
@@ -201,6 +191,27 @@ local function drawSlotGuide(x0, y0, w, h, label)
   ui.setCursor(vec2(x0 + math.floor((w - m.x) * 0.5), y0 + math.floor((h - m.y) * 0.5)))
   ui.textColored(label, rgbm(0.55, 0.60, 0.68, 0.55))
   ui.popFont()
+end
+
+function VBOX.resolveCarScale(car, isMph)
+  if car then
+    local spd = car.speedKmh or 0
+    local rpm = car.rpm or 0
+    local lim = (car.rpmLimiter and car.rpmLimiter > 1000) and car.rpmLimiter or 0
+    local gear = car.gear or 0
+    if gear >= 5 and rpm > 1800 and lim > rpm and spd > 40 then
+      local redlineTop = spd * (lim / rpm)
+      if redlineTop > VBOX.carMaxKmh and redlineTop < 420 then
+        VBOX.carMaxKmh = redlineTop
+      end
+    end
+    if spd > VBOX.carMaxKmh * 0.88 then
+      VBOX.carMaxKmh = math.min(420, spd * 1.15)
+    end
+  end
+  local targetMax = isMph and (VBOX.carMaxKmh * 0.621371) or VBOX.carMaxKmh
+  local rounded = math.ceil(targetMax / 20) * 20
+  return clamp(rounded, isMph and 120 or 180, isMph and 240 or 360)
 end
 
 function VBOX.drawVboxLogo(cx, yTop)
