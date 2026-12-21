@@ -17,17 +17,12 @@ local VBOX = {
   longG = 0,
   peakG = 0,
   gHistory = {},
-  sampleAccum = 0,
+  gHistAccum = 0,
   illumAlpha = 0,
   pulseClock = 0,
   needleSpd = 0,
   needleVel = 0,
   carMaxKmh = 200,
-  snap = {
-    speedKmh = 0, rpm = 0, rpmLimiter = 8000, gear = 0,
-    steer = 0, brake = 0, gas = 0, handbrake = 0,
-    latG = 0, longG = 0, timerMs = 0, prevLapMs = 0, lapCount = 0, splinePos = 0, pos = nil
-  },
   chromeAlpha = 0,
   dragging = false,
   resizing = false,
@@ -98,6 +93,7 @@ function VBOX.resetTracker(midRun)
   VBOX.longG = 0
   VBOX.peakG = 0
   VBOX.gHistory = {}
+  VBOX.gHistAccum = 0
 end
 
 function VBOX.buildTrackMap()
@@ -147,56 +143,32 @@ function VBOX.update(dt)
   if not car then return end
   VBOX.buildTrackMap()
 
-  local focusChanged = (VBOX.lastFocusIdx ~= fIdx)
-  if focusChanged then
+  if VBOX.lastFocusIdx ~= fIdx then
     VBOX.lastFocusIdx = fIdx
-    VBOX.carMaxKmh = 200
     local inPit = car.isInPit or car.isInPitlane
     VBOX.resetTracker((not inPit) and (car.speedKmh or 0) > 12.0)
   end
 
-  -- Exact dt stopwatch tracking (never affected by 30 Hz broadcast display cadence)
-  local inPits = car.isInPit or car.isInPitlane
-  if inPits then
-    VBOX.resetTracker(false)
-  else
-    local lapMs = car.lapTimeMs or 0
-    local lapJustStarted = (lapMs > 0) and (VBOX.prevLapMs == 0 or lapMs < VBOX.prevLapMs)
-    VBOX.prevLapMs = lapMs
-    if lapJustStarted and not VBOX.active then
-      VBOX.active = true
-      VBOX.midRun = false
-      VBOX.runElapsed = 0
-    elseif VBOX.active then
-      VBOX.runElapsed = VBOX.runElapsed + dt
-    end
-  end
-
-  -- 30 Hz (0.0333s) fluid broadcast telemetry & needle sampler
-  VBOX.sampleAccum = (VBOX.sampleAccum or 0) + (dt or 0.016)
-  if not focusChanged and VBOX.sampleAccum < 0.0333 then return end
-  local stepDt = math.min(0.10, math.max(0.016, VBOX.sampleAccum))
-  VBOX.sampleAccum = 0
-
   local targetIllum = (car.headlightsActive and true or false) and 1.0 or 0.0
   local illumRate = (targetIllum > VBOX.illumAlpha) and 8.5 or 4.5
-  VBOX.illumAlpha = VBOX.illumAlpha + (targetIllum - VBOX.illumAlpha) * math.min(1, stepDt * illumRate)
+  VBOX.illumAlpha = VBOX.illumAlpha + (targetIllum - VBOX.illumAlpha) * math.min(1, dt * illumRate)
 
   local isMph = vboxStore.vboxMph and true or false
   local rawDispSpd = isMph and ((car.speedKmh or 0) * 0.621371) or (car.speedKmh or 0)
+  local dtSafe = math.min(0.05, math.max(0.001, dt))
   local accel = (rawDispSpd - VBOX.needleSpd) * 140.0 - VBOX.needleVel * 18.0
-  VBOX.needleVel = VBOX.needleVel + accel * stepDt
-  VBOX.needleSpd = math.max(0, VBOX.needleSpd + VBOX.needleVel * stepDt)
+  VBOX.needleVel = VBOX.needleVel + accel * dtSafe
+  VBOX.needleSpd = math.max(0, VBOX.needleSpd + VBOX.needleVel * dtSafe)
 
   local rawLat, rawLong = 0, 0
   if car.acceleration then
     rawLat = car.acceleration.x or 0
     rawLong = -(car.acceleration.z or 0)
   end
-  if (math.abs(rawLat) + math.abs(rawLong)) < 0.01 and car.velocity and car.look then
+  if (math.abs(rawLat) + math.abs(rawLong)) < 0.01 and car.velocity and car.look and dt > 0.0005 then
     if VBOX.prevVel then
-      local ax = (car.velocity.x - VBOX.prevVel.x) / (stepDt * 9.81)
-      local az = (car.velocity.z - VBOX.prevVel.z) / (stepDt * 9.81)
+      local ax = (car.velocity.x - VBOX.prevVel.x) / (dt * 9.81)
+      local az = (car.velocity.z - VBOX.prevVel.z) / (dt * 9.81)
       local lk = car.look
       local len = math.sqrt((lk.x or 0)^2 + (lk.z or 1)^2)
       local fx, fz = (len > 0.001) and (lk.x / len) or 0, (len > 0.001) and (lk.z / len) or 1
@@ -207,32 +179,33 @@ function VBOX.update(dt)
   else
     VBOX.prevVel = car.velocity and vec3(car.velocity.x, car.velocity.y, car.velocity.z) or nil
   end
-
-  VBOX.latG = VBOX.latG + (clamp(rawLat, -2.5, 2.5) - VBOX.latG) * math.min(1, stepDt * 14.0)
-  VBOX.longG = VBOX.longG + (clamp(rawLong, -2.5, 2.5) - VBOX.longG) * math.min(1, stepDt * 14.0)
+  VBOX.latG = VBOX.latG + (math.max(-2.5, math.min(2.5, rawLat)) - VBOX.latG) * math.min(1, dt * 14.0)
+  VBOX.longG = VBOX.longG + (math.max(-2.5, math.min(2.5, rawLong)) - VBOX.longG) * math.min(1, dt * 14.0)
   local magG = math.sqrt(VBOX.latG * VBOX.latG + VBOX.longG * VBOX.longG)
   if magG > (VBOX.peakG or 0) then VBOX.peakG = magG end
+  VBOX.gHistAccum = (VBOX.gHistAccum or 0) + (dt or 0.016)
+  if VBOX.gHistAccum >= 0.032 then
+    VBOX.gHistAccum = 0
+    table.insert(VBOX.gHistory, 1, { lat = VBOX.latG, long = VBOX.longG })
+    if #VBOX.gHistory > 9 then table.remove(VBOX.gHistory) end
+  end
 
-  -- ~0.85s G-Force motion trail (25 samples @ 30 Hz)
-  table.insert(VBOX.gHistory, 1, { lat = VBOX.latG, long = VBOX.longG })
-  if #VBOX.gHistory > 25 then table.remove(VBOX.gHistory) end
+  local inPits = car.isInPit or car.isInPitlane
+  if inPits then
+    VBOX.resetTracker(false)
+    return
+  end
 
-  local s = VBOX.snap
-  s.speedKmh = car.speedKmh or 0
-  s.rpm = car.rpm or 0
-  s.rpmLimiter = (car.rpmLimiter and car.rpmLimiter > 1000) and car.rpmLimiter or 8000
-  s.gear = car.gear or 0
-  s.steer = car.steer or 0
-  s.brake = car.brake or 0
-  s.gas = car.gas or 0
-  s.handbrake = car.handbrake or 0
-  s.latG = VBOX.latG
-  s.longG = VBOX.longG
-  s.timerMs = VBOX.active and (VBOX.runElapsed * 1000) or (VBOX.lastRunMs or 0)
-  s.prevLapMs = car.previousLapTimeMs or 0
-  s.lapCount = car.lapCount or 0
-  s.splinePos = car.splinePosition or 0
-  s.pos = car.position and vec3(car.position.x, car.position.y, car.position.z) or nil
+  local lapMs = car.lapTimeMs or 0
+  local lapJustStarted = (lapMs > 0) and (VBOX.prevLapMs == 0 or lapMs < VBOX.prevLapMs)
+  VBOX.prevLapMs = lapMs
+  if lapJustStarted and not VBOX.active then
+    VBOX.active = true
+    VBOX.midRun = false
+    VBOX.runElapsed = 0
+  elseif VBOX.active then
+    VBOX.runElapsed = VBOX.runElapsed + dt
+  end
 end
 
 VBOX.dbworksLogoUrl = "https://i.imgur.com/8uLnlAZ.png"
@@ -446,17 +419,16 @@ function VBOX.drawGForceZone(x0, y0, w, h)
     end
   end
 
-  -- ~0.85s quadratic-fade motion trail (vertical axis inverted: braking = up, accel = down)
+  -- Fading motion history trail (vertical axis inverted: braking = up, accel = down)
   local hist = VBOX.gHistory or {}
   for idx = #hist, 2, -1 do
     local pA, pB = hist[idx], hist[idx - 1]
     local frac = 1.0 - (idx / (#hist + 1))
-    local fade = frac * frac
     local ax1 = cx + clamp(pA.lat / maxG, -1, 1) * (r - 3)
     local ay1 = cy - clamp(pA.long / maxG, -1, 1) * (r - 3)
     local ax2 = cx + clamp(pB.lat / maxG, -1, 1) * (r - 3)
     local ay2 = cy - clamp(pB.long / maxG, -1, 1) * (r - 3)
-    ui.drawLine(vec2(ax1, ay1), vec2(ax2, ay2), rgbm(0.96, 0.22, 0.22, fade * 0.54), 1.1 + frac * 1.5)
+    ui.drawLine(vec2(ax1, ay1), vec2(ax2, ay2), rgbm(0.96, 0.22, 0.22, frac * 0.45), 1.4 + frac * 1.2)
   end
 
   -- Live G-Force glowing ball
@@ -741,7 +713,7 @@ function VBOX.drawAnalogSpeedo(cx, cy, radius, speedVal, maxScale, unitLbl, illu
         inkCol.r,
         inkCol.g * (1.0 - 0.38 * needleBleed),
         inkCol.b * (1.0 - 0.55 * needleBleed),
-        0.95
+        inkCol.mult
       )
       ui.setCursor(vec2(nx, ny))
       ui.textColored(numStr, finalNumCol)
@@ -796,12 +768,12 @@ function VBOX.drawAnalogSpeedo(cx, cy, radius, speedVal, maxScale, unitLbl, illu
   return unitClicked
 end
 
+function VBOX.drawUI()
   local activeSpec = VBOX.forcePreview or (VBOX.isSpectating() and vboxStore.vboxVisible ~= false)
   if not activeSpec then return end
   local fIdx = VBOX.getFocusedIdx()
-  local rawCar = ac.getCar(fIdx) or ac.getCar(0)
-  if not rawCar then return end
-  local car = VBOX.snap
+  local car = ac.getCar(fIdx) or ac.getCar(0)
+  if not car then return end
 
   local win = ui.windowSize()
   local screenW = (win and win.x and win.x > 400) and win.x or 1920
@@ -948,12 +920,6 @@ function VBOX.onChat(msg)
     return true
   end
   return false
-end
-
-if script then
-  script.update = VBOX.update
-  script.drawUI = VBOX.drawUI
-  script.onChat = VBOX.onChat
 end
 
 return {
