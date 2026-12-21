@@ -195,12 +195,121 @@ function VBOX.update(dt)
     VBOX.runElapsed = VBOX.runElapsed + dt
   end
 end
+
+VBOX.dbworksLogoUrl = "https://i.imgur.com/8uLnlAZ.png"
+
+function VBOX.sanitizeImgurUrl(url)
+  local s = string.gsub(url or "", "^%s*(.-)%s*$", "%1")
+  s = string.gsub(s, "[;|%c%s]", "")
+  s = string.gsub(s, "[%?#].*$", "")
+  if #s < 14 or #s > 80 then return nil end
+  local dom = "imgur" .. ".com/"
+  local path = string.match(s, "^https?://[i%.]*" .. dom .. "(.+)$")
+    or string.match(s, "^[i%.]*" .. dom .. "(.+)$")
+  if not path then return nil end
+  path = string.gsub(path, "^a/", "")
+  path = string.gsub(path, "^gallery/", "")
+  local imgId, imgExt = string.match(path, "^([%w]+)%.(%a+)$")
+  if not imgId then
+    imgId = string.match(path, "^([%w]+)$")
+    imgExt = "png"
+  end
+  if imgId and #imgId >= 5 and #imgId <= 12 then
+    local extLow = string.lower(imgExt or "png")
+    if extLow == "jpg" or extLow == "jpeg" or extLow == "png" or extLow == "gif" or extLow == "webp" then
+      return "https://" .. "i." .. dom .. imgId .. "." .. extLow
+    end
+  end
+  return nil
+end
+
 local function drawSlotGuide(x0, y0, w, h, label)
   ui.pushFont(ui.Font.Small)
   local m = ui.measureText(label)
   ui.setCursor(vec2(x0 + math.floor((w - m.x) * 0.5), y0 + math.floor((h - m.y) * 0.5)))
   ui.textColored(label, rgbm(0.55, 0.60, 0.68, 0.55))
   ui.popFont()
+end
+
+function VBOX.projectMapPt(wx, wz, boxX, boxY, boxW, boxH)
+  local b = VBOX.mapBounds
+  local spanX = math.max(10.0, b.maxX - b.minX)
+  local spanZ = math.max(10.0, b.maxZ - b.minZ)
+  local scale = math.min((boxW - 16) / spanX, (boxH - 16) / spanZ)
+  local offX = boxX + (boxW - spanX * scale) * 0.5
+  local offY = boxY + (boxH - spanZ * scale) * 0.5
+  return vec2(offX + (wx - b.minX) * scale, offY + (wz - b.minZ) * scale)
+end
+
+function VBOX.drawTrackZone(x0, y0, w, h, car, focusIdx)
+  local logoH = 30
+  local mapH = h - logoH - 4
+  local pts = VBOX.mapPts
+
+  if #pts >= 8 and mapH >= 40 then
+    local segCount = VBOX.mapIsLoop and #pts or (#pts - 1)
+    for i = 1, segCount do
+      local a = pts[i]
+      local b = pts[(i % #pts) + 1]
+      local p1 = VBOX.projectMapPt(a.x, a.z, x0 + 8, y0 + 4, w - 16, mapH)
+      local p2 = VBOX.projectMapPt(b.x, b.z, x0 + 8, y0 + 4, w - 16, mapH)
+      ui.drawLine(p1, p2, rgbm(0.92, 0.94, 0.98, 0.86), 1.8)
+    end
+
+    -- Open stage endpoints: Green Start dot & Red/White Finish marker
+    if not VBOX.mapIsLoop then
+      local pStart = VBOX.projectMapPt(pts[1].x, pts[1].z, x0 + 8, y0 + 4, w - 16, mapH)
+      local pFin = VBOX.projectMapPt(pts[#pts].x, pts[#pts].z, x0 + 8, y0 + 4, w - 16, mapH)
+      ui.drawCircleFilled(pStart, 3.2, rgbm(0.22, 0.92, 0.46, 0.95), 10)
+      ui.drawCircleFilled(pFin, 3.4, rgbm(0.96, 0.22, 0.24, 0.95), 10)
+      ui.drawCircle(pFin, 4.8, rgbm(0.96, 0.97, 0.99, 0.85), 10, 1.0)
+    end
+
+    -- Subtle nearby active rivals
+    local sim = ac.getSim()
+    for i = 0, ((sim and sim.carsCount) or 1) - 1 do
+      local oc = ac.getCar(i)
+      if oc and oc.position and i ~= focusIdx and not (oc.isInPit or oc.isInPitlane) then
+        local rp = VBOX.projectMapPt(oc.position.x, oc.position.z, x0 + 8, y0 + 4, w - 16, mapH)
+        ui.drawCircleFilled(rp, 2.2, rgbm(0.65, 0.72, 0.85, 0.50), 8)
+      end
+    end
+
+    -- Early-90s glowing red broadcast dot for watched car
+    if car and car.position then
+      local mp = VBOX.projectMapPt(car.position.x, car.position.z, x0 + 8, y0 + 4, w - 16, mapH)
+      local pulse = 0.28 + 0.14 * math.abs(math.sin((VBOX.runElapsed or 0) * 5.0))
+      ui.drawCircleFilled(mp, 6.2, rgbm(0.98, 0.16, 0.16, pulse), 12)
+      ui.drawCircleFilled(mp, 3.6, rgbm(0.98, 0.20, 0.20, 1.0), 12)
+    end
+  end
+
+  -- Bottom Brand Area: Transparent Imgur DBWorks Logo (with clean progress fallback)
+  local safeLogo = VBOX.sanitizeImgurUrl(VBOX.dbworksLogoUrl)
+  local logoDrawn = false
+  if safeLogo and ui.drawImage and ui.isImageReady then
+    local isRdy = false
+    pcall(function() isRdy = ui.isImageReady(safeLogo) end)
+    if isRdy then
+      local lw = 68
+      local lh = 26
+      local lx = x0 + math.floor((w - lw) * 0.5)
+      local ly = y0 + h - lh - 2
+      pcall(function()
+        ui.drawImage(safeLogo, vec2(lx, ly), vec2(lx + lw, ly + lh))
+        logoDrawn = true
+      end)
+    end
+  end
+
+  if not logoDrawn then
+    ui.pushFont(ui.Font.Small)
+    local pct = math.floor(clamp((car and car.splinePosition or 0) * 100, 0, 100) + 0.5)
+    local subTxt = string.format("%s  //  %d%%", VBOX.mapIsLoop and "CIRCUIT" or "STAGE", pct)
+    ui.setCursor(vec2(x0 + math.floor((w - ui.measureText(subTxt).x) * 0.5), y0 + h - 18))
+    ui.textColored(subTxt, rgbm(0.76, 0.80, 0.86, 0.82))
+    ui.popFont()
+  end
 end
 
 function VBOX.resolveCarScale(car, isMph)
@@ -487,7 +596,7 @@ function VBOX.drawUI()
   local z4W = bw - z1W - z2W - z3W
   local divCol = rgbm(1.0, 1.0, 1.0, 0.08)
 
-  drawSlotGuide(bx, bodyY, z1W, bodyH, VBOX.mapIsLoop and "[1: CIRCUIT MAP]" or "[1: STAGE MAP]")
+  VBOX.drawTrackZone(bx, bodyY, z1W, bodyH, car, fIdx)
   ui.drawLine(vec2(bx + z1W, bodyY + 8), vec2(bx + z1W, bodyY + bodyH - 8), divCol, 1.0)
   if showGForce then
     drawSlotGuide(bx + z1W, bodyY, z2W, bodyH, "[2: G-FORCE]")
