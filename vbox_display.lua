@@ -21,9 +21,16 @@ local VBOX = {
   resizing = false,
   carMaxKmh = 220,
   chromeAlpha = 0,
+  dragging = false,
+  resizing = false,
+  timeDragging = false,
   dragOffset = vec2(0, 0),
+  timeDragOffset = vec2(0, 0),
   resizeStartMouse = vec2(0, 0),
-  resizeStartSize = vec2(840, 144),
+  resizeStartSize = vec2(960, 178),
+  splitFlashText = "",
+  splitFlashCol = nil,
+  splitFlashTimer = 0,
   mapTrackKey = "",
   mapPts = {},
   mapIsLoop = true,
@@ -36,14 +43,24 @@ local vboxStore = ac.storage({
   vboxMph = false,
   vboxX = -1,
   vboxY = -1,
-  vboxW = 840,
-  vboxH = 144
+  vboxW = 960,
+  vboxH = 178,
+  timeX = 24,
+  timeY = 112
 })
 
 local function clamp(v, lo, hi)
   if v < lo then return lo end
   if v > hi then return hi end
   return v
+end
+
+local function formatTimer(ms)
+  local total = math.max(0, math.floor(ms or 0))
+  local m = math.floor(total / 60000)
+  local s = math.floor((total % 60000) / 1000)
+  local t = math.floor((total % 1000) / 100)
+  return string.format("%02d:%02d.%d", m, s, t)
 end
 
 local function isHov(x, y, w, h)
@@ -196,14 +213,50 @@ function VBOX.drawUI()
   local win = ui.windowSize()
   local screenW = (win and win.x and win.x > 400) and win.x or 1920
   local screenH = (win and win.y and win.y > 300) and win.y or 1080
-  local minW, minH = 520, 128
-  local maxW, maxH = math.min(1280, screenW - 40), 220
-  local bw = clamp((vboxStore.vboxW and vboxStore.vboxW >= minW) and vboxStore.vboxW or 840, minW, maxW)
-  local bh = clamp((vboxStore.vboxH and vboxStore.vboxH >= minH) and vboxStore.vboxH or 144, minH, maxH)
-  local bx = (vboxStore.vboxX and vboxStore.vboxX >= 8 and vboxStore.vboxX <= (screenW - bw - 8)) and vboxStore.vboxX or math.floor((screenW - bw) * 0.5)
-  local by = (vboxStore.vboxY and vboxStore.vboxY >= 24 and vboxStore.vboxY <= (screenH - bh - 8)) and vboxStore.vboxY or math.floor(screenH - bh - 36)
+  local mp = ui.mousePos()
 
-  local mp, hdrH = ui.mousePos(), 22
+  -- Top-Left Borderless Smoky Stacked TIME Overlay (draggable)
+  local tw, th = 176, 82
+  local tx = clamp((vboxStore.timeX and vboxStore.timeX >= 8) and vboxStore.timeX or 24, 8, screenW - tw - 8)
+  local ty = clamp((vboxStore.timeY and vboxStore.timeY >= 8) and vboxStore.timeY or 112, 8, screenH - th - 8)
+  if isHov(tx, ty, tw, th) and ui.mouseClicked(ui.MouseButton.Left) then
+    VBOX.timeDragging, VBOX.timeDragOffset = true, mp - vec2(tx, ty)
+  end
+  if VBOX.timeDragging then
+    if ui.mouseDown(ui.MouseButton.Left) then
+      tx = clamp(mp.x - VBOX.timeDragOffset.x, 8, screenW - tw - 8)
+      ty = clamp(mp.y - VBOX.timeDragOffset.y, 8, screenH - th - 8)
+      vboxStore.timeX, vboxStore.timeY = tx, ty
+    else VBOX.timeDragging = false end
+  end
+
+  ui.drawRectFilled(vec2(tx, ty), vec2(tx + tw, ty + th), rgbm(0.03, 0.04, 0.06, 0.74), 2)
+  ui.pushFont(ui.Font.Small)
+  ui.setCursor(vec2(tx + 12, ty + 6))
+  ui.textColored("TIME", rgbm(0.95, 0.22, 0.22, 1.0))
+  ui.popFont()
+
+  local liveMs = VBOX.active and (VBOX.runElapsed * 1000) or (VBOX.lastRunMs or 0)
+  local mainStr = VBOX.midRun and "MID-RUN" or formatTimer(liveMs)
+  ui.pushFont(ui.Font.Title)
+  ui.setCursor(vec2(tx + 12, ty + 22))
+  ui.textColored(mainStr, VBOX.midRun and rgbm(1.0, 0.72, 0.22, 1.0) or rgbm(0.96, 0.97, 0.99, 1.0))
+  local refMs = (car and car.previousLapTimeMs) or 0
+  local subStr = (VBOX.splitFlashTimer > 0 and VBOX.splitFlashText ~= "") and VBOX.splitFlashText or ((refMs > 0) and formatTimer(refMs) or "00:00.0")
+  local subCol = (VBOX.splitFlashTimer > 0 and VBOX.splitFlashCol) and VBOX.splitFlashCol or rgbm(0.84, 0.86, 0.90, 0.90)
+  ui.setCursor(vec2(tx + 12, ty + 49))
+  ui.textColored(subStr, subCol)
+  ui.popFont()
+
+  -- Lower-Third Borderless Smoky Telemetry Overlay
+  local minW, minH = 560, 156
+  local maxW, maxH = math.min(1360, screenW - 40), 240
+  local bw = clamp((vboxStore.vboxW and vboxStore.vboxW >= minW) and vboxStore.vboxW or 960, minW, maxW)
+  local bh = clamp((vboxStore.vboxH and vboxStore.vboxH >= minH) and vboxStore.vboxH or 178, minH, maxH)
+  local bx = (vboxStore.vboxX and vboxStore.vboxX >= 8 and vboxStore.vboxX <= (screenW - bw - 8)) and vboxStore.vboxX or math.floor((screenW - bw) * 0.5)
+  local by = (vboxStore.vboxY and vboxStore.vboxY >= 24 and vboxStore.vboxY <= (screenH - bh - 8)) and vboxStore.vboxY or math.floor(screenH - bh - 34)
+
+  local hdrH = 22
   local hovered = isHov(bx - 4, by - 4, bw + 8, bh + 8) or VBOX.dragging or VBOX.resizing
   VBOX.chromeAlpha = VBOX.chromeAlpha + ((hovered and 1.0 or 0.0) - VBOX.chromeAlpha) * 0.22
 
@@ -218,7 +271,7 @@ function VBOX.drawUI()
     else VBOX.resizing = false end
   end
 
-  if not VBOX.resizing and isHov(bx, by, bw - 28, hdrH) and ui.mouseClicked(ui.MouseButton.Left) then
+  if not VBOX.resizing and not VBOX.timeDragging and isHov(bx, by, bw - 28, hdrH) and ui.mouseClicked(ui.MouseButton.Left) then
     VBOX.dragging, VBOX.dragOffset = true, mp - vec2(bx, by)
   end
   if VBOX.dragging then
@@ -228,23 +281,19 @@ function VBOX.drawUI()
     else VBOX.dragging = false end
   end
 
-  ui.drawRectFilled(vec2(bx, by), vec2(bx + bw, by + bh), rgbm(0.04, 0.05, 0.07, 0.78), 3)
-  ui.drawRectFilled(vec2(bx, by), vec2(bx + bw, by + hdrH), rgbm(0.08, 0.10, 0.14, 0.62), 3)
-  ui.drawRect(vec2(bx, by), vec2(bx + bw, by + bh), rgbm(1.0, 1.0, 1.0, 0.11), 3, 1.0)
-  ui.drawLine(vec2(bx + 1, by), vec2(bx + bw - 1, by), rgbm(0.82, 0.86, 0.94, 0.42), 1.2)
-  ui.drawRectFilled(vec2(bx, by), vec2(bx + 3, by + bh), rgbm(0.92, 0.16, 0.18, 0.92), 1)
-  ui.drawLine(vec2(bx + 3, by + hdrH), vec2(bx + bw, by + hdrH), rgbm(1.0, 1.0, 1.0, 0.08), 1.0)
+  -- Pure borderless smoky screen tint (zero borders, zero highlight bars)
+  ui.drawRectFilled(vec2(bx, by), vec2(bx + bw, by + bh), rgbm(0.03, 0.04, 0.06, 0.74), 2)
 
   local dName = (ac.getDriverName and ac.getDriverName(fIdx)) or ""
   if dName == "" then dName = VBOX.forcePreview and "PREVIEW MODE" or "SPECTATOR" end
   local cName = (ac.getCarName and ac.getCarName(fIdx)) or ((ac.getCarID and ac.getCarID(fIdx)) or "")
-  ui.drawCircleFilled(vec2(bx + 13, by + math.floor(hdrH * 0.5)), 3.2, rgbm(0.95, 0.20, 0.20, 0.95), 10)
+  ui.drawCircleFilled(vec2(bx + 12, by + math.floor(hdrH * 0.5)), 3.0, rgbm(0.95, 0.20, 0.20, 0.95), 10)
   ui.pushFont(ui.Font.Small)
-  ui.setCursor(vec2(bx + 22, by + 4))
+  ui.setCursor(vec2(bx + 21, by + 4))
   ui.textColored(string.upper(dName), rgbm(0.96, 0.97, 0.99, 0.96))
   if cName ~= "" then
-    ui.setCursor(vec2(bx + 28 + ui.measureText(string.upper(dName)).x, by + 4))
-    ui.textColored("//  " .. cName, rgbm(0.68, 0.72, 0.80, 0.82))
+    ui.setCursor(vec2(bx + 27 + ui.measureText(string.upper(dName)).x, by + 4))
+    ui.textColored("//  " .. cName, rgbm(0.68, 0.72, 0.80, 0.80))
   end
   if VBOX.chromeAlpha > 0.04 then
     local cx, cy, cw, ch = bx + bw - 22, by + 2, 18, 18
