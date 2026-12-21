@@ -2109,7 +2109,7 @@ function STATE.loadLeaderboardCacheForTrack()
             rank = rk .. ".",
             driver = drv,
             carId = cId or "",
-            car = STATE.getCarLabel(cId or ""),
+            car = STATE.getCarLabel and STATE.getCarLabel(cId or "") or (cId or ""),
             time = STATE.formatMsToLapStr(tonumber(msStr) or 0),
             penMs = tonumber(penStr) or 0
           })
