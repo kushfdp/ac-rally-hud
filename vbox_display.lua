@@ -244,29 +244,61 @@ function VBOX.projectMapPt(wx, wz, boxX, boxY, boxW, boxH)
 end
 
 function VBOX.drawTrackZone(x0, y0, w, h, car, focusIdx)
-  local mapH = h - 8
+  local topPad = 14
+  local botReserve = 28
+  local mapX = x0 + 10
+  local mapY = y0 + topPad
+  local mapW = math.max(40, w - 20)
+  local mapH = math.max(36, h - topPad - botReserve)
   local pts = VBOX.mapPts
 
-  if #pts >= 8 and mapH >= 40 then
+  if #pts >= 8 then
     local segCount = VBOX.mapIsLoop and #pts or (#pts - 1)
+
+    -- Pass 1: Subtle offset drop shadow so the line stays readable over snow/sky
     for i = 1, segCount do
       local a = pts[i]
       local b = pts[(i % #pts) + 1]
-      local p1 = VBOX.projectMapPt(a.x, a.z, x0 + 8, y0 + 4, w - 16, mapH)
-      local p2 = VBOX.projectMapPt(b.x, b.z, x0 + 8, y0 + 4, w - 16, mapH)
-      ui.drawLine(p1, p2, rgbm(0.92, 0.94, 0.98, 0.86), 1.8)
+      local p1 = VBOX.projectMapPt(a.x, a.z, mapX, mapY, mapW, mapH)
+      local p2 = VBOX.projectMapPt(b.x, b.z, mapX, mapY, mapW, mapH)
+      ui.drawLine(vec2(p1.x + 1.5, p1.y + 1.5), vec2(p2.x + 1.5, p2.y + 1.5), rgbm(0.0, 0.0, 0.0, 0.42), 2.5)
     end
 
-    -- Perpendicular Checkered Finish Bar (plus green Start dot on open stages)
+    -- Pass 2: Crisp racing line
+    for i = 1, segCount do
+      local a = pts[i]
+      local b = pts[(i % #pts) + 1]
+      local p1 = VBOX.projectMapPt(a.x, a.z, mapX, mapY, mapW, mapH)
+      local p2 = VBOX.projectMapPt(b.x, b.z, mapX, mapY, mapW, mapH)
+      ui.drawLine(p1, p2, rgbm(0.93, 0.95, 0.98, 0.88), 1.7)
+    end
+
+    -- Subtle 25% / 50% / 75% stage ticks on open point-to-point rally/touge stages
+    if not VBOX.mapIsLoop and #pts >= 20 then
+      for _, frac in ipairs({ 0.25, 0.50, 0.75 }) do
+        local idx = clamp(math.floor(#pts * frac + 0.5), 2, #pts - 1)
+        local pPrev, pCur, pNext = pts[idx - 1], pts[idx], pts[idx + 1]
+        local cPt = VBOX.projectMapPt(pCur.x, pCur.z, mapX, mapY, mapW, mapH)
+        local pA = VBOX.projectMapPt(pPrev.x, pPrev.z, mapX, mapY, mapW, mapH)
+        local pB = VBOX.projectMapPt(pNext.x, pNext.z, mapX, mapY, mapW, mapH)
+        local dx, dy = pB.x - pA.x, pB.y - pA.y
+        local len = math.sqrt(dx * dx + dy * dy)
+        if len > 0.001 then
+          local nx, ny = -dy / len, dx / len
+          ui.drawLine(vec2(cPt.x - nx * 3.2, cPt.y - ny * 3.2), vec2(cPt.x + nx * 3.2, cPt.y + ny * 3.2), rgbm(0.78, 0.82, 0.90, 0.30), 1.1)
+        end
+      end
+    end
+
+    -- Perpendicular Checkered Finish Bar
     local function drawCheckeredLine(pPrev, pEnd)
       local dx, dy = pEnd.x - pPrev.x, pEnd.y - pPrev.y
       local len = math.sqrt(dx * dx + dy * dy)
       local nx, ny = (len > 0.001) and (-dy / len) or 0, (len > 0.001) and (dx / len) or 1
       local tx, ty = (len > 0.001) and (dx / len) or 1, (len > 0.001) and (dy / len) or 0
-      local halfSpan = 6.5
-      local segs = 4
+      local halfSpan, segs = 6.0, 4
       for r = 0, 1 do
-        local offT = (r - 0.5) * 2.4
+        local offT = (r - 0.5) * 2.3
         for s = 0, segs - 1 do
           local f0 = -halfSpan + (s / segs) * (halfSpan * 2)
           local f1 = -halfSpan + ((s + 1) / segs) * (halfSpan * 2)
@@ -274,38 +306,51 @@ function VBOX.drawTrackZone(x0, y0, w, h, car, focusIdx)
           ui.drawLine(
             vec2(pEnd.x + nx * f0 + tx * offT, pEnd.y + ny * f0 + ty * offT),
             vec2(pEnd.x + nx * f1 + tx * offT, pEnd.y + ny * f1 + ty * offT),
-            isWhite and rgbm(0.98, 0.99, 1.0, 0.96) or rgbm(0.08, 0.09, 0.11, 0.96),
-            2.4
+            isWhite and rgbm(0.98, 0.99, 1.0, 0.95) or rgbm(0.08, 0.09, 0.11, 0.95),
+            2.3
           )
         end
       end
     end
 
     if not VBOX.mapIsLoop then
-      local pStart = VBOX.projectMapPt(pts[1].x, pts[1].z, x0 + 8, y0 + 4, w - 16, mapH)
-      local pPreFin = VBOX.projectMapPt(pts[#pts - 1].x, pts[#pts - 1].z, x0 + 8, y0 + 4, w - 16, mapH)
-      local pFin = VBOX.projectMapPt(pts[#pts].x, pts[#pts].z, x0 + 8, y0 + 4, w - 16, mapH)
-      ui.drawCircleFilled(pStart, 3.0, rgbm(0.22, 0.92, 0.46, 0.95), 10)
+      local pStart = VBOX.projectMapPt(pts[1].x, pts[1].z, mapX, mapY, mapW, mapH)
+      local pPreFin = VBOX.projectMapPt(pts[#pts - 1].x, pts[#pts - 1].z, mapX, mapY, mapW, mapH)
+      local pFin = VBOX.projectMapPt(pts[#pts].x, pts[#pts].z, mapX, mapY, mapW, mapH)
+      ui.drawCircleFilled(pStart, 2.8, rgbm(0.24, 0.90, 0.46, 0.90), 10)
       drawCheckeredLine(pPreFin, pFin)
     else
-      local p0 = VBOX.projectMapPt(pts[1].x, pts[1].z, x0 + 8, y0 + 4, w - 16, mapH)
-      local p1 = VBOX.projectMapPt(pts[2].x, pts[2].z, x0 + 8, y0 + 4, w - 16, mapH)
+      local p0 = VBOX.projectMapPt(pts[1].x, pts[1].z, mapX, mapY, mapW, mapH)
+      local p1 = VBOX.projectMapPt(pts[2].x, pts[2].z, mapX, mapY, mapW, mapH)
       drawCheckeredLine(p1, p0)
     end
 
-    -- Subtle nearby active rivals
+    -- Rivals & Proximity Battle Highlight (< 120m warm amber, < 45m overtake pulse)
     local sim = ac.getSim()
+    local myPos = car and car.position or nil
     for i = 0, ((sim and sim.carsCount) or 1) - 1 do
       local oc = ac.getCar(i)
       if oc and oc.position and i ~= focusIdx and not (oc.isInPit or oc.isInPitlane) then
-        local rp = VBOX.projectMapPt(oc.position.x, oc.position.z, x0 + 8, y0 + 4, w - 16, mapH)
-        ui.drawCircleFilled(rp, 2.2, rgbm(0.65, 0.72, 0.85, 0.50), 8)
+        local rp = VBOX.projectMapPt(oc.position.x, oc.position.z, mapX, mapY, mapW, mapH)
+        local distSq = 999999
+        if myPos then
+          local dx, dy, dz = oc.position.x - myPos.x, oc.position.y - myPos.y, oc.position.z - myPos.z
+          distSq = dx * dx + dy * dy + dz * dz
+        end
+        if distSq <= 2025.0 then -- Within 45m: active overtake/battle
+          ui.drawCircleFilled(rp, 5.2, rgbm(1.0, 0.68, 0.14, 0.28), 10)
+          ui.drawCircleFilled(rp, 3.0, rgbm(1.0, 0.74, 0.18, 0.96), 10)
+        elseif distSq <= 14400.0 then -- Within 120m: battle range
+          ui.drawCircleFilled(rp, 2.7, rgbm(1.0, 0.66, 0.18, 0.85), 10)
+        else
+          ui.drawCircleFilled(rp, 2.1, rgbm(0.65, 0.72, 0.85, 0.45), 8)
+        end
       end
     end
 
-    -- 90s Hot Version / Best MOTORing low-framerate (~7 fps) slow red pulse
+    -- Pure 90s Hot Version ~7fps Slow Red Pulse (Focused Car)
     if car and car.position then
-      local mp = VBOX.projectMapPt(car.position.x, car.position.z, x0 + 8, y0 + 4, w - 16, mapH)
+      local mp = VBOX.projectMapPt(car.position.x, car.position.z, mapX, mapY, mapW, mapH)
       local qTime = math.floor((VBOX.pulseClock or 0) * 7.0) / 7.0
       local wave = 0.5 + 0.5 * math.sin(qTime * 2.6)
       local haloR = 5.2 + wave * 2.6
@@ -315,7 +360,16 @@ function VBOX.drawTrackZone(x0, y0, w, h, car, focusIdx)
     end
   end
 
-  -- Bottom-Left Broadcast Watermark: Aspect-Ratio Preserved Transparent Imgur DBWorks Logo
+  -- Subtle Top-Left Progress / Lap Micro-Stamp
+  ui.pushFont(ui.Font.Small)
+  local microTxt = VBOX.mapIsLoop
+    and string.format("LAP %d", math.max(1, ((car and car.lapCount) or 0) + 1))
+    or string.format("%d%%", math.floor(clamp((car and car.splinePosition or 0) * 100, 0, 100) + 0.5))
+  ui.setCursor(vec2(x0 + 10, y0 + 2))
+  ui.textColored(microTxt, rgbm(0.74, 0.78, 0.86, 0.58))
+  ui.popFont()
+
+  -- Bottom-Left Broadcast Watermark (padded safely inside panel & clear of map box)
   local safeLogo = VBOX.sanitizeImgurUrl(VBOX.dbworksLogoUrl)
   local logoDrawn = false
   if safeLogo and ui.drawImage and ui.isImageReady then
@@ -329,10 +383,10 @@ function VBOX.drawTrackZone(x0, y0, w, h, car, focusIdx)
           if sz and sz.x and sz.y and sz.y > 0 then aspect = sz.x / sz.y end
         end
       end)
-      local lh = 22
+      local lh = 20
       local lw = math.floor(lh * aspect + 0.5)
-      local lx = x0 + 8
-      local ly = y0 + h - lh - 3
+      local lx = x0 + 12
+      local ly = y0 + h - lh - 6
       pcall(function()
         ui.drawImage(safeLogo, vec2(lx, ly), vec2(lx + lw, ly + lh))
         logoDrawn = true
@@ -342,10 +396,8 @@ function VBOX.drawTrackZone(x0, y0, w, h, car, focusIdx)
 
   if not logoDrawn then
     ui.pushFont(ui.Font.Small)
-    local pct = math.floor(clamp((car and car.splinePosition or 0) * 100, 0, 100) + 0.5)
-    local subTxt = string.format("%s  //  %d%%", VBOX.mapIsLoop and "CIRCUIT" or "STAGE", pct)
-    ui.setCursor(vec2(x0 + math.floor((w - ui.measureText(subTxt).x) * 0.5), y0 + h - 18))
-    ui.textColored(subTxt, rgbm(0.76, 0.80, 0.86, 0.82))
+    ui.setCursor(vec2(x0 + 12, y0 + h - 18))
+    ui.textColored("DBWorks", rgbm(0.72, 0.76, 0.84, 0.45))
     ui.popFont()
   end
 end
