@@ -1990,11 +1990,17 @@ function STATE.signedSplineDelta(sp, t)
 end
 
 function STATE.getTrackKeySafe()
-  local id = "default"
+  local id, layout = "default", ""
   pcall(function()
     if ac.getTrackID then id = ac.getTrackID() or "default" end
+    if ac.getTrackLayout then layout = ac.getTrackLayout() or "" end
   end)
-  return string.gsub(id, "[^%w_%-]", "_")
+  local safeId = string.gsub(id, "[^%w_%-]", "_")
+  local safeLay = string.gsub(layout, "[^%w_%-]", "_")
+  if safeLay ~= "" and safeLay ~= "default" then
+    return safeId .. "_" .. safeLay
+  end
+  return safeId
 end
 
 function STATE.loadSavedFinishSp()
