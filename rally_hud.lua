@@ -1868,7 +1868,7 @@ function TEL.sendRunTelemetry(car, src)
   
   local activeRt = STATE.gates.routes and STATE.gates.routes[STATE.routeId or "default"] or nil
   local routeCps = activeRt and activeRt.checkpoints or nil
-  local hasRouteCps = (routeCps ~= nil and #routeCps > 0)
+  local hasRouteCps = (STATE.mode ~= "STAGE") and (routeCps ~= nil and #routeCps > 0)
   local rtMode = activeRt and activeRt.routeMode or "DEFAULT"
   local isTougeLight = hasRouteCps and (rtMode == "TOUGE" or STATE.mode == "FREEROAM" or string.find(string.lower(STATE.routeId or ""), "touge", 1, true) ~= nil)
 
@@ -1973,8 +1973,8 @@ function TEL.sendRunTelemetry(car, src)
   end
 
   telRec.lastTelStatus = string.format("%dB+%dB (SENT)", #p1, #p2)
-  pfpState.queueCmd(p2, true)
   pfpState.queueCmd(p1, true)
+  pfpState.queueCmd(p2, true)
   end)
   if not outerOk then
     telRec.lastTelStatus = "ERR: " .. tostring(outerErr)
