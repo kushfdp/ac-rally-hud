@@ -4031,30 +4031,25 @@ NET.CMD_HANDLERS.SOCSYNC = function(payload)
   if payload == "SOCSYNC|DONE" then pfpState.socSyncInFlight = false; pfpState.lastSocSyncAt = STATE.timer or 0 end
 end
 
-SOCIAL.titleRules = SOCIAL.titleRules or { ranks = {}, signatures = {} }
-
 function SOCIAL.parseHexRgb(hex, fallbackCol)
   local h = string.match(hex or "", "^#?(%x%x%x%x%x%x)$")
   if not h then return fallbackCol end
   return rgbm(tonumber(string.sub(h, 1, 2), 16) / 255, tonumber(string.sub(h, 3, 4), 16) / 255, tonumber(string.sub(h, 5, 6), 16) / 255, 1.0)
 end
 
-NET.CMD_HANDLERS.TITLES = function(payload)
-  local body = string.match(payload, "^TITLES|(.*)$") or ""
-  if body == "" or body == "NONE" then return end
-  local ranks, sigs = {}, {}
-  for item in string.gmatch(body, "([^;]+)") do
-    local kind, rest = string.match(item, "^([RS]):(.*)$")
-    if kind == "R" then
-      local lbl, col, cond = string.match(rest, "^([^,]*),([^,]*),(.*)$")
-      if lbl and cond then table.insert(ranks, { label = lbl, color = col, cond = cond }) end
-    elseif kind == "S" then
-      local lbl, cond, desc = string.match(rest, "^([^,]*),([^,]*),(.*)$")
-      if lbl and cond then table.insert(sigs, { label = lbl, cond = cond, desc = desc or "" }) end
-    end
+NET.CMD_HANDLERS.PROFTITLE = function(payload)
+  local tok, rLbl, rCol, sLbl, sDesc = string.match(payload, "^PROFTITLE|([^|]+)|([^|]*)|([^|]*)|([^|]*)|(.*)$")
+  local lowKey, drv = SOCIAL.resolveDriverKeyFromToken(tok)
+  if lowKey and drv and drv ~= "" then
+    local prof = SOCIAL.profByDriver[lowKey] or SOCIAL.buildFallbackProfile(drv, "")
+    prof.rankLabel = (rLbl and rLbl ~= "") and rLbl or "C  AMATEUR"
+    prof.rankColor = (rCol and rCol ~= "") and rCol or "#EDF2FA"
+    prof.sigLabel = (sLbl and sLbl ~= "") and sLbl or "CLEAN DRIVER"
+    prof.sigDesc = (sDesc and sDesc ~= "") and sDesc or "Balanced throttle, tidy apexes & low wear."
+    SOCIAL.profByDriver[lowKey] = prof
+    if lowKey == string.lower(ac.getDriverName(0) or "") then SOCIAL.myCachedProf = prof end
+    if SOCIAL.selectedLicenseProf and string.lower(SOCIAL.selectedLicenseProf.driver) == lowKey then SOCIAL.selectedLicenseProf = prof end
   end
-  if #ranks > 0 then SOCIAL.titleRules.ranks = ranks end
-  if #sigs > 0 then SOCIAL.titleRules.signatures = sigs end
 end
 NET.CMD_HANDLERS.PROF = function(payload)
   local f = {}
@@ -8646,65 +8641,20 @@ function UI.drawSkeletonStubPage(winSize, viewTop, viewBot, viewH, btnH, smallLi
   UI.drawPageChrome(winSize, t)
 end
 
-function SOCIAL.buildTitleMetricVars(p)
-  p = p or {}
-  return {
-    runs = p.runs or 0, pods = p.podiums or 0, dmg = p.dmg or 0, spins = p.spins or 0,
-    wr = (p.bestRank == "#1") and 1 or 0, wot = p.wot or 0, brk = p.brk or 0,
-    coast = p.coast or 0, hb = p.hb or 0, slide = p.slide or 0, air = p.air or 0,
-    dirt = p.dirt or 0, latG = p.latG or 0, brkG = p.brkG or 0,
-    stageRuns = p.stageRuns or (p.runs or 0), circuitLaps = p.circuitLaps or 0,
-    dragWins = p.dragWins or 0, driftPts = p.driftPts or 0
-  }
-end
-
-function SOCIAL.evalTitleCond(condStr, vars)
-  if not condStr or condStr == "" or condStr == "default" then return true end
-  for orBranch in string.gmatch(condStr, "([^|]+)") do
-    local branchOk = true
-    for term in string.gmatch(orBranch, "([^&]+)") do
-      local k, op, vStr = string.match(term, "^%s*([%w_]+)%s*([<>=!]+)%s*([%-%.%d]+)%s*$")
-      local lhs, rhs = k and vars[k], tonumber(vStr)
-      if lhs ~= nil and rhs ~= nil then
-        local ok = (op == ">=" and lhs >= rhs) or (op == "<=" and lhs <= rhs)
-          or (op == ">" and lhs > rhs) or (op == "<" and lhs < rhs)
-          or (op == "==" and lhs == rhs) or (op == "!=" and lhs ~= rhs)
-        if not ok then branchOk = false; break end
-      else
-        branchOk = false; break
-      end
-    end
-    if branchOk then return true end
-  end
-  return false
-end
-
 function SOCIAL.classifyDrivingStyle(p)
-  local vars = SOCIAL.buildTitleMetricVars(p)
-  for _, rule in ipairs(SOCIAL.titleRules.signatures or {}) do
-    if SOCIAL.evalTitleCond(rule.cond, vars) then
-      return rule.label, (rule.desc ~= "" and rule.desc or "Balanced motorsport pace.")
-    end
+  p = p or {}
+  if p.sigLabel and p.sigLabel ~= "" then
+    return p.sigLabel, (p.sigDesc and p.sigDesc ~= "" and p.sigDesc or "Balanced motorsport pace.")
   end
-  if vars.runs <= 0 and vars.driftPts <= 0 then return "UNRANKED", "No runs logged yet." end
-  if vars.driftPts >= 50000 or vars.slide >= 6.5 then return "DRIFT KING", "Dominates drift zones with linked chains." end
-  if vars.dragWins >= 5 then return "LAUNCH SPEC", "Dialed-in reaction times and clean launches." end
-  if vars.latG >= 1.15 and vars.dmg <= 6 then return "APEX HUNTER", "Surgical cornering load with minimal wear." end
-  if vars.wot >= 66 and vars.dmg <= 6 then return "FLAT OUT", "Relentless full-throttle commitment." end
-  return "CLEAN DRIVER", "Balanced throttle, tidy apexes & low wear."
+  return "UNRANKED", "Syncing career profile..."
 end
 
 function pfpState.getLicenseRank(p, t)
-  local vars = SOCIAL.buildTitleMetricVars(p)
-  for _, rule in ipairs(SOCIAL.titleRules.ranks or {}) do
-    if SOCIAL.evalTitleCond(rule.cond, vars) then
-      return rule.label, SOCIAL.parseHexRgb(rule.color, t.titleText)
-    end
+  p = p or {}
+  if p.rankLabel and p.rankLabel ~= "" then
+    return p.rankLabel, SOCIAL.parseHexRgb(p.rankColor, t.titleText)
   end
-  if vars.runs <= 0 and vars.driftPts <= 0 then return "ROOKIE", t.textMuted end
-  if vars.dmg >= 22 or vars.spins >= 0.8 then return "D  HAZARD", t.gapText end
-  if vars.runs >= 10 then return "A  RALLY", t.gainText end
-  return "C  AMATEUR", t.textPrimary
+  return "ROOKIE", t.textMuted
 end
 
 function SOCIAL.findBestDriverStatKey(driverName)
