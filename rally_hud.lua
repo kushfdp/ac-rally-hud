@@ -131,7 +131,7 @@ function SPEC.buildTrackMap()
   local samples = 140
   for i = 0, samples - 1 do
     local w = ac.trackProgressToWorldCoordinate(i / samples)
-    if w then
+    if w and w.x == w.x and w.z == w.z and (math.abs(w.x) + math.abs(w.z)) > 0.1 then
       table.insert(SPEC.mapPts, { x = w.x, z = w.z })
       if w.x < minX then minX = w.x end
       if w.x > maxX then maxX = w.x end
@@ -11516,14 +11516,6 @@ function UI.drawHudHeader(ctx)
       ui.textColored("[3D]", t.gainText)
       tagX = tagX + ui.measureText("[3D]").x + 6
     end
-    local vbW = ui.measureText("[VBOX]").x
-    local vbHov = UI.isHovered(tagX - 2, verY - 1, vbW + 4, smallLineH + 2)
-    ui.setCursor(vec2(tagX, verY))
-    ui.textColored("[VBOX]", SPEC.forcePreview and t.gainText or (vbHov and t.titleText or t.textMuted))
-    if vbHov and ui.mouseClicked(ui.MouseButton.Left) then
-      SPEC.forcePreview = not SPEC.forcePreview
-      if SPEC.forcePreview then uiStore.specVisible = true end
-    end
   end
   ENGINE.popFontStyle()
 
@@ -11533,6 +11525,14 @@ function UI.drawHudHeader(ctx)
   local menuBtnPos, menuBtnSz = vec2(STATE.winPos.x + winSize.x - xW - 36, topBtnY), vec2(26, 20)
 
   local rightControlX = menuBtnPos.x
+  if pfpState.isServerAdmin then
+    local vbClicked, vbW = UI.drawBtn(vec2(rightControlX - 54, topBtnY), vec2(50, 20), "VBOX", SPEC.forcePreview, "small")
+    rightControlX = rightControlX - vbW - 4
+    if vbClicked then
+      SPEC.forcePreview = not SPEC.forcePreview
+      if SPEC.forcePreview then uiStore.specVisible = true end
+    end
+  end
   if STATE.activePage ~= "hud" then
     local backLbl = (STATE.activePage == "menu") and "< HUD"
       or ((STATE.activePage == "applet") and "< APPS"
