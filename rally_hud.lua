@@ -265,7 +265,7 @@ function SPEC.projectMapPt(wx, wz, boxX, boxY, boxW, boxH)
 end
 
 function SPEC.drawTopTimerBox(car)
-  local x0, y0, w, h = 22, 22, 174, 78
+  local x0, y0, w, h = 22, 118, 174, 78
   ui.drawRectFilled(vec2(x0, y0), vec2(x0 + w, y0 + h), rgbm(0.05, 0.06, 0.08, 0.84), 4)
   ui.drawRect(vec2(x0, y0), vec2(x0 + w, y0 + h), rgbm(0.35, 0.38, 0.44, 0.65), 4, 1.0)
 
@@ -471,15 +471,13 @@ function SPEC.drawBroadcastOverlay()
 
   SPEC.drawTopTimerBox(car)
 
-  local vSz = (ui.windowSize and ui.windowSize()) or vec2(1920, 1080)
-  if vSz.x < 300 or vSz.y < 300 then vSz = vec2(1920, 1080) end
   local minW, minH = 440, 112
-  local bw = math.max(minW, math.min(vSz.x - 40, (uiStore.specW and uiStore.specW >= minW) and uiStore.specW or 860))
+  local bw = math.max(minW, math.min(1200, (uiStore.specW and uiStore.specW >= minW) and uiStore.specW or 780))
   local bh = math.max(minH, math.min(220, (uiStore.specH and uiStore.specH >= minH) and uiStore.specH or 126))
-  local bx = (uiStore.specX and uiStore.specX >= 10 and uiStore.specX <= vSz.x - 100) and uiStore.specX or math.floor((vSz.x - bw) * 0.5)
-  local by = (uiStore.specY and uiStore.specY >= 40 and uiStore.specY <= vSz.y - 60) and uiStore.specY or math.floor(vSz.y - bh - 26)
-  bx = math.max(10, math.min(vSz.x - bw - 10, bx))
-  by = math.max(40, math.min(vSz.y - bh - 10, by))
+  local defaultX = math.max(20, math.floor(STATE.winPos.x))
+  local defaultY = math.max(60, math.floor(STATE.winPos.y + 420))
+  local bx = (uiStore.specX and uiStore.specX >= 10 and uiStore.specX <= 1600) and uiStore.specX or defaultX
+  local by = (uiStore.specY and uiStore.specY >= 40 and uiStore.specY <= 900) and uiStore.specY or defaultY
 
   local mp = ui.mousePos()
   local dirH = 22
@@ -491,7 +489,7 @@ function SPEC.drawBroadcastOverlay()
   if SPEC.resizing then
     if ui.mouseDown(ui.MouseButton.Left) then
       local d = mp - SPEC.resizeStartMouse
-      bw = math.max(minW, math.min(vSz.x - 20, SPEC.resizeStartSize.x + d.x))
+      bw = math.max(minW, math.min(1400, SPEC.resizeStartSize.x + d.x))
       bh = math.max(minH, math.min(220, SPEC.resizeStartSize.y + d.y))
       uiStore.specW, uiStore.specH = bw, bh
     else
@@ -504,8 +502,8 @@ function SPEC.drawBroadcastOverlay()
   end
   if SPEC.dragging then
     if ui.mouseDown(ui.MouseButton.Left) then
-      bx = math.max(10, math.min(vSz.x - bw - 10, mp.x - SPEC.dragOffset.x))
-      by = math.max(40, math.min(vSz.y - bh - 10, mp.y - SPEC.dragOffset.y))
+      bx = math.max(10, math.min(1600, mp.x - SPEC.dragOffset.x))
+      by = math.max(40, math.min(960, mp.y - SPEC.dragOffset.y))
       uiStore.specX, uiStore.specY = bx, by
     else
       SPEC.dragging = false
