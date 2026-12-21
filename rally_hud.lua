@@ -9551,7 +9551,7 @@ function SOCIAL.drawPaddockGrid(ctx)
       local rawName = (ac.getDriverName and ac.getDriverName(i)) or ""
       local dName = string.gsub(rawName, "^%s*(.-)%s*$", "%1")
       local dLow = string.lower(dName)
-      local slotConnected = c and (c.isConnected or c.isActive or (dName ~= "" and dLow ~= "driver" and SOCIAL.allServerDrivers[dLow] ~= nil))
+      local slotConnected = c and (c.isConnected == true)
       if slotConnected and dName ~= "" and dLow ~= myLow then
         local cid = (ac.getCarID and ac.getCarID(i)) or ""
         local inPit = (c.isInPit or c.isInPitlane) and true or false
