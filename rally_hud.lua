@@ -3894,6 +3894,7 @@ NET.CMD_HANDLERS.PROFBULK = function(payload)
   local prof = {
     isServerSynced = true, fetchedAt = STATE.timer or 0, pid = pid, rev = srvRev, driver = dName,
     stages = tonumber(f[4]) or 0, runs = tonumber(f[5]) or 0, podiums = tonumber(f[6]) or 0,
+    favCar = (f[7] and f[7] ~= "" and f[7] ~= "unknown") and STATE.getCarLabel(f[7]) or (prev and prev.favCar) or nil,
     wot = tonumber(f[8]) or 0, brk = tonumber(f[9]) or 0,
     slide = tonumber(f[10]) or 0, air = tonumber(f[11]) or 0, latG = tonumber(f[12]) or 0,
     dmg = tonumber(f[13]) or 0, coast = tonumber(f[14]) or 0, hb = tonumber(f[15]) or 0,
@@ -4100,7 +4101,10 @@ NET.CMD_HANDLERS.PROFQT = function(payload)
     prof.quote, prof.isServerSynced, prof.fetchedAt = (rawQ and rawQ ~= "") and string.sub(rawQ, 1, 42) or "", true, STATE.timer or 0
     SOCIAL.profByDriver[lowKey] = prof
     if pid or prof.pid then pfpState.saveCachedProfileEntry(pid or prof.pid, prof.rev or 0, prof.pfpUrl, prof.quote) end
-    if lowKey == string.lower(ac.getDriverName(0) or "") then SOCIAL.myCachedProf = prof end
+    if lowKey == string.lower(ac.getDriverName(0) or "") then
+      SOCIAL.myCachedProf = prof
+      if prof.quote ~= "" and SOCIAL.getSavedCustomQuote() == "" then pfpState.setStoreKey("_quote", prof.quote) end
+    end
     if SOCIAL.selectedLicenseProf and string.lower(SOCIAL.selectedLicenseProf.driver) == lowKey then SOCIAL.selectedLicenseProf = prof end
   end
 end
@@ -8678,7 +8682,7 @@ end
 function SOCIAL.classifyDrivingStyle(p)
   local vars = SOCIAL.buildTitleMetricVars(p)
   for _, rule in ipairs(SOCIAL.titleRules.signatures or {}) do
-    if SOCIAL.evalTitleCond(rule.cond, vars) then
+    if not (rule.label == "DRIFT KING" and (vars.driftPts or 0) <= 0) and SOCIAL.evalTitleCond(rule.cond, vars) then
       return rule.label, (rule.desc ~= "" and rule.desc or "Balanced motorsport pace.")
     end
   end
@@ -9069,9 +9073,10 @@ function SOCIAL.drawLicenseCompare(ctx)
 end
 
 function SOCIAL.drawDisciplineVaultCards(x, y, w, p, barRad, t)
+  local effStageRuns = math.max(p.stageRuns or 0, p.runs or 0)
   local cards = {
-    { num = tostring(p.stageRuns or (p.runs or 0)), lbl = "STAGE RUNS",   col = t.accent,    unlocked = true },
-    { num = tostring(p.circuitLaps or 0),           lbl = "CIRCUIT LAPS", col = t.gainText,  unlocked = (p.circuitLaps or 0) > 0 },
+    { num = tostring(effStageRuns),       lbl = "STAGE RUNS",   col = t.accent,    unlocked = true },
+    { num = tostring(p.circuitLaps or 0), lbl = "CIRCUIT LAPS", col = t.gainText,  unlocked = (p.circuitLaps or 0) > 0 },
     { num = tostring(p.dragWins or 0),              lbl = "DRAG WINS",    col = t.gold,      unlocked = (p.dragWins or 0) > 0 },
     { num = tostring(p.driftPts or 0),              lbl = "DRIFT PTS",    col = t.titleText, unlocked = (p.driftPts or 0) > 0 }
   }
@@ -9154,12 +9159,11 @@ function SOCIAL.drawLicenseProfile(ctx)
   ENGINE.popFontStyle()
   ctx.curY = ctx.curY + rAvSz + 6
 
-  local mLbl = ENGINE.getModeLabels()
   local kpiW, kpiH = math.floor((cW - 12) / 3), 50
   for idx, k in ipairs({
-    { num = tostring(p.stages or 0),  lbl = "TRACKS",                     col = t.titleText },
-    { num = tostring(p.runs or 0),    lbl = string.upper(mLbl.runsPlural), col = t.accent },
-    { num = tostring(p.podiums or 0), lbl = "PODIUMS",                    col = t.gold }
+    { num = tostring(p.stages or 0),  lbl = "TRACKS",     col = t.titleText },
+    { num = tostring(p.runs or 0),    lbl = "TOTAL RUNS", col = t.accent },
+    { num = tostring(p.podiums or 0), lbl = "PODIUMS",    col = t.gold }
   }) do
     local kx = pX + (idx - 1) * (kpiW + 6)
     ui.drawRectFilled(vec2(kx, ctx.curY), vec2(kx + kpiW, ctx.curY + kpiH), t.cardBg, barRad)
@@ -9371,6 +9375,7 @@ function SOCIAL.drawMyCard(ctx)
 
   local avUrl = SOCIAL.getActiveMyAvatarUrl() or (myProf and myProf.pfpUrl) or nil
   local activeQuote = SOCIAL.getSavedCustomQuote()
+  if activeQuote == "" and myProf and myProf.quote and myProf.quote ~= "" then activeQuote = myProf.quote end
   local hasMyQuote = (activeQuote ~= "")
   local qStripH = hasMyQuote and 26 or 0
   local qExtraH = hasMyQuote and (qStripH + gap) or 0
@@ -9475,12 +9480,11 @@ function SOCIAL.drawMyCard(ctx)
     curY = curY + editDrawerH
   end
 
-  local mLbl = ENGINE.getModeLabels()
   local kpiW = math.floor((iw - 12) / 3)
   for idx, k in ipairs({
-    { num = tostring(myProf.stages or 0),  lbl = "TRACKS",                     col = t.titleText },
-    { num = tostring(myProf.runs or 0),    lbl = string.upper(mLbl.runsPlural), col = t.accent },
-    { num = tostring(myProf.podiums or 0), lbl = "PODIUMS",                    col = t.gold }
+    { num = tostring(myProf.stages or 0),  lbl = "TRACKS",     col = t.titleText },
+    { num = tostring(myProf.runs or 0),    lbl = "TOTAL RUNS", col = t.accent },
+    { num = tostring(myProf.podiums or 0), lbl = "PODIUMS",    col = t.gold }
   }) do
     local kx = ix + (idx - 1) * (kpiW + 6)
     ui.drawRectFilled(vec2(kx, curY), vec2(kx + kpiW, curY + kpiH), t.btnBg, barRad)
