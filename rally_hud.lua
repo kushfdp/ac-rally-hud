@@ -49,7 +49,6 @@ local TEL = { rules = {}, integrity = {} }
 local UI = {}
 local SOCIAL = {}
 local APPS = {}
-local SPEC = {}
 
 function STATE.getCar()
   return ac.getCar(STATE.focusCarIdx or 0)
@@ -76,488 +75,6 @@ function STATE.syncFocusedCar()
   STATE.focusCarIdx = fIdx
   return fIdx
 end
-
-SPEC = {
-  forcePreview = false,
-  lastFocusIdx = -1,
-  active = false,
-  midRun = false,
-  runElapsed = 0,
-  lastRunMs = 0,
-  nextCpIdx = 1,
-  cpSplits = {},
-  sectors = { 0, 0, 0, 0, 0, 0, 0, 0, 0 },
-  prevPos = nil,
-  prevVel = nil,
-  prevSp = -1,
-  prevLapMs = 0,
-  latG = 0,
-  longG = 0,
-  peakG = 0,
-  illumAlpha = 0,
-  dragging = false,
-  resizing = false,
-  dragOffset = vec2(0, 0),
-  resizeStartMouse = vec2(0, 0),
-  resizeStartSize = vec2(860, 126),
-  mapTrackKey = "",
-  mapPts = {},
-  mapBounds = { minX = -100, maxX = 100, minZ = -100, maxZ = 100 }
-}
-
-function SPEC.resetTracker(midRun)
-  SPEC.active = false
-  SPEC.midRun = midRun and true or false
-  SPEC.runElapsed = 0
-  SPEC.nextCpIdx = 1
-  SPEC.cpSplits = {}
-  SPEC.sectors = { 0, 0, 0, 0, 0, 0, 0, 0, 0 }
-  SPEC.prevPos = nil
-  SPEC.prevVel = nil
-  SPEC.prevSp = -1
-  SPEC.prevLapMs = 0
-  SPEC.latG = 0
-  SPEC.longG = 0
-  SPEC.peakG = 0
-end
-
-function SPEC.buildTrackMap()
-  local tk = STATE.getTrackKeySafe()
-  if SPEC.mapTrackKey == tk and #SPEC.mapPts >= 16 then return end
-  SPEC.mapTrackKey = tk
-  SPEC.mapPts = {}
-  if not ac.trackProgressToWorldCoordinate then return end
-  local minX, maxX, minZ, maxZ = 1e9, -1e9, 1e9, -1e9
-  local samples = 140
-  for i = 0, samples - 1 do
-    local w = ac.trackProgressToWorldCoordinate(i / samples)
-    if w and w.x == w.x and w.z == w.z and (math.abs(w.x) + math.abs(w.z)) > 0.1 then
-      table.insert(SPEC.mapPts, { x = w.x, z = w.z })
-      if w.x < minX then minX = w.x end
-      if w.x > maxX then maxX = w.x end
-      if w.z < minZ then minZ = w.z end
-      if w.z > maxZ then maxZ = w.z end
-    end
-  end
-  if #SPEC.mapPts >= 8 then
-    SPEC.mapBounds = { minX = minX, maxX = maxX, minZ = minZ, maxZ = maxZ }
-  end
-end
-
-function SPEC.cycleCameraTarget(dir)
-  local sim = ac.getSim()
-  local total = (sim and sim.carsCount) or 1
-  if total <= 1 or not ac.focusCar then return end
-  local cur = STATE.focusCarIdx or 0
-  for step = 1, total do
-    local cand = (cur + dir * step) % total
-    if cand ~= (STATE.myCarIdx or 0) then
-      local c = ac.getCar(cand)
-      local dName = (ac.getDriverName and ac.getDriverName(cand)) or ""
-      if c and (c.isConnected or c.isActive or dName ~= "") then
-        ac.focusCar(cand)
-        return
-      end
-    end
-  end
-end
-
-function SPEC.update(dt)
-  local fIdx = STATE.focusCarIdx or 0
-  local car = STATE.getCar()
-  if not car then return end
-  SPEC.buildTrackMap()
-
-  if SPEC.lastFocusIdx ~= fIdx then
-    SPEC.lastFocusIdx = fIdx
-    local inPit = car.isInPit or car.isInPitlane
-    SPEC.resetTracker((not inPit) and (car.speedKmh or 0) > 12.0)
-  end
-
-  local lightsOn = (car.headlightsActive and true or false)
-  local targetIllum = lightsOn and 1.0 or 0.0
-  SPEC.illumAlpha = SPEC.illumAlpha + (targetIllum - SPEC.illumAlpha) * math.min(1, dt * 6.0)
-
-  -- G-Force read with velocity-derivative fallback for remote multiplayer cars
-  local rawLat, rawLong = 0, 0
-  if car.acceleration then
-    rawLat = car.acceleration.x or 0
-    rawLong = -(car.acceleration.z or 0)
-  end
-  if (math.abs(rawLat) + math.abs(rawLong)) < 0.01 and car.velocity and car.look and dt > 0.0005 then
-    if SPEC.prevVel then
-      local ax = (car.velocity.x - SPEC.prevVel.x) / (dt * 9.81)
-      local az = (car.velocity.z - SPEC.prevVel.z) / (dt * 9.81)
-      local lk = car.look
-      local len = math.sqrt((lk.x or 0)^2 + (lk.z or 1)^2)
-      local fx, fz = (len > 0.001) and (lk.x / len) or 0, (len > 0.001) and (lk.z / len) or 1
-      rawLong = -(ax * fx + az * fz)
-      rawLat = ax * (-fz) + az * fx
-    end
-    SPEC.prevVel = vec3(car.velocity.x, car.velocity.y, car.velocity.z)
-  else
-    SPEC.prevVel = car.velocity and vec3(car.velocity.x, car.velocity.y, car.velocity.z) or nil
-  end
-  SPEC.latG = SPEC.latG + (math.max(-2.5, math.min(2.5, rawLat)) - SPEC.latG) * math.min(1, dt * 14.0)
-  SPEC.longG = SPEC.longG + (math.max(-2.5, math.min(2.5, rawLong)) - SPEC.longG) * math.min(1, dt * 14.0)
-  local magG = math.sqrt(SPEC.latG * SPEC.latG + SPEC.longG * SPEC.longG)
-  if magG > SPEC.peakG then SPEC.peakG = magG else SPEC.peakG = math.max(magG, SPEC.peakG - dt * 0.18) end
-
-  -- Read-only 3D gate & split tracker for spectated car (zero server packets)
-  local inPits = car.isInPit or car.isInPitlane
-  local curPos = car.position
-  local prevPos = SPEC.prevPos
-  SPEC.prevPos = curPos and vec3(curPos.x, curPos.y, curPos.z) or nil
-  if inPits then
-    SPEC.resetTracker(false)
-    return
-  end
-
-  local activeRoute = STATE.gates.routes and STATE.gates.routes[STATE.routeId or "default"] or nil
-  local lapMs = car.lapTimeMs or 0
-  local lapJustStarted = (lapMs > 0) and (SPEC.prevLapMs == 0 or lapMs < SPEC.prevLapMs)
-  SPEC.prevLapMs = lapMs
-  local crossedStart = activeRoute and STATE.checkGate3DCrossing(prevPos, curPos, activeRoute.startGate) or false
-  local crossedFinish = activeRoute and STATE.checkGate3DCrossing(prevPos, curPos, activeRoute.finishGate) or false
-
-  if (crossedStart or (not activeRoute and lapJustStarted)) and not SPEC.active then
-    SPEC.active = true
-    SPEC.midRun = false
-    SPEC.runElapsed = 0
-    SPEC.nextCpIdx = 1
-    SPEC.cpSplits = {}
-    SPEC.sectors = { 0, 0, 0, 0, 0, 0, 0, 0, 0 }
-  elseif SPEC.active then
-    SPEC.runElapsed = SPEC.runElapsed + dt
-    local cps = activeRoute and activeRoute.checkpoints or nil
-    if cps and #cps > 0 and SPEC.nextCpIdx <= #cps then
-      if STATE.checkGate3DCrossing(prevPos, curPos, cps[SPEC.nextCpIdx]) then
-        SPEC.cpSplits[SPEC.nextCpIdx] = SPEC.runElapsed
-        SPEC.nextCpIdx = SPEC.nextCpIdx + 1
-      end
-    elseif telRec.finishCalibrated then
-      local sp = car.splinePosition or 0
-      for s = 1, 9 do
-        if SPEC.sectors[s] == 0 then
-          local sd = STATE.signedSplineDelta(sp, STATE.getDynamicSectorTarget(s))
-          if sd >= 0 and sd < 0.06 then SPEC.sectors[s] = SPEC.runElapsed end
-        end
-      end
-    end
-    local sp = car.splinePosition or 0
-    local finDelta = (telRec.finishCalibrated and STATE.learnedFinishSp) and STATE.signedSplineDelta(sp, STATE.learnedFinishSp) or -1
-    local crossedSplineFin = (not activeRoute) and telRec.finishCalibrated and SPEC.runElapsed >= 10.0 and finDelta >= 0 and finDelta < 0.012
-    if ((activeRoute and crossedFinish) or crossedSplineFin) and SPEC.runElapsed >= 10.0 then
-      SPEC.lastRunMs = math.floor(SPEC.runElapsed * 1000 + 0.5)
-      SPEC.active = false
-    end
-  end
-end
-
-function SPEC.projectMapPt(wx, wz, boxX, boxY, boxW, boxH)
-  local b = SPEC.mapBounds
-  local spanX = math.max(10.0, b.maxX - b.minX)
-  local spanZ = math.max(10.0, b.maxZ - b.minZ)
-  local scale = math.min((boxW - 14) / spanX, (boxH - 14) / spanZ)
-  local offX = boxX + (boxW - spanX * scale) * 0.5
-  local offY = boxY + (boxH - spanZ * scale) * 0.5
-  return vec2(offX + (wx - b.minX) * scale, offY + (wz - b.minZ) * scale)
-end
-
-function SPEC.drawTopTimerBox(car)
-  local x0, y0, w, h = 22, 118, 174, 78
-  ui.drawRectFilled(vec2(x0, y0), vec2(x0 + w, y0 + h), rgbm(0.05, 0.06, 0.08, 0.84), 4)
-  ui.drawRect(vec2(x0, y0), vec2(x0 + w, y0 + h), rgbm(0.35, 0.38, 0.44, 0.65), 4, 1.0)
-
-  ui.pushFont(ui.Font.Small)
-  ui.setCursor(vec2(x0 + 10, y0 + 5))
-  ui.textColored("TIME", rgbm(0.95, 0.24, 0.24, 1.0))
-  ui.popFont()
-
-  local liveMs = SPEC.active and (SPEC.runElapsed * 1000) or (SPEC.lastRunMs or 0)
-  local mainStr = SPEC.midRun and "MID-RUN" or STATE.formatLiveTimer(liveMs)
-  ENGINE.pushFontStyle("title")
-  ui.setCursor(vec2(x0 + 10, y0 + 21))
-  ui.textColored(mainStr, SPEC.midRun and rgbm(1.0, 0.72, 0.22, 1.0) or rgbm(0.96, 0.97, 0.99, 1.0))
-
-  local splits = STATE.getActiveRefSectors(STATE.getCarId())
-  local targetMs, lastHit, refCum = 0, 0, 0
-  if splits then
-    for s = 1, 9 do
-      if (splits[s] or 0) <= 0 then targetMs = 0; break end
-      targetMs = targetMs + math.floor(splits[s] * 1000 + 0.5)
-    end
-  end
-  local activeRt = STATE.gates.routes and STATE.gates.routes[STATE.routeId or "default"] or nil
-  local useCp = activeRt and activeRt.checkpoints and #activeRt.checkpoints > 0
-  local arr = useCp and SPEC.cpSplits or SPEC.sectors
-  for i = 1, 9 do if (arr[i] or 0) > 0 then lastHit = i end end
-  if SPEC.active and lastHit > 0 and splits then
-    for i = 1, lastHit do
-      if (splits[i] or 0) <= 0 then refCum = 0; break end
-      refCum = refCum + splits[i]
-    end
-  end
-
-  local subStr = (targetMs > 0) and STATE.formatLiveTimer(targetMs) or "00:00.0"
-  local subCol = rgbm(0.86, 0.88, 0.92, 0.92)
-  if SPEC.active and lastHit > 0 and refCum > 0 then
-    local dSec = (arr[lastHit] or 0) - refCum
-    subStr = string.format("%+.2fs", dSec)
-    subCol = (dSec <= 0.005) and rgbm(0.32, 0.94, 0.52, 1.0) or rgbm(0.96, 0.30, 0.30, 1.0)
-  end
-  ui.setCursor(vec2(x0 + 10, y0 + 47))
-  ui.textColored(subStr, subCol)
-  ENGINE.popFontStyle()
-end
-
-function SPEC.drawTrackZone(x0, y0, w, h, car)
-  local mapH = h - 24
-  if #SPEC.mapPts >= 8 and mapH >= 36 then
-    for i = 1, #SPEC.mapPts do
-      local a = SPEC.mapPts[i]
-      local b = SPEC.mapPts[(i % #SPEC.mapPts) + 1]
-      local p1 = SPEC.projectMapPt(a.x, a.z, x0 + 6, y0 + 4, w - 12, mapH)
-      local p2 = SPEC.projectMapPt(b.x, b.z, x0 + 6, y0 + 4, w - 12, mapH)
-      ui.drawLine(p1, p2, rgbm(0.92, 0.94, 0.98, 0.85), 1.8)
-    end
-    local activeRt = STATE.gates.routes and STATE.gates.routes[STATE.routeId or "default"] or nil
-    if activeRt then
-      if activeRt.startGate then
-        local sp = SPEC.projectMapPt(activeRt.startGate.posX, activeRt.startGate.posZ, x0 + 6, y0 + 4, w - 12, mapH)
-        ui.drawCircleFilled(sp, 3.0, rgbm(0.24, 0.94, 0.46, 0.95), 10)
-      end
-      if activeRt.finishGate then
-        local fp = SPEC.projectMapPt(activeRt.finishGate.posX, activeRt.finishGate.posZ, x0 + 6, y0 + 4, w - 12, mapH)
-        ui.drawCircleFilled(fp, 3.0, rgbm(0.96, 0.24, 0.28, 0.95), 10)
-      end
-    end
-    local sim = ac.getSim()
-    for i = 0, ((sim and sim.carsCount) or 1) - 1 do
-      local oc = ac.getCar(i)
-      if oc and oc.position and i ~= (STATE.focusCarIdx or 0) and not (oc.isInPit or oc.isInPitlane) then
-        local rp = SPEC.projectMapPt(oc.position.x, oc.position.z, x0 + 6, y0 + 4, w - 12, mapH)
-        ui.drawCircleFilled(rp, 2.2, rgbm(0.65, 0.72, 0.85, 0.55), 8)
-      end
-    end
-    if car and car.position then
-      local mp = SPEC.projectMapPt(car.position.x, car.position.z, x0 + 6, y0 + 4, w - 12, mapH)
-      ui.drawCircleFilled(mp, 5.5, rgbm(0.96, 0.18, 0.18, 0.35), 12)
-      ui.drawCircleFilled(mp, 3.6, rgbm(0.98, 0.22, 0.22, 1.0), 12)
-    end
-  end
-
-  local ovW, ovH = 74, 18
-  local ox, oy = x0 + math.floor((w - ovW) * 0.5), y0 + h - ovH - 3
-  ui.drawRectFilled(vec2(ox, oy), vec2(ox + ovW, oy + ovH), rgbm(0.08, 0.09, 0.12, 0.95), 9)
-  ui.drawRect(vec2(ox, oy), vec2(ox + ovW, oy + ovH), rgbm(0.75, 0.78, 0.84, 0.85), 9, 1.2)
-  ui.pushFont(ui.Font.Small)
-  local bTxt = "[RACE]"
-  ui.setCursor(vec2(ox + math.floor((ovW - ui.measureText(bTxt).x) * 0.5), oy + 2))
-  ui.textColored(bTxt, rgbm(0.96, 0.97, 0.99, 1.0))
-  ui.popFont()
-end
-
-function SPEC.drawGForceZone(x0, y0, w, h)
-  ui.pushFont(ui.Font.Small)
-  local hdr = "G-FORCE"
-  ui.setCursor(vec2(x0 + math.floor((w - ui.measureText(hdr).x) * 0.5), y0 + 4))
-  ui.textColored(hdr, rgbm(0.95, 0.24, 0.24, 1.0))
-  ui.popFont()
-
-  local mag = math.sqrt(SPEC.latG * SPEC.latG + SPEC.longG * SPEC.longG)
-  ENGINE.pushFontStyle("main")
-  local valStr = string.format("%.2f", mag)
-  ui.setCursor(vec2(x0 + math.floor((w - ui.measureText(valStr).x) * 0.5), y0 + 18))
-  ui.textColored(valStr, rgbm(0.96, 0.97, 0.99, 1.0))
-  ENGINE.popFontStyle()
-
-  local r = math.max(22, math.min(math.floor(w * 0.38), math.floor((h - 42) * 0.5)))
-  local cx = x0 + math.floor(w * 0.5)
-  local cy = y0 + 38 + r
-  local axCol = rgbm(0.88, 0.90, 0.94, 0.80)
-  ui.drawLine(vec2(cx - r, cy), vec2(cx + r, cy), axCol, 1.2)
-  ui.drawLine(vec2(cx, cy - r), vec2(cx, cy + r), axCol, 1.2)
-  for tIdx = -3, 3 do
-    if tIdx ~= 0 then
-      local off = (tIdx / 3) * (r - 4)
-      ui.drawLine(vec2(cx + off, cy - 2.5), vec2(cx + off, cy + 2.5), axCol, 1.0)
-      ui.drawLine(vec2(cx - 2.5, cy + off), vec2(cx + 2.5, cy + off), axCol, 1.0)
-    end
-  end
-
-  local maxG = 1.6
-  local bx = cx + math.max(-1, math.min(1, SPEC.latG / maxG)) * (r - 4)
-  local by = cy + math.max(-1, math.min(1, SPEC.longG / maxG)) * (r - 4)
-  ui.drawCircleFilled(vec2(bx, by), 5.5, rgbm(0.96, 0.20, 0.20, 0.35), 12)
-  ui.drawCircleFilled(vec2(bx, by), 3.6, rgbm(0.96, 0.22, 0.22, 1.0), 12)
-end
-
-function SPEC.drawInputsZone(x0, y0, w, h, car)
-  ui.pushFont(ui.Font.Small)
-  local hdr = "INPUTS"
-  ui.setCursor(vec2(x0 + math.floor((w - ui.measureText(hdr).x) * 0.5), y0 + 4))
-  ui.textColored(hdr, rgbm(0.72, 0.76, 0.84, 0.90))
-  ui.popFont()
-
-  local stX, stY, stW = x0 + 12, y0 + 21, w - 24
-  ui.drawRectFilled(vec2(stX, stY), vec2(stX + stW, stY + 6), rgbm(0.16, 0.18, 0.22, 0.90), 2)
-  local midX = stX + math.floor(stW * 0.5)
-  ui.drawLine(vec2(midX, stY - 2), vec2(midX, stY + 8), rgbm(0.85, 0.88, 0.94, 0.85), 1.0)
-  local steerLock = (car and car.steerLock and car.steerLock > 0) and car.steerLock or 450
-  local steerNorm = math.max(-1, math.min(1, ((car and car.steer) or 0) / steerLock))
-  local indX = midX + steerNorm * (stW * 0.5 - 3)
-  ui.drawRectFilled(vec2(indX - 3, stY - 1), vec2(indX + 3, stY + 7), rgbm(1.0, 0.78, 0.20, 1.0), 1)
-
-  local pTop, pBot = y0 + 36, y0 + h - 10
-  local pH = math.max(24, pBot - pTop)
-  local brk = math.max(0, math.min(1, (car and car.brake) or 0))
-  local gas = math.max(0, math.min(1, (car and car.gas) or 0))
-
-  local bX = x0 + 14
-  ui.drawRectFilled(vec2(bX, pTop), vec2(bX + 10, pBot), rgbm(0.16, 0.18, 0.22, 0.90), 2)
-  if brk > 0.01 then
-    ui.drawRectFilled(vec2(bX, pBot - math.floor(pH * brk)), vec2(bX + 10, pBot), rgbm(0.96, 0.24, 0.24, 0.95), 2)
-  end
-
-  local gX = x0 + w - 24
-  ui.drawRectFilled(vec2(gX, pTop), vec2(gX + 10, pBot), rgbm(0.16, 0.18, 0.22, 0.90), 2)
-  if gas > 0.01 then
-    ui.drawRectFilled(vec2(gX, pBot - math.floor(pH * gas)), vec2(gX + 10, pBot), rgbm(0.24, 0.92, 0.48, 0.95), 2)
-  end
-
-  local g = (car and car.gear) or 1
-  local gStr = (g == 0) and "R" or ((g == 1) and "N" or tostring(g - 1))
-  ENGINE.pushFontStyle("title")
-  local gM = ui.measureText(gStr)
-  ui.setCursor(vec2(x0 + math.floor((w - gM.x) * 0.5), pTop + math.max(0, math.floor((pH - gM.y) * 0.5) - 4)))
-  ui.textColored(gStr, rgbm(0.96, 0.97, 0.99, 1.0))
-  ENGINE.popFontStyle()
-
-  local rpm = (car and car.rpm) or 0
-  local lim = (car and car.rpmLimiter and car.rpmLimiter > 0) and car.rpmLimiter or 8000
-  local rFrac = math.max(0, math.min(1, rpm / lim))
-  local rX, rW = bX + 16, math.max(20, (gX - 6) - (bX + 16))
-  ui.drawRectFilled(vec2(rX, pBot - 6), vec2(rX + rW, pBot), rgbm(0.16, 0.18, 0.22, 0.90), 1)
-  ui.drawRectFilled(vec2(rX, pBot - 6), vec2(rX + math.floor(rW * rFrac), pBot), (rFrac >= 0.92) and rgbm(0.96, 0.24, 0.24, 1.0) or rgbm(0.24, 0.76, 1.0, 1.0), 1)
-end
-
-function SPEC.drawSpeedoZone(x0, y0, w, h, car)
-  local spdKmh = (car and car.speedKmh) or 0
-  local isMph = uiStore.specMph and true or false
-  local dispSpd = isMph and (spdKmh * 0.621371) or spdKmh
-  local maxScale = isMph and 200 or 320
-  local rad = math.max(34, math.min(math.floor(w * 0.42), math.floor((h - 18) * 0.56)))
-  local cx = x0 + math.floor(w * 0.5)
-  local cy = y0 + rad + 6
-
-  if UI.drawAnalogSpeedo(cx, cy, rad, dispSpd, maxScale, isMph and "MPH" or "KM/H", SPEC.illumAlpha) then
-    uiStore.specMph = not isMph
-  end
-
-  ui.pushFont(ui.Font.Small)
-  local stamp = "RACELOGIC VBOX"
-  ui.setCursor(vec2(cx - math.floor(ui.measureText(stamp).x * 0.5), y0 + h - 16))
-  ui.textColored(stamp, rgbm(0.84, 0.86, 0.92, 0.88))
-  ui.popFont()
-end
-
-function SPEC.drawBroadcastOverlay()
-  local isForced = (pfpState.isServerAdmin == true and SPEC.forcePreview == true)
-  local activeSpec = isForced or (STATE.isSpectating() and uiStore.specVisible ~= false)
-  if not activeSpec then return end
-  local car = STATE.getCar() or ac.getCar(0)
-  if not car then return end
-
-  SPEC.drawTopTimerBox(car)
-
-  local minW, minH = 440, 112
-  local bw = math.max(minW, math.min(1200, (uiStore.specW and uiStore.specW >= minW) and uiStore.specW or 780))
-  local bh = math.max(minH, math.min(220, (uiStore.specH and uiStore.specH >= minH) and uiStore.specH or 126))
-  local defaultX = math.max(20, math.floor(STATE.winPos.x))
-  local defaultY = math.max(60, math.floor(STATE.winPos.y + 420))
-  local bx = (uiStore.specX and uiStore.specX >= 10 and uiStore.specX <= 1600) and uiStore.specX or defaultX
-  local by = (uiStore.specY and uiStore.specY >= 40 and uiStore.specY <= 900) and uiStore.specY or defaultY
-
-  local mp = ui.mousePos()
-  local dirH = 22
-  local dirY = by - dirH - 2
-
-  if UI.isHovered(bx + bw - 16, by + bh - 16, 16, 16) and ui.mouseClicked(ui.MouseButton.Left) then
-    SPEC.resizing, SPEC.resizeStartMouse, SPEC.resizeStartSize = true, mp, vec2(bw, bh)
-  end
-  if SPEC.resizing then
-    if ui.mouseDown(ui.MouseButton.Left) then
-      local d = mp - SPEC.resizeStartMouse
-      bw = math.max(minW, math.min(1400, SPEC.resizeStartSize.x + d.x))
-      bh = math.max(minH, math.min(220, SPEC.resizeStartSize.y + d.y))
-      uiStore.specW, uiStore.specH = bw, bh
-    else
-      SPEC.resizing = false
-    end
-  end
-
-  if not SPEC.resizing and UI.isHovered(bx + 62, dirY, bw - 148, dirH) and ui.mouseClicked(ui.MouseButton.Left) then
-    SPEC.dragging, SPEC.dragOffset = true, mp - vec2(bx, by)
-  end
-  if SPEC.dragging then
-    if ui.mouseDown(ui.MouseButton.Left) then
-      bx = math.max(10, math.min(1600, mp.x - SPEC.dragOffset.x))
-      by = math.max(40, math.min(960, mp.y - SPEC.dragOffset.y))
-      uiStore.specX, uiStore.specY = bx, by
-    else
-      SPEC.dragging = false
-    end
-  end
-
-  ui.drawRectFilled(vec2(bx, dirY), vec2(bx + bw, dirY + dirH), rgbm(0.05, 0.06, 0.08, 0.86), 4)
-  ui.pushFont(ui.Font.Small)
-  if UI.drawBtn(vec2(bx + 2, dirY + 1), vec2(56, 20), "< PREV", false, "small") then SPEC.cycleCameraTarget(-1) end
-  if UI.drawBtn(vec2(bx + bw - 82, dirY + 1), vec2(56, 20), "NEXT >", false, "small") then SPEC.cycleCameraTarget(1) end
-  if UI.drawBtn(vec2(bx + bw - 24, dirY + 1), vec2(22, 20), "X", false, "small") then
-    if SPEC.forcePreview then SPEC.forcePreview = false else uiStore.specVisible = false end
-  end
-
-  local dName = STATE.getDriverName()
-  local cLbl = STATE.getCarLabel(STATE.getCarId())
-  local prof = SOCIAL.profByDriver[string.lower(dName or "")]
-  local gradeTxt = prof and (" [" .. pfpState.getLicenseRank(prof, ENGINE.getTheme()) .. "]") or ""
-  local bannerTitle = string.format("%s  |  %s%s", (dName ~= "" and dName or "Spectating"), cLbl, gradeTxt)
-  ui.setCursor(vec2(bx + math.max(64, math.floor((bw - ui.measureText(bannerTitle).x) * 0.5)), dirY + 4))
-  ui.textColored(bannerTitle, rgbm(0.95, 0.96, 0.99, 1.0))
-  ui.popFont()
-
-  ui.drawRectFilled(vec2(bx, by), vec2(bx + bw, by + bh), rgbm(0.05, 0.06, 0.08, 0.82), 5)
-  ui.drawRect(vec2(bx, by), vec2(bx + bw, by + bh), rgbm(0.32, 0.35, 0.42, 0.65), 5, 1.0)
-
-  local showGForce = (bw >= 540)
-  if showGForce then
-    local z1W = math.floor(bw * 0.26)
-    local z2W = math.floor(bw * 0.22)
-    local z3W = math.floor(bw * 0.24)
-    local z4W = bw - z1W - z2W - z3W
-    SPEC.drawTrackZone(bx, by, z1W, bh, car)
-    ui.drawLine(vec2(bx + z1W, by + 10), vec2(bx + z1W, by + bh - 10), rgbm(1, 1, 1, 0.12), 1.0)
-    SPEC.drawGForceZone(bx + z1W, by, z2W, bh)
-    ui.drawLine(vec2(bx + z1W + z2W, by + 10), vec2(bx + z1W + z2W, by + bh - 10), rgbm(1, 1, 1, 0.12), 1.0)
-    SPEC.drawInputsZone(bx + z1W + z2W, by, z3W, bh, car)
-    ui.drawLine(vec2(bx + z1W + z2W + z3W, by + 10), vec2(bx + z1W + z2W + z3W, by + bh - 10), rgbm(1, 1, 1, 0.12), 1.0)
-    SPEC.drawSpeedoZone(bx + z1W + z2W + z3W, by, z4W, bh, car)
-  else
-    local z1W = math.floor(bw * 0.32)
-    local z3W = math.floor(bw * 0.32)
-    local z4W = bw - z1W - z3W
-    SPEC.drawTrackZone(bx, by, z1W, bh, car)
-    ui.drawLine(vec2(bx + z1W, by + 10), vec2(bx + z1W, by + bh - 10), rgbm(1, 1, 1, 0.12), 1.0)
-    SPEC.drawInputsZone(bx + z1W, by, z3W, bh, car)
-    ui.drawLine(vec2(bx + z1W + z3W, by + 10), vec2(bx + z1W + z3W, by + bh - 10), rgbm(1, 1, 1, 0.12), 1.0)
-    SPEC.drawSpeedoZone(bx + z1W + z3W, by, z4W, bh, car)
-  end
-
-  ui.drawLine(vec2(bx + bw - 12, by + bh - 3), vec2(bx + bw - 3, by + bh - 12), rgbm(0.75, 0.78, 0.84, 0.75), 1.4)
-  ui.drawLine(vec2(bx + bw - 7, by + bh - 3), vec2(bx + bw - 3, by + bh - 7), rgbm(0.75, 0.78, 0.84, 0.75), 1.4)
-end
-
 -- === 01. STATE & CONFIGURATION ==============================================
 STATE.lists = { overall = {}, overall_ss = {} }
 STATE.bucketRevs = {}
@@ -921,13 +438,7 @@ local uiStore = ac.storage({
   bootStyle = "modern",
   animButtons = true,
   animLb = true,
-  animTel = true,
-  specVisible = true,
-  specMph = false,
-  specX = -1,
-  specY = -1,
-  specW = 860,
-  specH = 126
+  animTel = true
 })
 
 function ENGINE.isBootLinkedToTheme()
@@ -2984,98 +2495,6 @@ function UI.drawForecastCard(x0, wy, w, info, t, headerTitle, accentCol)
   ENGINE.popFontStyle()
 end
 
-function UI.drawAnalogSpeedo(cx, cy, radius, speedVal, maxScale, unitLbl, illumAlpha, opts)
-  opts = opts or {}
-  local ia = math.max(0, math.min(1, illumAlpha or 0))
-  local mScale = math.max(100, maxScale or 220)
-  local spd = math.max(0, math.min(mScale * 1.04, speedVal or 0))
-  local a0, aSpan = math.rad(145), math.rad(250)
-  local frac = spd / mScale
-  local needleAng = a0 + aSpan * frac
-
-  -- 1. Sub-surface radial OEM amber backlight diffusion (when headlights ON)
-  if ia > 0.01 then
-    ui.drawCircleFilled(vec2(cx, cy), radius * 1.02, rgbm(1.00, 0.44, 0.06, 0.08 * ia), 28)
-    ui.drawCircleFilled(vec2(cx, cy), radius * 0.84, rgbm(1.00, 0.56, 0.12, 0.11 * ia), 24)
-    ui.drawCircleFilled(vec2(cx, cy), radius * 0.42, rgbm(1.00, 0.48, 0.10, 0.14 * ia), 18)
-    ui.drawCircle(vec2(cx, cy), radius, rgbm(1.00, 0.58, 0.16, 0.48 * ia), 28, 1.3)
-  end
-
-  -- 2. Graduated Major & Minor Radial Ticks + Numerals (cross-fades White -> Warm OEM Amber)
-  local tickR = rgbm(1.0, 1.0 - 0.34 * ia, 1.0 - 0.80 * ia, 0.94)
-  local minorCol = rgbm(1.0, 1.0 - 0.38 * ia, 1.0 - 0.82 * ia, 0.55)
-  local stepVal = (mScale <= 220) and 20 or 40
-  local totalSteps = math.floor(mScale / stepVal)
-  ui.pushFont(ui.Font.Small)
-  for i = 0, totalSteps * 2 do
-    local tFrac = i / (totalSteps * 2)
-    local ang = a0 + aSpan * tFrac
-    local isMajor = (i % 2 == 0)
-    local rOut = radius - 2
-    local rIn = rOut - (isMajor and 7 or 4)
-    local p1 = vec2(cx + math.cos(ang) * rIn, cy + math.sin(ang) * rIn)
-    local p2 = vec2(cx + math.cos(ang) * rOut, cy + math.sin(ang) * rOut)
-    if isMajor and ia > 0.05 then
-      ui.drawLine(p1, p2, rgbm(1.00, 0.45, 0.08, 0.30 * ia), 3.0)
-    end
-    ui.drawLine(p1, p2, isMajor and tickR or minorCol, isMajor and 1.6 or 1.0)
-    if isMajor and radius >= 42 then
-      local numStr = tostring(math.floor((i / 2) * stepVal))
-      local nM = ui.measureText(numStr)
-      local rNum = rIn - 9
-      ui.setCursor(vec2(cx + math.cos(ang) * rNum - nM.x * 0.5, cy + math.sin(ang) * rNum - nM.y * 0.5))
-      ui.textColored(numStr, tickR)
-    end
-  end
-  ui.popFont()
-
-  -- 3. Digital Speed Readout + Clickable KM/H or MPH Unit Label
-  ENGINE.pushFontStyle("title")
-  local spdStr = tostring(math.floor(spd + 0.5))
-  local sM = ui.measureText(spdStr)
-  local digCol = (ia > 0.2) and rgbm(1.00, 0.34, 0.16, 1.0) or rgbm(0.95, 0.24, 0.24, 1.0)
-  ui.setCursor(vec2(cx - sM.x * 0.5, cy + radius * 0.14))
-  ui.textColored(spdStr, digCol)
-  ENGINE.popFontStyle()
-
-  ui.pushFont(ui.Font.Small)
-  local uStr = unitLbl or "KM/H"
-  local uM = ui.measureText(uStr)
-  local ux, uy = cx - uM.x * 0.5, cy + radius * 0.14 + sM.y - 2
-  ui.setCursor(vec2(ux, uy))
-  ui.textColored(uStr, tickR)
-  local unitClicked = UI.isHovered(ux - 4, uy - 2, uM.x + 8, uM.y + 4) and ui.mouseClicked(ui.MouseButton.Left)
-  ui.popFont()
-
-  -- 4. 4-Pass Translucent Light-Piped Red Acrylic Needle
-  local cosN, sinN = math.cos(needleAng), math.sin(needleAng)
-  local perpX, perpY = -sinN, cosN
-  local tip = vec2(cx + cosN * (radius - 4), cy + sinN * (radius - 4))
-  local tail = vec2(cx - cosN * (radius * 0.20), cy - sinN * (radius * 0.20))
-
-  -- Pass 1: Ambient crimson scatter bloom cast onto dial face
-  if ia > 0.02 then
-    ui.drawLine(tail, tip, rgbm(1.00, 0.14, 0.08, 0.26 * ia), 6.0)
-  end
-  -- Pass 2: Tapered translucent ruby-red acrylic needle polygon
-  ui.pathClear()
-  ui.pathLineTo(vec2(tail.x + perpX * 2.2, tail.y + perpY * 2.2))
-  ui.pathLineTo(vec2(tip.x + perpX * 0.5, tip.y + perpY * 0.5))
-  ui.pathLineTo(vec2(tip.x - perpX * 0.5, tip.y - perpY * 0.5))
-  ui.pathLineTo(vec2(tail.x - perpX * 2.2, tail.y - perpY * 2.2))
-  ui.pathFillConvex(rgbm(0.96, 0.15, 0.12, 0.78 + 0.12 * ia))
-  -- Pass 3: Internal light-pipe filament core
-  ui.drawLine(vec2(cx, cy), tip, rgbm(1.00, 0.44 + 0.18 * ia, 0.22, 0.95), 1.2)
-  -- Pass 4: Backlit hub collar & matte spindle cap
-  if ia > 0.02 then
-    ui.drawCircleFilled(vec2(cx, cy), 7.5, rgbm(1.00, 0.30, 0.12, 0.55 * ia), 14)
-  end
-  ui.drawCircleFilled(vec2(cx, cy), 5.2, rgbm(0.06, 0.06, 0.08, 0.98), 14)
-  ui.drawCircle(vec2(cx, cy), 5.2, rgbm(0.55, 0.58, 0.64, 0.75), 14, 1.0)
-
-  return unitClicked
-end
-
 function UI.drawPair(x, y, cW, lbl, val, vCol)
   local T = ENGINE.getTheme()
   ui.setCursor(vec2(x, y))
@@ -3550,7 +2969,6 @@ function STATE.updateHud(dt)
     end
     TEL.rules.afkTimer = 0
     TEL.rules.wrongWayTimer = 0
-    SPEC.update(dt)
     return
   end
   local car = STATE.getCar()
@@ -3580,9 +2998,6 @@ function STATE.updateHud(dt)
   end
 
   if not car then return end
-  if pfpState.isServerAdmin and SPEC.forcePreview then
-    SPEC.update(dt)
-  end
   STATE.tryAutoCaptureRoute(car)
   APPS.drag.step(dt, car, car.isInPit or car.isInPitlane, STATE.inStartBox)
   local activeRouteForDrift = STATE.gates.routes and STATE.gates.routes[STATE.routeId or "default"] or nil
@@ -4700,13 +4115,6 @@ function NET.onChatHud(message, sender)
     return true
   end
   if clean == "!gates" then STATE.gates.debugDraw = not STATE.gates.debugDraw; return true end
-  if clean == "!vbox" then
-    if pfpState.isServerAdmin then
-      SPEC.forcePreview = not SPEC.forcePreview
-      if SPEC.forcePreview then uiStore.specVisible = true end
-    end
-    return true
-  end
   if clean == "!arm" or clean == "!disarm" or clean == "!syncarm" or clean == "!lb" or clean == "!mynum"
      or string.sub(clean, 1, 9) == "!dragreq|" or string.sub(clean, 1, 9) == "!dragacc|"
      or string.sub(clean, 1, 11) == "!dragsplit|" or string.sub(clean, 1, 9) == "!dragwin|"
@@ -11510,11 +10918,9 @@ function UI.drawHudHeader(ctx)
     if admHov and ui.mouseClicked(ui.MouseButton.Left) then
       if pfpState.toggleAdmin then pfpState.toggleAdmin() else ac.sendChatMessage("!debug") end
     end
-    local tagX = admX + admW + 6
     if STATE.gates.debugDraw then
-      ui.setCursor(vec2(tagX, verY))
+      ui.setCursor(vec2(admX + admW + 6, verY))
       ui.textColored("[3D]", t.gainText)
-      tagX = tagX + ui.measureText("[3D]").x + 6
     end
   end
   ENGINE.popFontStyle()
@@ -11525,14 +10931,6 @@ function UI.drawHudHeader(ctx)
   local menuBtnPos, menuBtnSz = vec2(STATE.winPos.x + winSize.x - xW - 36, topBtnY), vec2(26, 20)
 
   local rightControlX = menuBtnPos.x
-  if pfpState.isServerAdmin then
-    local vbClicked, vbW = UI.drawBtn(vec2(rightControlX - 54, topBtnY), vec2(50, 20), "VBOX", SPEC.forcePreview, "small")
-    rightControlX = rightControlX - vbW - 4
-    if vbClicked then
-      SPEC.forcePreview = not SPEC.forcePreview
-      if SPEC.forcePreview then uiStore.specVisible = true end
-    end
-  end
   if STATE.activePage ~= "hud" then
     local backLbl = (STATE.activePage == "menu") and "< HUD"
       or ((STATE.activePage == "applet") and "< APPS"
@@ -11625,17 +11023,12 @@ function UI.drawStatusBar(ctx)
   local barPos, barSize = vec2(padX, ctx.curY), vec2(contentW, barH)
   if STATE.isSpectating() then
     local specDrv = STATE.getDriverName()
-    local specTag = (specDrv ~= "") and (" — " .. specDrv) or ""
+    local specTag = (specDrv ~= "") and (" (" .. specDrv .. ")") or ""
     ui.drawRectFilled(barPos, barPos + barSize, t.accentSoft, ctx.barRad)
     ui.drawRect(barPos, barPos + barSize, t.accent, ctx.barRad, 1.0)
     ENGINE.pushFontStyle("small")
     ui.setCursor(vec2(barPos.x + 8, barTextY))
-    ui.textColored("SPECTATOR MODE" .. specTag, t.accent)
-    local vboxLbl = uiStore.specVisible and "VBOX: ON" or "VBOX: OFF"
-    local vboxW = math.max(72, math.ceil(ui.measureText(vboxLbl).x) + 14)
-    if UI.drawBtn(vec2(barPos.x + barSize.x - vboxW - 2, barPos.y + 1), vec2(vboxW, barSize.y - 2), vboxLbl, uiStore.specVisible, "small") then
-      uiStore.specVisible = not uiStore.specVisible
-    end
+    ui.textColored("SPECTATOR MODE" .. specTag .. " — [RACE] Spectator coming soon", t.accent)
     ENGINE.popFontStyle()
     ctx.curY = ctx.curY + barH + gap
     return
@@ -11702,7 +11095,6 @@ function UI.drawStatusBar(ctx)
 end
 
 function UI.drawTimerStrip(ctx)
-  if STATE.isSpectating() then return end
   local curRt = STATE.gates.routes and STATE.gates.routes[STATE.routeId or "default"] or nil
   local rtMode = curRt and curRt.routeMode or "DEFAULT"
   local isDragActive = (STATE.mode == "DRAG") or (rtMode == "DRAG") or (string.find(string.lower(STATE.routeId or ""), "drag", 1, true) ~= nil) or (APPS.drag.phase ~= "idle")
@@ -11735,13 +11127,16 @@ function UI.drawTimerStrip(ctx)
     end
   end
 
+  local isSpec = STATE.isSpectating()
+  local specCoverMsg = isSpec and "SPECTATOR MODE - [RACE] SPECTATOR COMING SOON" or nil
+
   if ctx.tr and ctx.tr.timerStrip then
     local sH = ctx.tr.timerStrip(vec2(padX, ctx.curY), contentW, tSizeMode, t)
     STATE.refSectorsByBucket[myCarLow] = origPb
     handleTimerStripClickAndHint(padX, ctx.curY, contentW, sH)
-    if not telRec.finishCalibrated then
+    if isSpec or not telRec.finishCalibrated then
       local calH = math.max(22, math.ceil(ctx.smallLineH) + 8)
-      telRec.drawCalibrationStrip(padX + 4, ctx.curY + sH - calH - 3, contentW - 8, calH, t, nil)
+      telRec.drawCalibrationStrip(padX + 4, ctx.curY + sH - calH - 3, contentW - 8, calH, t, specCoverMsg)
     end
     ctx.curY = ctx.curY + sH + gap
     return
@@ -11793,8 +11188,8 @@ function UI.drawTimerStrip(ctx)
   local bY = stPos.y + secTopOff
   local regCount, regCumArr, regPrefix = STATE.getActiveSplitRegisterSource()
   local hasRouteOrCal = (regPrefix == "CP") or telRec.finishCalibrated
-  if not hasRouteOrCal then
-    telRec.drawCalibrationStrip(stPos.x + 8, bY, stSize.x - 16, bH, t, nil)
+  if isSpec or not hasRouteOrCal then
+    telRec.drawCalibrationStrip(stPos.x + 8, bY, stSize.x - 16, bH, t, specCoverMsg)
   else
     local pbSplits = activeRef
     local boxW, sRad, prevCum = math.floor((stSize.x - 16 - (regCount - 1) * 4) / regCount), math.max(0, t.radius - 3), 0
@@ -12129,8 +11524,7 @@ function UI.drawHudUI()
     else STATE.resizing = false end
   end
 
-  local adminTagsEndX = STATE.winPos.x + 28 + titleM.x + 56 + (pfpState.isServerAdmin and 126 or 0)
-  if not STATE.resizing and mp.x >= adminTagsEndX and mp.x <= (STATE.winPos.x + winSize.x - 84) and mp.y >= STATE.winPos.y and mp.y <= (STATE.winPos.y + hdrH) and ui.mouseClicked(ui.MouseButton.Left) then
+  if not STATE.resizing and mp.x >= STATE.winPos.x and mp.x <= (STATE.winPos.x + winSize.x - 84) and mp.y >= STATE.winPos.y and mp.y <= (STATE.winPos.y + hdrH) and ui.mouseClicked(ui.MouseButton.Left) then
     STATE.dragging, STATE.dragOffset = true, mp - STATE.winPos
   end
   if STATE.dragging then
@@ -12175,7 +11569,7 @@ function UI.drawHudUI()
     elseif STATE.activePage == "track" then UI.drawTrackInfoPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
     elseif STATE.activePage == "help" then UI.drawHelpPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
     elseif STATE.activePage == "applet" then APPS.drawExternalAppletPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, frameDt, t) end
-    TEL.drawTelemetryWindow(); SOCIAL.drawLicenseViewerWindow(); APPS.drawAppPopoutWindow(frameDt); SOCIAL.drawPfpZoomModal(); SPEC.drawBroadcastOverlay()
+    TEL.drawTelemetryWindow(); SOCIAL.drawLicenseViewerWindow(); APPS.drawAppPopoutWindow(frameDt); SOCIAL.drawPfpZoomModal()
     return
   end
 
@@ -12188,7 +11582,7 @@ function UI.drawHudUI()
   end
 
   UI.drawDropdownMenus(ctx); UI.drawPageChrome(winSize, t)
-  TEL.drawTelemetryWindow(); SOCIAL.drawLicenseViewerWindow(); APPS.drawAppPopoutWindow(frameDt); SOCIAL.drawPfpZoomModal(); APPS.drag.drawOverlay(); SPEC.drawBroadcastOverlay()
+  TEL.drawTelemetryWindow(); SOCIAL.drawLicenseViewerWindow(); APPS.drawAppPopoutWindow(frameDt); SOCIAL.drawPfpZoomModal(); APPS.drag.drawOverlay()
 end
 
 function STATE.emitQuad3D(p1, p2, p3, p4, col)
