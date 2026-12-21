@@ -203,6 +203,128 @@ local function drawSlotGuide(x0, y0, w, h, label)
   ui.popFont()
 end
 
+function VBOX.drawVboxLogo(cx, yTop)
+  ui.pushFont(ui.Font.Small)
+  local rTxt = "RACELOGIC"
+  local rM = ui.measureText(rTxt)
+  ui.setCursor(vec2(cx - math.floor(rM.x * 0.5), yTop))
+  ui.textColored(rTxt, rgbm(0.76, 0.80, 0.86, 0.88))
+
+  local bxW, bxH = 54, 13
+  local bxX, bxY = cx - math.floor(bxW * 0.5), yTop + rM.y
+  ui.drawRectFilled(vec2(bxX, bxY), vec2(bxX + bxW, bxY + bxH), rgbm(0.88, 0.16, 0.18, 0.92), 1)
+  ui.drawLine(vec2(bxX - 8, bxY + 6), vec2(bxX - 2, bxY + 6), rgbm(0.88, 0.16, 0.18, 0.85), 1.4)
+  ui.drawLine(vec2(bxX + bxW + 2, bxY + 6), vec2(bxX + bxW + 8, bxY + 6), rgbm(0.88, 0.16, 0.18, 0.85), 1.4)
+  local vTxt = "VBOX"
+  local vM = ui.measureText(vTxt)
+  ui.setCursor(vec2(cx - math.floor(vM.x * 0.5), bxY - 1))
+  ui.textColored(vTxt, rgbm(0.98, 0.99, 1.0, 1.0))
+  ui.popFont()
+end
+
+function VBOX.drawAnalogSpeedo(cx, cy, radius, speedVal, maxScale, unitLbl, illumAlpha)
+  local ia = clamp(illumAlpha or 0, 0, 1)
+  local mScale = math.max(100, maxScale or 220)
+  local spd = clamp(speedVal or 0, 0, mScale * 1.03)
+  local a0, aSpan = math.rad(145), math.rad(250)
+  local needleAng = a0 + aSpan * (spd / mScale)
+
+  -- Translucent silk-screened ink palette (crisp white day -> warm OEM amber backlit)
+  local inkCol = rgbm(1.0, 1.0 - 0.30 * ia, 1.0 - 0.76 * ia, 0.95)
+  local subInkCol = rgbm(1.0, 1.0 - 0.34 * ia, 1.0 - 0.78 * ia, 0.48)
+  local glowCol = rgbm(1.00, 0.46, 0.08, 0.24 * ia)
+  local softHaloCol = rgbm(1.00, 0.42, 0.06, 0.10 * ia)
+
+  -- Subtle fine inner track hairline (no outer shell)
+  local rTrack = radius - 8
+  local arcSegs = 36
+  for s = 0, arcSegs - 1 do
+    local pA = a0 + aSpan * (s / arcSegs)
+    local pB = a0 + aSpan * ((s + 1) / arcSegs)
+    ui.drawLine(
+      vec2(cx + math.cos(pA) * rTrack, cy + math.sin(pA) * rTrack),
+      vec2(cx + math.cos(pB) * rTrack, cy + math.sin(pB) * rTrack),
+      rgbm(1.0, 1.0 - 0.30 * ia, 1.0 - 0.75 * ia, 0.18 + 0.14 * ia), 1.0
+    )
+  end
+
+  -- Graduated major/minor ticks + localized sub-surface ink glow on numerals
+  local stepVal = (mScale <= 240) and 20 or 40
+  local totalSteps = math.floor(mScale / stepVal)
+  ui.pushFont(ui.Font.Small)
+  for i = 0, totalSteps * 2 do
+    local ang = a0 + aSpan * (i / (totalSteps * 2))
+    local cosA, sinA = math.cos(ang), math.sin(ang)
+    local isMajor = (i % 2 == 0)
+    local rOut = radius - 1
+    local rIn = rOut - (isMajor and 7 or 4)
+    local p1 = vec2(cx + cosA * rIn, cy + sinA * rIn)
+    local p2 = vec2(cx + cosA * rOut, cy + sinA * rOut)
+
+    if ia > 0.03 then
+      ui.drawLine(p1, p2, isMajor and glowCol or softHaloCol, isMajor and 3.4 or 2.0)
+    end
+    ui.drawLine(p1, p2, isMajor and inkCol or subInkCol, isMajor and 1.5 or 0.9)
+
+    if isMajor and radius >= 46 then
+      local numStr = tostring(math.floor((i / 2) * stepVal))
+      local nM = ui.measureText(numStr)
+      local rNum = rIn - 10
+      local nx = cx + cosA * rNum - nM.x * 0.5
+      local ny = cy + sinA * rNum - nM.y * 0.5
+      if ia > 0.03 then
+        ui.drawCircleFilled(vec2(cx + cosA * rNum, cy + sinA * rNum), 7.5, softHaloCol, 12)
+      end
+      ui.setCursor(vec2(nx, ny))
+      ui.textColored(numStr, inkCol)
+    end
+  end
+  ui.popFont()
+
+  -- Digital speed readout + clickable KM/H / MPH unit toggle
+  ui.pushFont(ui.Font.Title)
+  local spdStr = tostring(math.floor(spd + 0.5))
+  local sM = ui.measureText(spdStr)
+  local digCol = (ia > 0.15) and rgbm(1.00, 0.38, 0.14, 1.0) or rgbm(0.96, 0.97, 0.99, 0.96)
+  ui.setCursor(vec2(cx - sM.x * 0.5, cy + radius * 0.18))
+  ui.textColored(spdStr, digCol)
+  ui.popFont()
+
+  ui.pushFont(ui.Font.Small)
+  local uStr = unitLbl or "KM/H"
+  local uM = ui.measureText(uStr)
+  local ux, uy = cx - uM.x * 0.5, cy + radius * 0.18 + sM.y - 3
+  ui.setCursor(vec2(ux, uy))
+  ui.textColored(uStr, subInkCol)
+  local unitClicked = isHov(ux - 4, uy - 2, uM.x + 8, uM.y + 4) and ui.mouseClicked(ui.MouseButton.Left)
+  ui.popFont()
+
+  -- 4-Pass Translucent Red Acrylic Light-Piped Needle
+  local cosN, sinN = math.cos(needleAng), math.sin(needleAng)
+  local perpX, perpY = -sinN, cosN
+  local tip = vec2(cx + cosN * (radius - 3), cy + sinN * (radius - 3))
+  local tail = vec2(cx - cosN * (radius * 0.18), cy - sinN * (radius * 0.18))
+
+  if ia > 0.02 then
+    ui.drawLine(tail, tip, rgbm(1.00, 0.14, 0.06, 0.24 * ia), 5.5)
+  end
+  ui.pathClear()
+  ui.pathLineTo(vec2(tail.x + perpX * 2.1, tail.y + perpY * 2.1))
+  ui.pathLineTo(vec2(tip.x + perpX * 0.45, tip.y + perpY * 0.45))
+  ui.pathLineTo(vec2(tip.x - perpX * 0.45, tip.y - perpY * 0.45))
+  ui.pathLineTo(vec2(tail.x - perpX * 2.1, tail.y - perpY * 2.1))
+  ui.pathFillConvex(rgbm(0.96, 0.14, 0.12, 0.80 + 0.12 * ia))
+  ui.drawLine(vec2(cx, cy), tip, rgbm(1.00, 0.48 + 0.18 * ia, 0.26, 0.96), 1.1)
+
+  if ia > 0.02 then
+    ui.drawCircleFilled(vec2(cx, cy), 8.0, rgbm(1.00, 0.34, 0.10, 0.36 * ia), 14)
+  end
+  ui.drawCircleFilled(vec2(cx, cy), 4.8, rgbm(0.05, 0.05, 0.07, 0.98), 14)
+  ui.drawCircle(vec2(cx, cy), 4.8, rgbm(0.50, 0.54, 0.60, 0.65), 14, 1.0)
+
+  return unitClicked
+end
+
 function VBOX.drawUI()
   local activeSpec = VBOX.forcePreview or (VBOX.isSpectating() and vboxStore.vboxVisible ~= false)
   if not activeSpec then return end
@@ -324,7 +446,21 @@ function VBOX.drawUI()
   end
   drawSlotGuide(bx + z1W + z2W, bodyY, z3W, bodyH, "[3: INPUTS]")
   ui.drawLine(vec2(bx + z1W + z2W + z3W, bodyY + 8), vec2(bx + z1W + z2W + z3W, bodyY + bodyH - 8), divCol, 1.0)
-  drawSlotGuide(bx + z1W + z2W + z3W, bodyY, z4W, bodyH, "[4: VBOX SPEEDO]")
+
+  local z4X = bx + z1W + z2W + z3W
+  local isMph = vboxStore.vboxMph and true or false
+  local spdKmh = (car and car.speedKmh) or 0
+  local dispSpd = isMph and (spdKmh * 0.621371) or spdKmh
+  local maxScale = VBOX.resolveCarScale(car, isMph)
+  local logoH = 26
+  local dialAvailH = bodyH - logoH - 4
+  local rad = clamp(math.min(math.floor(z4W * 0.42), math.floor(dialAvailH * 0.58)), 42, 74)
+  local dialCx = z4X + math.floor(z4W * 0.5)
+  local dialCy = bodyY + rad + 4
+  if VBOX.drawAnalogSpeedo(dialCx, dialCy, rad, dispSpd, maxScale, isMph and "MPH" or "KM/H", VBOX.illumAlpha) then
+    vboxStore.vboxMph = not isMph
+  end
+  VBOX.drawVboxLogo(dialCx, bodyY + bodyH - logoH)
 
   if VBOX.chromeAlpha > 0.04 then
     local gCol = rgbm(0.82, 0.86, 0.94, 0.65 * VBOX.chromeAlpha)
