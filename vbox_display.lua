@@ -182,7 +182,7 @@ function VBOX.update(dt)
   VBOX.latG = VBOX.latG + (math.max(-2.5, math.min(2.5, rawLat)) - VBOX.latG) * math.min(1, dt * 14.0)
   VBOX.longG = VBOX.longG + (math.max(-2.5, math.min(2.5, rawLong)) - VBOX.longG) * math.min(1, dt * 14.0)
   local magG = math.sqrt(VBOX.latG * VBOX.latG + VBOX.longG * VBOX.longG)
-  if magG > VBOX.peakG then VBOX.peakG = magG else VBOX.peakG = math.max(magG, VBOX.peakG - dt * 0.18) end
+  if magG > (VBOX.peakG or 0) then VBOX.peakG = magG end
   VBOX.gHistAccum = (VBOX.gHistAccum or 0) + (dt or 0.016)
   if VBOX.gHistAccum >= 0.032 then
     VBOX.gHistAccum = 0
@@ -304,21 +304,21 @@ function VBOX.drawGForceZone(x0, y0, w, h)
     end
   end
 
-  -- Fading motion history trail
+  -- Fading motion history trail (vertical axis inverted: braking = up, accel = down)
   local hist = VBOX.gHistory or {}
   for idx = #hist, 2, -1 do
     local pA, pB = hist[idx], hist[idx - 1]
     local frac = 1.0 - (idx / (#hist + 1))
     local ax1 = cx + clamp(pA.lat / maxG, -1, 1) * (r - 3)
-    local ay1 = cy + clamp(pA.long / maxG, -1, 1) * (r - 3)
+    local ay1 = cy - clamp(pA.long / maxG, -1, 1) * (r - 3)
     local ax2 = cx + clamp(pB.lat / maxG, -1, 1) * (r - 3)
-    local ay2 = cy + clamp(pB.long / maxG, -1, 1) * (r - 3)
+    local ay2 = cy - clamp(pB.long / maxG, -1, 1) * (r - 3)
     ui.drawLine(vec2(ax1, ay1), vec2(ax2, ay2), rgbm(0.96, 0.22, 0.22, frac * 0.45), 1.4 + frac * 1.2)
   end
 
   -- Live G-Force glowing ball
   local bx = cx + clamp(VBOX.latG / maxG, -1, 1) * (r - 3)
-  local by = cy + clamp(VBOX.longG / maxG, -1, 1) * (r - 3)
+  local by = cy - clamp(VBOX.longG / maxG, -1, 1) * (r - 3)
   ui.drawCircleFilled(vec2(bx, by), 6.2, rgbm(0.98, 0.18, 0.18, 0.30), 12)
   ui.drawCircleFilled(vec2(bx, by), 3.8, rgbm(0.98, 0.22, 0.22, 1.0), 12)
 end
