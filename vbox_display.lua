@@ -276,30 +276,30 @@ function VBOX.drawInputsZone(x0, y0, w, h, car)
   local gas = clamp((car and car.gas) or 0, 0, 1)
   local hb = clamp((car and car.handbrake) or 0, 0, 1)
 
-  -- Brake Column + 50% Midpoint Tick
+  -- Brake Column + 50% Midpoint Tick (Broadcast Crimson)
   ui.drawRectFilled(vec2(bX, pedTop), vec2(bX + pedW, pedBot), rgbm(1.0, 1.0, 1.0, 0.08), 1)
   if brk > 0.01 then
-    ui.drawRectFilled(vec2(bX, pedBot - math.floor(pedH * brk)), vec2(bX + pedW, pedBot), rgbm(0.96, 0.22, 0.22, 0.95), 1)
+    ui.drawRectFilled(vec2(bX, pedBot - math.floor(pedH * brk)), vec2(bX + pedW, pedBot), rgbm(0.96, 0.22, 0.22, 0.92), 1)
   end
   local midPedY = pedTop + math.floor(pedH * 0.5)
-  ui.drawLine(vec2(bX - 2, midPedY), vec2(bX + pedW + 2, midPedY), rgbm(1.0, 1.0, 1.0, 0.24), 1.0)
+  ui.drawLine(vec2(bX - 2, midPedY), vec2(bX + pedW + 2, midPedY), rgbm(1.0, 1.0, 1.0, 0.22), 1.0)
 
-  -- Throttle Column + 50% Midpoint Tick
+  -- Throttle Column + 50% Midpoint Tick (Crisp Broadcast White/Silver)
   ui.drawRectFilled(vec2(gX, pedTop), vec2(gX + pedW, pedBot), rgbm(1.0, 1.0, 1.0, 0.08), 1)
   if gas > 0.01 then
-    ui.drawRectFilled(vec2(gX, pedBot - math.floor(pedH * gas)), vec2(gX + pedW, pedBot), rgbm(0.22, 0.90, 0.46, 0.95), 1)
+    ui.drawRectFilled(vec2(gX, pedBot - math.floor(pedH * gas)), vec2(gX + pedW, pedBot), rgbm(0.92, 0.95, 0.98, 0.88), 1)
   end
-  ui.drawLine(vec2(gX - 2, midPedY), vec2(gX + pedW + 2, midPedY), rgbm(1.0, 1.0, 1.0, 0.24), 1.0)
+  ui.drawLine(vec2(gX - 2, midPedY), vec2(gX + pedW + 2, midPedY), rgbm(1.0, 1.0, 1.0, 0.22), 1.0)
 
-  -- Pedal Micro-Labels + Amber Handbrake (HB) Pip
+  -- Pedal Micro-Labels + Crimson Handbrake (HB) Pip
   ui.pushFont(ui.Font.Small)
   ui.setCursor(vec2(bX - 3, pedBot + 3))
-  ui.textColored("BRK", rgbm(0.95, 0.30, 0.30, 0.90))
+  ui.textColored("BRK", rgbm(0.95, 0.28, 0.28, 0.86))
   if hb > 0.25 then
-    ui.drawRectFilled(vec2(bX + pedW + 4, pedBot - 8), vec2(bX + pedW + 10, pedBot), rgbm(1.0, 0.68, 0.14, 0.98), 1)
+    ui.drawRectFilled(vec2(bX + pedW + 4, pedBot - 8), vec2(bX + pedW + 10, pedBot), rgbm(0.96, 0.22, 0.22, 0.95), 1)
   end
   ui.setCursor(vec2(gX - 4, pedBot + 3))
-  ui.textColored("THR", rgbm(0.26, 0.90, 0.48, 0.90))
+  ui.textColored("THR", rgbm(0.84, 0.87, 0.93, 0.82))
   ui.popFont()
 
   -- Center Column Top: Rotating 3-Spoke MOMO/Sparco Rim + Red TDC Band
@@ -334,17 +334,17 @@ function VBOX.drawInputsZone(x0, y0, w, h, car)
     rgbm(0.98, 0.20, 0.20, 1.0), 2.8
   )
 
-  -- Center Column Middle: Bold Gear Numeral (0=R, 1=N, +1 offset corrected)
-  local rawG = (car and car.gear) or 1
-  local gStr = (rawG == 0) and "R" or ((rawG == 1) and "N" or tostring(rawG))
+  -- Center Column Middle: Bold Gear Numeral (-1=R, 0=N, 1+=Gear)
+  local rawG = (car and car.gear) or 0
+  local gStr = (rawG < 0) and "R" or ((rawG == 0) and "N" or tostring(rawG))
   ui.pushFont(ui.Font.Title)
   local gM = ui.measureText(gStr)
   local gearY = wheelCy + wheelR + 4
   ui.setCursor(vec2(cx - math.floor(gM.x * 0.5), gearY))
-  ui.textColored(gStr, (rawG == 0) and rgbm(0.98, 0.26, 0.26, 1.0) or rgbm(0.96, 0.97, 0.99, 0.98))
+  ui.textColored(gStr, (rawG < 0) and rgbm(0.96, 0.22, 0.22, 1.0) or rgbm(0.96, 0.97, 0.99, 0.98))
   ui.popFont()
 
-  -- Center Column Bottom: 10-Segment LED RPM Shift Strip
+  -- Center Column Bottom: Unified White -> Crimson Redline Shift Strip
   local lim = (car and car.rpmLimiter and car.rpmLimiter > 1000) and car.rpmLimiter or 8000
   local rpmFrac = clamp(rpmVal / lim, 0, 1.05)
   local flash = (rpmFrac >= 0.96) and ((math.floor((VBOX.pulseClock or 0) * 18.0) % 2) == 0)
@@ -362,9 +362,8 @@ function VBOX.drawInputsZone(x0, y0, w, h, car)
   for l = 1, leds do
     local lx = ledX0 + (l - 1) * (ledW + ledGap)
     local isOn = flash or (l <= litCount)
-    local onCol = (l >= 9) and rgbm(0.98, 0.20, 0.20, 1.0)
-      or ((l >= 7) and rgbm(1.0, 0.72, 0.14, 1.0)
-      or rgbm(0.22, 0.90, 0.46, 1.0))
+    local onCol = (l >= 9) and rgbm(0.96, 0.22, 0.22, 0.96)
+      or rgbm(0.90, 0.93, 0.97, 0.84)
     ui.drawRectFilled(vec2(lx, ledY), vec2(lx + ledW, ledY + 7), isOn and onCol or rgbm(1.0, 1.0, 1.0, 0.08), 1)
   end
 end
