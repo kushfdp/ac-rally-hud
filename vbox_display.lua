@@ -17,6 +17,8 @@ local VBOX = {
   longG = 0,
   peakG = 0,
   illumAlpha = 0,
+  needleSpd = 0,
+  needleVel = 0,
   carMaxKmh = 200,
   chromeAlpha = 0,
   dragging = false,
@@ -142,7 +144,15 @@ function VBOX.update(dt)
   end
 
   local targetIllum = (car.headlightsActive and true or false) and 1.0 or 0.0
-  VBOX.illumAlpha = VBOX.illumAlpha + (targetIllum - VBOX.illumAlpha) * math.min(1, dt * 6.0)
+  local illumRate = (targetIllum > VBOX.illumAlpha) and 8.5 or 4.5
+  VBOX.illumAlpha = VBOX.illumAlpha + (targetIllum - VBOX.illumAlpha) * math.min(1, dt * illumRate)
+
+  local isMph = vboxStore.vboxMph and true or false
+  local rawDispSpd = isMph and ((car.speedKmh or 0) * 0.621371) or (car.speedKmh or 0)
+  local dtSafe = math.min(0.05, math.max(0.001, dt))
+  local accel = (rawDispSpd - VBOX.needleSpd) * 140.0 - VBOX.needleVel * 18.0
+  VBOX.needleVel = VBOX.needleVel + accel * dtSafe
+  VBOX.needleSpd = math.max(0, VBOX.needleSpd + VBOX.needleVel * dtSafe)
 
   local rawLat, rawLong = 0, 0
   if car.acceleration then
@@ -236,15 +246,11 @@ end
 function VBOX.drawAnalogSpeedo(cx, cy, radius, speedVal, maxScale, unitLbl, illumAlpha)
   local ia = clamp(illumAlpha or 0, 0, 1)
   local mScale = math.max(100, maxScale or 220)
-  local spd = clamp(speedVal or 0, 0, mScale * 1.03)
+  local rawSpd = clamp(speedVal or 0, 0, mScale * 1.03)
+  local dispNeedle = clamp((VBOX.needleSpd > 0.1) and VBOX.needleSpd or rawSpd, 0, mScale * 1.03)
   local a0, aSpan = math.rad(145), math.rad(250)
-  local needleAng = a0 + aSpan * (spd / mScale)
-
-  -- Translucent silk-screened ink palette (crisp white day -> warm OEM amber backlit)
-  local inkCol = rgbm(1.0, 1.0 - 0.30 * ia, 1.0 - 0.76 * ia, 0.95)
-  local subInkCol = rgbm(1.0, 1.0 - 0.34 * ia, 1.0 - 0.78 * ia, 0.48)
-  local glowCol = rgbm(1.00, 0.46, 0.08, 0.24 * ia)
-  local softHaloCol = rgbm(1.00, 0.42, 0.06, 0.10 * ia)
+  local needleAng = a0 + aSpan * (dispNeedle / mScale)
+  local isKmh = (unitLbl == "KM/H")
 
   -- Subtle fine inner track hairline (no outer shell)
   local rTrack = radius - 8
@@ -255,46 +261,75 @@ function VBOX.drawAnalogSpeedo(cx, cy, radius, speedVal, maxScale, unitLbl, illu
     ui.drawLine(
       vec2(cx + math.cos(pA) * rTrack, cy + math.sin(pA) * rTrack),
       vec2(cx + math.cos(pB) * rTrack, cy + math.sin(pB) * rTrack),
-      rgbm(1.0, 1.0 - 0.30 * ia, 1.0 - 0.75 * ia, 0.18 + 0.14 * ia), 1.0
+      rgbm(1.0, 1.0 - 0.30 * ia, 1.0 - 0.75 * ia, 0.16 + 0.14 * ia), 1.0
     )
   end
 
-  -- Graduated major/minor ticks + localized sub-surface ink glow on numerals
+  -- Graduated major, minor & 5-unit micro-ticks with spatial tungsten bulb falloff
   local stepVal = (mScale <= 240) and 20 or 40
   local totalSteps = math.floor(mScale / stepVal)
+  local subDiv = (stepVal == 20) and 4 or 4
   ui.pushFont(ui.Font.Small)
-  for i = 0, totalSteps * 2 do
-    local ang = a0 + aSpan * (i / (totalSteps * 2))
+  for i = 0, totalSteps * subDiv do
+    local tFrac = i / (totalSteps * subDiv)
+    local ang = a0 + aSpan * tFrac
     local cosA, sinA = math.cos(ang), math.sin(ang)
-    local isMajor = (i % 2 == 0)
+    local valAtTick = tFrac * mScale
+
+    -- Subtle dual-bulb light-guide variance (10 o'clock & 2 o'clock peaks, gentle edge falloff)
+    local bulb1 = math.cos(ang - math.rad(215))
+    local bulb2 = math.cos(ang - math.rad(325))
+    local bulbGain = 0.86 + 0.22 * math.max(0, math.max(bulb1, bulb2))
+    local lum = clamp(1.0 - ia + ia * bulbGain, 0.78, 1.08)
+
+    local isMajor = (i % subDiv == 0)
+    local isMid = (not isMajor) and (i % 2 == 0)
+    local isLegalMark = isKmh and (math.abs(valAtTick - 50) < 0.5 or math.abs(valAtTick - 90) < 0.5 or math.abs(valAtTick - 130) < 0.5)
+
     local rOut = radius - 1
-    local rIn = rOut - (isMajor and 7 or 4)
+    local rIn = rOut - (isMajor and 7.5 or (isMid and 5.0 or 2.8))
     local p1 = vec2(cx + cosA * rIn, cy + sinA * rIn)
     local p2 = vec2(cx + cosA * rOut, cy + sinA * rOut)
 
-    if ia > 0.03 then
-      ui.drawLine(p1, p2, isMajor and glowCol or softHaloCol, isMajor and 3.4 or 2.0)
+    local inkCol = isLegalMark
+      and rgbm(0.98, 0.24, 0.20, 0.92)
+      or rgbm(clamp(lum, 0, 1), clamp((1.0 - 0.30 * ia) * lum, 0, 1), clamp((1.0 - 0.76 * ia) * lum, 0, 1), isMajor and 0.95 or (isMid and 0.56 or 0.32))
+
+    if ia > 0.03 and (isMajor or isMid) then
+      local gA = (isMajor and 0.22 or 0.10) * ia * bulbGain
+      ui.drawLine(p1, p2, isLegalMark and rgbm(1.0, 0.18, 0.12, gA) or rgbm(1.0, 0.46, 0.08, gA), isMajor and 3.2 or 2.0)
     end
-    ui.drawLine(p1, p2, isMajor and inkCol or subInkCol, isMajor and 1.5 or 0.9)
+    ui.drawLine(p1, p2, inkCol, isMajor and 1.5 or (isMid and 1.0 or 0.75))
 
     if isMajor and radius >= 46 then
-      local numStr = tostring(math.floor((i / 2) * stepVal))
+      local numStr = tostring(math.floor(valAtTick + 0.5))
       local nM = ui.measureText(numStr)
       local rNum = rIn - 10
       local nx = cx + cosA * rNum - nM.x * 0.5
       local ny = cy + sinA * rNum - nM.y * 0.5
+
+      -- Subtle red light-pipe reflection onto numeral when needle sweeps over it
+      local angDist = math.abs(ang - needleAng)
+      local needleBleed = clamp(1.0 - (angDist / 0.26), 0, 1) * (0.35 + 0.65 * ia)
+
       if ia > 0.03 then
-        ui.drawCircleFilled(vec2(cx + cosA * rNum, cy + sinA * rNum), 7.5, softHaloCol, 12)
+        ui.drawCircleFilled(vec2(cx + cosA * rNum, cy + sinA * rNum), 7.0, rgbm(1.0, 0.42, 0.06, 0.08 * ia * bulbGain), 12)
       end
+      local finalNumCol = rgbm(
+        inkCol.r,
+        inkCol.g * (1.0 - 0.38 * needleBleed),
+        inkCol.b * (1.0 - 0.55 * needleBleed),
+        inkCol.mult
+      )
       ui.setCursor(vec2(nx, ny))
-      ui.textColored(numStr, inkCol)
+      ui.textColored(numStr, finalNumCol)
     end
   end
   ui.popFont()
 
   -- Digital speed readout + clickable KM/H / MPH unit toggle
   ui.pushFont(ui.Font.Title)
-  local spdStr = tostring(math.floor(spd + 0.5))
+  local spdStr = tostring(math.floor(rawSpd + 0.5))
   local sM = ui.measureText(spdStr)
   local digCol = (ia > 0.15) and rgbm(1.00, 0.38, 0.14, 1.0) or rgbm(0.96, 0.97, 0.99, 0.96)
   ui.setCursor(vec2(cx - sM.x * 0.5, cy + radius * 0.18))
@@ -306,15 +341,18 @@ function VBOX.drawAnalogSpeedo(cx, cy, radius, speedVal, maxScale, unitLbl, illu
   local uM = ui.measureText(uStr)
   local ux, uy = cx - uM.x * 0.5, cy + radius * 0.18 + sM.y - 3
   ui.setCursor(vec2(ux, uy))
-  ui.textColored(uStr, subInkCol)
+  ui.textColored(uStr, rgbm(1.0, 1.0 - 0.34 * ia, 1.0 - 0.78 * ia, 0.52))
   local unitClicked = isHov(ux - 4, uy - 2, uM.x + 8, uM.y + 4) and ui.mouseClicked(ui.MouseButton.Left)
   ui.popFont()
 
-  -- 4-Pass Translucent Red Acrylic Light-Piped Needle
+  -- 4-Pass Translucent Red Acrylic Light-Piped Needle + Parallax Drop Shadow
   local cosN, sinN = math.cos(needleAng), math.sin(needleAng)
   local perpX, perpY = -sinN, cosN
   local tip = vec2(cx + cosN * (radius - 3), cy + sinN * (radius - 3))
   local tail = vec2(cx - cosN * (radius * 0.18), cy - sinN * (radius * 0.18))
+
+  -- Parallax shadow cast onto faceplate 2.5px below pointer
+  ui.drawLine(vec2(tail.x + 1.5, tail.y + 2.5), vec2(tip.x + 1.5, tip.y + 2.5), rgbm(0.0, 0.0, 0.0, 0.32), 2.4)
 
   if ia > 0.02 then
     ui.drawLine(tail, tip, rgbm(1.00, 0.14, 0.06, 0.24 * ia), 5.5)
