@@ -17,6 +17,7 @@ local VBOX = {
   longG = 0,
   peakG = 0,
   illumAlpha = 0,
+  pulseClock = 0,
   needleSpd = 0,
   needleVel = 0,
   carMaxKmh = 200,
@@ -124,6 +125,7 @@ function VBOX.buildTrackMap()
 end
 
 function VBOX.update(dt)
+  VBOX.pulseClock = (VBOX.pulseClock or 0) + (dt or 0.016)
   if VBOX.keyCd > 0 then VBOX.keyCd = VBOX.keyCd - dt end
   if ac.isKeyDown(ac.KeyIndex.Menu) and ac.isKeyDown(ac.KeyIndex.V) and VBOX.keyCd <= 0 then
     VBOX.forcePreview = not VBOX.forcePreview
@@ -255,13 +257,40 @@ function VBOX.drawTrackZone(x0, y0, w, h, car, focusIdx)
       ui.drawLine(p1, p2, rgbm(0.92, 0.94, 0.98, 0.86), 1.8)
     end
 
-    -- Open stage endpoints: Green Start dot & Red/White Finish marker
+    -- Perpendicular Checkered Finish Bar (plus green Start dot on open stages)
+    local function drawCheckeredLine(pPrev, pEnd)
+      local dx, dy = pEnd.x - pPrev.x, pEnd.y - pPrev.y
+      local len = math.sqrt(dx * dx + dy * dy)
+      local nx, ny = (len > 0.001) and (-dy / len) or 0, (len > 0.001) and (dx / len) or 1
+      local tx, ty = (len > 0.001) and (dx / len) or 1, (len > 0.001) and (dy / len) or 0
+      local halfSpan = 6.5
+      local segs = 4
+      for r = 0, 1 do
+        local offT = (r - 0.5) * 2.4
+        for s = 0, segs - 1 do
+          local f0 = -halfSpan + (s / segs) * (halfSpan * 2)
+          local f1 = -halfSpan + ((s + 1) / segs) * (halfSpan * 2)
+          local isWhite = ((r + s) % 2 == 0)
+          ui.drawLine(
+            vec2(pEnd.x + nx * f0 + tx * offT, pEnd.y + ny * f0 + ty * offT),
+            vec2(pEnd.x + nx * f1 + tx * offT, pEnd.y + ny * f1 + ty * offT),
+            isWhite and rgbm(0.98, 0.99, 1.0, 0.96) or rgbm(0.08, 0.09, 0.11, 0.96),
+            2.4
+          )
+        end
+      end
+    end
+
     if not VBOX.mapIsLoop then
       local pStart = VBOX.projectMapPt(pts[1].x, pts[1].z, x0 + 8, y0 + 4, w - 16, mapH)
+      local pPreFin = VBOX.projectMapPt(pts[#pts - 1].x, pts[#pts - 1].z, x0 + 8, y0 + 4, w - 16, mapH)
       local pFin = VBOX.projectMapPt(pts[#pts].x, pts[#pts].z, x0 + 8, y0 + 4, w - 16, mapH)
-      ui.drawCircleFilled(pStart, 3.2, rgbm(0.22, 0.92, 0.46, 0.95), 10)
-      ui.drawCircleFilled(pFin, 3.4, rgbm(0.96, 0.22, 0.24, 0.95), 10)
-      ui.drawCircle(pFin, 4.8, rgbm(0.96, 0.97, 0.99, 0.85), 10, 1.0)
+      ui.drawCircleFilled(pStart, 3.0, rgbm(0.22, 0.92, 0.46, 0.95), 10)
+      drawCheckeredLine(pPreFin, pFin)
+    else
+      local p0 = VBOX.projectMapPt(pts[1].x, pts[1].z, x0 + 8, y0 + 4, w - 16, mapH)
+      local p1 = VBOX.projectMapPt(pts[2].x, pts[2].z, x0 + 8, y0 + 4, w - 16, mapH)
+      drawCheckeredLine(p1, p0)
     end
 
     -- Subtle nearby active rivals
@@ -274,14 +303,16 @@ function VBOX.drawTrackZone(x0, y0, w, h, car, focusIdx)
       end
     end
 
-    -- Early-90s glowing red broadcast dot for watched car
+    -- 90s Hot Version / Best MOTORing low-framerate (~7 fps) slow red pulse
     if car and car.position then
       local mp = VBOX.projectMapPt(car.position.x, car.position.z, x0 + 8, y0 + 4, w - 16, mapH)
-      local pulse = 0.28 + 0.14 * math.abs(math.sin((VBOX.runElapsed or 0) * 5.0))
-      ui.drawCircleFilled(mp, 6.2, rgbm(0.98, 0.16, 0.16, pulse), 12)
-      ui.drawCircleFilled(mp, 3.6, rgbm(0.98, 0.20, 0.20, 1.0), 12)
+      local qTime = math.floor((VBOX.pulseClock or 0) * 7.0) / 7.0
+      local wave = 0.5 + 0.5 * math.sin(qTime * 2.6)
+      local haloR = 5.2 + wave * 2.6
+      local haloA = 0.16 + wave * 0.24
+      ui.drawCircleFilled(mp, haloR, rgbm(0.98, 0.14, 0.14, haloA), 12)
+      ui.drawCircleFilled(mp, 3.4, rgbm(0.98, 0.18 + wave * 0.10, 0.18, 0.92 + wave * 0.08), 12)
     end
-  end
 
   -- Bottom-Left Broadcast Watermark: Aspect-Ratio Preserved Transparent Imgur DBWorks Logo
   local safeLogo = VBOX.sanitizeImgurUrl(VBOX.dbworksLogoUrl)
