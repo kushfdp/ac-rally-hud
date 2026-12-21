@@ -313,6 +313,7 @@ function VBOX.drawTrackZone(x0, y0, w, h, car, focusIdx)
       ui.drawCircleFilled(mp, haloR, rgbm(0.98, 0.14, 0.14, haloA), 12)
       ui.drawCircleFilled(mp, 3.4, rgbm(0.98, 0.18 + wave * 0.10, 0.18, 0.92 + wave * 0.08), 12)
     end
+  end
 
   -- Bottom-Left Broadcast Watermark: Aspect-Ratio Preserved Transparent Imgur DBWorks Logo
   local safeLogo = VBOX.sanitizeImgurUrl(VBOX.dbworksLogoUrl)
