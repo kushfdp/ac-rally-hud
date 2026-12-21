@@ -741,7 +741,7 @@ function VBOX.drawAnalogSpeedo(cx, cy, radius, speedVal, maxScale, unitLbl, illu
         inkCol.r,
         inkCol.g * (1.0 - 0.38 * needleBleed),
         inkCol.b * (1.0 - 0.55 * needleBleed),
-        inkCol.mult
+        0.95
       )
       ui.setCursor(vec2(nx, ny))
       ui.textColored(numStr, finalNumCol)
@@ -948,6 +948,12 @@ function VBOX.onChat(msg)
     return true
   end
   return false
+end
+
+if script then
+  script.update = VBOX.update
+  script.drawUI = VBOX.drawUI
+  script.onChat = VBOX.onChat
 end
 
 return {
