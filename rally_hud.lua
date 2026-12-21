@@ -2400,7 +2400,7 @@ end
 function STATE.getActiveSplitRegisterSource()
   local activeRt = STATE.gates.routes and STATE.gates.routes[STATE.routeId or "default"] or nil
   local cps = activeRt and activeRt.checkpoints or nil
-  if cps and #cps > 0 then
+  if STATE.mode ~= "STAGE" and cps and #cps > 0 then
     return math.min(9, #cps), (telRec.cpSplits or {}), "CP"
   end
   return 9, (telRec.sectors or {}), nil
