@@ -253,6 +253,122 @@ function VBOX.projectMapPt(wx, wz, boxX, boxY, boxW, boxH)
   return vec2(offX + (wx - b.minX) * scale, offY + (wz - b.minZ) * scale)
 end
 
+function VBOX.drawInputsZone(x0, y0, w, h, car)
+  -- Top Micro-Header
+  ui.pushFont(ui.Font.Small)
+  ui.setCursor(vec2(x0 + 10, y0 + 2))
+  ui.textColored("INPUTS", rgbm(0.76, 0.80, 0.88, 0.72))
+  local rpmVal = math.floor(((car and car.rpm) or 0) + 0.5)
+  local rpmTxt = string.format("%d RPM", rpmVal)
+  ui.setCursor(vec2(x0 + w - ui.measureText(rpmTxt).x - 10, y0 + 2))
+  ui.textColored(rpmTxt, rgbm(0.76, 0.80, 0.88, 0.72))
+  ui.popFont()
+
+  -- Left (BRK + HB pip) & Right (THR) Vertical Pedal Columns
+  local pedTop = y0 + 22
+  local pedBot = y0 + h - 22
+  local pedH = math.max(36, pedBot - pedTop)
+  local pedW = 9
+  local bX = x0 + 14
+  local gX = x0 + w - 14 - pedW
+
+  local brk = clamp((car and car.brake) or 0, 0, 1)
+  local gas = clamp((car and car.gas) or 0, 0, 1)
+  local hb = clamp((car and car.handbrake) or 0, 0, 1)
+
+  -- Brake Column + 50% Midpoint Tick
+  ui.drawRectFilled(vec2(bX, pedTop), vec2(bX + pedW, pedBot), rgbm(1.0, 1.0, 1.0, 0.08), 1)
+  if brk > 0.01 then
+    ui.drawRectFilled(vec2(bX, pedBot - math.floor(pedH * brk)), vec2(bX + pedW, pedBot), rgbm(0.96, 0.22, 0.22, 0.95), 1)
+  end
+  local midPedY = pedTop + math.floor(pedH * 0.5)
+  ui.drawLine(vec2(bX - 2, midPedY), vec2(bX + pedW + 2, midPedY), rgbm(1.0, 1.0, 1.0, 0.24), 1.0)
+
+  -- Throttle Column + 50% Midpoint Tick
+  ui.drawRectFilled(vec2(gX, pedTop), vec2(gX + pedW, pedBot), rgbm(1.0, 1.0, 1.0, 0.08), 1)
+  if gas > 0.01 then
+    ui.drawRectFilled(vec2(gX, pedBot - math.floor(pedH * gas)), vec2(gX + pedW, pedBot), rgbm(0.22, 0.90, 0.46, 0.95), 1)
+  end
+  ui.drawLine(vec2(gX - 2, midPedY), vec2(gX + pedW + 2, midPedY), rgbm(1.0, 1.0, 1.0, 0.24), 1.0)
+
+  -- Pedal Micro-Labels + Amber Handbrake (HB) Pip
+  ui.pushFont(ui.Font.Small)
+  ui.setCursor(vec2(bX - 3, pedBot + 3))
+  ui.textColored("BRK", rgbm(0.95, 0.30, 0.30, 0.90))
+  if hb > 0.25 then
+    ui.drawRectFilled(vec2(bX + pedW + 4, pedBot - 8), vec2(bX + pedW + 10, pedBot), rgbm(1.0, 0.68, 0.14, 0.98), 1)
+  end
+  ui.setCursor(vec2(gX - 4, pedBot + 3))
+  ui.textColored("THR", rgbm(0.26, 0.90, 0.48, 0.90))
+  ui.popFont()
+
+  -- Center Column Top: Rotating 3-Spoke MOMO/Sparco Rim + Red TDC Band
+  local cx = x0 + math.floor(w * 0.5)
+  local wheelR = clamp(math.floor(math.min(w * 0.14, h * 0.16)), 15, 22)
+  local wheelCy = pedTop + wheelR + 3
+  local steerRad = math.rad((car and car.steer) or 0)
+
+  -- Fixed 12-o'clock reference notch just above wheel
+  ui.drawLine(vec2(cx, wheelCy - wheelR - 4), vec2(cx, wheelCy - wheelR - 1), rgbm(0.96, 0.97, 0.99, 0.85), 1.4)
+
+  -- Outer & Inner Rim Circles
+  ui.drawCircle(vec2(cx, wheelCy), wheelR, rgbm(0.90, 0.93, 0.97, 0.88), 24, 2.2)
+  ui.drawCircle(vec2(cx, wheelCy), wheelR - 3.2, rgbm(0.65, 0.70, 0.78, 0.35), 24, 1.0)
+
+  -- 3 Motorsport Spokes (Left, Right, Bottom rotated by steerRad)
+  local spokeAngles = { steerRad, steerRad + math.pi, steerRad + math.pi * 0.5 }
+  for _, ang in ipairs(spokeAngles) do
+    local pIn = vec2(cx + math.cos(ang) * 4.5, wheelCy + math.sin(ang) * 4.5)
+    local pOut = vec2(cx + math.cos(ang) * (wheelR - 1.5), wheelCy + math.sin(ang) * (wheelR - 1.5))
+    ui.drawLine(pIn, pOut, rgbm(0.84, 0.87, 0.92, 0.78), 1.8)
+  end
+  ui.drawCircleFilled(vec2(cx, wheelCy), 4.2, rgbm(0.14, 0.16, 0.20, 0.98), 12)
+  ui.drawCircle(vec2(cx, wheelCy), 4.2, rgbm(0.84, 0.87, 0.92, 0.75), 12, 1.0)
+
+  -- Red 12-o'clock TDC Alignment Band rotating on rim
+  local tdcAng = -math.pi * 0.5 + steerRad
+  local bA0, bA1 = tdcAng - 0.16, tdcAng + 0.16
+  ui.drawLine(
+    vec2(cx + math.cos(bA0) * wheelR, wheelCy + math.sin(bA0) * wheelR),
+    vec2(cx + math.cos(bA1) * wheelR, wheelCy + math.sin(bA1) * wheelR),
+    rgbm(0.98, 0.20, 0.20, 1.0), 2.8
+  )
+
+  -- Center Column Middle: Bold Gear Numeral (0=R, 1=N, +1 offset corrected)
+  local rawG = (car and car.gear) or 1
+  local gStr = (rawG == 0) and "R" or ((rawG == 1) and "N" or tostring(rawG))
+  ui.pushFont(ui.Font.Title)
+  local gM = ui.measureText(gStr)
+  local gearY = wheelCy + wheelR + 4
+  ui.setCursor(vec2(cx - math.floor(gM.x * 0.5), gearY))
+  ui.textColored(gStr, (rawG == 0) and rgbm(0.98, 0.26, 0.26, 1.0) or rgbm(0.96, 0.97, 0.99, 0.98))
+  ui.popFont()
+
+  -- Center Column Bottom: 10-Segment LED RPM Shift Strip
+  local lim = (car and car.rpmLimiter and car.rpmLimiter > 1000) and car.rpmLimiter or 8000
+  local rpmFrac = clamp(rpmVal / lim, 0, 1.05)
+  local flash = (rpmFrac >= 0.96) and ((math.floor((VBOX.pulseClock or 0) * 18.0) % 2) == 0)
+  local litCount = (rpmFrac > 0.42) and math.floor(((rpmFrac - 0.42) / 0.55) * 10 + 0.5) or 0
+
+  local ledAreaX = bX + pedW + 10
+  local ledAreaW = math.max(50, (gX - 10) - ledAreaX)
+  local leds = 10
+  local ledGap = 2
+  local ledW = math.max(3, math.floor((ledAreaW - ledGap * (leds - 1)) / leds))
+  local totalLedW = ledW * leds + ledGap * (leds - 1)
+  local ledX0 = cx - math.floor(totalLedW * 0.5)
+  local ledY = pedBot - 7
+
+  for l = 1, leds do
+    local lx = ledX0 + (l - 1) * (ledW + ledGap)
+    local isOn = flash or (l <= litCount)
+    local onCol = (l >= 9) and rgbm(0.98, 0.20, 0.20, 1.0)
+      or ((l >= 7) and rgbm(1.0, 0.72, 0.14, 1.0)
+      or rgbm(0.22, 0.90, 0.46, 1.0))
+    ui.drawRectFilled(vec2(lx, ledY), vec2(lx + ledW, ledY + 7), isOn and onCol or rgbm(1.0, 1.0, 1.0, 0.08), 1)
+  end
+end
+
 function VBOX.drawGForceZone(x0, y0, w, h)
   local mag = math.sqrt(VBOX.latG * VBOX.latG + VBOX.longG * VBOX.longG)
 
@@ -772,7 +888,7 @@ function VBOX.drawUI()
     VBOX.drawGForceZone(bx + z1W, bodyY, z2W, bodyH)
     ui.drawLine(vec2(bx + z1W + z2W, bodyY + 8), vec2(bx + z1W + z2W, bodyY + bodyH - 8), divCol, 1.0)
   end
-  drawSlotGuide(bx + z1W + z2W, bodyY, z3W, bodyH, "[3: INPUTS]")
+  VBOX.drawInputsZone(bx + z1W + z2W, bodyY, z3W, bodyH, car)
   ui.drawLine(vec2(bx + z1W + z2W + z3W, bodyY + 8), vec2(bx + z1W + z2W + z3W, bodyY + bodyH - 8), divCol, 1.0)
 
   local z4X = bx + z1W + z2W + z3W
