@@ -242,8 +242,7 @@ function VBOX.projectMapPt(wx, wz, boxX, boxY, boxW, boxH)
 end
 
 function VBOX.drawTrackZone(x0, y0, w, h, car, focusIdx)
-  local logoH = 30
-  local mapH = h - logoH - 4
+  local mapH = h - 8
   local pts = VBOX.mapPts
 
   if #pts >= 8 and mapH >= 40 then
@@ -284,17 +283,24 @@ function VBOX.drawTrackZone(x0, y0, w, h, car, focusIdx)
     end
   end
 
-  -- Bottom Brand Area: Transparent Imgur DBWorks Logo (with clean progress fallback)
+  -- Bottom-Left Broadcast Watermark: Aspect-Ratio Preserved Transparent Imgur DBWorks Logo
   local safeLogo = VBOX.sanitizeImgurUrl(VBOX.dbworksLogoUrl)
   local logoDrawn = false
   if safeLogo and ui.drawImage and ui.isImageReady then
     local isRdy = false
     pcall(function() isRdy = ui.isImageReady(safeLogo) end)
     if isRdy then
-      local lw = 68
-      local lh = 26
-      local lx = x0 + math.floor((w - lw) * 0.5)
-      local ly = y0 + h - lh - 2
+      local aspect = 1.56
+      pcall(function()
+        if ui.imageSize then
+          local sz = ui.imageSize(safeLogo)
+          if sz and sz.x and sz.y and sz.y > 0 then aspect = sz.x / sz.y end
+        end
+      end)
+      local lh = 22
+      local lw = math.floor(lh * aspect + 0.5)
+      local lx = x0 + 8
+      local ly = y0 + h - lh - 3
       pcall(function()
         ui.drawImage(safeLogo, vec2(lx, ly), vec2(lx + lw, ly + lh))
         logoDrawn = true
