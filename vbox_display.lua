@@ -187,7 +187,7 @@ function VBOX.update(dt)
   if VBOX.gHistAccum >= 0.032 then
     VBOX.gHistAccum = 0
     table.insert(VBOX.gHistory, 1, { lat = VBOX.latG, long = VBOX.longG })
-    if #VBOX.gHistory > 9 then table.remove(VBOX.gHistory) end
+    if #VBOX.gHistory > 26 then table.remove(VBOX.gHistory) end
   end
 
   local inPits = car.isInPit or car.isInPitlane
