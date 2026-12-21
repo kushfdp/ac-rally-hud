@@ -4084,7 +4084,10 @@ NET.CMD_HANDLERS.PROFPFP = function(payload)
     prof.pfpUrl, prof.isServerSynced, prof.fetchedAt = SOCIAL.sanitizePfpUrl(rawU), true, STATE.timer or 0
     SOCIAL.profByDriver[lowKey] = prof
     if pid or prof.pid then pfpState.saveCachedProfileEntry(pid or prof.pid, prof.rev or 0, prof.pfpUrl, prof.quote) end
-    if lowKey == string.lower(ac.getDriverName(0) or "") then SOCIAL.myCachedProf = prof end
+    if lowKey == string.lower(ac.getDriverName(0) or "") then
+      SOCIAL.myCachedProf = prof
+      if prof.pfpUrl and not SOCIAL.getSavedCustomPfp() then pfpState.setStoreKey("_pfp", prof.pfpUrl) end
+    end
     if SOCIAL.selectedLicenseProf and string.lower(SOCIAL.selectedLicenseProf.driver) == lowKey then SOCIAL.selectedLicenseProf = prof end
   end
 end
@@ -8843,6 +8846,20 @@ function NET.requestSocialDeltaSync(forceAll)
       table.insert(pairsOut, pid .. ":" .. tostring(rev))
     end
   end
+  for _, srcMap in ipairs({ SOCIAL.allServerDrivers, SOCIAL.searchResults }) do
+    for _, info in pairs(srcMap or {}) do
+      if #pairsOut >= 18 then break end
+      local pid = info and info.pid or ""
+      local dLow = info and info.name and string.lower(info.name) or ""
+      if #pid == 4 and pid ~= "0000" and not seenPid[pid] then
+        seenPid[pid] = true
+        local cProf = dLow ~= "" and SOCIAL.profByDriver[dLow] or nil
+        local dCache = pfpState.cacheByPid and pfpState.cacheByPid[pid] or nil
+        local rev = forceAll and -1 or ((cProf and cProf.isServerSynced and cProf.rev) or (dCache and dCache.rev) or 0)
+        table.insert(pairsOut, pid .. ":" .. tostring(rev))
+      end
+    end
+  end
   if #pairsOut > 0 then
     pfpState.socSyncInFlight = true
     pfpState.socSyncSentAt = STATE.timer or 0
@@ -9352,7 +9369,7 @@ function SOCIAL.drawMyCard(ctx)
   local styleTag, styleDesc = SOCIAL.classifyDrivingStyle(myProf)
   local licGrade, licGradeCol = pfpState.getLicenseRank(myProf, t)
 
-  local avUrl = SOCIAL.getActiveMyAvatarUrl()
+  local avUrl = SOCIAL.getActiveMyAvatarUrl() or (myProf and myProf.pfpUrl) or nil
   local activeQuote = SOCIAL.getSavedCustomQuote()
   local hasMyQuote = (activeQuote ~= "")
   local qStripH = hasMyQuote and 26 or 0
@@ -9678,7 +9695,7 @@ function SOCIAL.drawPaddockGrid(ctx)
   }
   for i, tb in ipairs(tabs) do
     if UI.drawBtn(vec2(sx + 8 + (i - 1) * (tabW + 4), curY + 5), vec2(tabW, tabH), tb.lbl, SOCIAL.activeTab == tb.id, "small") then
-      SOCIAL.activeTab = tb.id; SOCIAL.pageIdx = 1
+      SOCIAL.activeTab = tb.id; SOCIAL.pageIdx = 1; NET.requestSocialDeltaSync(false)
     end
   end
 
