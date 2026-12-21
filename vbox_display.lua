@@ -16,6 +16,8 @@ local VBOX = {
   latG = 0,
   longG = 0,
   peakG = 0,
+  gHistory = {},
+  gHistAccum = 0,
   illumAlpha = 0,
   pulseClock = 0,
   needleSpd = 0,
@@ -90,6 +92,8 @@ function VBOX.resetTracker(midRun)
   VBOX.latG = 0
   VBOX.longG = 0
   VBOX.peakG = 0
+  VBOX.gHistory = {}
+  VBOX.gHistAccum = 0
 end
 
 function VBOX.buildTrackMap()
@@ -179,6 +183,12 @@ function VBOX.update(dt)
   VBOX.longG = VBOX.longG + (math.max(-2.5, math.min(2.5, rawLong)) - VBOX.longG) * math.min(1, dt * 14.0)
   local magG = math.sqrt(VBOX.latG * VBOX.latG + VBOX.longG * VBOX.longG)
   if magG > VBOX.peakG then VBOX.peakG = magG else VBOX.peakG = math.max(magG, VBOX.peakG - dt * 0.18) end
+  VBOX.gHistAccum = (VBOX.gHistAccum or 0) + (dt or 0.016)
+  if VBOX.gHistAccum >= 0.032 then
+    VBOX.gHistAccum = 0
+    table.insert(VBOX.gHistory, 1, { lat = VBOX.latG, long = VBOX.longG })
+    if #VBOX.gHistory > 9 then table.remove(VBOX.gHistory) end
+  end
 
   local inPits = car.isInPit or car.isInPitlane
   if inPits then
@@ -241,6 +251,76 @@ function VBOX.projectMapPt(wx, wz, boxX, boxY, boxW, boxH)
   local offX = boxX + (boxW - spanX * scale) * 0.5
   local offY = boxY + (boxH - spanZ * scale) * 0.5
   return vec2(offX + (wx - b.minX) * scale, offY + (wz - b.minZ) * scale)
+end
+
+function VBOX.drawGForceZone(x0, y0, w, h)
+  local mag = math.sqrt(VBOX.latG * VBOX.latG + VBOX.longG * VBOX.longG)
+
+  -- Top Header Row: G-FORCE label + live scalar & peak micro-tag
+  ui.pushFont(ui.Font.Small)
+  ui.setCursor(vec2(x0 + 10, y0 + 2))
+  ui.textColored("G-FORCE", rgbm(0.95, 0.22, 0.22, 0.96))
+  local pkTxt = string.format("PK %.2f", VBOX.peakG or 0)
+  ui.setCursor(vec2(x0 + w - ui.measureText(pkTxt).x - 10, y0 + 2))
+  ui.textColored(pkTxt, rgbm(0.72, 0.76, 0.84, 0.58))
+  ui.popFont()
+
+  ui.pushFont(ui.Font.Main)
+  local valStr = string.format("%.2f G", mag)
+  ui.setCursor(vec2(x0 + math.floor((w - ui.measureText(valStr).x) * 0.5), y0 + 15))
+  ui.textColored(valStr, rgbm(0.96, 0.97, 0.99, 0.96))
+  ui.popFont()
+
+  -- Fuller Orthogonal Crosshair Grid (no circular rings)
+  local topOffset = 34
+  local r = clamp(math.min(math.floor(w * 0.40), math.floor((h - topOffset - 6) * 0.5)), 26, 54)
+  local cx = x0 + math.floor(w * 0.5)
+  local cy = y0 + topOffset + r
+  local maxG = 1.5
+
+  -- Subtle outer square corner brackets framing the 1.5G telemetry field
+  local bLen = 7
+  local brkCol = rgbm(0.76, 0.80, 0.88, 0.26)
+  ui.drawLine(vec2(cx - r, cy - r), vec2(cx - r + bLen, cy - r), brkCol, 1.0)
+  ui.drawLine(vec2(cx - r, cy - r), vec2(cx - r, cy - r + bLen), brkCol, 1.0)
+  ui.drawLine(vec2(cx + r, cy - r), vec2(cx + r - bLen, cy - r), brkCol, 1.0)
+  ui.drawLine(vec2(cx + r, cy - r), vec2(cx + r, cy - r + bLen), brkCol, 1.0)
+  ui.drawLine(vec2(cx - r, cy + r), vec2(cx - r + bLen, cy + r), brkCol, 1.0)
+  ui.drawLine(vec2(cx - r, cy + r), vec2(cx - r, cy + r - bLen), brkCol, 1.0)
+  ui.drawLine(vec2(cx + r, cy + r), vec2(cx + r - bLen, cy + r), brkCol, 1.0)
+  ui.drawLine(vec2(cx + r, cy + r), vec2(cx + r, cy + r - bLen), brkCol, 1.0)
+
+  -- Main orthogonal axes + 0.5G / 1.0G / 1.5G graduation ticks
+  local axCol = rgbm(0.86, 0.89, 0.94, 0.72)
+  ui.drawLine(vec2(cx - r, cy), vec2(cx + r, cy), axCol, 1.2)
+  ui.drawLine(vec2(cx, cy - r), vec2(cx, cy + r), axCol, 1.2)
+  for tIdx = -3, 3 do
+    if tIdx ~= 0 then
+      local off = (tIdx / 3) * (r - 2)
+      local tickHalf = (math.abs(tIdx) == 2) and 3.5 or 2.2
+      local tCol = (math.abs(tIdx) == 2) and rgbm(0.95, 0.96, 0.99, 0.88) or rgbm(0.76, 0.80, 0.88, 0.52)
+      ui.drawLine(vec2(cx + off, cy - tickHalf), vec2(cx + off, cy + tickHalf), tCol, 1.0)
+      ui.drawLine(vec2(cx - tickHalf, cy + off), vec2(cx + tickHalf, cy + off), tCol, 1.0)
+    end
+  end
+
+  -- Fading motion history trail
+  local hist = VBOX.gHistory or {}
+  for idx = #hist, 2, -1 do
+    local pA, pB = hist[idx], hist[idx - 1]
+    local frac = 1.0 - (idx / (#hist + 1))
+    local ax1 = cx + clamp(pA.lat / maxG, -1, 1) * (r - 3)
+    local ay1 = cy + clamp(pA.long / maxG, -1, 1) * (r - 3)
+    local ax2 = cx + clamp(pB.lat / maxG, -1, 1) * (r - 3)
+    local ay2 = cy + clamp(pB.long / maxG, -1, 1) * (r - 3)
+    ui.drawLine(vec2(ax1, ay1), vec2(ax2, ay2), rgbm(0.96, 0.22, 0.22, frac * 0.45), 1.4 + frac * 1.2)
+  end
+
+  -- Live G-Force glowing ball
+  local bx = cx + clamp(VBOX.latG / maxG, -1, 1) * (r - 3)
+  local by = cy + clamp(VBOX.longG / maxG, -1, 1) * (r - 3)
+  ui.drawCircleFilled(vec2(bx, by), 6.2, rgbm(0.98, 0.18, 0.18, 0.30), 12)
+  ui.drawCircleFilled(vec2(bx, by), 3.8, rgbm(0.98, 0.22, 0.22, 1.0), 12)
 end
 
 function VBOX.drawTrackZone(x0, y0, w, h, car, focusIdx)
@@ -689,7 +769,7 @@ function VBOX.drawUI()
   VBOX.drawTrackZone(bx, bodyY, z1W, bodyH, car, fIdx)
   ui.drawLine(vec2(bx + z1W, bodyY + 8), vec2(bx + z1W, bodyY + bodyH - 8), divCol, 1.0)
   if showGForce then
-    drawSlotGuide(bx + z1W, bodyY, z2W, bodyH, "[2: G-FORCE]")
+    VBOX.drawGForceZone(bx + z1W, bodyY, z2W, bodyH)
     ui.drawLine(vec2(bx + z1W + z2W, bodyY + 8), vec2(bx + z1W + z2W, bodyY + bodyH - 8), divCol, 1.0)
   end
   drawSlotGuide(bx + z1W + z2W, bodyY, z3W, bodyH, "[3: INPUTS]")
