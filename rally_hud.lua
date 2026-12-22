@@ -562,7 +562,6 @@ end
 local pfpState = {
   syncedToServer = false,
   editOpen = false,
-  inputDraft = "",
   quoteDraft = "",
   zoomModalUrl = nil,
   zoomModalPos = nil,
@@ -575,44 +574,26 @@ local pfpState = {
   firstReadyAt = {}
 }
 
-function SOCIAL.sanitizeImgurUrl(url)
+function SOCIAL.sanitizePfpUrl(url)
   local s = string.gsub(url or "", "^%s*(.-)%s*$", "%1")
   s = string.gsub(s, "[;|%c%s]", "")
   s = string.gsub(s, "[%?#].*$", "")
-  if #s < 14 or #s > 80 then return nil end
-  local dom = "imgur" .. ".com/"
-  local path = string.match(s, "^https?://[i%.]*" .. dom .. "(.+)$")
-    or string.match(s, "^[i%.]*" .. dom .. "(.+)$")
-  if not path then return nil end
-  path = string.gsub(path, "^a/", "")
-  path = string.gsub(path, "^gallery/", "")
-  local imgId, imgExt = string.match(path, "^([%w]+)%.(%a+)$")
-  if not imgId then
-    imgId = string.match(path, "^([%w]+)$")
-    imgExt = "png"
-  end
-  if imgId and #imgId >= 5 and #imgId <= 12 then
-    local extLow = string.lower(imgExt or "png")
-    if extLow == "jpg" or extLow == "jpeg" or extLow == "png" or extLow == "gif" or extLow == "webp" then
-      return "https://" .. "i." .. dom .. imgId .. "." .. extLow
-    end
+  if #s < 28 or #s > 140 then return nil end
+  local hashFile = string.match(s, "^https?://avatars%.steamstatic%.com/([0-9a-fA-F]+[_a-zA-Z]*%.[a-zA-Z]+)$")
+    or string.match(s, "^https?://steamcdn%-a%.akamaihd%.net/steamcommunity/public/images/avatars/[0-9a-fA-F][0-9a-fA-F]/([0-9a-fA-F]+[_a-zA-Z]*%.[a-zA-Z]+)$")
+  if not hashFile then return nil end
+  local hex, suffix, ext = string.match(string.lower(hashFile), "^([0-9a-f]+)(_?[a-z]*)%.([a-z]+)$")
+  if hex and #hex == 40 and (suffix == "" or suffix == "_full" or suffix == "_medium")
+     and (ext == "jpg" or ext == "jpeg" or ext == "png") then
+    return "https://steamstatic.com" .. hex .. suffix .. "." .. ext
   end
   return nil
 end
 
-
-SOCIAL.sanitizePfpUrl = SOCIAL.sanitizeImgurUrl
-
--- Auto-purge any non-Imgur URL saved previously
+-- Purge legacy local _pfp / _phash keys now that avatars are auto-resolved from SteamID
 do
-  local rawSaved = string.match(uiStore.finishSpMap or "", "_pfp=([^;]*)")
-  if rawSaved and rawSaved ~= "" and not SOCIAL.sanitizeImgurUrl(rawSaved) then
-    uiStore.finishSpMap = string.gsub(uiStore.finishSpMap or "", "_pfp=[^;]*;?", "")
-  end
-end
-
-function SOCIAL.getSavedCustomPfp()
-  return SOCIAL.sanitizeImgurUrl(string.match(uiStore.finishSpMap or "", "_pfp=([^;]*)"))
+  uiStore.finishSpMap = string.gsub(uiStore.finishSpMap or "", "_pfp=[^;]*;?", "")
+  uiStore.finishSpMap = string.gsub(uiStore.finishSpMap or "", "_phash=[^;]*;?", "")
 end
 
 function SOCIAL.getSavedCustomQuote()
@@ -631,7 +612,7 @@ end
 function pfpState.getMyPid() return string.match(uiStore.finishSpMap or "", "_pid=([%w]+)") or "" end
 function pfpState.getMyEditKey() return string.match(uiStore.finishSpMap or "", "_pkey=([%w]+)") or "" end
 function pfpState.getMyRev() return tonumber(string.match(uiStore.finishSpMap or "", "_prev=(%d+)")) or 0 end
-function pfpState.getMySavedHash() return string.match(uiStore.finishSpMap or "", "_phash=([%x]+)") or "" end
+function pfpState.getMySavedHash() return string.match(uiStore.finishSpMap or "", "_qhash=([%x]+)") or "" end
 function SOCIAL.getSavedProfileStamp() return string.match(uiStore.finishSpMap or "", "_pstamp=(%d+)") or "00000000" end
 
 function pfpState.setStoreKey(k, val)
@@ -645,23 +626,29 @@ function pfpState.setMyPid(pid, rev)
 end
 function pfpState.setMyEditKey(key) if key and #key >= 6 then pfpState.setStoreKey("_pkey", key) end end
 function pfpState.setMyRev(rev) pfpState.setStoreKey("_prev", math.max(0, math.floor(tonumber(rev) or 0))) end
-function pfpState.setMySavedHash(h) pfpState.setStoreKey("_phash", h) end
+function pfpState.setMySavedHash(h) pfpState.setStoreKey("_qhash", h) end
 function pfpState.setStamp(st) if st and st ~= "" then pfpState.setStoreKey("_pstamp", st) end end
 
-function pfpState.saveCachedProfileEntry(pid, rev, url, quote, statsCsv, friendsCsv)
+function pfpState.saveCachedProfileEntry(pid, rev, url, quote, statsCsv, friendsCsv, rankLabel, rankColor, sigLabel, sigDesc)
   if not pid or #pid ~= 4 then return end
   pid = string.upper(pid)
   pfpState.cacheByPid = pfpState.cacheByPid or {}
   local prev = pfpState.cacheByPid[pid]
-  local cleanUrl = SOCIAL.sanitizeImgurUrl(url) or ""
-  local cleanQt = string.sub(string.gsub(quote or "", "[;|~^\r\n]", ""), 1, 42)
-  if string.sub(cleanQt, 1, 2) == "//" or string.find(cleanQt, "imgur.com", 1, true) then cleanQt = "" end
+  local cleanUrl = SOCIAL.sanitizePfpUrl(url) or (prev and prev.pfpUrl) or ""
+  local cleanQt = string.sub(string.gsub(quote ~= nil and quote or (prev and prev.quote) or "", "[;|~^\r\n]", ""), 1, 42)
   local cleanStats = string.gsub(statsCsv or (prev and prev.statsCsv) or "", "[;~^\r\n]", "")
   local cleanFr = string.gsub(friendsCsv or (prev and prev.friendsCsv) or "", "[;~^\r\n]", "")
+  local cleanRk = string.sub(string.gsub(rankLabel or (prev and prev.rankLabel) or "", "[;|~^\r\n]", ""), 1, 20)
+  local cleanCol = string.sub(string.gsub(rankColor or (prev and prev.rankColor) or "", "[;|~^\r\n]", ""), 1, 12)
+  local cleanSig = string.sub(string.gsub(sigLabel or (prev and prev.sigLabel) or "", "[;|~^\r\n]", ""), 1, 24)
+  local cleanDesc = string.sub(string.gsub(sigDesc or (prev and prev.sigDesc) or "", "[;|~^\r\n]", ""), 1, 72)
   local rNum = math.max(0, math.floor(tonumber(rev) or 0))
-  pfpState.cacheByPid[pid] = { pid = pid, rev = rNum, pfpUrl = cleanUrl, quote = cleanQt, statsCsv = cleanStats, friendsCsv = cleanFr }
+  pfpState.cacheByPid[pid] = {
+    pid = pid, rev = rNum, pfpUrl = cleanUrl, quote = cleanQt, statsCsv = cleanStats, friendsCsv = cleanFr,
+    rankLabel = cleanRk, rankColor = cleanCol, sigLabel = cleanSig, sigDesc = cleanDesc
+  }
   local raw = string.match(uiStore.finishSpMap or "", "_pcache=([^;]*)") or ""
-  local entries = { string.format("%s^%d^%s^%s^%s^%s", pid, rNum, cleanUrl, cleanQt, cleanStats, cleanFr) }
+  local entries = { string.format("%s^%d^%s^%s^%s^%s^%s^%s^%s^%s", pid, rNum, cleanUrl, cleanQt, cleanStats, cleanFr, cleanRk, cleanCol, cleanSig, cleanDesc) }
   for item in string.gmatch(raw, "([^~]+)") do
     local ePid = string.match(item, "^([%w]+)%^")
     if ePid and string.upper(ePid) ~= pid and #entries < 32 then table.insert(entries, item) end
@@ -678,12 +665,12 @@ do
     local ePid = p[1] or ""
     if #ePid == 4 then
       ePid = string.upper(ePid)
-      local qOk = p[4] or ""
-      if string.sub(qOk, 1, 2) == "//" or string.find(qOk, "imgur.com", 1, true) then qOk = "" end
       pfpState.cacheByPid[ePid] = {
         pid = ePid, rev = tonumber(p[2]) or 0,
-        pfpUrl = SOCIAL.sanitizeImgurUrl(p[3]) or "", quote = qOk,
-        statsCsv = p[5] or "", friendsCsv = p[6] or ""
+        pfpUrl = SOCIAL.sanitizePfpUrl(p[3]) or "", quote = p[4] or "",
+        statsCsv = p[5] or "", friendsCsv = p[6] or "",
+        rankLabel = p[7] or "", rankColor = p[8] or "",
+        sigLabel = p[9] or "", sigDesc = p[10] or ""
       }
       if (p[6] or "") ~= "" then
         SOCIAL.friendsByPid = SOCIAL.friendsByPid or {}
@@ -720,7 +707,7 @@ function pfpState.enqueue(pkt) pfpState.queueCmd(pkt, false) end
 
 function pfpState.canBatchCmd(cmd)
   if not cmd or string.find(cmd, ";", 1, true) then return false end
-  return string.sub(cmd, 1, 8) == "!setpfp|" or string.sub(cmd, 1, 10) == "!setquote|"
+  return string.sub(cmd, 1, 10) == "!setquote|"
       or string.sub(cmd, 1, 6) == "!fadd|" or string.sub(cmd, 1, 6) == "!fdel|"
       or string.sub(cmd, 1, 11) == "!routeedit|" or string.sub(cmd, 1, 10) == "!routebox|"
       or string.sub(cmd, 1, 9) == "!routecp|" or string.sub(cmd, 1, 10) == "!routedel|"
@@ -762,36 +749,37 @@ if ac.onSharedEvent then
   end)
 end
 
-function NET.pushMyProfileToServer(forceBoth)
+function NET.pushMyProfileToServer(forcePush)
   local key = pfpState.getMyEditKey()
   if key == "" then pfpState.pendingProfilePush = true return end
-  local av = SOCIAL.sanitizeImgurUrl(SOCIAL.getSavedCustomPfp()) or ""
   local qt = string.sub(string.gsub(SOCIAL.getSavedCustomQuote(), "[;|~\r\n%c]", ""), 1, 42)
-  pfpState.setMySavedHash(pfpState.djb2Hash4(av .. "|" .. qt))
-  if pfpState.getMyPid() ~= "" then pfpState.saveCachedProfileEntry(pfpState.getMyPid(), pfpState.getMyRev(), av, qt) end
-  if forceBoth or av ~= "" then pfpState.enqueue("!setpfp|" .. key .. "|" .. av) end
-  if forceBoth or qt ~= "" then pfpState.enqueue("!setquote|" .. key .. "|" .. qt) end
+  pfpState.setMySavedHash(pfpState.djb2Hash4(qt))
+  if pfpState.getMyPid() ~= "" then pfpState.saveCachedProfileEntry(pfpState.getMyPid(), pfpState.getMyRev(), nil, qt) end
+  if forcePush or qt ~= "" then pfpState.enqueue("!setquote|" .. key .. "|" .. qt) end
   pfpState.pushedThisSession, pfpState.pendingProfilePush = true, false
 end
 
-function SOCIAL.setSavedCustomProfile(url, quote)
-  local validUrl = SOCIAL.sanitizeImgurUrl(url)
+function SOCIAL.setSavedCustomQuote(quote)
   local cleanQt = string.sub(string.gsub(string.gsub(quote or "", "^%s*(.-)%s*$", "%1"), "[;|~\r\n%c]", ""), 1, 42)
-  pfpState.setStoreKey("_pfp", validUrl)
   pfpState.setStoreKey("_quote", cleanQt)
   pfpState.setStoreKey("_pstamp", nil)
   pfpState.awaitingSaveStamp = true
   local myLow = string.lower(ac.getDriverName(0) or "")
   if myLow ~= "" then
     local existing = SOCIAL.profByDriver[myLow] or SOCIAL.buildFallbackProfile(ac.getDriverName(0) or "Driver", STATE.selectedCarId)
-    existing.pfpUrl, existing.quote = validUrl, cleanQt
+    existing.quote = cleanQt
     SOCIAL.profByDriver[myLow], SOCIAL.myCachedProf = existing, existing
   end
   NET.pushMyProfileToServer(true)
 end
 
 function SOCIAL.getActiveMyAvatarUrl()
-  return SOCIAL.getSavedCustomPfp()
+  local myLow = string.lower(ac.getDriverName(0) or "")
+  local memProf = myLow ~= "" and SOCIAL.profByDriver[myLow] or nil
+  if memProf and memProf.pfpUrl then return SOCIAL.sanitizePfpUrl(memProf.pfpUrl) end
+  local myPid = pfpState.getMyPid()
+  local cached = (myPid ~= "" and pfpState.cacheByPid) and pfpState.cacheByPid[myPid] or nil
+  return cached and SOCIAL.sanitizePfpUrl(cached.pfpUrl) or nil
 end
 
 
@@ -3394,7 +3382,12 @@ NET.CMD_HANDLERS = {
           local cached = pfpState.cacheByPid and pfpState.cacheByPid[pid] or nil
           if cached and not SOCIAL.profByDriver[low] then
             local pObj = SOCIAL.buildFallbackProfile(dName, cid or "")
-            pObj.pid, pObj.rev, pObj.pfpUrl, pObj.quote = pid, cached.rev, SOCIAL.sanitizeImgurUrl(cached.pfpUrl), cached.quote or ""
+            pObj.pid, pObj.rev, pObj.pfpUrl, pObj.quote = pid, cached.rev, SOCIAL.sanitizePfpUrl(cached.pfpUrl), cached.quote or ""
+            if (cached.rankLabel or "") ~= "" then
+              pObj.rankLabel, pObj.rankColor = cached.rankLabel, (cached.rankColor ~= "" and cached.rankColor or "#EDF2FA")
+              pObj.sigLabel = (cached.sigLabel ~= "" and cached.sigLabel or "CLEAN DRIVER")
+              pObj.sigDesc = (cached.sigDesc ~= "" and cached.sigDesc or "Balanced throttle, tidy apexes & low wear.")
+            end
             if (cached.statsCsv or "") ~= "" then
               local sf = {}
               for st in string.gmatch(cached.statsCsv .. "|", "([^|]*)|") do table.insert(sf, st) end
@@ -3846,15 +3839,19 @@ NET.CMD_HANDLERS.MYPID = function(payload)
   local myLow = string.lower(myName)
   SOCIAL.driverByPid = SOCIAL.driverByPid or {}
   SOCIAL.driverByPid[pid] = myName
-  local localAv, localQt = SOCIAL.getSavedCustomPfp() or "", SOCIAL.getSavedCustomQuote() or ""
-  if localAv ~= "" or localQt ~= "" then
+  local diskCached = pfpState.cacheByPid and pfpState.cacheByPid[pid] or nil
+  local localAv = SOCIAL.getActiveMyAvatarUrl() or ""
+  local localQt = SOCIAL.getSavedCustomQuote() or ""
+  if localAv ~= "" or localQt ~= "" or (diskCached and (diskCached.rankLabel or "") ~= "") then
     local pObj = SOCIAL.profByDriver[myLow] or SOCIAL.buildFallbackProfile(myName, STATE.selectedCarId)
-    pObj.pid, pObj.rev, pObj.pfpUrl, pObj.quote = pid, srvRev, SOCIAL.sanitizeImgurUrl(localAv), localQt
+    pObj.pid, pObj.rev = pid, srvRev
+    if localAv ~= "" then pObj.pfpUrl = localAv end
+    if localQt ~= "" then pObj.quote = localQt end
     SOCIAL.profByDriver[myLow], SOCIAL.myCachedProf = pObj, pObj
-    pfpState.saveCachedProfileEntry(pid, srvRev, localAv, localQt)
-    if not pfpState.pushedThisSession and (srvRev == 0 or pfpState.djb2Hash4(localAv .. "|" .. localQt) ~= pfpState.getMySavedHash()) then
-      NET.pushMyProfileToServer(false)
-    end
+    pfpState.saveCachedProfileEntry(pid, srvRev, pObj.pfpUrl, pObj.quote)
+  end
+  if localQt ~= "" and not pfpState.pushedThisSession and (srvRev == 0 or pfpState.djb2Hash4(localQt) ~= pfpState.getMySavedHash()) then
+    NET.pushMyProfileToServer(false)
   end
 end
 
@@ -3905,6 +3902,8 @@ NET.CMD_HANDLERS.PROFBULK = function(payload)
     driftPts = tonumber(f[23]) or 0,
     driftLast5 = f[24] or "",
     driftPbsBeaten = tonumber(f[25]) or 0,
+    rankLabel = prev and prev.rankLabel or nil, rankColor = prev and prev.rankColor or nil,
+    sigLabel = prev and prev.sigLabel or nil, sigDesc = prev and prev.sigDesc or nil,
     pfpUrl = prev and prev.pfpUrl or nil, quote = (prev and prev.quote) or ""
   }
   local statsSlice = table.concat({ f[4], f[5], f[6], f[7], f[8], f[9], f[10], f[11], f[12], f[13], f[14], f[15], f[16], f[17], f[18] }, "|")
@@ -4039,7 +4038,7 @@ end
 
 NET.CMD_HANDLERS.PROFTITLE = function(payload)
   local tok, rLbl, rCol, sLbl, sDesc = string.match(payload, "^PROFTITLE|([^|]+)|([^|]*)|([^|]*)|([^|]*)|(.*)$")
-  local lowKey, drv = SOCIAL.resolveDriverKeyFromToken(tok)
+  local lowKey, drv, pid = SOCIAL.resolveDriverKeyFromToken(tok)
   if lowKey and drv and drv ~= "" then
     local prof = SOCIAL.profByDriver[lowKey] or SOCIAL.buildFallbackProfile(drv, "")
     prof.rankLabel = (rLbl and rLbl ~= "") and rLbl or "C  AMATEUR"
@@ -4047,6 +4046,10 @@ NET.CMD_HANDLERS.PROFTITLE = function(payload)
     prof.sigLabel = (sLbl and sLbl ~= "") and sLbl or "CLEAN DRIVER"
     prof.sigDesc = (sDesc and sDesc ~= "") and sDesc or "Balanced throttle, tidy apexes & low wear."
     SOCIAL.profByDriver[lowKey] = prof
+    local targetPid = pid or prof.pid
+    if targetPid and #targetPid == 4 then
+      pfpState.saveCachedProfileEntry(targetPid, prof.rev or 0, prof.pfpUrl, prof.quote, nil, nil, prof.rankLabel, prof.rankColor, prof.sigLabel, prof.sigDesc)
+    end
     if lowKey == string.lower(ac.getDriverName(0) or "") then SOCIAL.myCachedProf = prof end
     if SOCIAL.selectedLicenseProf and string.lower(SOCIAL.selectedLicenseProf.driver) == lowKey then SOCIAL.selectedLicenseProf = prof end
   end
@@ -4082,7 +4085,6 @@ NET.CMD_HANDLERS.PROFPFP = function(payload)
     if pid or prof.pid then pfpState.saveCachedProfileEntry(pid or prof.pid, prof.rev or 0, prof.pfpUrl, prof.quote) end
     if lowKey == string.lower(ac.getDriverName(0) or "") then
       SOCIAL.myCachedProf = prof
-      if prof.pfpUrl and not SOCIAL.getSavedCustomPfp() then pfpState.setStoreKey("_pfp", prof.pfpUrl) end
     end
     if SOCIAL.selectedLicenseProf and string.lower(SOCIAL.selectedLicenseProf.driver) == lowKey then SOCIAL.selectedLicenseProf = prof end
   end
@@ -4134,7 +4136,7 @@ function NET.onChatHud(message, sender)
      or string.sub(clean, 1, 10) == "!routedel|" or string.sub(clean, 1, 10) == "!cutexp3d|" or string.sub(clean, 1, 9) == "!nocol3d|"
      or string.sub(clean, 1, 5) == "!tel|" or string.sub(clean, 1, 6) == "!tel1|" or string.sub(clean, 1, 6) == "!tel2|" or string.sub(clean, 1, 6) == "!stat|"
      or string.sub(clean, 1, 6) == "!prof|" or string.sub(clean, 1, 9) == "!profchk|"
-     or string.sub(clean, 1, 9) == "!setprof|" or string.sub(clean, 1, 8) == "!setpfp|"
+     or string.sub(clean, 1, 9) == "!setprof|"
      or string.sub(clean, 1, 10) == "!setquote|" then
     return true
   end
@@ -8721,19 +8723,30 @@ function SOCIAL.buildFallbackProfile(driverName, carId)
       cached.pfpUrl = SOCIAL.getActiveMyAvatarUrl() or cached.pfpUrl
       local sq = SOCIAL.getSavedCustomQuote()
       if sq ~= "" then cached.quote = sq end
-    elseif diskCached then
-      if not cached.pfpUrl and diskCached.pfpUrl ~= "" then cached.pfpUrl = SOCIAL.sanitizeImgurUrl(diskCached.pfpUrl) end
-      if (not cached.quote or cached.quote == "") and diskCached.quote ~= "" then cached.quote = diskCached.quote end
+    end
+    if diskCached then
+      if not cached.pfpUrl and (diskCached.pfpUrl or "") ~= "" then cached.pfpUrl = SOCIAL.sanitizePfpUrl(diskCached.pfpUrl) end
+      if (not cached.quote or cached.quote == "") and (diskCached.quote or "") ~= "" then cached.quote = diskCached.quote end
+      if (not cached.rankLabel or cached.rankLabel == "") and (diskCached.rankLabel or "") ~= "" then
+        cached.rankLabel, cached.rankColor = diskCached.rankLabel, (diskCached.rankColor ~= "" and diskCached.rankColor or "#EDF2FA")
+        cached.sigLabel = (diskCached.sigLabel ~= "" and diskCached.sigLabel or "CLEAN DRIVER")
+        cached.sigDesc = (diskCached.sigDesc ~= "" and diskCached.sigDesc or "Balanced throttle, tidy apexes & low wear.")
+      end
     end
     return cached
   end
 
   local totT = math.max(1, telRec.runElapsed or 0)
+  local hasCachedTitle = diskCached and (diskCached.rankLabel or "") ~= ""
   return {
     isServerSynced = false, pid = drvPid, rev = isMe and pfpState.getMyRev() or (diskCached and diskCached.rev or 0),
     driver = driverName or "Driver", carId = carId or "", favCar = favCar,
     bestTime = bestStr, bestRank = bestRank, stages = (runs > 0) and 1 or 0, runs = runs, podiums = podiums,
-    pfpUrl = isMe and SOCIAL.getActiveMyAvatarUrl() or (diskCached and SOCIAL.sanitizeImgurUrl(diskCached.pfpUrl) or nil),
+    rankLabel = hasCachedTitle and diskCached.rankLabel or nil,
+    rankColor = hasCachedTitle and (diskCached.rankColor ~= "" and diskCached.rankColor or "#EDF2FA") or nil,
+    sigLabel = hasCachedTitle and (diskCached.sigLabel ~= "" and diskCached.sigLabel or "CLEAN DRIVER") or nil,
+    sigDesc = hasCachedTitle and (diskCached.sigDesc ~= "" and diskCached.sigDesc or "Balanced throttle, tidy apexes & low wear.") or nil,
+    pfpUrl = isMe and SOCIAL.getActiveMyAvatarUrl() or (diskCached and SOCIAL.sanitizePfpUrl(diskCached.pfpUrl) or nil),
     quote = isMe and SOCIAL.getSavedCustomQuote() or (diskCached and diskCached.quote or ""),
     wot = isMe and math.floor(((telRec.wotTime or 0) / totT) * 100 + 0.5) or 62,
     brk = isMe and math.floor(((telRec.brakeTime or 0) / totT) * 100 + 0.5) or 18,
@@ -8771,7 +8784,7 @@ function NET.requestSocialDeltaSync(forceAll)
   local myPid = pfpState.getMyPid()
   if #myPid == 4 and myPid ~= "0000" then
     seenPid[myPid] = true
-    local mySynced = (SOCIAL.myCachedProf and SOCIAL.myCachedProf.isServerSynced)
+    local mySynced = (SOCIAL.myCachedProf and SOCIAL.myCachedProf.isServerSynced and SOCIAL.myCachedProf.rankLabel)
     local myReqRev = (forceAll or not mySynced) and -1 or pfpState.getMyRev()
     table.insert(pairsOut, myPid .. ":" .. tostring(myReqRev))
   end
@@ -8783,7 +8796,8 @@ function NET.requestSocialDeltaSync(forceAll)
       local dName = SOCIAL.driverByPid and SOCIAL.driverByPid[fPid] or nil
       local cProf = dName and SOCIAL.profByDriver[string.lower(dName)] or nil
       local dCache = pfpState.cacheByPid and pfpState.cacheByPid[fPid] or nil
-      local rev = forceAll and -1 or ((cProf and cProf.isServerSynced and cProf.rev) or (dCache and dCache.rev) or 0)
+      local hasTitle = (cProf and (cProf.rankLabel or "") ~= "") or (dCache and (dCache.rankLabel or "") ~= "")
+      local rev = (forceAll or not hasTitle) and -1 or ((cProf and cProf.isServerSynced and cProf.rev) or (dCache and dCache.rev) or 0)
       table.insert(pairsOut, fPid .. ":" .. tostring(rev))
     end
   end
@@ -8796,7 +8810,8 @@ function NET.requestSocialDeltaSync(forceAll)
     if #pid == 4 and pid ~= "0000" and not seenPid[pid] then
       seenPid[pid] = true
       local cProf, dCache = SOCIAL.profByDriver[dLow], pfpState.cacheByPid and pfpState.cacheByPid[pid] or nil
-      local rev = forceAll and -1 or ((cProf and cProf.isServerSynced and cProf.rev) or (dCache and dCache.rev) or 0)
+      local hasTitle = (cProf and (cProf.rankLabel or "") ~= "") or (dCache and (dCache.rankLabel or "") ~= "")
+      local rev = (forceAll or not hasTitle) and -1 or ((cProf and cProf.isServerSynced and cProf.rev) or (dCache and dCache.rev) or 0)
       table.insert(pairsOut, pid .. ":" .. tostring(rev))
     end
   end
@@ -8809,7 +8824,8 @@ function NET.requestSocialDeltaSync(forceAll)
         seenPid[pid] = true
         local cProf = dLow ~= "" and SOCIAL.profByDriver[dLow] or nil
         local dCache = pfpState.cacheByPid and pfpState.cacheByPid[pid] or nil
-        local rev = forceAll and -1 or ((cProf and cProf.isServerSynced and cProf.rev) or (dCache and dCache.rev) or 0)
+        local hasTitle = (cProf and (cProf.rankLabel or "") ~= "") or (dCache and (dCache.rankLabel or "") ~= "")
+        local rev = (forceAll or not hasTitle) and -1 or ((cProf and cProf.isServerSynced and cProf.rev) or (dCache and dCache.rev) or 0)
         table.insert(pairsOut, pid .. ":" .. tostring(rev))
       end
     end
@@ -8831,11 +8847,12 @@ function NET.requestDriverProfile(driverName, forceRefresh)
   local lowKey = string.lower(driverName)
   local cached = SOCIAL.profByDriver[lowKey]
   local nowT = STATE.timer or 0
-  if not forceRefresh and cached and cached.isServerSynced and (nowT - (cached.fetchedAt or 0)) < 20.0 then return end
+  if not forceRefresh and cached and cached.isServerSynced and (cached.rankLabel or "") ~= "" and (nowT - (cached.fetchedAt or 0)) < 20.0 then return end
   local info = SOCIAL.allServerDrivers[lowKey]
   local pid = (lowKey == string.lower(ac.getDriverName(0) or "")) and pfpState.getMyPid() or (info and info.pid or "")
   if #pid == 4 and pid ~= "0000" then
-    local rev = (forceRefresh or not (cached and cached.isServerSynced)) and -1 or (cached.rev or 0)
+    local hasTitle = (cached and (cached.rankLabel or "") ~= "")
+    local rev = (forceRefresh or not (cached and cached.isServerSynced) or not hasTitle) and -1 or (cached.rev or 0)
     pfpState.queueCmd("!socsync|" .. pid .. ":" .. tostring(rev), true)
     return
   end
@@ -8852,7 +8869,7 @@ function SOCIAL.drawAvatarBox(pos, sz, avUrl, isZoomed, hoverAlphaKey, inBounds,
   ui.drawRect(pos, pEnd, t.accent, barRad, 1.2)
 
   local imgShown = false
-  local safeUrl = SOCIAL.sanitizeImgurUrl(avUrl)
+  local safeUrl = SOCIAL.sanitizePfpUrl(avUrl)
   if safeUrl and STATE.timer > 1.2 and ui.drawImage and ui.isImageReady then
     local isRdy = false
     pcall(function() isRdy = ui.isImageReady(safeUrl) end)
@@ -8916,7 +8933,7 @@ function SOCIAL.drawAvatarBox(pos, sz, avUrl, isZoomed, hoverAlphaKey, inBounds,
 end
 
 function SOCIAL.drawPfpZoomModal()
-  local safeUrl = SOCIAL.sanitizeImgurUrl(pfpState.zoomModalUrl)
+  local safeUrl = SOCIAL.sanitizePfpUrl(pfpState.zoomModalUrl)
   if not safeUrl then
     pfpState.zoomModalUrl = nil
     pfpState.zoomModalPos = nil
@@ -9330,7 +9347,7 @@ function SOCIAL.drawMyCard(ctx)
   local qStripH = hasMyQuote and 26 or 0
   local qExtraH = hasMyQuote and (qStripH + gap) or 0
   local photoSz, plateH = 56, 56
-  local editDrawerH = pfpState.editOpen and 54 or 0
+  local editDrawerH = pfpState.editOpen and 28 or 0
   local hasDriftVault = ((myProf.driftPts or 0) > 0 or (myProf.driftLast5 and myProf.driftLast5 ~= ""))
   local vaultBoxH = hasDriftVault and 71 or 44
   local kpiH, barH, sigH, detH = 48, 24, 84, 42
@@ -9363,12 +9380,11 @@ function SOCIAL.drawMyCard(ctx)
 
   local npX = ix + photoSz + 12
   ENGINE.pushFontStyle("small")
-  local editLbl = pfpState.editOpen and "Close" or "Edit Card"
-  local editW = math.max(56, math.ceil(ui.measureText(editLbl).x) + 14)
+  local editLbl = pfpState.editOpen and "Close" or "Edit Quote"
+  local editW = math.max(64, math.ceil(ui.measureText(editLbl).x) + 14)
   if UI.drawBtn(vec2(ix + iw - editW, curY), vec2(editW, math.ceil(smallLineH) + 6), editLbl, pfpState.editOpen, "small") then
     pfpState.editOpen = not pfpState.editOpen
     if pfpState.editOpen then
-      pfpState.inputDraft = SOCIAL.getSavedCustomPfp() or ""
       pfpState.quoteDraft = SOCIAL.getSavedCustomQuote()
     end
   end
@@ -9400,31 +9416,20 @@ function SOCIAL.drawMyCard(ctx)
 
   if pfpState.editOpen then
     ENGINE.pushFontStyle("small")
-    local inpW = math.max(120, iw - 188)
-    local p1 = vec2(ix, curY)
-    ui.setCursor(p1)
-    local u1 = ui.inputText("##pfpUrl", pfpState.inputDraft or "", ui.InputTextFlags.None, vec2(inpW, 22))
-    if u1 ~= nil then pfpState.inputDraft = string.sub(string.gsub(u1, "[%c;|%s]", ""), 1, 80) end
-    if (pfpState.inputDraft or "") == "" then
-      ui.setCursor(p1 + vec2(6, 4)); ui.textColored("Paste any imgur.com link...", t.textMuted)
-    end
-    local bx = ix + inpW + 4
-    if UI.drawBtn(vec2(bx, curY), vec2(48, 22), "Paste", false, "small") then
-      local clip = (ac.getClipboardText and ac.getClipboardText()) or ""
-      if clip ~= "" then pfpState.inputDraft = string.sub(string.gsub(clip, "[%c;|%s]", ""), 1, 80) end
-    end
-    if UI.drawBtn(vec2(bx + 52, curY), vec2(46, 22), "Save", true, "small") then
-      SOCIAL.setSavedCustomProfile(pfpState.inputDraft, pfpState.quoteDraft); pfpState.editOpen = false
-    end
-    if UI.drawBtn(vec2(bx + 102, curY), vec2(78, 22), "Clear PFP", false, "small") then
-      pfpState.inputDraft = ""; pfpState.myZoomed = false; SOCIAL.setSavedCustomProfile("", pfpState.quoteDraft); pfpState.editOpen = false
-    end
-    local p2 = vec2(ix, curY + 26)
+    local inpW = math.max(120, iw - 114)
+    local p2 = vec2(ix, curY)
     ui.setCursor(p2)
-    local u2 = ui.inputText("##pfpQuote", pfpState.quoteDraft or "", ui.InputTextFlags.None, vec2(iw, 22))
+    local u2 = ui.inputText("##pfpQuote", pfpState.quoteDraft or "", ui.InputTextFlags.None, vec2(inpW, 22))
     if u2 ~= nil then pfpState.quoteDraft = string.sub(string.gsub(u2, "[%c;|]", ""), 1, 42) end
     if (pfpState.quoteDraft or "") == "" then
       ui.setCursor(p2 + vec2(6, 4)); ui.textColored("Driver quote (optional, max 42 chars)", t.textMuted)
+    end
+    local bx = ix + inpW + 4
+    if UI.drawBtn(vec2(bx, curY), vec2(50, 22), "Save", true, "small") then
+      SOCIAL.setSavedCustomQuote(pfpState.quoteDraft); pfpState.editOpen = false
+    end
+    if UI.drawBtn(vec2(bx + 54, curY), vec2(56, 22), "Clear", false, "small") then
+      pfpState.quoteDraft = ""; SOCIAL.setSavedCustomQuote(""); pfpState.editOpen = false
     end
     ENGINE.popFontStyle()
     curY = curY + editDrawerH
@@ -10298,7 +10303,7 @@ function UI.drawHelpPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap
     {
       title = "3. SOCIAL & [RACE] MOBILE",
       lines = {
-        "Driver License (02 | SOCIAL): Customize your Imgur avatar/quote, add friends & compare stats.",
+        "Driver License (02 | SOCIAL): Lifetime stats, customizable quote, add friends & compare.",
         "[RACE] MOBILE: Open from [RACE] MENU -> Open Mobile for driver SMS & Discord relay."
       }
     },
