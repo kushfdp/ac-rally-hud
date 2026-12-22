@@ -578,14 +578,17 @@ function SOCIAL.sanitizePfpUrl(url)
   local s = string.gsub(url or "", "^%s*(.-)%s*$", "%1")
   s = string.gsub(s, "[;|%c%s]", "")
   s = string.gsub(s, "[%?#].*$", "")
-  if #s < 28 or #s > 140 then return nil end
-  local hashFile = string.match(s, "^https?://avatars%.steamstatic%.com/([0-9a-fA-F]+[_a-zA-Z]*%.[a-zA-Z]+)$")
-    or string.match(s, "^https?://steamcdn%-a%.akamaihd%.net/steamcommunity/public/images/avatars/[0-9a-fA-F][0-9a-fA-F]/([0-9a-fA-F]+[_a-zA-Z]*%.[a-zA-Z]+)$")
-  if not hashFile then return nil end
-  local hex, suffix, ext = string.match(string.lower(hashFile), "^([0-9a-f]+)(_?[a-z]*)%.([a-z]+)$")
-  if hex and #hex == 40 and (suffix == "" or suffix == "_full" or suffix == "_medium")
-     and (ext == "jpg" or ext == "jpeg" or ext == "png") then
-    return "https://" .. "avatars.steamstatic" .. ".com/" .. hex .. suffix .. "." .. ext
+  if string.find(s, "..", 1, true) or #s < 28 or #s > 165 then return nil end
+  local host, path = string.match(s, "^https?://([^/]+)(/[%w_%.%-/]+)$")
+  if not host or not path then return nil end
+  local lowHost = string.lower(host)
+  local validHost = (lowHost == "steamcdn-a.akamaihd.net")
+    or (string.match(lowHost, "^[a-z]+%.steamstatic%.com$") ~= nil)
+    or (string.match(lowHost, "^[a-z]+%.[a-z]+%.steamstatic%.com$") ~= nil)
+  if not validHost then return nil end
+  local ext = string.match(string.lower(path), "%.([a-z]+)$")
+  if ext == "jpg" or ext == "jpeg" or ext == "png" or ext == "gif" then
+    return "https://" .. lowHost .. path
   end
   return nil
 end
