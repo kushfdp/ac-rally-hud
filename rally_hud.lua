@@ -9527,7 +9527,9 @@ function SOCIAL.drawDriverMiniCard(cx, cy, cardW, cardH, drv, slotTag, inView, b
   end
 
   local cProf = SOCIAL.profByDriver[string.lower(drv.name)]
-  SOCIAL.drawAvatarBox(vec2(cx + math.floor((cardW - 50) * 0.5), cy + 16), 50, cProf and cProf.pfpUrl or nil, false, "gridHover_" .. slotTag, false, t)
+  local dCache = (drv.pid and drv.pid ~= "" and pfpState.cacheByPid) and pfpState.cacheByPid[string.upper(drv.pid)] or nil
+  local miniUrl = (cProf and cProf.pfpUrl) or (dCache and dCache.pfpUrl) or nil
+  SOCIAL.drawAvatarBox(vec2(cx + math.floor((cardW - 50) * 0.5), cy + 16), 50, miniUrl, false, "gridHover_" .. slotTag, false, t)
 
   local dispName = (#drv.name > 14) and (string.sub(drv.name, 1, 12) .. "..") or drv.name
   ui.setCursor(vec2(cx + math.max(4, math.floor((cardW - ui.measureText(dispName).x) * 0.5)), cy + 70))
