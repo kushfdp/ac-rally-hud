@@ -585,7 +585,7 @@ function SOCIAL.sanitizePfpUrl(url)
   local hex, suffix, ext = string.match(string.lower(hashFile), "^([0-9a-f]+)(_?[a-z]*)%.([a-z]+)$")
   if hex and #hex == 40 and (suffix == "" or suffix == "_full" or suffix == "_medium")
      and (ext == "jpg" or ext == "jpeg" or ext == "png") then
-    return "https://steamstatic.com" .. hex .. suffix .. "." .. ext
+    return "https://" .. "avatars.steamstatic" .. ".com/" .. hex .. suffix .. "." .. ext
   end
   return nil
 end
