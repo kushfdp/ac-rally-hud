@@ -14,17 +14,22 @@ local STATE = {
   scoring = "TIME_ASC",
   startRule = "ROLLING_OR_ARM",
   cutPolicy = "PENALTY_METER",
+  splitMode = "AUTO",
   routeId = "default",
   gates = { start = 0, finish = 1.0, routes = {}, cutExp = {}, cutExp3D = {}, noCol3D = {} }
 }
 
-function ENGINE.setActiveMode(mode, scoring, startRule, cutPolicy, isMaster)
+function ENGINE.setActiveMode(mode, scoring, startRule, cutPolicy, isMaster, splitMode)
   local m = string.upper(tostring(mode or "STAGE"))
   STATE.mode = m
   if isMaster then STATE.masterMode = m end
   if scoring and scoring ~= "" then STATE.scoring = string.upper(tostring(scoring)) end
   if startRule and startRule ~= "" then STATE.startRule = string.upper(tostring(startRule)) end
   if cutPolicy and cutPolicy ~= "" then STATE.cutPolicy = string.upper(tostring(cutPolicy)) end
+  if splitMode and splitMode ~= "" then
+    local upSp = string.upper(tostring(splitMode))
+    STATE.splitMode = (upSp == "CP" or upSp == "SPLINE") and upSp or "AUTO"
+  end
   ENGINE._modeLabelsCacheKey = nil
 end
 
@@ -1197,16 +1202,20 @@ function STATE.getLaunchBarState()
 end
 
 function STATE.computeLivePaceDelta()
+  local strat = STATE.resolveSplitStrategy()
   local splits, refTag = STATE.getActiveRefSectors(STATE.getCarId())
+  if strat.kind == "NONE" or strat.count <= 0 then
+    return { hasLiveDelta = false, deltaSec = 0, isAhead = true, refTag = refTag, targetMs = 0 }
+  end
   local targetTotalMs, lastHit = 0, 0
-  if splits then
-    for s = 1, 9 do
+  if splits and #splits >= strat.count then
+    for s = 1, strat.count do
       if (splits[s] or 0) <= 0 then targetTotalMs = 0 break end
       targetTotalMs = targetTotalMs + math.floor(splits[s] * 1000 + 0.5)
     end
   end
-  for s = 1, 9 do
-    if (telRec.sectors[s] or 0) > 0 then lastHit = s end
+  for s = 1, strat.count do
+    if (strat.cumArr[s] or 0) > 0 then lastHit = s end
   end
   if telRec.active and lastHit > 0 and splits then
     local refCum = 0
@@ -1215,7 +1224,7 @@ function STATE.computeLivePaceDelta()
       refCum = refCum + splits[s]
     end
     if refCum > 0 then
-      local dSec = (telRec.sectors[lastHit] or 0) - refCum
+      local dSec = (strat.cumArr[lastHit] or 0) - refCum
       return { hasLiveDelta = true, deltaSec = dSec, isAhead = dSec <= 0.005, refTag = refTag, targetMs = targetTotalMs }
     end
   end
@@ -1865,17 +1874,15 @@ function TEL.sendRunTelemetry(car, src)
     end
   end)
   
-  local activeRt = STATE.gates.routes and STATE.gates.routes[STATE.routeId or "default"] or nil
-  local routeCps = activeRt and activeRt.checkpoints or nil
-  local hasRouteCps = (STATE.mode ~= "STAGE") and (routeCps ~= nil and #routeCps > 0)
-  local rtMode = activeRt and activeRt.routeMode or "DEFAULT"
-  local isTougeLight = hasRouteCps and (rtMode == "TOUGE" or STATE.mode == "FREEROAM" or string.find(string.lower(STATE.routeId or ""), "touge", 1, true) ~= nil)
-
-  local secs = hasRouteCps and (d.cpSplits or {}) or (d.sectors or {})
-  local slotCount = hasRouteCps and math.min(9, #routeCps) or 9
+  local strat = STATE.resolveSplitStrategy()
+  local isLightProfile = (strat.kind == "CP") and (STATE.masterMode == "FREEROAM")
   local secParts = {}
-  for s = 1, 9 do
-    table.insert(secParts, (s <= slotCount) and string.format("%.2f", secs[s] or 0) or "0.00")
+  if strat.kind == "NONE" or strat.count <= 0 then
+    table.insert(secParts, "0")
+  else
+    for s = 1, strat.count do
+      table.insert(secParts, string.format("%.2f", strat.cumArr[s] or 0))
+    end
   end
 
   local lazyValid = (telRec.savedLaunchUntil or 0) >= (STATE.timer or 0)
@@ -1905,7 +1912,7 @@ function TEL.sendRunTelemetry(car, src)
   STATE.lastRunTimeMs = baseRunMs
 
   local ok, p1, p2 = pcall(function()
-    local pkt1 = isTougeLight and table.concat({
+    local pkt1 = isLightProfile and table.concat({
       "!tel1",
       tostring(math.floor((d.topSpeed or 0) + 0.5)),
       string.format("%.1f", avgKmh),
@@ -2427,26 +2434,76 @@ function UI.drawDataLinkIcon(x, y, h, t)
   return 18
 end
 
-function STATE.getActiveSplitRegisterSource()
+function STATE.hasValidTrackSpline()
+  local sim = ac.getSim and ac.getSim() or nil
+  if sim and sim.trackLengthM and sim.trackLengthM > 25.0 then return true end
+  local car = STATE.getCar()
+  if car and (car.splinePosition or 0) > 0.0005 then return true end
+  return false
+end
+
+STATE.SPLIT_AUTO_PREF = {
+  STAGE    = "SPLINE",
+  CIRCUIT  = "CP",
+  DRAG     = "CP",
+  DRIFT    = "CP",
+  FREEROAM = "CP"
+}
+
+function STATE.resolveSplitStrategy()
   local activeRt = STATE.gates.routes and STATE.gates.routes[STATE.routeId or "default"] or nil
   local cps = activeRt and activeRt.checkpoints or nil
-  if STATE.mode ~= "STAGE" and cps and #cps > 0 then
-    return math.min(9, #cps), (telRec.cpSplits or {}), "CP"
+  local cpCount = cps and math.min(24, #cps) or 0
+  local rtSp = activeRt and string.upper(activeRt.splitMode or "INHERIT") or "INHERIT"
+  local trkSp = string.upper(STATE.splitMode or "AUTO")
+  local effMode = (rtSp == "CP" or rtSp == "SPLINE") and rtSp or trkSp
+  if effMode == "AUTO" then
+    local disc = (activeRt and activeRt.routeMode and activeRt.routeMode ~= "DEFAULT") and string.upper(activeRt.routeMode) or (STATE.mode or "STAGE")
+    effMode = STATE.SPLIT_AUTO_PREF[disc] or "CP"
   end
-  return 9, (telRec.sectors or {}), nil
+
+  if effMode == "CP" and cpCount > 0 then
+    return { kind = "CP", count = cpCount, cumArr = (telRec.cpSplits or {}), prefix = "CP", isCalibrated = true }
+  end
+  if STATE.hasValidTrackSpline() then
+    return { kind = "SPLINE", count = 9, cumArr = (telRec.sectors or {}), prefix = nil, isCalibrated = (telRec.finishCalibrated == true) }
+  end
+  return { kind = "NONE", count = 0, cumArr = {}, prefix = nil, isCalibrated = true }
+end
+
+function STATE.getActiveSplitRegisterSource()
+  local strat = STATE.resolveSplitStrategy()
+  return strat.count, strat.cumArr, strat.prefix, strat.kind
+end
+
+function STATE.getSplitGridLayout(count, singleRowH)
+  if count <= 0 then return 0, 0, 0 end
+  local rows = (count > 9) and 2 or 1
+  local perRow = math.ceil(count / rows)
+  local totalH = (rows == 1) and singleRowH or (singleRowH * 2 + 3)
+  return rows, perRow, totalH
 end
 
 function UI.drawSectorGridCells(x0, y0, w, h, smallH, t, opts)
   opts = opts or {}
-  local count, cumArr, cpPrefix = STATE.getActiveSplitRegisterSource()
+  local strat = STATE.resolveSplitStrategy()
+  local count, cumArr, cpPrefix = strat.count, strat.cumArr, strat.prefix
+  if count <= 0 then return end
   local pbSplits = STATE.refSectorsByBucket[string.lower(STATE.getCarId())]
   local gap = opts.gap or 4
-  local boxW = math.floor((w - gap * (count - 1)) / count)
+  local rows = (count > 9) and 2 or 1
+  local perRow = math.ceil(count / rows)
+  local cellH = (rows == 1) and h or math.max(18, math.floor((h - 3) / 2))
   local rad = opts.radius or 1
   local prefix = cpPrefix or (opts.prefix or "0")
   local prevCum = 0
   for s = 1, count do
-    local bx = x0 + (s - 1) * (boxW + gap)
+    local rIdx = math.floor((s - 1) / perRow)
+    local cIdx = (s - 1) % perRow
+    local colsInThisRow = (rIdx == rows - 1) and (count - rIdx * perRow) or perRow
+    local boxW = math.floor((w - gap * (colsInThisRow - 1)) / colsInThisRow)
+    local bx = x0 + cIdx * (boxW + gap)
+    local by = y0 + rIdx * (cellH + 3)
     local cum = cumArr[s] or 0
     local hit = cum > 0
     local splitVal = hit and math.max(0, cum - prevCum) or 0
@@ -2456,13 +2513,16 @@ function UI.drawSectorGridCells(x0, y0, w, h, smallH, t, opts)
     local isF = not (delta ~= nil and delta > 0.005)
     local bgCol = not hit and t.secIdleBg or (isF and t.secFastBg or t.secSlowBg)
     local txCol = not hit and t.secIdleTx or (isF and (opts.fastTx or t.secFastTx) or (opts.slowTx or t.secSlowTx))
-    ui.drawRectFilled(vec2(bx, y0), vec2(bx + boxW, y0 + h), bgCol, rad)
+    ui.drawRectFilled(vec2(bx, by), vec2(bx + boxW, by + cellH), bgCol, rad)
     if opts.showBorder ~= false then
-      ui.drawRect(vec2(bx, y0), vec2(bx + boxW, y0 + h), hit and t.accent or t.btnBorder, rad, 1.0)
+      ui.drawRect(vec2(bx, by), vec2(bx + boxW, by + cellH), hit and t.accent or t.btnBorder, rad, 1.0)
     end
-    ui.setCursor(vec2(bx + 3, y0 + 2))
+    if opts.leftAccent then
+      ui.drawRectFilled(vec2(bx, by), vec2(bx + 2.5, by + cellH), not hit and t.btnBorder or (isF and t.accent or opts.leftAccent), 0)
+    end
+    ui.setCursor(vec2(bx + (opts.leftAccent and 5 or 3), by + 2))
     ui.textColored(prefix .. s, hit and (opts.lblHitCol or t.accent) or (opts.lblIdleCol or t.textMuted))
-    ui.setCursor(vec2(bx + 3, y0 + 2 + smallH))
+    ui.setCursor(vec2(bx + (opts.leftAccent and 5 or 3), by + 2 + smallH))
     ui.textColored(not hit and "--" or (delta and string.format("%+.2f", delta) or string.format("%.2f", splitVal)), txCol)
   end
 end
@@ -2623,17 +2683,22 @@ function TEL.buildEngineerDebrief(st, carPbSplits)
       end
     end
   end
+  local secCount = (st.sectors and #st.sectors > 0) and #st.sectors or 0
+  local bestLbl = (bestSec and st.sectors[bestSec] and st.sectors[bestSec].label) or ("S" .. tostring(bestSec or 1))
+  local worstLbl = (worstSec and st.sectors[worstSec] and st.sectors[worstSec].label) or ("S" .. tostring(worstSec or 1))
   local paceTxt
-  if bestSec and math.abs(bestD) < 0.015 and math.abs(worstD) < 0.015 then
-    paceTxt = string.format("Car benchmark run — sets the target pace across all 9 sectors (%d%% WOT).", wotV)
+  if secCount == 0 then
+    paceTxt = string.format("Single-gate run completed at %d%% full throttle.", wotV)
+  elseif bestSec and math.abs(bestD) < 0.015 and math.abs(worstD) < 0.015 then
+    paceTxt = string.format("Car benchmark run — sets target pace across all %d splits (%d%% WOT).", secCount, wotV)
   elseif bestSec and worstSec and bestD < -0.02 and worstD > 0.04 then
-    paceTxt = string.format("Strong pace in S%d (%+.2fs vs record), but lost %+.2fs in S%d.", bestSec, bestD, worstD, worstSec)
+    paceTxt = string.format("Strong pace in %s (%+.2fs vs record), but lost %+.2fs in %s.", bestLbl, bestD, worstD, worstLbl)
   elseif bestSec and bestD <= -0.015 then
-    paceTxt = string.format("Pace led by S%d (%+.2fs vs car record).", bestSec, bestD)
+    paceTxt = string.format("Pace led by %s (%+.2fs vs car record).", bestLbl, bestD)
   elseif worstSec and worstD > 0.05 then
-    paceTxt = string.format("Main time loss came in S%d (%+.2fs off car record).", worstSec, worstD)
+    paceTxt = string.format("Main time loss came in %s (%+.2fs off car record).", worstLbl, worstD)
   else
-    paceTxt = string.format("Consistent rhythm across all 9 sectors (%d%% full throttle).", wotV)
+    paceTxt = string.format("Consistent rhythm across all %d splits (%d%% full throttle).", secCount, wotV)
   end
   local styleTxt
   if spnV >= 1 and dmgV >= 15 then
@@ -2723,7 +2788,8 @@ function TEL.drawTelemetryWindow()
   end
   local t = ENGINE.getTheme()
   local st = TEL.selectedRunStat
-  local targetH = st.isLoading and 128 or (st.isLegacy and 206 or 608)
+  local extraSplitH = (st.sectors and #st.sectors > 9) and 38 or ((st.sectors and #st.sectors == 0) and -54 or 0)
+  local targetH = st.isLoading and 128 or (st.isLegacy and 206 or (608 + extraSplitH))
   if uiStore.animTel then
     local dt = (ac.getDeltaT and ac.getDeltaT()) or 0.016
     animState.telHeight = animState.telHeight + (targetH - animState.telHeight) * math.min(1, dt * 14)
@@ -2868,12 +2934,16 @@ function TEL.drawTelemetryWindow()
   UI.drawPair(lX, y3 + 65, mechW, "Chassis / Launch:", tostring(st.damage) .. "  |  Launch: " .. tostring(st.launchStart), (TEL.parseNum(st.damage) > 0) and t.accent or t.gainText)
   TEL.drawDamageDiagram(pX + cW - 34, y3 + 50, 34, 54, st.damage, st.tireInfo, st.tireTemp, t)
 
-  -- Card 4: Natural Conditions Summary & Divergent 9-Sector Delta Bars
+  -- Card 4: Natural Conditions Summary & Dynamic 1..N Split Delta Bars
   local y4 = y3 + 92
-  TEL.drawCardBox(pX, y4, cW, 114, "4. STAGE CONDITIONS & 9-SECTOR DELTAS", lX)
-  if UI.isHovered(lX, y4 + 52, cW - 16, 52) then
+  local totalSplits = #(st.sectors or {})
+  local splitRows = (totalSplits > 9) and 2 or 1
+  local card4H = (totalSplits == 0) and 60 or ((splitRows == 2) and 152 or 114)
+  local card4Title = (totalSplits == 0) and "4. RUN CONDITIONS" or string.format("4. RUN CONDITIONS & %d-SPLIT DELTAS", totalSplits)
+  TEL.drawCardBox(pX, y4, cW, card4H, card4Title, lX)
+  if totalSplits > 0 and UI.isHovered(lX, y4 + 52, cW - 16, card4H - 60) then
     if ui.setTooltip then
-      ui.setTooltip("Split Reference: " .. STATE.getSplitRefVerbose(inspectRefTag) .. "\nClick sectors to cycle (Car Record / Personal Best / Overall #1)")
+      ui.setTooltip("Split Reference: " .. STATE.getSplitRefVerbose(inspectRefTag) .. "\nClick splits to cycle (Car Record / Personal Best / Overall #1)")
     end
     if ui.mouseClicked(ui.MouseButton.Left) then
       TEL.inspectRefMode = STATE.cycleSplitRefMode(TEL.inspectRefMode)
@@ -2889,38 +2959,45 @@ function TEL.drawTelemetryWindow()
   ui.setCursor(vec2(lX, y4 + 34)); ui.textColored("Recorded: " .. tostring(st.runDate), t.textMuted)
   ENGINE.popFontStyle()
 
-  local secY, boxW = y4 + 52, math.floor((cW - 16 - 32) / 9)
-  local sRad = math.max(0, t.radius - 3)
-  for idx, sec in ipairs(st.sectors) do
-    local bx = lX + (idx - 1) * (boxW + 4)
-    local hasVal = (sec.time or 0) > 0
-    local refSp = (carPbSplits and carPbSplits[idx] and carPbSplits[idx] > 0) and carPbSplits[idx] or nil
-    local delta = (hasVal and refSp) and (sec.time - refSp) or 0
-    local isF = not (hasVal and refSp and delta > 0.005)
-    local bg = not hasVal and t.secIdleBg or (isF and t.secFastBg or t.secSlowBg)
-    local tx = not hasVal and t.secIdleTx or (isF and t.secFastTx or t.secSlowTx)
-    ui.drawRectFilled(vec2(bx, secY), vec2(bx + boxW, secY + 52), bg, sRad)
-    -- Divergent center-zero delta bar (green rises up when faster; red drops down when slower)
-    local midBarY = secY + 28
-    ui.drawLine(vec2(bx + 2, midBarY), vec2(bx + boxW - 2, midBarY), rgbm(1, 1, 1, 0.16), 1.0)
-    if hasVal and refSp then
-      local mag = math.max(2, math.min(10, math.floor((math.abs(delta) / 0.80) * 10 + 0.5)))
-      if delta <= 0 then
-        ui.drawRectFilled(vec2(bx + 4, midBarY - mag), vec2(bx + boxW - 4, midBarY), t.gainText, 1)
-      else
-        ui.drawRectFilled(vec2(bx + 4, midBarY), vec2(bx + boxW - 4, midBarY + mag), t.gapText, 1)
+  if totalSplits > 0 then
+    local perRow = math.ceil(totalSplits / splitRows)
+    local cellH = (splitRows == 2) and 42 or 52
+    local sRad = math.max(0, t.radius - 3)
+    for idx, sec in ipairs(st.sectors) do
+      local rIdx = math.floor((idx - 1) / perRow)
+      local cIdx = (idx - 1) % perRow
+      local colsInRow = (rIdx == splitRows - 1) and (totalSplits - rIdx * perRow) or perRow
+      local boxW = math.floor((cW - 16 - (colsInRow - 1) * 4) / colsInRow)
+      local bx = lX + cIdx * (boxW + 4)
+      local secY = y4 + 52 + rIdx * (cellH + 4)
+      local hasVal = (sec.time or 0) > 0
+      local refSp = (carPbSplits and carPbSplits[idx] and carPbSplits[idx] > 0) and carPbSplits[idx] or nil
+      local delta = (hasVal and refSp) and (sec.time - refSp) or 0
+      local isF = not (hasVal and refSp and delta > 0.005)
+      local bg = not hasVal and t.secIdleBg or (isF and t.secFastBg or t.secSlowBg)
+      local tx = not hasVal and t.secIdleTx or (isF and t.secFastTx or t.secSlowTx)
+      ui.drawRectFilled(vec2(bx, secY), vec2(bx + boxW, secY + cellH), bg, sRad)
+      local midBarY = secY + math.floor(cellH * 0.54)
+      ui.drawLine(vec2(bx + 2, midBarY), vec2(bx + boxW - 2, midBarY), rgbm(1, 1, 1, 0.16), 1.0)
+      if hasVal and refSp then
+        local mag = math.max(2, math.min(8, math.floor((math.abs(delta) / 0.80) * 8 + 0.5)))
+        if delta <= 0 then
+          ui.drawRectFilled(vec2(bx + 4, midBarY - mag), vec2(bx + boxW - 4, midBarY), t.gainText, 1)
+        else
+          ui.drawRectFilled(vec2(bx + 4, midBarY), vec2(bx + boxW - 4, midBarY + mag), t.gapText, 1)
+        end
       end
+      ui.setCursor(vec2(bx + 4, secY + 2))
+      ENGINE.pushFontStyle("small")
+      ui.textColored(sec.label, t.textMain)
+      ui.setCursor(vec2(bx + 4, secY + cellH - 15))
+      ui.textColored(hasVal and string.format("%.2f", sec.time) or "--", tx)
+      ENGINE.popFontStyle()
     end
-    ui.setCursor(vec2(bx + 10, secY + 3))
-    ENGINE.pushFontStyle("small")
-    ui.textColored(sec.label, t.textMain)
-    ui.setCursor(vec2(bx + 4, secY + 36))
-    ui.textColored(hasVal and string.format("%.2f", sec.time) or "--", tx)
-    ENGINE.popFontStyle()
   end
 
   -- Card 5: Driver Progression Sparkline
-  TEL.drawProgCard(pX, y4 + 120, cW, lX, rX, hW, st.prog, "5. DRIVER PROGRESSION (THIS CAR)")
+  TEL.drawProgCard(pX, y4 + card4H + 6, cW, lX, rX, hW, st.prog, "5. DRIVER PROGRESSION (THIS CAR)")
 end
   
 -- === 06. MAIN UPDATE LOOP: TELEMETRY & LAUNCH START =======================
@@ -3052,6 +3129,12 @@ function STATE.updateHud(dt)
   local matchedBox, matchedRouteId = STATE.findActiveStartBox3D(curPos)
   if has3DBoxes and matchedRouteId and STATE.isInsideBox3D(curPos, matchedBox) then
     STATE.routeId = matchedRouteId
+    local mRt = STATE.gates.routes and STATE.gates.routes[matchedRouteId] or nil
+    if STATE.masterMode == "FREEROAM" and mRt and mRt.routeMode and mRt.routeMode ~= "DEFAULT" then
+      STATE.mode = string.upper(mRt.routeMode)
+    end
+  elseif STATE.masterMode == "FREEROAM" and not telRec.active and not STATE.stageArmed and (STATE.holdTimer or 0) <= 0 then
+    STATE.mode = "FREEROAM"
   end
   local activeRoute = STATE.gates.routes and STATE.gates.routes[STATE.routeId or "default"] or nil
   local activeBox = activeRoute and activeRoute.startBox or nil
@@ -3339,7 +3422,7 @@ function STATE.updateHud(dt)
       telRec.limiterTime = telRec.limiterTime + dt
     end
 
-    if telRec.finishCalibrated then
+    if telRec.finishCalibrated and STATE.hasValidTrackSpline() then
       for s = 1, 9 do
         local tS = STATE.getDynamicSectorTarget(s)
         local sDelta = STATE.signedSplineDelta(sp, tS)
@@ -3711,14 +3794,15 @@ NET.CMD_HANDLERS = {
     end
   end,
   ROUTE = function(payload)
-    local rId, loopFlag, sCsv, fCsv, rMode = string.match(payload, "^ROUTE|([^|]+)|([01])|([^|]+)|([^|]+)|?(.*)$")
+    local rId, loopFlag, sCsv, fCsv, rMode, spMode = string.match(payload, "^ROUTE|([^|]+)|([01])|([^|]+)|([^|]+)|?([^|]*)|?(.*)$")
     if rId and sCsv and fCsv then
       local sg, fg = STATE.parseGateCsv(sCsv), STATE.parseGateCsv(fCsv)
       if sg and fg then
         STATE.gates.routes = STATE.gates.routes or {}
         local prev = STATE.gates.routes[rId]
         local cleanMode = (rMode and rMode ~= "") and string.upper(rMode) or "DEFAULT"
-        STATE.gates.routes[rId] = { routeId = rId, routeMode = cleanMode, isLoop = (loopFlag == "1"), startBox = prev and prev.startBox or nil, startGate = sg, finishGate = fg, checkpoints = {} }
+        local cleanSplit = (spMode == "CP" or spMode == "SPLINE") and spMode or "INHERIT"
+        STATE.gates.routes[rId] = { routeId = rId, routeMode = cleanMode, splitMode = cleanSplit, isLoop = (loopFlag == "1"), startBox = prev and prev.startBox or nil, startGate = sg, finishGate = fg, checkpoints = {} }
         STATE.gates.routesMissing = false
       end
     end
@@ -3750,18 +3834,20 @@ NET.CMD_HANDLERS = {
     end
   end,
   MODE = function(payload)
-    local m, sc, sr, cp = string.match(payload, "^MODE|([^|]+)|([^|]+)|([^|]+)|([^|]+)$")
-    if m then ENGINE.setActiveMode(m, sc, sr, cp, true) end
+    local m, sc, sr, cp, spMode = string.match(payload, "^MODE|([^|]+)|([^|]+)|([^|]+)|([^|]+)|?(.*)$")
+    if m then ENGINE.setActiveMode(m, sc, sr, cp, true, spMode) end
   end,
   SECS = function(payload)
     if not TEL.selectedRunStat then return end
     local sRaw = string.match(payload, "^SECS|(.*)$")
     if not sRaw then return end
     local secList, idx = {}, 1
-    for dS in string.gmatch(sRaw, "([^,]+)") do
-      table.insert(secList, { label = "S" .. idx, time = tonumber(dS) or 0 }); idx = idx + 1
+    local lblPrefix = (STATE.resolveSplitStrategy().kind == "CP") and "CP" or "S"
+    if sRaw ~= "0" and sRaw ~= "0.00" then
+      for dS in string.gmatch(sRaw, "([^,]+)") do
+        table.insert(secList, { label = lblPrefix .. idx, time = tonumber(dS) or 0 }); idx = idx + 1
+      end
     end
-    while #secList < 9 do table.insert(secList, { label = "S" .. (#secList + 1), time = 0 }) end
     TEL.selectedRunStat.sectors = secList
   end,
   PROG = function(payload)
@@ -3876,7 +3962,6 @@ NET.CMD_HANDLERS.STAT = function(payload)
   if #f < 27 then return end
   local rMs = STATE.parseLapTimeMs(meta.row.time) or 0
   local secList = (TEL.selectedRunStat and TEL.selectedRunStat.sectors) or {}
-  while #secList < 9 do table.insert(secList, { label = "S" .. (#secList + 1), time = 0 }) end
   local zR = f[4] or "-2"
   local dP, dZ = string.match(f[18] or "0", "^(%d+):(.+)$")
   local tC, tL = string.match(f[19] or "", "^([^:]+):(%d+)$")
@@ -4148,26 +4233,6 @@ NET.CMD_HANDLERS.PROFTITLE = function(payload)
     if SOCIAL.selectedLicenseProf and string.lower(SOCIAL.selectedLicenseProf.driver) == lowKey then SOCIAL.selectedLicenseProf = prof end
   end
 end
-NET.CMD_HANDLERS.PROF = function(payload)
-  local f = {}
-  for tok in string.gmatch(payload .. "|", "([^|]*)|") do table.insert(f, tok) end
-  if #f < 12 then return end
-  local lowKey = string.lower(f[2] or "")
-  local prev = SOCIAL.profByDriver[lowKey]
-  local prof = {
-    isServerSynced = true, fetchedAt = STATE.timer or 0, driver = f[2],
-    stages = tonumber(f[3]) or 0, runs = tonumber(f[4]) or 0, podiums = tonumber(f[5]) or 0,
-    favCar = STATE.getCarLabel(f[6]), wot = tonumber(f[7]) or 0, brk = tonumber(f[8]) or 0,
-    slide = tonumber(f[9]) or 0, air = tonumber(f[10]) or 0, latG = tonumber(f[11]) or 0,
-    dmg = tonumber(f[12]) or 0, coast = tonumber(f[13]) or 0, hb = tonumber(f[14]) or 0,
-    dirt = tonumber(f[15]) or 0, brkG = tonumber(f[16]) or 0, spins = tonumber(f[17]) or 0,
-    pfpUrl = (f[18] and f[18] ~= "" and SOCIAL.sanitizePfpUrl(f[18])) or (prev and prev.pfpUrl) or nil,
-    quote = (f[19] and f[19] ~= "") and string.sub(f[19], 1, 42) or ((prev and prev.quote) or "")
-  }
-  SOCIAL.profByDriver[lowKey] = prof
-  if lowKey == string.lower(ac.getDriverName(0) or "") then SOCIAL.myCachedProf = prof end
-  if SOCIAL.selectedLicenseProf and string.lower(SOCIAL.selectedLicenseProf.driver) == lowKey then SOCIAL.selectedLicenseProf = prof end
-end
 
 NET.CMD_HANDLERS.PROFPFP = function(payload)
   local tok, rawU = string.match(payload, "^PROFPFP|([^|]+)|(.*)$")
@@ -4228,9 +4293,8 @@ function NET.onChatHud(message, sender)
      or string.sub(clean, 1, 11) == "!routeinit|" or string.sub(clean, 1, 10) == "!routebox|"
      or string.sub(clean, 1, 11) == "!routeedit|" or string.sub(clean, 1, 9) == "!routecp|"
      or string.sub(clean, 1, 10) == "!routedel|" or string.sub(clean, 1, 10) == "!cutexp3d|" or string.sub(clean, 1, 9) == "!nocol3d|"
-     or string.sub(clean, 1, 5) == "!tel|" or string.sub(clean, 1, 6) == "!tel1|" or string.sub(clean, 1, 6) == "!tel2|" or string.sub(clean, 1, 6) == "!stat|"
+     or string.sub(clean, 1, 6) == "!tel1|" or string.sub(clean, 1, 6) == "!tel2|" or string.sub(clean, 1, 6) == "!stat|"
      or string.sub(clean, 1, 6) == "!prof|" or string.sub(clean, 1, 9) == "!profchk|"
-     or string.sub(clean, 1, 9) == "!setprof|"
      or string.sub(clean, 1, 10) == "!setquote|" then
     return true
   end
@@ -4378,9 +4442,10 @@ THEME_RENDERERS.flagship = {
     local bW = ui.measureText("[STBY]").x
     ENGINE.popFontStyle()
 
+    local strat = STATE.resolveSplitStrategy()
+    local _, _, botH = STATE.getSplitGridLayout(strat.count, math.max(24, math.ceil(smallH * 2) + 6))
     local topH = math.max(math.ceil(timerM.y) + 8, math.ceil(smallH) + 8)
-    local botH = math.max(24, math.ceil(smallH * 2) + 6)
-    local stripH = topH + botH + 8
+    local stripH = topH + ((botH > 0) and (botH + 8) or 4)
     local x0, y0 = stPos.x, stPos.y
 
     ui.drawRectFilled(stPos, stPos + vec2(contentW, stripH), t.cardBg, 1)
@@ -4997,34 +5062,11 @@ THEME_RENDERERS.alpine = {
 
 
     ui.drawLine(vec2(x0 + leftW + 2, y0 + stripH - 5), vec2(x0 + leftW + 8, y0 + 5), alpAmb, 1.8)
-
     local rx0 = x0 + leftW + 12
     local rW = contentW - leftW - 16
-    local cellW = math.floor((rW - 8) / 3)
-    local pbSplits = STATE.refSectorsByBucket[string.lower(STATE.getCarId())]
-    local prevCum = 0
-    for s = 1, 9 do
-      local colIdx = (s - 1) % 3
-      local rowIdx = math.floor((s - 1) / 3)
-      local bx = rx0 + colIdx * (cellW + 4)
-      local by = y0 + 4 + rowIdx * (rowH + 2)
-      local cum = telRec.sectors[s] or 0
-      local hit = cum > 0
-      local splitVal = hit and math.max(0, cum - prevCum) or 0
-      if hit then prevCum = cum end
-      local pbVal = (pbSplits and pbSplits[s] and pbSplits[s] > 0) and pbSplits[s] or nil
-      local delta = (hit and pbVal) and (splitVal - pbVal) or nil
-      local isF = not (delta ~= nil and delta > 0.005)
-      ui.drawRectFilled(vec2(bx, by), vec2(bx + cellW, by + rowH), not hit and t.secIdleBg or (isF and t.secFastBg or t.secSlowBg), 2)
-      ui.drawRectFilled(vec2(bx, by), vec2(bx + 2.5, by + rowH), not hit and t.btnBorder or (isF and t.accent or alpAmb), 0)
-      ENGINE.pushFontStyle("small")
-      ui.setCursor(vec2(bx + 6, by + math.max(1, math.floor((rowH - smallH) * 0.5))))
-      ui.textColored("S" .. s, t.textMain)
-      local vTxt = not hit and "--" or (delta and string.format("%+.2f", delta) or string.format("%.2f", splitVal))
-      ui.setCursor(vec2(bx + cellW - ui.measureText(vTxt).x - 5, by + math.max(1, math.floor((rowH - smallH) * 0.5))))
-      ui.textColored(vTxt, not hit and t.secIdleTx or (isF and t.secFastTx or t.secSlowTx))
-      ENGINE.popFontStyle()
-    end
+    ENGINE.pushFontStyle("small")
+    UI.drawSectorGridCells(rx0, y0 + 4, rW, stripH - 8, smallH, t, { prefix = "S", showBorder = false, leftAccent = alpAmb })
+    ENGINE.popFontStyle()
     return stripH
   end,
   telCard = function(pX, y, cW, h, title, lX, t)
@@ -5624,28 +5666,7 @@ THEME_RENDERERS.motec = {
       ui.textColored(sc.val, sc.col)
     end
 
-    -- Bottom 9-Sector LCD Bar-Graph Row
-    local pbSplits = STATE.refSectorsByBucket[string.lower(STATE.getCarId())]
-    local boxW = math.floor((contentW - 40) / 9)
-    local bY, prevCum = y0 + topH + 4, 0
-    for s = 1, 9 do
-      local bx = x0 + 4 + (s - 1) * (boxW + 4)
-      local cum = telRec.sectors[s] or 0
-      local hit = cum > 0
-      local splitVal = hit and math.max(0, cum - prevCum) or 0
-      if hit then prevCum = cum end
-      local pbVal = (pbSplits and pbSplits[s] and pbSplits[s] > 0) and pbSplits[s] or nil
-      local delta = (hit and pbVal) and (splitVal - pbVal) or nil
-      local isF = not (delta ~= nil and delta > 0.005)
-      ui.drawRect(vec2(bx, bY), vec2(bx + boxW, bY + botH), lcdDim, 0, 1)
-      if hit then
-        ui.drawRectFilled(vec2(bx + 1, bY + 1), vec2(bx + boxW - 1, bY + 4), isF and t.accent or rgbm(1.0, 0.30, 0.22, 1.0), 0)
-      end
-      ui.setCursor(vec2(bx + 4, bY + 5))
-      ui.textColored("S" .. s, t.textMuted)
-      ui.setCursor(vec2(bx + 4, bY + 5 + smallH))
-      ui.textColored(not hit and "--" or (delta and string.format("%+.2f", delta) or string.format("%.2f", splitVal)), not hit and t.secIdleTx or (isF and t.accent or t.secSlowTx))
-    end
+    UI.drawSectorGridCells(x0 + 4, y0 + topH + 4, contentW - 8, botH, smallH, t, { prefix = "S", fastTx = t.accent })
     ENGINE.popFontStyle()
     return stripH
   end,
@@ -5961,9 +5982,10 @@ THEME_RENDERERS.hks = {
     local badgeW = ui.measureText("[" .. stateLbl .. "]").x
     ENGINE.popFontStyle()
 
+    local strat = STATE.resolveSplitStrategy()
+    local _, _, botH = STATE.getSplitGridLayout(strat.count, math.max(24, math.ceil(smallH * 2) + 6))
     local topH = math.max(math.ceil(timerM.y) + 8, math.ceil(smallH) + 8)
-    local botH = math.max(24, math.ceil(smallH * 2) + 6)
-    local stripH = topH + botH + 8
+    local stripH = topH + ((botH > 0) and (botH + 8) or 4)
     local x0, y0 = stPos.x, stPos.y
 
     ui.drawRectFilled(stPos, stPos + vec2(contentW, stripH), t.cardBg, 2)
@@ -7213,27 +7235,7 @@ THEME_RENDERERS.trip = {
       ui.drawLine(vec2(gx, barY - 1), vec2(gx, barY + 5), stGlow, 1.0)
     end
 
-    -- Bottom Row: 9 Dot-Matrix Sector Split Cells
-    local boxW = math.floor((contentW - 48) / 9)
-    local bY, prevCum = y0 + secTopOff, 0
-    for s = 1, 9 do
-      local bx = x0 + 8 + (s - 1) * (boxW + 4)
-      local cum = telRec.sectors[s] or 0
-      local hit = cum > 0
-      local splitVal = hit and math.max(0, cum - prevCum) or 0
-      if hit then prevCum = cum end
-      local pbVal = (pbSplits and pbSplits[s] and pbSplits[s] > 0) and pbSplits[s] or nil
-      local delta = (hit and pbVal) and (splitVal - pbVal) or nil
-      local isF = not (delta ~= nil and delta > 0.005)
-      ui.drawRectFilled(vec2(bx, bY), vec2(bx + boxW, bY + bH), not hit and t.secIdleBg or (isF and t.secFastBg or t.secSlowBg), 1)
-      if hit then
-        ui.drawRectFilled(vec2(bx, bY), vec2(bx + boxW, bY + 2), isF and stGlow or t.accent, 0)
-      end
-      ui.setCursor(vec2(bx + 4, bY + 3))
-      ui.textColored("S" .. s, t.textMain)
-      ui.setCursor(vec2(bx + 4, bY + 3 + smallH))
-      ui.textColored(not hit and "--" or (delta and string.format("%+.2f", delta) or string.format("%.2f", splitVal)), not hit and t.secIdleTx or (isF and t.secFastTx or t.secSlowTx))
-    end
+    UI.drawSectorGridCells(x0 + 8, y0 + secTopOff, contentW - 16, bH, smallH, t, { prefix = "S", showBorder = false })
     ENGINE.popFontStyle()
     return stripH
   end,
@@ -11208,11 +11210,12 @@ function UI.drawTimerStrip(ctx)
   local isSpec = STATE.isSpectating()
   local specCoverMsg = isSpec and "SPECTATOR MODE - [RACE] SPECTATOR COMING SOON" or nil
 
+  local strat = STATE.resolveSplitStrategy()
   if ctx.tr and ctx.tr.timerStrip then
     local sH = ctx.tr.timerStrip(vec2(padX, ctx.curY), contentW, tSizeMode, t)
     STATE.refSectorsByBucket[myCarLow] = origPb
     handleTimerStripClickAndHint(padX, ctx.curY, contentW, sH)
-    if isSpec or not telRec.finishCalibrated then
+    if strat.count > 0 and (isSpec or not strat.isCalibrated) then
       local calH = math.max(22, math.ceil(ctx.smallLineH) + 8)
       telRec.drawCalibrationStrip(padX + 4, ctx.curY + sH - calH - 3, contentW - 8, calH, t, specCoverMsg)
     end
@@ -11239,8 +11242,8 @@ function UI.drawTimerStrip(ctx)
   ENGINE.popFontStyle()
 
   local secTopOff = math.ceil(timerTextH) + 8
-  local bH = math.max(24, math.ceil(splitLineH * 2) + 6)
-  local stripH = secTopOff + bH + 6
+  local _, _, bH = STATE.getSplitGridLayout(strat.count, math.max(24, math.ceil(splitLineH * 2) + 6))
+  local stripH = secTopOff + ((bH > 0) and (bH + 6) or 0)
   local stPos, stSize = vec2(padX, ctx.curY), vec2(contentW, stripH)
   ui.drawRectFilled(stPos, stPos + stSize, t.cardBg, ctx.barRad)
 
@@ -11263,31 +11266,17 @@ function UI.drawTimerStrip(ctx)
   ui.setCursor(vec2(stPos.x + stSize.x - badgeW - 10, badgeY))
   ENGINE.pushFontStyle("small"); ui.textColored("[" .. stateLbl .. "]", stateCol); ENGINE.popFontStyle()
 
-  local bY = stPos.y + secTopOff
-  local regCount, regCumArr, regPrefix = STATE.getActiveSplitRegisterSource()
-  local hasRouteOrCal = (regPrefix == "CP") or telRec.finishCalibrated
-  if isSpec or not hasRouteOrCal then
-    telRec.drawCalibrationStrip(stPos.x + 8, bY, stSize.x - 16, bH, t, specCoverMsg)
-  else
-    local pbSplits = activeRef
-    local boxW, sRad, prevCum = math.floor((stSize.x - 16 - (regCount - 1) * 4) / regCount), math.max(0, t.radius - 3), 0
-    local cellLbl = regPrefix or "S"
-    ENGINE.pushFontStyle("small")
-    for s = 1, regCount do
-      local bx = stPos.x + 8 + (s - 1) * (boxW + 4)
-      local cum = regCumArr[s] or 0
-      local hit = cum > 0
-      local splitVal = hit and math.max(0, cum - prevCum) or 0
-      if hit then prevCum = cum end
-      local pbVal = (pbSplits and pbSplits[s] and pbSplits[s] > 0) and pbSplits[s] or nil
-      local delta = (hit and pbVal) and (splitVal - pbVal) or nil
-      local isF = not (delta ~= nil and delta > 0.005)
-      ui.drawRectFilled(vec2(bx, bY), vec2(bx + boxW, bY + bH), not hit and t.secIdleBg or (isF and t.secFastBg or t.secSlowBg), sRad)
-      ui.setCursor(vec2(bx + 4, bY + 2)); ui.textColored(cellLbl .. s, t.textMain)
-      ui.setCursor(vec2(bx + 4, bY + math.floor(bH * 0.48)))
-      ui.textColored(not hit and "--" or (delta and string.format("%+.2f", delta) or string.format("%.2f", splitVal)), not hit and t.secIdleTx or (isF and t.secFastTx or t.secSlowTx))
+  if strat.count > 0 then
+    local bY = stPos.y + secTopOff
+    if isSpec or not strat.isCalibrated then
+      telRec.drawCalibrationStrip(stPos.x + 8, bY, stSize.x - 16, bH, t, specCoverMsg)
+    else
+      ENGINE.pushFontStyle("small")
+      UI.drawSectorGridCells(stPos.x + 8, bY, stSize.x - 16, bH, splitLineH, t, {
+        prefix = "S", radius = math.max(0, t.radius - 3), showBorder = false, lblHitCol = t.textMain
+      })
+      ENGINE.popFontStyle()
     end
-    ENGINE.popFontStyle()
   end
   STATE.refSectorsByBucket[myCarLow] = origPb
   handleTimerStripClickAndHint(stPos.x, stPos.y, stSize.x, stripH)
