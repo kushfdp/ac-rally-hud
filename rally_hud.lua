@@ -1525,7 +1525,7 @@ function TEL.rules.enforcePitFreeze(offenseCode, label)
   end)
 end
 
-function TEL.rules.stepWatchdog(dt, car, inPits, inBox, stepSp)
+function TEL.rules.stepWatchdog(dt, car, inPits, inBox, stepSp, isStageDiscipline, isCircuitLoop)
   local nowT = STATE.timer or 0
   local mode = STATE.mode or "STAGE"
   if (TEL.rules.pitFreezeUntil or 0) > nowT then
@@ -1540,13 +1540,19 @@ function TEL.rules.stepWatchdog(dt, car, inPits, inBox, stepSp)
   end
 
   local spd = (car and car.speedKmh) or 0
-  -- 1. Sustained Wrong-Way / Reverse Trolling Guard (STAGE / CIRCUIT / DRAG)
-  if telRec.active and not inPits and (mode == "STAGE" or mode == "CIRCUIT" or mode == "DRAG") then
-    local revMoving = (stepSp < -0.0018 and spd > 18.0) or ((car.gear == 0 or car.gear == -1) and spd > 22.0)
+  -- 1. Sustained Wrong-Way / Reverse Guard (pit-freeze in STAGE/DRAG; clean lap timer reset in CIRCUIT)
+  if telRec.active and not inPits and (isStageDiscipline or isCircuitLoop or mode == "DRAG") then
+    local revMoving = ((car.gear == 0 or car.gear == -1) and spd > 22.0) or (isStageDiscipline and stepSp < -0.0018 and spd > 18.0)
     if revMoving then
       TEL.rules.wrongWayTimer = (TEL.rules.wrongWayTimer or 0) + dt
       if TEL.rules.wrongWayTimer >= 3.5 then
-        TEL.rules.enforcePitFreeze("WRONG_WAY", "WRONG WAY / REVERSE GRIEFING")
+        TEL.rules.wrongWayTimer = 0
+        if isStageDiscipline or mode == "DRAG" then
+          TEL.rules.enforcePitFreeze("WRONG_WAY", "WRONG WAY / REVERSE GRIEFING")
+        else
+          TEL.clearTelemetryData(false)
+          STATE.lastRunTimeMs = 0
+        end
         return
       end
     else
@@ -1556,8 +1562,8 @@ function TEL.rules.stepWatchdog(dt, car, inPits, inBox, stepSp)
     TEL.rules.wrongWayTimer = 0
   end
 
-  -- 2. Auto-AFK Pit Return ("MOVE OR BE DISQUALIFIED") in STAGE & CIRCUIT (disabled in No-Collision zones)
-  if (mode == "STAGE" or mode == "CIRCUIT") and not inPits and not inBox and not STATE.inNoColZone and not STATE.stageArmed and spd < 2.0 then
+  -- 2. Auto-AFK Pit Return ("MOVE OR BE DISQUALIFIED") in STAGE & CIRCUIT (disabled in FREEROAM & No-Collision zones)
+  if (isStageDiscipline or isCircuitLoop) and mode ~= "FREEROAM" and not inPits and not inBox and not STATE.inNoColZone and not STATE.stageArmed and spd < 2.0 then
     TEL.rules.afkTimer = (TEL.rules.afkTimer or 0) + dt
     if TEL.rules.afkTimer >= 12.0 then
       TEL.rules.enforcePitFreeze("TRACK_BLOCK", "AFK TRACK BLOCKING")
@@ -3041,10 +3047,13 @@ function STATE.updateHud(dt)
   STATE.inStartBox = inBox
 
   local lapMs = car.lapTimeMs or 0
+  local rtMode = activeRoute and activeRoute.routeMode or "DEFAULT"
+  local isStageDiscipline = (STATE.mode == "STAGE") or (rtMode == "STAGE")
+  local isCircuitLoop = (not isStageDiscipline) and ((STATE.mode == "CIRCUIT") or (rtMode == "CIRCUIT") or (activeRoute ~= nil and activeRoute.isLoop == true))
 
   if telRec.triggerFinishSend then
     telRec.triggerFinishSend = false
-    if telRec.active and not telRec.sentForRun and telRec.runElapsed >= 10.0 then
+    if (not isCircuitLoop) and telRec.active and not telRec.sentForRun and telRec.runElapsed >= 10.0 then
       STATE.lastRunTimeMs = math.floor(telRec.runElapsed * 1000 + 0.5)
       if not activeRoute then STATE.saveLearnedFinishSp(sp) end
       TEL.sendRunTelemetry(car)
@@ -3063,10 +3072,9 @@ function STATE.updateHud(dt)
   if (telRec.loopGateCooldown or 0) > 0 then
     telRec.loopGateCooldown = math.max(0, telRec.loopGateCooldown - dt)
   end
-  local isLoopRoute = (activeRoute ~= nil) and (activeRoute.isLoop == true or STATE.mode == "CIRCUIT")
-  local loopGate = isLoopRoute and (activeRoute.startGate or activeRoute.finishGate) or nil
+  local loopGate = isCircuitLoop and activeRoute and (activeRoute.startGate or activeRoute.finishGate) or nil
   local loopGateClear = true
-  if isLoopRoute and loopGate and curPos then
+  if isCircuitLoop and loopGate and curPos then
     local gdx, gdz = curPos.x - loopGate.posX, curPos.z - loopGate.posZ
     if (gdx * gdx + gdz * gdz) > (25.0 * 25.0) then
       telRec.loopClearedDist = true
@@ -3074,9 +3082,9 @@ function STATE.updateHud(dt)
     loopGateClear = ((telRec.loopGateCooldown or 0) <= 0) and (telRec.loopClearedDist ~= false)
   end
 
-  local crossed3DLoop = isLoopRoute and loopGateClear and STATE.checkGate3DCrossing(prevPos, curPos, loopGate) or false
-  local crossed3DStart = (not isLoopRoute) and (activeRoute and STATE.checkGate3DCrossing(prevPos, curPos, activeRoute.startGate) or false) or crossed3DLoop
-  local crossed3DFinish = (not isLoopRoute) and (activeRoute and STATE.checkGate3DCrossing(prevPos, curPos, activeRoute.finishGate) or false) or crossed3DLoop
+  local crossed3DLoop = isCircuitLoop and loopGateClear and STATE.checkGate3DCrossing(prevPos, curPos, loopGate) or false
+  local crossed3DStart = isCircuitLoop and crossed3DLoop or (activeRoute and STATE.checkGate3DCrossing(prevPos, curPos, activeRoute.startGate) or false)
+  local crossed3DFinish = isCircuitLoop and crossed3DLoop or (activeRoute and STATE.checkGate3DCrossing(prevPos, curPos, activeRoute.finishGate) or false)
 
   local stepSp = (telRec.prevTrackSp ~= nil) and STATE.signedSplineDelta(sp, telRec.prevTrackSp) or 0
   telRec.prevTrackSp = sp
@@ -3084,25 +3092,34 @@ function STATE.updateHud(dt)
   if telRec.active and not inBox and ((not activeRoute and delta > STATE.startTolerance and delta < 0.5) or (activeRoute and (telRec.runElapsed or 0) > 2.0)) then
     telRec.leftStartZone = true
   end
-  local reCrossed3DStart = activeRoute and telRec.active and telRec.leftStartZone and (not activeRoute.isLoop)
+  local reCrossed3DStart = activeRoute and telRec.active and telRec.leftStartZone and (not isCircuitLoop)
     and (STATE.checkGate3DCrossing(prevPos, curPos, activeRoute.startGate, true) or inBox)
   local startToStart = telRec.active and telRec.leftStartZone and (reCrossed3DStart or ((not activeRoute) and inBox))
 
-  TEL.rules.stepWatchdog(dt, car, inPits, inBox, stepSp)
+  local didTeleport = false
+  if prevPos and curPos and dt > 0 and dt < 0.5 then
+    local jdx, jdy, jdz = curPos.x - prevPos.x, curPos.y - prevPos.y, curPos.z - prevPos.z
+    if (jdx * jdx + jdy * jdy + jdz * jdz) > (45.0 * 45.0) then
+      didTeleport = true
+    end
+  end
 
-  if inPits then
+  TEL.rules.stepWatchdog(dt, car, inPits, inBox, stepSp, isStageDiscipline, isCircuitLoop)
+
+  if inPits or (isCircuitLoop and didTeleport) then
     TEL.flushQueuedTelemetry()
     telRec.desyncInvalid = false
     telRec.invalidReason = nil
     STATE.armDesynced = false
     telRec.leftStartZone = false
+    telRec.loopClearedDist = true
     TEL.clearTelemetryData(false)
     STATE.lastRunTimeMs = 0
   elseif telRec.desyncInvalid then
     -- Locked until player teleports back to pits
-  elseif startToStart and (STATE.mode == "STAGE") and not (activeRoute and crossed3DFinish) then
+  elseif startToStart and isStageDiscipline and not (activeRoute and crossed3DFinish) then
     TEL.rules.invalidateRun("START->START EXPLOIT")
-  elseif not telRec.finishedRun then
+  elseif (not telRec.finishedRun) or isCircuitLoop then
     local startTriggered = activeRoute and crossed3DStart or lapJustStarted
     local canStartNow = (STATE.mode ~= "FREEROAM") or ((STATE.pitExitCooldown or 0) <= 0)
     if startTriggered and not telRec.active and canStartNow then
@@ -3112,7 +3129,7 @@ function STATE.updateHud(dt)
         TEL.resetRecorder(car, STATE.stageArmed)
         telRec.nextCpIdx = 1
         telRec.lastPassedCpIdx = 0
-        if isLoopRoute then
+        if isCircuitLoop then
           telRec.loopGateCooldown = 4.0
           telRec.loopClearedDist = false
         end
@@ -3122,7 +3139,7 @@ function STATE.updateHud(dt)
       end
     elseif telRec.active then
       local cps = activeRoute and activeRoute.checkpoints or nil
-      local isRallyPenMode = (STATE.mode == "STAGE")
+      local isRallyPenMode = isStageDiscipline
       if cps and #cps > 0 then
         local curIdx = telRec.nextCpIdx or 1
         for prevIdx = 1, (telRec.lastPassedCpIdx or 0) do
@@ -3159,11 +3176,21 @@ function STATE.updateHud(dt)
       local finDelta = (telRec.finishCalibrated and STATE.learnedFinishSp) and STATE.signedSplineDelta(sp, STATE.learnedFinishSp) or -1
       local startFarFromFinish = math.abs(STATE.signedSplineDelta(STATE.learnedFinishSp or 1.0, STATE.targetStartSp or 0)) > 0.03
       local crossedSplineFinish = (not activeRoute) and telRec.finishCalibrated and startFarFromFinish and telRec.runElapsed >= 10.0 and finDelta >= 0 and finDelta < 0.012
-      local p2pVanillaFinish = (activeRoute and (not activeRoute.isLoop) and lapJustStarted and telRec.runElapsed >= 10.0)
+      local p2pVanillaFinish = (activeRoute and (not isCircuitLoop) and lapJustStarted and telRec.runElapsed >= 10.0)
       local crossedFinishLine = (activeRoute and crossed3DFinish and telRec.runElapsed >= 10.0) or crossedSplineFinish or p2pVanillaFinish
       if crossedFinishLine and not telRec.sentForRun and not telRec.desyncInvalid then
         if not isRallyPenMode and not allCpsPassed then
-          TEL.rules.invalidateRun("MISSED CHECKPOINT")
+          if isCircuitLoop then
+            TEL.resetRecorder(car, false)
+            telRec.nextCpIdx = 1
+            telRec.lastPassedCpIdx = 0
+            telRec.leftStartZone = false
+            telRec.loopGateCooldown = 4.0
+            telRec.loopClearedDist = false
+            STATE.lastRunTimeMs = 0
+          else
+            TEL.rules.invalidateRun("MISSED CHECKPOINT")
+          end
         else
           if isRallyPenMode and activeRoute and cps and #cps > 0 then
             for mIdx = (telRec.nextCpIdx or 1), #cps do
@@ -3176,7 +3203,7 @@ function STATE.updateHud(dt)
           STATE.lastRunTimeMs = math.floor(telRec.runElapsed * 1000 + 0.5)
           if not activeRoute then STATE.saveLearnedFinishSp(sp) end
           TEL.sendRunTelemetry(car)
-          if isLoopRoute then
+          if isCircuitLoop then
             TEL.resetRecorder(car, false)
             telRec.nextCpIdx = 1
             telRec.lastPassedCpIdx = 0
@@ -3208,7 +3235,7 @@ function STATE.updateHud(dt)
   end
   if telRec.active and not inPits and not telRec.desyncInvalid then
     if (telRec.cutCooldown or 0) > 0 then telRec.cutCooldown = telRec.cutCooldown - dt end
-    local cutEnabled = (STATE.cutPolicy ~= "NONE" and STATE.mode ~= "DRIFT" and STATE.mode ~= "DRAG" and STATE.mode ~= "FREEROAM")
+    local cutEnabled = (STATE.cutPolicy ~= "NONE" and isStageDiscipline)
     if cutEnabled and stepSp > 0 and (telRec.runElapsed or 0) > 1.5 and (telRec.cutCooldown or 0) <= 0 and not telRec.isCutExempt(sp, prevPos, curPos) then
       local simObj = ac.getSim()
       local trackLenM = (simObj and simObj.trackLengthM and simObj.trackLengthM > 100) and simObj.trackLengthM or 10000
