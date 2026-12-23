@@ -825,7 +825,15 @@ function ED.drawVolumeBox3D(cx, cy, cz, dx, dz, hw, hl, h, fillCol, edgeCol, noA
   render.glVertex(b1); render.glVertex(t1); render.glVertex(b2); render.glVertex(t2)
   render.glVertex(b3); render.glVertex(t3); render.glVertex(b4); render.glVertex(t4)
   if not noArrow then
-    render.glVertex(vec3(cx, cy + 0.6, cz)); render.glVertex(vec3(cx + dx * (hl + 3.0), cy + 0.6, cz + dz * (hl + 3.0)))
+    local arrowY = cy + 0.35
+    local tipX, tipZ = cx + dx * (hl + 3.5), cz + dz * (hl + 3.5)
+    local wingBackX, wingBackZ = cx + dx * (hl + 2.1), cz + dz * (hl + 2.1)
+    local sideX, sideZ = -dz * 1.1, dx * 1.1
+    render.glVertex(vec3(cx, arrowY, cz)); render.glVertex(vec3(tipX, arrowY, tipZ))
+    render.glVertex(vec3(tipX, arrowY, tipZ)); render.glVertex(vec3(wingBackX + sideX, arrowY, wingBackZ + sideZ))
+    render.glVertex(vec3(tipX, arrowY, tipZ)); render.glVertex(vec3(wingBackX - sideX, arrowY, wingBackZ - sideZ))
+    render.glSetColor(rgbm(1.0, 1.0, 1.0, 0.98))
+    render.glVertex(vec3(b3.x, cy + 0.08, b3.z)); render.glVertex(vec3(b4.x, cy + 0.08, b4.z))
   end
   render.glEnd()
 end
