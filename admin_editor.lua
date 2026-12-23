@@ -19,6 +19,7 @@ local ED = {
   selNoColId = nil,
   selWpIdx = nil,
   newRouteDraft = "sprint_2",
+  trackSplitMode = "AUTO",
   routes = {},
   cutExp3D = {},
   noCol3D = {},
@@ -327,7 +328,8 @@ function ED.saveAllToServer()
     local sCsv = string.format("%.2f,%.2f,%.2f,%.3f,%.3f,%.1f", sg.posX, sg.posY, sg.posZ, sg.dirX, sg.dirZ, sg.halfWidth or 12)
     local fCsv = string.format("%.2f,%.2f,%.2f,%.3f,%.3f,%.1f", fg.posX, fg.posY, fg.posZ, fg.dirX, fg.dirZ, fg.halfWidth or 12)
     local rMode = string.upper(rt.routeMode or "DEFAULT")
-    ED.queueCmd(string.format("!routeedit|%s|%s|%s|%s|%s", ED.selRouteId, rt.isLoop and "1" or "0", sCsv, fCsv, rMode))
+    local sMode = string.upper(rt.splitMode or "INHERIT")
+    ED.queueCmd(string.format("!routeedit|%s|%s|%s|%s|%s|%s", ED.selRouteId, rt.isLoop and "1" or "0", sCsv, fCsv, rMode, sMode))
     if rt.startBox then
       local sb = rt.startBox
       local bCsv = string.format("%.2f,%.2f,%.2f,%.3f,%.3f,%.1f,%.1f", sb.posX, sb.posY, sb.posZ, sb.dirX, sb.dirZ, sb.halfWidth or 12, sb.halfLength or 4)
@@ -1228,6 +1230,17 @@ function UI_ED.drawInspectorPanel(vSz)
 
   local ix, iw, y = px + 10, pw - 20, py + 10
   ui.pushFont(ui.Font.Small)
+  local trkSplitLabels = { AUTO = "Auto", CP = "3D CPs", SPLINE = "9 Spline" }
+  local trkSplitNext = { AUTO = "CP", CP = "SPLINE", SPLINE = "AUTO" }
+  local curTrkSp = string.upper(ED.trackSplitMode or "AUTO")
+  if UI_ED.btn(vec2(ix, y), vec2(iw, 20), "Track Splits: " .. (trkSplitLabels[curTrkSp] or "Auto"), (curTrkSp ~= "AUTO") and "amber" or nil) then
+    local nxtTrkSp = trkSplitNext[curTrkSp] or "AUTO"
+    ED.trackSplitMode = nxtTrkSp
+    ac.sendChatMessage("/setmode splits " .. nxtTrkSp)
+    ED.statusMsg = "Track splits -> " .. (trkSplitLabels[nxtTrkSp] or nxtTrkSp)
+  end
+  y = y + 24
+
   ui.setCursor(vec2(ix, y)); ui.textColored("1. ROUTE & TRIGGER OUTLINER", UI_ED.accent)
   y = y + 18
 
@@ -1250,7 +1263,7 @@ function UI_ED.drawInspectorPanel(vSz)
     local car = ac.getCar(0)
     local p = (car and car.position) or CAM.pivot
     ED.routes[ED.newRouteDraft] = {
-      routeId = ED.newRouteDraft, routeMode = "DEFAULT", isLoop = false,
+      routeId = ED.newRouteDraft, routeMode = "DEFAULT", splitMode = "INHERIT", isLoop = false,
       startBox = { posX = p.x, posY = p.y, posZ = p.z, dirX = 0, dirZ = 1, halfWidth = 12, halfLength = 4 },
       startGate = { posX = p.x, posY = p.y, posZ = p.z + 5, dirX = 0, dirZ = 1, halfWidth = 12 },
       finishGate = { posX = p.x, posY = p.y, posZ = p.z + 50, dirX = 0, dirZ = 1, halfWidth = 12 }
@@ -1526,25 +1539,24 @@ function UI_ED.drawSelectedProperties(ix, y, iw, maxBotY)
     if UI_ED.btn(vec2(ix, y), vec2(iw, 21), "Delete CutBox #" .. tostring(ED.selCutId), "danger") then ED.pushUndo(); ED.cutExp3D[ED.selCutId] = nil; ED.selCutId = nil end
   elseif ED.selKind == "noColBox" and y + 24 <= maxBotY then
     if UI_ED.btn(vec2(ix, y), vec2(iw, 21), "Delete NoColBox #" .. tostring(ED.selNoColId), "danger") then ED.pushUndo(); ED.noCol3D[ED.selNoColId] = nil; ED.selNoColId = nil end
-  elseif rt and y + 24 <= maxBotY then
-    local modeOrder = { "DEFAULT", "STAGE", "CIRCUIT", "DRAG", "DRIFT", "TOUGE" }
+  elseif rt and y + 46 <= maxBotY then
+    local modeNext = { DEFAULT = "STAGE", STAGE = "CIRCUIT", CIRCUIT = "DRAG", DRAG = "DRIFT", DRIFT = "DEFAULT" }
     local curM = string.upper(rt.routeMode or "DEFAULT")
     local hW2 = math.floor((iw - 4) / 2)
-    if UI_ED.btn(vec2(ix, y), vec2(hW2, 21), "Mode: " .. curM, (curM ~= "DEFAULT") and "amber" or "active") then
+    if UI_ED.btn(vec2(ix, y), vec2(hW2, 20), "Mode: " .. curM, (curM ~= "DEFAULT") and "amber" or "active") then
       ED.pushUndo()
-      local nxt = "STAGE"
-      for i, m in ipairs(modeOrder) do if m == curM then nxt = modeOrder[(i % #modeOrder) + 1]; break end end
+      local nxt = modeNext[curM] or "DEFAULT"
       rt.routeMode = nxt
       if nxt == "CIRCUIT" then
         rt.isLoop = true
         if rt.startGate then rt.finishGate = ED.deepCopy(rt.startGate) end
         if ED.selKind == "finishGate" then ED.selKind = "startGate" end
-      elseif nxt == "DRAG" or nxt == "TOUGE" then
+      elseif nxt == "DRAG" then
         rt.isLoop = false
       end
       ED.statusMsg = "Route discipline: " .. nxt
     end
-    if UI_ED.btn(vec2(ix + hW2 + 4, y), vec2(iw - hW2 - 4, 21), rt.isLoop and "Single-Gate Loop" or "Point-to-Point", "active") then
+    if UI_ED.btn(vec2(ix + hW2 + 4, y), vec2(iw - hW2 - 4, 20), rt.isLoop and "Single-Gate Loop" or "Point-to-Point", "active") then
       ED.pushUndo()
       rt.isLoop = not rt.isLoop
       if rt.isLoop and rt.startGate then
@@ -1552,6 +1564,15 @@ function UI_ED.drawSelectedProperties(ix, y, iw, maxBotY)
         if ED.selKind == "finishGate" then ED.selKind = "startGate" end
         ED.statusMsg = "Collapsed into Single-Gate Circuit Loop"
       end
+    end
+    y = y + 23
+    local rtSplitLabels = { INHERIT = "Inherit", CP = "3D CPs", SPLINE = "9 Spline" }
+    local rtSplitNext = { INHERIT = "CP", CP = "SPLINE", SPLINE = "INHERIT" }
+    local curRtSp = string.upper(rt.splitMode or "INHERIT")
+    if UI_ED.btn(vec2(ix, y), vec2(iw, 20), "Route Splits: " .. (rtSplitLabels[curRtSp] or "Inherit"), (curRtSp ~= "INHERIT") and "amber" or nil) then
+      ED.pushUndo()
+      rt.splitMode = rtSplitNext[curRtSp] or "INHERIT"
+      ED.statusMsg = "Route splits -> " .. (rtSplitLabels[rt.splitMode] or rt.splitMode)
     end
   end
 end
@@ -1599,13 +1620,17 @@ function ED.onChat(msg, sender)
   if string.sub(trimmed, 1, 5) == "[HUD]" then
     local p = string.sub(trimmed, 6)
     if p == "ROUTES|NONE" then ED.routes = {}
+    elseif string.sub(p, 1, 5) == "MODE|" then
+      local _, _, _, _, spMode = string.match(p, "^MODE|([^|]+)|([^|]+)|([^|]+)|([^|]+)|?(.*)$")
+      ED.trackSplitMode = (spMode == "CP" or spMode == "SPLINE") and spMode or "AUTO"
     elseif string.sub(p, 1, 6) == "ROUTE|" then
-      local rId, lf, sCsv, fCsv, rMode = string.match(p, "^ROUTE|([^|]+)|([01])|([^|]+)|([^|]+)|?(.*)$")
+      local rId, lf, sCsv, fCsv, rMode, spMode = string.match(p, "^ROUTE|([^|]+)|([01])|([^|]+)|([^|]+)|?([^|]*)|?(.*)$")
       local sg, fg = ED.parseGateCsv(sCsv), ED.parseGateCsv(fCsv)
       if rId and sg and fg then
         local prev = ED.routes[rId]
         local cleanMode = (rMode and rMode ~= "") and string.upper(rMode) or "DEFAULT"
-        ED.routes[rId] = { routeId = rId, routeMode = cleanMode, isLoop = (lf == "1"), startBox = prev and prev.startBox or nil, startGate = sg, finishGate = fg, checkpoints = {} }
+        local cleanSplit = (spMode == "CP" or spMode == "SPLINE") and spMode or "INHERIT"
+        ED.routes[rId] = { routeId = rId, routeMode = cleanMode, splitMode = cleanSplit, isLoop = (lf == "1"), startBox = prev and prev.startBox or nil, startGate = sg, finishGate = fg, checkpoints = {} }
       end
     elseif string.sub(p, 1, 9) == "ROUTEBOX|" then
       local rId, bCsv = string.match(p, "^ROUTEBOX|([^|]+)|([^|]+)$")
