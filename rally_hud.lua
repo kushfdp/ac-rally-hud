@@ -1709,8 +1709,10 @@ function TEL.flushQueuedTelemetry()
   end
 end
 
-function TEL.resetRecorder(car, isStanding)
-  TEL.flushQueuedTelemetry()
+function TEL.resetRecorder(car, isStanding, keepQueuedTel)
+  if not keepQueuedTel then
+    TEL.flushQueuedTelemetry()
+  end
   telRec.runSeq = (telRec.runSeq or 0) + 1
   telRec.active = true
   telRec.sentForRun = false
@@ -3204,7 +3206,7 @@ function STATE.updateHud(dt)
           if not activeRoute then STATE.saveLearnedFinishSp(sp) end
           TEL.sendRunTelemetry(car)
           if isCircuitLoop then
-            TEL.resetRecorder(car, false)
+            TEL.resetRecorder(car, false, true)
             telRec.nextCpIdx = 1
             telRec.lastPassedCpIdx = 0
             telRec.leftStartZone = false
