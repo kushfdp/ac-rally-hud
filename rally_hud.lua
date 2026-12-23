@@ -2216,9 +2216,24 @@ function STATE.projectSplineGateCsv(sp, fallbackCar)
   return nil
 end
 
+function STATE.tryAutoCaptureCircuitLoop(car)
+  if not STATE.gates.pendingAutoCapture or not STATE.gates.routesMissing or STATE.gates.autoCapturedSent then return end
+  if STATE.mode ~= "CIRCUIT" or not (car and car.position and car.look) then return end
+  local p, lk = car.position, car.look
+  local len = math.sqrt((lk.x or 0) * (lk.x or 0) + (lk.z or 0) * (lk.z or 0))
+  if len <= 0.001 then return end
+  local gCsv = string.format("%.2f,%.2f,%.2f,%.3f,%.3f,12.0", p.x, p.y, p.z, (lk.x or 0) / len, (lk.z or 0) / len)
+  local pkt = "!routeinit|default|" .. gCsv .. "|" .. gCsv .. "|1"
+  if #pkt <= 190 then
+    STATE.gates.autoCapturedSent = true
+    STATE.gates.pendingAutoCapture = false
+    pfpState.queueCmd(pkt, false)
+  end
+end
+
 function STATE.tryAutoCaptureRoute(car)
   if not STATE.gates.pendingAutoCapture or not STATE.gates.routesMissing or STATE.gates.autoCapturedSent then return end
-  if not telRec.finishCalibrated then return end
+  if STATE.mode == "CIRCUIT" or not telRec.finishCalibrated then return end
   local startSp = STATE.targetStartSp or 0
   local finSp = (STATE.learnedFinishSp and STATE.learnedFinishSp > 0.05) and STATE.learnedFinishSp or 1.0
   local sCsv = STATE.projectSplineGateCsv(startSp, car)
@@ -3041,9 +3056,27 @@ function STATE.updateHud(dt)
 
   local lapJustStarted = (lapMs > 0) and (STATE.prevLapMs == 0 or lapMs < STATE.prevLapMs)
   STATE.prevLapMs = lapMs
+  if lapJustStarted then
+    STATE.tryAutoCaptureCircuitLoop(car)
+  end
 
-  local crossed3DStart = activeRoute and STATE.checkGate3DCrossing(prevPos, curPos, activeRoute.startGate) or false
-  local crossed3DFinish = activeRoute and STATE.checkGate3DCrossing(prevPos, curPos, activeRoute.finishGate) or false
+  if (telRec.loopGateCooldown or 0) > 0 then
+    telRec.loopGateCooldown = math.max(0, telRec.loopGateCooldown - dt)
+  end
+  local isLoopRoute = (activeRoute ~= nil) and (activeRoute.isLoop == true or STATE.mode == "CIRCUIT")
+  local loopGate = isLoopRoute and (activeRoute.startGate or activeRoute.finishGate) or nil
+  local loopGateClear = true
+  if isLoopRoute and loopGate and curPos then
+    local gdx, gdz = curPos.x - loopGate.posX, curPos.z - loopGate.posZ
+    if (gdx * gdx + gdz * gdz) > (25.0 * 25.0) then
+      telRec.loopClearedDist = true
+    end
+    loopGateClear = ((telRec.loopGateCooldown or 0) <= 0) and (telRec.loopClearedDist ~= false)
+  end
+
+  local crossed3DLoop = isLoopRoute and loopGateClear and STATE.checkGate3DCrossing(prevPos, curPos, loopGate) or false
+  local crossed3DStart = (not isLoopRoute) and (activeRoute and STATE.checkGate3DCrossing(prevPos, curPos, activeRoute.startGate) or false) or crossed3DLoop
+  local crossed3DFinish = (not isLoopRoute) and (activeRoute and STATE.checkGate3DCrossing(prevPos, curPos, activeRoute.finishGate) or false) or crossed3DLoop
 
   local stepSp = (telRec.prevTrackSp ~= nil) and STATE.signedSplineDelta(sp, telRec.prevTrackSp) or 0
   telRec.prevTrackSp = sp
@@ -3079,6 +3112,10 @@ function STATE.updateHud(dt)
         TEL.resetRecorder(car, STATE.stageArmed)
         telRec.nextCpIdx = 1
         telRec.lastPassedCpIdx = 0
+        if isLoopRoute then
+          telRec.loopGateCooldown = 4.0
+          telRec.loopClearedDist = false
+        end
         telRec.runElapsed = (not activeRoute and lapJustStarted and lapMs > 0 and lapMs < 1500) and (lapMs / 1000.0) or 0
         telRec.lastLapMs = lapMs
         STATE.lastRunTimeMs = 0
@@ -3139,10 +3176,13 @@ function STATE.updateHud(dt)
           STATE.lastRunTimeMs = math.floor(telRec.runElapsed * 1000 + 0.5)
           if not activeRoute then STATE.saveLearnedFinishSp(sp) end
           TEL.sendRunTelemetry(car)
-          if STATE.mode == "CIRCUIT" and activeRoute and activeRoute.isLoop then
+          if isLoopRoute then
             TEL.resetRecorder(car, false)
             telRec.nextCpIdx = 1
             telRec.lastPassedCpIdx = 0
+            telRec.leftStartZone = false
+            telRec.loopGateCooldown = 4.0
+            telRec.loopClearedDist = false
           else
             TEL.clearTelemetryData(false)
             telRec.sentForRun = true
@@ -11620,15 +11660,21 @@ function STATE.drawGates3D()
     STATE.drawVolumeBox3D(b.posX, b.posY, b.posZ, b.dirX, b.dirZ, b.halfWidth or 12, b.halfLength or 4, 2.0,
       rgbm(1.0, 0.85, 0.15, 0.22), rgbm(1.0, 0.90, 0.20, 0.95))
   end
-  if rt.startGate then
+  if rt.isLoop and rt.startGate then
     local g = rt.startGate
     STATE.drawVolumeBox3D(g.posX, g.posY, g.posZ, g.dirX, g.dirZ, g.halfWidth or 12, 0.35, 3.0,
-      rgbm(0.18, 0.95, 0.40, 0.26), rgbm(0.25, 1.0, 0.45, 0.95))
-  end
-  if rt.finishGate then
-    local g = rt.finishGate
-    STATE.drawVolumeBox3D(g.posX, g.posY, g.posZ, g.dirX, g.dirZ, g.halfWidth or 12, 0.35, 3.0,
-      rgbm(1.0, 0.22, 0.28, 0.26), rgbm(1.0, 0.30, 0.35, 0.95))
+      rgbm(0.18, 0.88, 0.95, 0.28), rgbm(0.25, 0.96, 1.0, 0.95))
+  else
+    if rt.startGate then
+      local g = rt.startGate
+      STATE.drawVolumeBox3D(g.posX, g.posY, g.posZ, g.dirX, g.dirZ, g.halfWidth or 12, 0.35, 3.0,
+        rgbm(0.18, 0.95, 0.40, 0.26), rgbm(0.25, 1.0, 0.45, 0.95))
+    end
+    if rt.finishGate then
+      local g = rt.finishGate
+      STATE.drawVolumeBox3D(g.posX, g.posY, g.posZ, g.dirX, g.dirZ, g.halfWidth or 12, 0.35, 3.0,
+        rgbm(1.0, 0.22, 0.28, 0.26), rgbm(1.0, 0.30, 0.35, 0.95))
+    end
   end
   if rt.checkpoints then
     for idx, cp in ipairs(rt.checkpoints) do
