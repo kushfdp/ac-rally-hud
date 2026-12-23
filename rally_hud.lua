@@ -417,7 +417,7 @@ APPS.weatherForecastState = {
 SOCIAL.selectedCarIdx = 0
 SOCIAL.licWinOpen, SOCIAL.licWinPos, SOCIAL.licDragging, SOCIAL.licDragOffset = false, vec2(564, 180), false, vec2(0, 0)
 SOCIAL.licCompareMode, SOCIAL.selectedLicenseProf, SOCIAL.myCachedProf, SOCIAL.licScrollY = false, nil, nil, 0
-NET.profCooldown, NET.queuedProfReq = 0, nil
+NET.profCooldown = 0
 SOCIAL.profByDriver = {}
 SOCIAL.allServerDrivers = {}
 STATE.timer, STATE.keyCooldown, STATE.menuHoverAnim = 0, 0, 0
@@ -8793,24 +8793,6 @@ function pfpState.getLicenseRank(p, t)
   return "ROOKIE", t.textMuted
 end
 
-function SOCIAL.findBestDriverStatKey(driverName)
-  local targetLow = string.lower(driverName or "")
-  for idx, row in ipairs(STATE.lists.overall or {}) do
-    if string.lower(row.driver or "") == targetLow then
-      return "overall|" .. tostring(idx)
-    end
-  end
-  for _, cid in ipairs(STATE.carOrder) do
-    local bKey = "car_" .. cid
-    for idx, row in ipairs(STATE.lists[bKey] or {}) do
-      if string.lower(row.driver or "") == targetLow then
-        return bKey .. "|" .. tostring(idx)
-      end
-    end
-  end
-  return nil
-end
-
 function SOCIAL.buildFallbackProfile(driverName, carId)
   local targetLow = string.lower(driverName or "")
   local bestStr, bestRank, runs, podiums = "No PB yet", "--", 0, 0
@@ -8915,55 +8897,39 @@ end
 function NET.requestSocialDeltaSync(forceAll)
   if pfpState.socSyncInFlight and ((STATE.timer or 0) - (pfpState.socSyncSentAt or 0)) <= 4.5 then return end
   local pairsOut, seenPid = {}, {}
+  local function considerPid(pid, dLow, knownRev)
+    if #pairsOut >= 18 or not pid or #pid ~= 4 or pid == "0000" or seenPid[pid] then return end
+    seenPid[pid] = true
+    local cProf = (dLow and dLow ~= "") and SOCIAL.profByDriver[dLow] or nil
+    local dCache = pfpState.cacheByPid and pfpState.cacheByPid[pid] or nil
+    local hasTitle = (cProf and (cProf.rankLabel or "") ~= "") or (dCache and (dCache.rankLabel or "") ~= "")
+    local cachedRev = (cProf and cProf.rev) or (dCache and dCache.rev) or 0
+    local isSynced = (cProf and cProf.isServerSynced == true) and hasTitle
+    if not forceAll and isSynced and (knownRev == nil or cachedRev == knownRev) then return end
+    local reqRev = (forceAll or not hasTitle) and -1 or cachedRev
+    table.insert(pairsOut, pid .. ":" .. tostring(reqRev))
+  end
+
   local myPid = pfpState.getMyPid()
   if #myPid == 4 and myPid ~= "0000" then
-    seenPid[myPid] = true
-    local mySynced = (SOCIAL.myCachedProf and SOCIAL.myCachedProf.isServerSynced and SOCIAL.myCachedProf.rankLabel)
-    local myReqRev = (forceAll or not mySynced) and -1 or pfpState.getMyRev()
-    table.insert(pairsOut, myPid .. ":" .. tostring(myReqRev))
+    considerPid(myPid, string.lower(ac.getDriverName(0) or ""), pfpState.getMyRev())
   end
-  local fList = SOCIAL.getMyFriendsList()
-  for idx = 1, math.min(8, #fList) do
-    local fPid = fList[idx]
-    if fPid and #fPid == 4 and fPid ~= "0000" and not seenPid[fPid] then
-      seenPid[fPid] = true
-      local dName = SOCIAL.driverByPid and SOCIAL.driverByPid[fPid] or nil
-      local cProf = dName and SOCIAL.profByDriver[string.lower(dName)] or nil
-      local dCache = pfpState.cacheByPid and pfpState.cacheByPid[fPid] or nil
-      local hasTitle = (cProf and (cProf.rankLabel or "") ~= "") or (dCache and (dCache.rankLabel or "") ~= "")
-      local rev = (forceAll or not hasTitle) and -1 or ((cProf and cProf.isServerSynced and cProf.rev) or (dCache and dCache.rev) or 0)
-      table.insert(pairsOut, fPid .. ":" .. tostring(rev))
-    end
+  for _, fPid in ipairs(SOCIAL.getMyFriendsList()) do
+    local dName = SOCIAL.driverByPid and SOCIAL.driverByPid[fPid] or nil
+    considerPid(fPid, dName and string.lower(dName) or nil, nil)
   end
   local sim = ac.getSim()
   for i = 1, ((sim and sim.carsCount) or 1) - 1 do
-    if #pairsOut >= 18 then break end
     local dLow = string.lower(string.gsub((ac.getDriverName and ac.getDriverName(i)) or "", "^%s*(.-)%s*$", "%1"))
     local info = dLow ~= "" and SOCIAL.allServerDrivers[dLow] or nil
-    local pid = info and info.pid or ""
-    if #pid == 4 and pid ~= "0000" and not seenPid[pid] then
-      seenPid[pid] = true
-      local cProf, dCache = SOCIAL.profByDriver[dLow], pfpState.cacheByPid and pfpState.cacheByPid[pid] or nil
-      local hasTitle = (cProf and (cProf.rankLabel or "") ~= "") or (dCache and (dCache.rankLabel or "") ~= "")
-      local rev = (forceAll or not hasTitle) and -1 or ((cProf and cProf.isServerSynced and cProf.rev) or (dCache and dCache.rev) or 0)
-      table.insert(pairsOut, pid .. ":" .. tostring(rev))
-    end
+    if info and info.pid then considerPid(info.pid, dLow, nil) end
   end
   for _, srcMap in ipairs({ SOCIAL.allServerDrivers, SOCIAL.searchResults }) do
     for _, info in pairs(srcMap or {}) do
-      if #pairsOut >= 18 then break end
-      local pid = info and info.pid or ""
-      local dLow = info and info.name and string.lower(info.name) or ""
-      if #pid == 4 and pid ~= "0000" and not seenPid[pid] then
-        seenPid[pid] = true
-        local cProf = dLow ~= "" and SOCIAL.profByDriver[dLow] or nil
-        local dCache = pfpState.cacheByPid and pfpState.cacheByPid[pid] or nil
-        local hasTitle = (cProf and (cProf.rankLabel or "") ~= "") or (dCache and (dCache.rankLabel or "") ~= "")
-        local rev = (forceAll or not hasTitle) and -1 or ((cProf and cProf.isServerSynced and cProf.rev) or (dCache and dCache.rev) or 0)
-        table.insert(pairsOut, pid .. ":" .. tostring(rev))
-      end
+      if info and info.pid then considerPid(info.pid, info.name and string.lower(info.name) or nil, nil) end
     end
   end
+
   if #pairsOut > 0 then
     pfpState.socSyncInFlight = true
     pfpState.socSyncSentAt = STATE.timer or 0
@@ -9140,7 +9106,6 @@ function SOCIAL.openLicenseViewer(driverName, carId, explicitPid)
   SOCIAL.licScrollY = 0
   pfpState.rivalZoomed = false
   pfpState.licLoadTimer = 0
-  pfpState.licPendingReq = nil
   NET.requestDriverProfile(driverName, false)
   if not SOCIAL.licWinOpen then
     SOCIAL.licWinPos = vec2(STATE.winPos.x + STATE.winWidth + 12, STATE.winPos.y)
@@ -9375,7 +9340,7 @@ function SOCIAL.drawLicenseViewerWindow()
   ENGINE.pushFontStyle("small"); ui.textColored(subTxt, isLicLoading and t.accent or t.textMuted); ENGINE.popFontStyle()
 
   if UI.drawBtn(SOCIAL.licWinPos + vec2(wSz.x - 32, 6), vec2(24, 20), "X", false, "small") then
-    SOCIAL.licWinOpen = false; pfpState.licPendingReq = nil; return
+    SOCIAL.licWinOpen = false; return
   end
 
   local ctx = SOCIAL._ctx
@@ -9708,19 +9673,26 @@ function SOCIAL.drawPaddockGrid(ctx)
       end
     end
     table.sort(onlineList, function(a, b) return string.lower(a.name) < string.lower(b.name) end)
+    local recentList = {}
+    for _, entry in pairs(rosterMap) do table.insert(recentList, entry) end
+    table.sort(recentList, function(a, b)
+      if a.isOnline ~= b.isOnline then return a.isOnline end
+      return string.lower(a.name) < string.lower(b.name)
+    end)
+    local friendEntries = {}
+    for _, fPid in ipairs(SOCIAL.getMyFriendsList()) do
+      local dName = (SOCIAL.driverByPid and SOCIAL.driverByPid[fPid]) or ("Driver #" .. fPid)
+      local live = rosterMap[string.lower(dName)]
+      table.insert(friendEntries, live or { pid = fPid, name = dName, carId = "", carName = "Rally Car", isOnline = false, status = "OFFLINE", statusCol = t.textMuted })
+    end
     animState.cachedSocialDrivers = rosterMap
     animState.cachedOnlineList = onlineList
+    animState.cachedRecentList = recentList
+    animState.cachedFriendEntries = friendEntries
   end
-  local rosterMap = animState.cachedSocialDrivers or {}
   local onlineList = animState.cachedOnlineList or {}
-  local myFriendsPids = SOCIAL.getMyFriendsList()
-  local friendEntries = {}
-  for _, fPid in ipairs(myFriendsPids) do
-    local dName = (SOCIAL.driverByPid and SOCIAL.driverByPid[fPid]) or ("Driver #" .. fPid)
-    local dLow = string.lower(dName)
-    local live = rosterMap[dLow]
-    table.insert(friendEntries, live or { pid = fPid, name = dName, carId = "", carName = "Rally Car", isOnline = false, status = "OFFLINE", statusCol = t.textMuted })
-  end
+  local recentList = animState.cachedRecentList or {}
+  local friendEntries = animState.cachedFriendEntries or {}
 
   local cols = (sw >= 560) and 4 or 2
   local cardW = math.floor((sw - 16 - (cols - 1) * gap) / cols)
@@ -9741,7 +9713,7 @@ function SOCIAL.drawPaddockGrid(ctx)
   if UI.drawBtn(vec2(sx + sw - refW - 8, curY + 2), vec2(refW, math.ceil(smallLineH) + 5), refLbl, (cdLeft == 0 and not pfpState.socSyncInFlight), "small") then
     if cdLeft == 0 and not pfpState.socSyncInFlight then
       pfpState.lastManualRefresh = STATE.timer or 0
-      NET.requestSocialDeltaSync(false)
+      NET.requestSocialDeltaSync(true)
     end
   end
 
@@ -9755,13 +9727,6 @@ function SOCIAL.drawPaddockGrid(ctx)
     end
   end
   curY = curY + top8BoxH + gap
-
-  local recentList = {}
-  for _, entry in pairs(rosterMap) do table.insert(recentList, entry) end
-  table.sort(recentList, function(a, b)
-    if a.isOnline ~= b.isOnline then return a.isOnline end
-    return string.lower(a.name) < string.lower(b.name)
-  end)
 
   local tabH = math.ceil(smallLineH) + 8
   local searchBarH = (SOCIAL.activeTab == "search") and 28 or 0
@@ -9790,7 +9755,7 @@ function SOCIAL.drawPaddockGrid(ctx)
   }
   for i, tb in ipairs(tabs) do
     if UI.drawBtn(vec2(sx + 8 + (i - 1) * (tabW + 4), curY + 5), vec2(tabW, tabH), tb.lbl, SOCIAL.activeTab == tb.id, "small") then
-      SOCIAL.activeTab = tb.id; SOCIAL.pageIdx = 1; NET.requestSocialDeltaSync(false)
+      SOCIAL.activeTab = tb.id; SOCIAL.pageIdx = 1
     end
   end
 
