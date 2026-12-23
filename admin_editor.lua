@@ -317,6 +317,11 @@ end
 
 function ED.saveAllToServer()
   local rt = ED.routes[ED.selRouteId]
+  if rt and rt.startGate then
+    if rt.isLoop then
+      rt.finishGate = ED.deepCopy(rt.startGate)
+    end
+  end
   if rt and rt.startGate and rt.finishGate then
     local sg, fg = rt.startGate, rt.finishGate
     local sCsv = string.format("%.2f,%.2f,%.2f,%.3f,%.3f,%.1f", sg.posX, sg.posY, sg.posZ, sg.dirX, sg.dirZ, sg.halfWidth or 12)
@@ -839,15 +844,21 @@ function ED.draw3D()
       ED.drawVolumeBox3D(b.posX, b.posY, b.posZ, b.dirX, b.dirZ, b.halfWidth or 12, b.halfLength or 4, 2.0,
         rgbm(1.0, 0.85, 0.15, sel and 0.34 or 0.16), sel and rgbm(1, 1, 1, 1) or rgbm(1.0, 0.85, 0.15, 0.85))
     end
-    if rt.startGate then
+    if rt.isLoop and rt.startGate then
       local g, sel = rt.startGate, (isSelRt and ED.selKind == "startGate")
       ED.drawVolumeBox3D(g.posX, g.posY, g.posZ, g.dirX, g.dirZ, g.halfWidth or 12, 0.35, 3.0,
-        rgbm(0.18, 0.95, 0.40, sel and 0.38 or 0.18), sel and rgbm(1, 1, 1, 1) or rgbm(0.20, 0.95, 0.40, 0.85))
-    end
-    if rt.finishGate then
-      local g, sel = rt.finishGate, (isSelRt and ED.selKind == "finishGate")
-      ED.drawVolumeBox3D(g.posX, g.posY, g.posZ, g.dirX, g.dirZ, g.halfWidth or 12, 0.35, 3.0,
-        rgbm(1.0, 0.22, 0.28, sel and 0.38 or 0.18), sel and rgbm(1, 1, 1, 1) or rgbm(1.0, 0.25, 0.30, 0.85))
+        rgbm(0.18, 0.88, 0.95, sel and 0.40 or 0.20), sel and rgbm(1, 1, 1, 1) or rgbm(0.25, 0.96, 1.0, 0.90))
+    else
+      if rt.startGate then
+        local g, sel = rt.startGate, (isSelRt and ED.selKind == "startGate")
+        ED.drawVolumeBox3D(g.posX, g.posY, g.posZ, g.dirX, g.dirZ, g.halfWidth or 12, 0.35, 3.0,
+          rgbm(0.18, 0.95, 0.40, sel and 0.38 or 0.18), sel and rgbm(1, 1, 1, 1) or rgbm(0.20, 0.95, 0.40, 0.85))
+      end
+      if rt.finishGate then
+        local g, sel = rt.finishGate, (isSelRt and ED.selKind == "finishGate")
+        ED.drawVolumeBox3D(g.posX, g.posY, g.posZ, g.dirX, g.dirZ, g.halfWidth or 12, 0.35, 3.0,
+          rgbm(1.0, 0.22, 0.28, sel and 0.38 or 0.18), sel and rgbm(1, 1, 1, 1) or rgbm(1.0, 0.25, 0.30, 0.85))
+      end
     end
     local rMode = string.upper(rt.routeMode or "DEFAULT")
     if rMode == "DRAG" and rt.startGate then
@@ -1049,7 +1060,7 @@ function ED.trySelectVolumeInViewport(rayPos, rayDir)
       local t = ED.intersectRayOBB(rayPos, rayDir, g.posX, g.posY, g.posZ, g.dirX, g.dirZ, g.halfWidth or 12, 0.8, 3.0)
       if t and t < bestT then bestT, bestSel = t, { routeId = rId, kind = "startGate" } end
     end
-    if rt.finishGate then
+    if (not rt.isLoop) and rt.finishGate then
       local g = rt.finishGate
       local t = ED.intersectRayOBB(rayPos, rayDir, g.posX, g.posY, g.posZ, g.dirX, g.dirZ, g.halfWidth or 12, 0.8, 3.0)
       if t and t < bestT then bestT, bestSel = t, { routeId = rId, kind = "finishGate" } end
@@ -1240,14 +1251,23 @@ function UI_ED.drawInspectorPanel(vSz)
   end
   y = y + 25
 
-  -- Route trigger volume buttons
-  local tW = math.floor((iw - 8) / 3)
-  if UI_ED.btn(vec2(ix, y), vec2(tW, 22), "StartBox", (ED.selKind == "startBox") and "amber" or nil) then ED.selKind = "startBox"; CAM.focusOnTarget() end
-  if UI_ED.btn(vec2(ix + tW + 4, y), vec2(tW, 22), "StartGate", (ED.selKind == "startGate") and "active" or nil) then ED.selKind = "startGate"; CAM.focusOnTarget() end
-  if UI_ED.btn(vec2(ix + (tW + 4) * 2, y), vec2(iw - (tW + 4) * 2, 22), "FinishGate", (ED.selKind == "finishGate") and "danger" or nil) then ED.selKind = "finishGate"; CAM.focusOnTarget() end
-  y = y + 25
-
   local curRt = ED.selRouteId and ED.routes[ED.selRouteId] or nil
+  if curRt and curRt.isLoop and ED.selKind == "finishGate" then
+    ED.selKind = "startGate"
+  end
+
+  -- Route trigger volume buttons
+  if curRt and curRt.isLoop then
+    local bW = math.floor((iw - 4) / 2)
+    if UI_ED.btn(vec2(ix, y), vec2(bW, 22), "StartBox (Grid)", (ED.selKind == "startBox") and "amber" or nil) then ED.selKind = "startBox"; CAM.focusOnTarget() end
+    if UI_ED.btn(vec2(ix + bW + 4, y), vec2(iw - bW - 4, 22), "Start/Finish Gate", (ED.selKind == "startGate") and "active" or nil) then ED.selKind = "startGate"; CAM.focusOnTarget() end
+  else
+    local tW = math.floor((iw - 8) / 3)
+    if UI_ED.btn(vec2(ix, y), vec2(tW, 22), "StartBox", (ED.selKind == "startBox") and "amber" or nil) then ED.selKind = "startBox"; CAM.focusOnTarget() end
+    if UI_ED.btn(vec2(ix + tW + 4, y), vec2(tW, 22), "StartGate", (ED.selKind == "startGate") and "active" or nil) then ED.selKind = "startGate"; CAM.focusOnTarget() end
+    if UI_ED.btn(vec2(ix + (tW + 4) * 2, y), vec2(iw - (tW + 4) * 2, 22), "FinishGate", (ED.selKind == "finishGate") and "danger" or nil) then ED.selKind = "finishGate"; CAM.focusOnTarget() end
+  end
+  y = y + 25
   if curRt then
     curRt.checkpoints = curRt.checkpoints or {}
     local isDriftRt = (string.upper(curRt.routeMode or "DEFAULT") == "DRIFT")
@@ -1507,11 +1527,23 @@ function UI_ED.drawSelectedProperties(ix, y, iw, maxBotY)
       local nxt = "STAGE"
       for i, m in ipairs(modeOrder) do if m == curM then nxt = modeOrder[(i % #modeOrder) + 1]; break end end
       rt.routeMode = nxt
-      if nxt == "CIRCUIT" then rt.isLoop = true elseif nxt == "DRAG" or nxt == "TOUGE" then rt.isLoop = false end
+      if nxt == "CIRCUIT" then
+        rt.isLoop = true
+        if rt.startGate then rt.finishGate = ED.deepCopy(rt.startGate) end
+        if ED.selKind == "finishGate" then ED.selKind = "startGate" end
+      elseif nxt == "DRAG" or nxt == "TOUGE" then
+        rt.isLoop = false
+      end
       ED.statusMsg = "Route discipline: " .. nxt
     end
-    if UI_ED.btn(vec2(ix + hW2 + 4, y), vec2(iw - hW2 - 4, 21), rt.isLoop and "Loop (Circuit)" or "Point-to-Point", "active") then
-      ED.pushUndo(); rt.isLoop = not rt.isLoop
+    if UI_ED.btn(vec2(ix + hW2 + 4, y), vec2(iw - hW2 - 4, 21), rt.isLoop and "Single-Gate Loop" or "Point-to-Point", "active") then
+      ED.pushUndo()
+      rt.isLoop = not rt.isLoop
+      if rt.isLoop and rt.startGate then
+        rt.finishGate = ED.deepCopy(rt.startGate)
+        if ED.selKind == "finishGate" then ED.selKind = "startGate" end
+        ED.statusMsg = "Collapsed into Single-Gate Circuit Loop"
+      end
     end
   end
 end
