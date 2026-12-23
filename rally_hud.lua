@@ -1,7 +1,7 @@
 -- ============================================================================
 -- [RACE] HUD & TELEMETRY SUITE (rally_hud.lua)
 -- ============================================================================
-local HUD_VERSION = "1.7.0-beta"
+local HUD_VERSION = "1.8.0-beta"
 
 
 -- === 00. [RACE] ENGINE NAMESPACE ARCHITECTURE (v1.7.0-core) =================
@@ -5061,12 +5061,45 @@ THEME_RENDERERS.alpine = {
 
 
 
-    ui.drawLine(vec2(x0 + leftW + 2, y0 + stripH - 5), vec2(x0 + leftW + 8, y0 + 5), alpAmb, 1.8)
-    local rx0 = x0 + leftW + 12
-    local rW = contentW - leftW - 16
-    ENGINE.pushFontStyle("small")
-    UI.drawSectorGridCells(rx0, y0 + 4, rW, stripH - 8, smallH, t, { prefix = "S", showBorder = false, leftAccent = alpAmb })
-    ENGINE.popFontStyle()
+    local strat = STATE.resolveSplitStrategy()
+    if strat.count > 0 then
+      ui.drawLine(vec2(x0 + leftW + 2, y0 + stripH - 5), vec2(x0 + leftW + 8, y0 + 5), alpAmb, 1.8)
+      local rx0 = x0 + leftW + 12
+      local rW = contentW - leftW - 16
+      ENGINE.pushFontStyle("small")
+      if strat.count <= 9 then
+        -- Alpine-exclusive 3-column infotainment split rows (used up to 9 splits/checkpoints; >9 uses multi-row grid)
+        local gridRows = math.max(1, math.ceil(strat.count / 3))
+        local dynRowH = math.floor((stripH - 8 - (gridRows - 1) * 2) / gridRows)
+        local cellW = math.floor((rW - 8) / 3)
+        local pbSplits = STATE.refSectorsByBucket[string.lower(STATE.getCarId())]
+        local lblPrefix = strat.prefix or "S"
+        local prevCum = 0
+        for s = 1, strat.count do
+          local colIdx = (s - 1) % 3
+          local rowIdx = math.floor((s - 1) / 3)
+          local bx = rx0 + colIdx * (cellW + 4)
+          local by = y0 + 4 + rowIdx * (dynRowH + 2)
+          local cum = strat.cumArr[s] or 0
+          local hit = cum > 0
+          local splitVal = hit and math.max(0, cum - prevCum) or 0
+          if hit then prevCum = cum end
+          local pbVal = (pbSplits and pbSplits[s] and pbSplits[s] > 0) and pbSplits[s] or nil
+          local delta = (hit and pbVal) and (splitVal - pbVal) or nil
+          local isF = not (delta ~= nil and delta > 0.005)
+          ui.drawRectFilled(vec2(bx, by), vec2(bx + cellW, by + dynRowH), not hit and t.secIdleBg or (isF and t.secFastBg or t.secSlowBg), 2)
+          ui.drawRectFilled(vec2(bx, by), vec2(bx + 2.5, by + dynRowH), not hit and t.btnBorder or (isF and t.accent or alpAmb), 0)
+          ui.setCursor(vec2(bx + 6, by + math.max(1, math.floor((dynRowH - smallH) * 0.5))))
+          ui.textColored(lblPrefix .. s, t.textMain)
+          local vTxt = not hit and "--" or (delta and string.format("%+.2f", delta) or string.format("%.2f", splitVal))
+          ui.setCursor(vec2(bx + cellW - ui.measureText(vTxt).x - 5, by + math.max(1, math.floor((dynRowH - smallH) * 0.5))))
+          ui.textColored(vTxt, not hit and t.secIdleTx or (isF and t.secFastTx or t.secSlowTx))
+        end
+      else
+        UI.drawSectorGridCells(rx0, y0 + 4, rW, stripH - 8, smallH, t, { prefix = "S", showBorder = false, leftAccent = alpAmb })
+      end
+      ENGINE.popFontStyle()
+    end
     return stripH
   end,
   telCard = function(pX, y, cW, h, title, lX, t)
