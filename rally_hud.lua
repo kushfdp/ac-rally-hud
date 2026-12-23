@@ -2201,6 +2201,22 @@ function STATE.checkGate3DCrossing(prevPos, curPos, gate, allowReverse)
   return false
 end
 
+function STATE.checkGate3DBackwards(prevPos, curPos, gate)
+  if not (prevPos and curPos and gate) then return false end
+  if math.abs(curPos.y - gate.posY) > 4.5 and math.abs(prevPos.y - gate.posY) > 4.5 then return false end
+  local d0 = (prevPos.x - gate.posX) * gate.dirX + (prevPos.z - gate.posZ) * gate.dirZ
+  local d1 = (curPos.x - gate.posX) * gate.dirX + (curPos.z - gate.posZ) * gate.dirZ
+  if d0 >= 0 and d1 < 0 then
+    local denom = math.abs(d1 - d0)
+    local frac = (denom > 0.00001) and (math.abs(d0) / denom) or 0.5
+    local ix = prevPos.x + (curPos.x - prevPos.x) * frac
+    local iz = prevPos.z + (curPos.z - prevPos.z) * frac
+    local lat = math.abs((ix - gate.posX) * (-gate.dirZ) + (iz - gate.posZ) * gate.dirX)
+    return lat <= (gate.halfWidth or 12.0)
+  end
+  return false
+end
+
 function STATE.projectSplineGateCsv(sp, fallbackCar)
   if ac.trackProgressToWorldCoordinate then
     local c = ac.trackProgressToWorldCoordinate(sp % 1.0)
@@ -3139,6 +3155,8 @@ function STATE.updateHud(dt)
         telRec.lastLapMs = lapMs
         STATE.lastRunTimeMs = 0
       end
+    elseif telRec.active and isCircuitLoop and loopGate and STATE.checkGate3DBackwards(prevPos, curPos, loopGate) then
+      TEL.rules.enforcePitFreeze("WRONG_WAY", "WRONG WAY GATE CROSSING")
     elseif telRec.active then
       local cps = activeRoute and activeRoute.checkpoints or nil
       local isRallyPenMode = isStageDiscipline
@@ -3146,7 +3164,11 @@ function STATE.updateHud(dt)
         local curIdx = telRec.nextCpIdx or 1
         for prevIdx = 1, (telRec.lastPassedCpIdx or 0) do
           if STATE.checkGate3DCrossing(prevPos, curPos, cps[prevIdx], true) then
-            TEL.rules.invalidateRun("DUPLICATE CHECKPOINT")
+            if isCircuitLoop then
+              TEL.rules.enforcePitFreeze("WRONG_WAY", "WRONG WAY CHECKPOINT")
+            else
+              TEL.rules.invalidateRun("DUPLICATE CHECKPOINT")
+            end
             break
           end
         end
@@ -11670,8 +11692,15 @@ function STATE.drawVolumeBox3D(cx, cy, cz, dx, dz, hw, hl, h, fillCol, edgeCol)
   render.glVertex(t3); render.glVertex(t4); render.glVertex(t4); render.glVertex(t1)
   render.glVertex(b1); render.glVertex(t1); render.glVertex(b2); render.glVertex(t2)
   render.glVertex(b3); render.glVertex(t3); render.glVertex(b4); render.glVertex(t4)
-  local mid = vec3(cx, cy + 0.6, cz)
-  render.glVertex(mid); render.glVertex(vec3(cx + dx * (hl + 3.0), cy + 0.6, cz + dz * (hl + 3.0)))
+  local arrowY = cy + 0.35
+  local tipX, tipZ = cx + dx * (hl + 3.5), cz + dz * (hl + 3.5)
+  local wingBackX, wingBackZ = cx + dx * (hl + 2.1), cz + dz * (hl + 2.1)
+  local sideX, sideZ = -dz * 1.1, dx * 1.1
+  render.glVertex(vec3(cx, arrowY, cz)); render.glVertex(vec3(tipX, arrowY, tipZ))
+  render.glVertex(vec3(tipX, arrowY, tipZ)); render.glVertex(vec3(wingBackX + sideX, arrowY, wingBackZ + sideZ))
+  render.glVertex(vec3(tipX, arrowY, tipZ)); render.glVertex(vec3(wingBackX - sideX, arrowY, wingBackZ - sideZ))
+  render.glSetColor(rgbm(1.0, 1.0, 1.0, 0.95))
+  render.glVertex(vec3(b3.x, cy + 0.08, b3.z)); render.glVertex(vec3(b4.x, cy + 0.08, b4.z))
   render.glEnd()
 end
 
