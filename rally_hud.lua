@@ -3564,6 +3564,7 @@ NET.CMD_HANDLERS = {
               pObj.rankLabel, pObj.rankColor = cached.rankLabel, (cached.rankColor ~= "" and cached.rankColor or "#EDF2FA")
               pObj.sigLabel = (cached.sigLabel ~= "" and cached.sigLabel or "CLEAN DRIVER")
               pObj.sigDesc = (cached.sigDesc ~= "" and cached.sigDesc or "Balanced throttle, tidy apexes & low wear.")
+              if (cached.rev or 0) > 0 then pObj.isServerSynced = true end
             end
             if (cached.statsCsv or "") ~= "" then
               local sf = {}
@@ -9604,7 +9605,8 @@ SOCIAL.pageIdx = SOCIAL.pageIdx or 1
 
 function SOCIAL.drawDriverMiniCard(cx, cy, cardW, cardH, drv, slotTag, inView, barRad, t)
   local cPos, cSz = vec2(cx, cy), vec2(cardW, cardH)
-  local hov = inView and UI.isHovered(cx, cy, cardW, cardH)
+  local canInteract = inView and (pfpState.zoomModalUrl == nil)
+  local hov = canInteract and UI.isHovered(cx, cy, cardW, cardH)
   local isFr = SOCIAL.isServerFriend(drv.pid or drv.name)
   local isMut = SOCIAL.isMutualFriend(drv.pid or drv.name)
 
@@ -9613,7 +9615,7 @@ function SOCIAL.drawDriverMiniCard(cx, cy, cardW, cardH, drv, slotTag, inView, b
 
   ui.drawCircleFilled(vec2(cx + 10, cy + 12), 4.0, drv.isOnline and drv.statusCol or t.btnBorder, 10)
   local starPos = vec2(cx + cardW - 26, cy + 3)
-  local starHov = inView and UI.isHovered(starPos.x, starPos.y, 22, 18)
+  local starHov = canInteract and UI.isHovered(starPos.x, starPos.y, 22, 18)
   ui.setCursor(vec2(starPos.x + 3, starPos.y + 1))
   ui.textColored(isMut and "[M]" or (isFr and "[*]" or "[+]"), (isMut or isFr or starHov) and t.gold or t.textMuted)
   if starHov and ui.mouseClicked(ui.MouseButton.Left) then
