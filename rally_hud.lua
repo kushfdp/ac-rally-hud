@@ -5614,9 +5614,10 @@ THEME_RENDERERS.motec = {
     local smallH = ui.measureText("Ag").y
     ENGINE.popFontStyle()
 
+    local strat = STATE.resolveSplitStrategy()
+    local _, _, botH = STATE.getSplitGridLayout(strat.count, math.max(26, math.ceil(smallH * 2) + 8))
     local topH = math.max(math.ceil(timerM.y) + 8, math.ceil(smallH * 2) + 8)
-    local botH = math.max(26, math.ceil(smallH * 2) + 8)
-    local stripH = topH + botH + 8
+    local stripH = topH + ((botH > 0) and (botH + 8) or 4)
     local x0, y0 = stPos.x, stPos.y
 
     ui.drawRectFilled(stPos, stPos + vec2(contentW, stripH), t.cardBg, 1)
@@ -6390,9 +6391,10 @@ THEME_RENDERERS.defi = {
     local bW = ui.measureText("[" .. stateLbl .. "]").x
     ENGINE.popFontStyle()
 
+    local strat = STATE.resolveSplitStrategy()
+    local _, _, botH = STATE.getSplitGridLayout(strat.count, math.max(24, math.ceil(smallH * 2) + 6))
     local topH = math.max(math.ceil(timerM.y) + 10, math.ceil(smallH) + 10)
-    local botH = math.max(24, math.ceil(smallH * 2) + 6)
-    local stripH = topH + botH + 8
+    local stripH = topH + ((botH > 0) and (botH + 8) or 4)
     local x0, y0 = stPos.x, stPos.y
 
     ui.drawRectFilled(stPos, stPos + vec2(contentW, stripH), t.cardBg, 1)
@@ -6732,9 +6734,10 @@ THEME_RENDERERS.apexi = {
     local bW = ui.measureText("[" .. stateLbl .. "]").x
     ENGINE.popFontStyle()
 
+    local strat = STATE.resolveSplitStrategy()
+    local _, _, botH = STATE.getSplitGridLayout(strat.count, math.max(24, math.ceil(smallH * 2) + 6))
     local topH = math.max(math.ceil(timerM.y) + 6, math.ceil(smallH) + 8)
-    local botH = math.max(24, math.ceil(smallH * 2) + 6)
-    local stripH = topH + botH + 14
+    local stripH = topH + ((botH > 0) and (botH + 14) or 10)
     local x0, y0 = stPos.x, stPos.y
 
     ui.drawRectFilled(stPos, stPos + vec2(contentW, stripH), t.cardBg, 2)
@@ -7170,10 +7173,11 @@ THEME_RENDERERS.trip = {
     local smallH = ui.measureText("Ag").y
     ENGINE.popFontStyle()
 
+    local strat = STATE.resolveSplitStrategy()
     local progRowH = 10
     local secTopOff = math.ceil(timerTextH) + progRowH + 10
-    local bH = math.max(24, math.ceil(smallH * 2) + 6)
-    local stripH = secTopOff + bH + 6
+    local _, _, bH = STATE.getSplitGridLayout(strat.count, math.max(24, math.ceil(smallH * 2) + 6))
+    local stripH = secTopOff + ((bH > 0) and (bH + 6) or 0)
     local x0, y0 = stPos.x, stPos.y
 
     ui.drawRectFilled(stPos, stPos + vec2(contentW, stripH), rgbm(0.14, 0.055, 0.01, 0.90), 2)
@@ -7825,9 +7829,10 @@ THEME_RENDERERS.sony = {
     local badgeW = ui.measureText("[" .. stateLbl .. "]").x
     ENGINE.popFontStyle()
 
+    local strat = STATE.resolveSplitStrategy()
     local topH = math.max(math.ceil(timerTextH) + 10, math.ceil(smallH) + 10)
-    local bH = math.max(24, math.ceil(smallH * 2) + 6)
-    local stripH = topH + bH + 10
+    local _, _, bH = STATE.getSplitGridLayout(strat.count, math.max(24, math.ceil(smallH * 2) + 6))
+    local stripH = topH + ((bH > 0) and (bH + 10) or 4)
     local x0, y0 = stPos.x, stPos.y
 
     ui.drawRectFilled(stPos, stPos + vec2(contentW, stripH), t.cardBg, 3)
