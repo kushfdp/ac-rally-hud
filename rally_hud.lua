@@ -4024,11 +4024,10 @@ NET.CMD_HANDLERS.MYPID = function(payload)
   local localQt = SOCIAL.getSavedCustomQuote() or ""
   if localAv ~= "" or localQt ~= "" or (diskCached and (diskCached.rankLabel or "") ~= "") then
     local pObj = SOCIAL.profByDriver[myLow] or SOCIAL.buildFallbackProfile(myName, STATE.selectedCarId)
-    pObj.pid, pObj.rev = pid, srvRev
+    pObj.pid, pObj.rev = pid, 0
     if localAv ~= "" then pObj.pfpUrl = localAv end
     if localQt ~= "" then pObj.quote = localQt end
     SOCIAL.profByDriver[myLow], SOCIAL.myCachedProf = pObj, pObj
-    pfpState.saveCachedProfileEntry(pid, srvRev, pObj.pfpUrl, pObj.quote)
   end
   if localQt ~= "" and not pfpState.pushedThisSession and (srvRev == 0 or pfpState.djb2Hash4(localQt) ~= pfpState.getMySavedHash()) then
     NET.pushMyProfileToServer(false)
