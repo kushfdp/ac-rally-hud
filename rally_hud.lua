@@ -114,6 +114,12 @@ function STATE.setActiveRoute(rId, forceMode)
       ENGINE.setActiveMode(targetMode, nil, nil, nil, false)
     end
   end
+  if changed and STATE.initialSynced and NET.requestLeaderboardBucketSync then
+    local myCar = STATE.getCarId and STATE.getCarId() or ""
+    if myCar ~= "" and not STATE.refSectorsByBucket[string.lower(myCar)] then
+      NET.requestLeaderboardBucketSync("car_" .. myCar, false)
+    end
+  end
   return changed
 end
 
@@ -529,23 +535,86 @@ function STATE.cycleSplitRefMode(cur)
   return nxt
 end
 
-function STATE.getActiveRefSectors(carId, modeOverride)
+function STATE.isValidRefArray(arr, expectedCount)
+  if type(arr) ~= "table" or #arr == 0 then return false end
+  if expectedCount and expectedCount > 0 then
+    if #arr ~= expectedCount then return false end
+    for i = 1, expectedCount do
+      if (tonumber(arr[i]) or 0) <= 0 then return false end
+    end
+    return true
+  end
+  for i = 1, #arr do
+    if (tonumber(arr[i]) or 0) <= 0 then return false end
+  end
+  return true
+end
+
+function STATE.getActiveRefSectors(carId, modeOverride, expectedCount)
   local mode = modeOverride or STATE.getSplitRefMode()
   local lowCar = string.lower(carId or "")
+  local refTbl = STATE.refSectorsByBucket or {}
   if mode == "overall" then
-    local ovLeader = STATE.lists.overall and STATE.lists.overall[1]
-    local ovCar = ovLeader and string.lower(ovLeader.carId or "") or ""
-    local ovArr = (ovCar ~= "" and STATE.refSectorsByBucket["car_" .. ovCar]) or STATE.refSectorsByBucket["overall"]
-    if ovArr then return ovArr, "VS OV #1" end
+    local ovArr = refTbl["overall"]
+    if not STATE.isValidRefArray(ovArr, expectedCount) then
+      local ovLeader = STATE.lists.overall and STATE.lists.overall[1]
+      local ovCar = ovLeader and string.lower(ovLeader.carId or "") or ""
+      ovArr = (ovCar ~= "") and refTbl["car_" .. ovCar] or nil
+    end
+    if STATE.isValidRefArray(ovArr, expectedCount) then return ovArr, "VS OV #1" end
+    return nil, "VS OV #1"
   elseif mode == "car" then
-    local carArr = (lowCar ~= "" and STATE.refSectorsByBucket["car_" .. lowCar]) or nil
-    if carArr then return carArr, "VS CAR WR" end
+    local carArr = (lowCar ~= "") and refTbl["car_" .. lowCar] or nil
+    if STATE.isValidRefArray(carArr, expectedCount) then return carArr, "VS CAR WR" end
+    return nil, "VS CAR WR"
   end
-  local pbArr = (lowCar ~= "" and STATE.refSectorsByBucket[lowCar]) or nil
-  if pbArr then return pbArr, "VS MY PB" end
-  local fallbackCar = (lowCar ~= "" and STATE.refSectorsByBucket["car_" .. lowCar]) or nil
-  if fallbackCar then return fallbackCar, "VS CAR WR*" end
-  return nil, (mode == "car") and "VS CAR WR" or ((mode == "overall") and "VS OV #1" or "VS MY PB")
+  local pbArr = (lowCar ~= "") and refTbl[lowCar] or nil
+  if STATE.isValidRefArray(pbArr, expectedCount) then return pbArr, "VS MY PB" end
+  local fallbackCar = (lowCar ~= "") and refTbl["car_" .. lowCar] or nil
+  if STATE.isValidRefArray(fallbackCar, expectedCount) then return fallbackCar, "VS CAR WR*" end
+  return nil, "VS MY PB"
+end
+
+function STATE.computeSplitDeltas(count, cumArr, refArr)
+  local cells = {}
+  local hasRef = STATE.isValidRefArray(refArr, count)
+  local prevCum, refCum, lastHit = 0, 0, 0
+  local targetTotalMs, lastCumDelta = 0, 0
+  for s = 1, count do
+    local cum = (cumArr and cumArr[s]) or 0
+    local hit = cum > 0
+    local segVal = hit and math.max(0, cum - prevCum) or 0
+    if hit then
+      prevCum = cum
+      lastHit = s
+    end
+    local refSeg = hasRef and tonumber(refArr[s]) or nil
+    if refSeg and refSeg > 0 then
+      targetTotalMs = targetTotalMs + math.floor(refSeg * 1000 + 0.5)
+      refCum = refCum + refSeg
+    end
+    local segDelta = (hit and refSeg and refSeg > 0) and (segVal - refSeg) or nil
+    local cumDelta = (hit and hasRef and refCum > 0) and (cum - refCum) or nil
+    if cumDelta ~= nil then lastCumDelta = cumDelta end
+    cells[s] = {
+      hit = hit,
+      cum = cum,
+      segVal = segVal,
+      refSeg = refSeg,
+      segDelta = segDelta,
+      cumDelta = cumDelta,
+      isFaster = not (segDelta ~= nil and segDelta > 0.005)
+    }
+  end
+  return {
+    cells = cells,
+    hasRef = hasRef,
+    lastHit = lastHit,
+    hasLiveDelta = (hasRef and lastHit > 0),
+    cumDeltaSec = lastCumDelta,
+    isAhead = (lastCumDelta <= 0.005),
+    targetTotalMs = targetTotalMs
+  }
 end
 
 function STATE.getSplitRefVerbose(refTag)
@@ -1235,32 +1304,19 @@ end
 
 function STATE.computeLivePaceDelta()
   local strat = STATE.resolveSplitStrategy()
-  local splits, refTag = STATE.getActiveRefSectors(STATE.getCarId())
+  local splits, refTag = STATE.getActiveRefSectors(STATE.getCarId(), nil, strat.count)
   if strat.kind == "NONE" or strat.count <= 0 then
     return { hasLiveDelta = false, deltaSec = 0, isAhead = true, refTag = refTag, targetMs = 0 }
   end
-  local targetTotalMs, lastHit = 0, 0
-  if splits and #splits >= strat.count then
-    for s = 1, strat.count do
-      if (splits[s] or 0) <= 0 then targetTotalMs = 0 break end
-      targetTotalMs = targetTotalMs + math.floor(splits[s] * 1000 + 0.5)
-    end
-  end
-  for s = 1, strat.count do
-    if (strat.cumArr[s] or 0) > 0 then lastHit = s end
-  end
-  if telRec.active and lastHit > 0 and splits then
-    local refCum = 0
-    for s = 1, lastHit do
-      if (splits[s] or 0) <= 0 then refCum = 0 break end
-      refCum = refCum + splits[s]
-    end
-    if refCum > 0 then
-      local dSec = (strat.cumArr[lastHit] or 0) - refCum
-      return { hasLiveDelta = true, deltaSec = dSec, isAhead = dSec <= 0.005, refTag = refTag, targetMs = targetTotalMs }
-    end
-  end
-  return { hasLiveDelta = false, deltaSec = 0, isAhead = true, refTag = refTag, targetMs = targetTotalMs }
+  local eval = STATE.computeSplitDeltas(strat.count, strat.cumArr, splits)
+  local showLive = (telRec.active or telRec.finishedRun) and eval.hasLiveDelta
+  return {
+    hasLiveDelta = showLive,
+    deltaSec = eval.cumDeltaSec,
+    isAhead = eval.isAhead,
+    refTag = refTag,
+    targetMs = eval.targetTotalMs
+  }
 end
 
 -- === 02. INPUT, ASSIST & WEATHER HELPERS ====================================
@@ -2568,28 +2624,23 @@ function UI.drawSectorGridCells(x0, y0, w, h, smallH, t, opts)
   local strat = STATE.resolveSplitStrategy()
   local count, cumArr, cpPrefix = strat.count, strat.cumArr, strat.prefix
   if count <= 0 then return end
-  local pbSplits = STATE.refSectorsByBucket[string.lower(STATE.getCarId())]
+  local refArr = STATE.getActiveRefSectors(STATE.getCarId(), nil, count)
+  local eval = STATE.computeSplitDeltas(count, cumArr, refArr)
   local gap = opts.gap or 4
   local rows = (count > 9) and 2 or 1
   local perRow = math.ceil(count / rows)
   local cellH = (rows == 1) and h or math.max(18, math.floor((h - 3) / 2))
   local rad = opts.radius or 1
   local prefix = cpPrefix or (opts.prefix or "0")
-  local prevCum = 0
   for s = 1, count do
+    local cData = eval.cells[s]
     local rIdx = math.floor((s - 1) / perRow)
     local cIdx = (s - 1) % perRow
     local colsInThisRow = (rIdx == rows - 1) and (count - rIdx * perRow) or perRow
     local boxW = math.floor((w - gap * (colsInThisRow - 1)) / colsInThisRow)
     local bx = x0 + cIdx * (boxW + gap)
     local by = y0 + rIdx * (cellH + 3)
-    local cum = cumArr[s] or 0
-    local hit = cum > 0
-    local splitVal = hit and math.max(0, cum - prevCum) or 0
-    if hit then prevCum = cum end
-    local pbVal = (pbSplits and pbSplits[s] and pbSplits[s] > 0) and pbSplits[s] or nil
-    local delta = (hit and pbVal) and (splitVal - pbVal) or nil
-    local isF = not (delta ~= nil and delta > 0.005)
+    local hit, splitVal, delta, isF = cData.hit, cData.segVal, cData.segDelta, cData.isFaster
     local bgCol = not hit and t.secIdleBg or (isF and t.secFastBg or t.secSlowBg)
     local txCol = not hit and t.secIdleTx or (isF and (opts.fastTx or t.secFastTx) or (opts.slowTx or t.secSlowTx))
     ui.drawRectFilled(vec2(bx, by), vec2(bx + boxW, by + cellH), bgCol, rad)
@@ -2947,7 +2998,8 @@ function TEL.drawTelemetryWindow()
   end
 
   TEL.inspectRefMode = TEL.inspectRefMode or "car"
-  local carPbSplits, inspectRefTag = STATE.getActiveRefSectors(st.carId, TEL.inspectRefMode)
+  local inspectSplitCnt = #(st.sectors or {})
+  local carPbSplits, inspectRefTag = STATE.getActiveRefSectors(st.carId, TEL.inspectRefMode, inspectSplitCnt)
 
   -- Verbal Race Engineer Debrief Strip
   UI.drawAccentCard(pX, y1, cW, 38, t)
@@ -5194,21 +5246,16 @@ THEME_RENDERERS.alpine = {
         local gridRows = math.max(1, math.ceil(strat.count / 3))
         local dynRowH = math.floor((stripH - 8 - (gridRows - 1) * 2) / gridRows)
         local cellW = math.floor((rW - 8) / 3)
-        local pbSplits = STATE.refSectorsByBucket[string.lower(STATE.getCarId())]
+        local refArr = STATE.getActiveRefSectors(STATE.getCarId(), nil, strat.count)
+        local eval = STATE.computeSplitDeltas(strat.count, strat.cumArr, refArr)
         local lblPrefix = strat.prefix or "S"
-        local prevCum = 0
         for s = 1, strat.count do
+          local cData = eval.cells[s]
           local colIdx = (s - 1) % 3
           local rowIdx = math.floor((s - 1) / 3)
           local bx = rx0 + colIdx * (cellW + 4)
           local by = y0 + 4 + rowIdx * (dynRowH + 2)
-          local cum = strat.cumArr[s] or 0
-          local hit = cum > 0
-          local splitVal = hit and math.max(0, cum - prevCum) or 0
-          if hit then prevCum = cum end
-          local pbVal = (pbSplits and pbSplits[s] and pbSplits[s] > 0) and pbSplits[s] or nil
-          local delta = (hit and pbVal) and (splitVal - pbVal) or nil
-          local isF = not (delta ~= nil and delta > 0.005)
+          local hit, splitVal, delta, isF = cData.hit, cData.segVal, cData.segDelta, cData.isFaster
           ui.drawRectFilled(vec2(bx, by), vec2(bx + cellW, by + dynRowH), not hit and t.secIdleBg or (isF and t.secFastBg or t.secSlowBg), 2)
           ui.drawRectFilled(vec2(bx, by), vec2(bx + 2.5, by + dynRowH), not hit and t.btnBorder or (isF and t.accent or alpAmb), 0)
           ui.setCursor(vec2(bx + 6, by + math.max(1, math.floor((dynRowH - smallH) * 0.5))))
@@ -11376,10 +11423,8 @@ function UI.drawTimerStrip(ctx)
     ctx.curY = ctx.curY + dH + gap
     return
   end
-  local myCarLow = string.lower(STATE.getCarId())
-  local origPb = STATE.refSectorsByBucket[myCarLow]
-  local activeRef, refTag = STATE.getActiveRefSectors(myCarLow)
-  if activeRef then STATE.refSectorsByBucket[myCarLow] = activeRef end
+  local strat = STATE.resolveSplitStrategy()
+  local _, refTag = STATE.getActiveRefSectors(STATE.getCarId(), nil, strat.count)
 
   local function handleTimerStripClickAndHint(x0, y0, w, h)
     if UI.isHovered(x0, y0, w, h) then
@@ -11395,10 +11440,8 @@ function UI.drawTimerStrip(ctx)
   local isSpec = STATE.isSpectating()
   local specCoverMsg = isSpec and "SPECTATOR MODE - [RACE] SPECTATOR COMING SOON" or nil
 
-  local strat = STATE.resolveSplitStrategy()
   if ctx.tr and ctx.tr.timerStrip then
     local sH = ctx.tr.timerStrip(vec2(padX, ctx.curY), contentW, tSizeMode, t)
-    STATE.refSectorsByBucket[myCarLow] = origPb
     handleTimerStripClickAndHint(padX, ctx.curY, contentW, sH)
     if strat.count > 0 and (isSpec or not strat.isCalibrated) then
       local calH = math.max(22, math.ceil(ctx.smallLineH) + 8)
@@ -11463,7 +11506,6 @@ function UI.drawTimerStrip(ctx)
       ENGINE.popFontStyle()
     end
   end
-  STATE.refSectorsByBucket[myCarLow] = origPb
   handleTimerStripClickAndHint(stPos.x, stPos.y, stSize.x, stripH)
   ctx.curY = ctx.curY + stripH + gap
 end
