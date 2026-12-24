@@ -2479,6 +2479,10 @@ end
 function UI.drawDataLinkIcon(x, y, h, t)
   local active, txOn, rxOn = NET.getDataLinkState()
   if not active then return 0 end
+  local tr = ENGINE.getActiveThemeRenderer()
+  if tr and tr.dataLink then
+    return tr.dataLink(x, y, h, txOn, rxOn, t) or 22
+  end
   local cx = x + 11
   local cy = y + math.floor(h * 0.5)
   local r = math.max(4.5, math.min(5.8, (h - 8) * 0.5))
@@ -4958,6 +4962,25 @@ THEME_RENDERERS.alpine = {
   },
   hoverRate = 10,
   cascadeRate = 3.8,
+  dataLink = function(x, y, h, txOn, rxOn, t)
+    local cx = x + 11
+    local cy = y + math.floor(h * 0.5)
+    local r = math.max(4.5, math.min(5.5, (h - 8) * 0.5))
+    local alpAmb = rgbm(1.00, 0.62, 0.14, 1.0)
+    local spin = ((STATE.timer or 0) * 5.6) % (math.pi * 2)
+    ui.drawCircle(vec2(cx, cy), r, rgbm(t.accent.r, t.accent.g, t.accent.b, 0.35), 16, 1.2)
+    ui.drawCircleFilled(vec2(cx, cy), 1.6, t.titleText, 8)
+    for lobe = 0, 1 do
+      local baseA = spin + lobe * math.pi
+      local col = (lobe == 0 and txOn) and alpAmb or (rxOn and t.accent or alpAmb)
+      for s = 0, 3 do
+        local a0 = baseA + s * 0.24
+        local a1 = a0 + 0.24
+        ui.drawLine(vec2(cx + math.cos(a0) * r, cy + math.sin(a0) * r), vec2(cx + math.cos(a1) * r, cy + math.sin(a1) * r), col, 1.9)
+      end
+    end
+    return 22
+  end,
   frame = function(pos, sz, t)
     local x0, y0, x1, y1 = pos.x, pos.y, pos.x + sz.x, pos.y + sz.y
     local alpAmb = rgbm(1.00, 0.62, 0.14, 0.92)
@@ -5029,7 +5052,7 @@ THEME_RENDERERS.alpine = {
     ui.pathLineTo(vec2(x0 + 3, y0 + 2)); ui.pathLineTo(vec2(x0 + 10, y0 + 2))
     ui.pathLineTo(vec2(x0 + 7, y1 - 2)); ui.pathLineTo(vec2(x0, y1 - 2))
     ui.pathFillConvex(alpAmb)
-    local linkPad = NET.isDataLinkActive() and UI.drawDataLinkIcon(x1 - 24, y0, barSize.y, t) or 0
+    local linkPad = NET.isDataLinkActive() and 24 or 0
     if hasMedia then
       local pFrac = math.max(0, math.min(1, media.trackProgress or 0))
       local mRight = x1 - 8 - linkPad
@@ -5650,6 +5673,24 @@ THEME_RENDERERS.motec = {
   },
   hoverRate = 28,
   cascadeRate = 7.5,
+  dataLink = function(x, y, h, txOn, rxOn, t)
+    local cx = x + 11
+    local cy = y + math.floor(h * 0.5)
+    local r = math.max(4.0, math.min(4.8, (h - 9) * 0.5))
+    local stepIdx = math.floor((STATE.timer or 0) * 12.0) % 8
+    local lcdDim = rgbm(0.16, 0.26, 0.08, 0.55)
+    local activeCol = (txOn and not rxOn) and rgbm(1.00, 0.74, 0.14, 1.0) or t.accent
+    for i = 0, 7 do
+      local dist = (stepIdx - i) % 8
+      local a0 = (i / 8) * (math.pi * 2) - math.pi * 0.5
+      local a1 = ((i + 0.72) / 8) * (math.pi * 2) - math.pi * 0.5
+      local col = (dist == 0) and activeCol
+        or ((dist == 1) and rgbm(activeCol.r, activeCol.g, activeCol.b, 0.62)
+        or ((dist == 2) and rgbm(activeCol.r, activeCol.g, activeCol.b, 0.30) or lcdDim))
+      ui.drawLine(vec2(cx + math.cos(a0) * r, cy + math.sin(a0) * r), vec2(cx + math.cos(a1) * r, cy + math.sin(a1) * r), col, 1.6)
+    end
+    return 22
+  end,
   frame = function(pos, sz, t)
     local x0, y0, x1, y1 = pos.x, pos.y, pos.x + sz.x, pos.y + sz.y
     local lcdDim = rgbm(0.16, 0.26, 0.08, 0.85)
@@ -5720,7 +5761,7 @@ THEME_RENDERERS.motec = {
     ENGINE.popFontStyle()
 
     ui.drawRect(barPos, barPos + barSize, lcdDim, 1, 1.0)
-    local linkPad = NET.isDataLinkActive() and UI.drawDataLinkIcon(x1 - 24, y0, barSize.y, t) or 0
+    local linkPad = NET.isDataLinkActive() and 24 or 0
     local gas, brk = (cC and cC.gas) or 0, (cC and cC.brake) or 0
     local bx0 = x1 - 76 - linkPad
     ui.drawRectFilled(vec2(bx0, y0 + 4), vec2(bx0 + 34, y1 - 4), t.btnBg, 0)
@@ -6032,6 +6073,23 @@ THEME_RENDERERS.hks = {
   },
   hoverRate = 20,
   cascadeRate = 5.5,
+  dataLink = function(x, y, h, txOn, rxOn, t)
+    local hksMag = rgbm(0.92, 0.18, 0.52, 1.0)
+    local hksCyn = rgbm(0.16, 0.90, 0.96, 1.0)
+    local hksLime = rgbm(0.74, 0.96, 0.20, 1.0)
+    local dimCol = rgbm(0.24, 0.14, 0.38, 0.55)
+    local maxH = math.max(8, math.min(11, h - 8))
+    local baseY = y + math.floor((h + maxH) * 0.5)
+    local sweep = math.floor((STATE.timer or 0) * 7.5) % 5
+    for b = 1, 4 do
+      local bx = x + 3 + (b - 1) * 4
+      local bh = math.max(3, math.floor(maxH * (b / 4)))
+      local lit = (b <= sweep)
+      local litCol = (b == 4) and hksLime or (txOn and hksMag or hksCyn)
+      ui.drawRectFilled(vec2(bx, baseY - bh), vec2(bx + 2.5, baseY), lit and litCol or dimCol, 0.5)
+    end
+    return 22
+  end,
   frame = function(pos, sz, t)
     local x0, y0, x1, y1 = pos.x, pos.y, pos.x + sz.x, pos.y + sz.y
     local hksMag, hksCyn, hksLime = rgbm(0.92, 0.18, 0.52, 0.95), rgbm(0.16, 0.90, 0.96, 0.95), rgbm(0.74, 0.96, 0.20, 0.95)
@@ -6090,7 +6148,7 @@ THEME_RENDERERS.hks = {
     ENGINE.popFontStyle()
 
     ui.drawRectFilled(vec2(x0, y0), vec2(x0 + 3, y1), hksMag, 0)
-    local linkPad = NET.isDataLinkActive() and UI.drawDataLinkIcon(x1 - 24, y0, barSize.y, t) or 0
+    local linkPad = NET.isDataLinkActive() and 24 or 0
     local bPct = math.max(0, math.min(1, (boost > 0.01) and (boost / 2.2) or ((cC and cC.gas) or 0)))
     local latG = (cC and cC.acceleration) and math.min(1, math.abs(cC.acceleration.x or 0) / 1.8) or 0
     local bx0 = x1 - 76 - linkPad
@@ -6493,7 +6551,7 @@ THEME_RENDERERS.defi = {
 
     ui.drawRect(barPos, barPos + barSize, t.btnBorder, 1, 1.0)
     ui.drawRectFilled(vec2(x0, y0), vec2(x0 + 3, y1), t.accent, 0)
-    local linkPad = NET.isDataLinkActive() and UI.drawDataLinkIcon(x1 - 24, y0, barSize.y, t) or 0
+    local linkPad = NET.isDataLinkActive() and 24 or 0
     local g = (cC and cC.gear) or 1
     local gStr = (g == 0) and "R" or ((g == 1) and "N" or tostring(g - 1))
     local spd = math.floor((cC and cC.speedKmh or 0) + 0.5)
@@ -6842,7 +6900,7 @@ THEME_RENDERERS.apexi = {
     ui.pathLineTo(vec2(x0, y0)); ui.pathLineTo(vec2(x0 + 10, y0))
     ui.pathLineTo(vec2(x0 + 5, y1)); ui.pathLineTo(vec2(x0, y1))
     ui.pathFillConvex(t.accent)
-    local linkPad = NET.isDataLinkActive() and UI.drawDataLinkIcon(x1 - 24, y0, barSize.y, t) or 0
+    local linkPad = NET.isDataLinkActive() and 24 or 0
     local gVal = (cC and cC.acceleration) and math.min(2.5, math.sqrt((cC.acceleration.x or 0)^2 + (cC.acceleration.z or 0)^2)) or 0
     local gStr = string.format("%.2fG", gVal)
     ui.setCursor(vec2(x1 - ui.measureText(gStr).x - 8 - linkPad, textY))
@@ -7283,7 +7341,7 @@ THEME_RENDERERS.trip = {
 
     ui.drawRect(barPos, barPos + barSize, t.btnBorder, 2, 1.0)
     ui.drawRectFilled(vec2(x0, y0), vec2(x0 + 3, y1), t.accent, 0)
-    local linkPad = NET.isDataLinkActive() and UI.drawDataLinkIcon(x1 - 24, y0, barSize.y, t) or 0
+    local linkPad = NET.isDataLinkActive() and 24 or 0
     ui.setCursor(vec2(x1 - rW - 8 - linkPad, textY))
     ui.textColored(rTxt, t.titleText)
     ENGINE.popFontStyle()
@@ -7770,6 +7828,22 @@ THEME_RENDERERS.sony = {
   },
   hoverRate = 12,
   cascadeRate = 4.0,
+  dataLink = function(x, y, h, txOn, rxOn, t)
+    local cx = x + 11
+    local cy = y + math.floor(h * 0.5)
+    local r = math.max(4.4, math.min(5.5, (h - 8) * 0.5))
+    local spin = ((STATE.timer or 0) * 4.4) % (math.pi * 2)
+    for o = 1, 7 do
+      local ang = spin + (o - 1) * ((math.pi * 2) / 7)
+      local ox = cx + math.cos(ang) * r
+      local oy = cy + math.sin(ang) * r
+      local isLead = (o == 1 or o == 4)
+      local orbCol = (isLead and txOn and not rxOn) and rgbm(0.62, 0.88, 1.00, 0.95) or rgbm(0.32, 0.78, 1.00, isLead and 0.96 or 0.55)
+      ui.drawCircleFilled(vec2(ox, oy), isLead and 2.3 or 1.4, rgbm(0.16, 0.52, 1.00, 0.35), 8)
+      ui.drawCircleFilled(vec2(ox, oy), isLead and 1.4 or 0.9, orbCol, 8)
+    end
+    return 22
+  end,
   frame = function(pos, sz, t)
     local x0, y0, x1, y1 = pos.x, pos.y, pos.x + sz.x, pos.y + sz.y
     ui.drawRectFilled(pos, pos + sz, t.winBg, 3)
@@ -7937,7 +8011,7 @@ THEME_RENDERERS.sony = {
     local spinAng = (STATE.timer or 0) * (telRec.active and 12.0 or 3.5)
     ui.drawLine(discC + vec2(math.cos(spinAng) * 2.5, math.sin(spinAng) * 2.5), discC + vec2(math.cos(spinAng) * (discR - 1), math.sin(spinAng) * (discR - 1)), t.titleText, 1.3)
 
-    local linkPad = NET.isDataLinkActive() and UI.drawDataLinkIcon(x1 - 46, y0, barSize.y, t) or 0
+    local linkPad = NET.isDataLinkActive() and 24 or 0
     local gas, brk = (cC and cC.gas) or 0, (cC and cC.brake) or 0
     local midX = x1 - 66 - linkPad
     ui.drawRectFilled(vec2(midX - 32, y0 + 5), vec2(midX + 32, y1 - 5), t.btnBg, 1)
@@ -11208,7 +11282,8 @@ function UI.drawStatusBar(ctx)
 
   local function finishStatusBar()
     if NET.isDataLinkActive() then
-      UI.drawDataLinkIcon(barPos.x + barSize.x - 26, barPos.y, barSize.y, t)
+      local rightOff = (ctx.tr == THEME_RENDERERS.sony) and 48 or 26
+      UI.drawDataLinkIcon(barPos.x + barSize.x - rightOff, barPos.y, barSize.y, t)
     end
     ctx.curY = ctx.curY + barH + gap
   end
