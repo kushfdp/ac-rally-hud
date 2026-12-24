@@ -4207,7 +4207,15 @@ NET.CMD_HANDLERS.PSEARCH = function(payload)
 end
 
 NET.CMD_HANDLERS.SOCSYNC = function(payload)
-  if payload == "SOCSYNC|DONE" then pfpState.socSyncInFlight = false; pfpState.lastSocSyncAt = STATE.timer or 0 end
+  if payload == "SOCSYNC|DONE" then
+    pfpState.socSyncInFlight = false
+    pfpState.lastSocSyncAt = STATE.timer or 0
+    if pfpState.pendingSingleSyncLow and SOCIAL.profByDriver[pfpState.pendingSingleSyncLow] then
+      SOCIAL.profByDriver[pfpState.pendingSingleSyncLow].isServerSynced = true
+      SOCIAL.profByDriver[pfpState.pendingSingleSyncLow].fetchedAt = STATE.timer or 0
+    end
+    pfpState.pendingSingleSyncLow = nil
+  end
 end
 
 function SOCIAL.parseHexRgb(hex, fallbackCol)
@@ -8948,12 +8956,13 @@ function NET.requestDriverProfile(driverName, forceRefresh)
   local lowKey = string.lower(driverName)
   local cached = SOCIAL.profByDriver[lowKey]
   local nowT = STATE.timer or 0
-  if not forceRefresh and cached and cached.isServerSynced and (cached.rankLabel or "") ~= "" and (nowT - (cached.fetchedAt or 0)) < 20.0 then return end
+  if not forceRefresh and cached and cached.isServerSynced and (cached.rankLabel or "") ~= "" then return end
   local info = SOCIAL.allServerDrivers[lowKey]
   local pid = (lowKey == string.lower(ac.getDriverName(0) or "")) and pfpState.getMyPid() or (info and info.pid or "")
   if #pid == 4 and pid ~= "0000" then
     local hasTitle = (cached and (cached.rankLabel or "") ~= "")
     local rev = (forceRefresh or not (cached and cached.isServerSynced) or not hasTitle) and -1 or (cached.rev or 0)
+    pfpState.pendingSingleSyncLow = lowKey
     pfpState.queueCmd("!socsync|" .. pid .. ":" .. tostring(rev), true)
     return
   end
