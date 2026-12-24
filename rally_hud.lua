@@ -81,11 +81,43 @@ function STATE.syncFocusedCar()
   return fIdx
 end
 -- === 01. STATE & CONFIGURATION ==============================================
-STATE.lists = { overall = {}, overall_ss = {} }
-STATE.bucketRevs = {}
-STATE.serverBucketRevs = {}
-STATE.myRankByBucket = {}
+STATE.listsByRoute = {}
+STATE.bucketRevsByRoute = {}
+STATE.serverBucketRevsByRoute = {}
+STATE.myRankByRoute = {}
+STATE.refSectorsByRoute = {}
 STATE.lbSyncInFlight = {}
+
+function STATE.ensureRouteStore(rId)
+  local rk = (rId and rId ~= "") and rId or "default"
+  if not STATE.listsByRoute[rk] then STATE.listsByRoute[rk] = { overall = {}, overall_ss = {} } end
+  if not STATE.bucketRevsByRoute[rk] then STATE.bucketRevsByRoute[rk] = {} end
+  if not STATE.serverBucketRevsByRoute[rk] then STATE.serverBucketRevsByRoute[rk] = {} end
+  if not STATE.myRankByRoute[rk] then STATE.myRankByRoute[rk] = {} end
+  if not STATE.refSectorsByRoute[rk] then STATE.refSectorsByRoute[rk] = {} end
+  return STATE.listsByRoute[rk], STATE.bucketRevsByRoute[rk], STATE.serverBucketRevsByRoute[rk], STATE.myRankByRoute[rk], STATE.refSectorsByRoute[rk]
+end
+
+function STATE.setActiveRoute(rId, forceMode)
+  local rk = (rId and rId ~= "") and rId or "default"
+  local changed = (STATE.routeId ~= rk)
+  STATE.routeId = rk
+  STATE.lists, STATE.bucketRevs, STATE.serverBucketRevs, STATE.myRankByBucket, STATE.refSectorsByBucket = STATE.ensureRouteStore(rk)
+  if changed then STATE.scrollY = 0 end
+
+  local rt = STATE.gates and STATE.gates.routes and STATE.gates.routes[rk] or nil
+  local canMorphMode = forceMode or (not telRec.active and not STATE.stageArmed and (STATE.holdTimer or 0) <= 0)
+  if canMorphMode then
+    local rtMode = rt and string.upper(rt.routeMode or "DEFAULT") or "DEFAULT"
+    local targetMode = (rtMode ~= "DEFAULT") and rtMode or (STATE.masterMode or "STAGE")
+    if STATE.mode ~= targetMode then
+      ENGINE.setActiveMode(targetMode, nil, nil, nil, false)
+    end
+  end
+  return changed
+end
+
+STATE.setActiveRoute("default", true)
 STATE.carOrder, STATE.carLabels, STATE.carGroups = {}, {}, {}
 STATE.activeTab, STATE.selectedCarId, STATE.selectedGroup, STATE.hoveredGroup = "overall", "", "", ""
 STATE.carDropdownOpen, STATE.groupDropdownOpen, STATE.themeDropdownOpen, STATE.fontDropdownOpen, STATE.bootDropdownOpen = false, false, false, false, false
@@ -2075,11 +2107,13 @@ function STATE.formatMsToLapStr(ms)
   return string.format("%02d:%02d.%03d", m, s, rem)
 end
 
-function STATE.saveLeaderboardBucketCache(bucketKey, rev, rows)
+function STATE.saveLeaderboardBucketCache(bucketKey, rev, rows, routeOverride)
   if not bucketKey or bucketKey == "" then return end
+  local rId = (routeOverride and routeOverride ~= "") and routeOverride or (STATE.routeId or "default")
+  local _, bRevs = STATE.ensureRouteStore(rId)
   local tk = STATE.getTrackKeySafe()
   local rNum = math.max(0, math.floor(tonumber(rev) or 0))
-  STATE.bucketRevs[bucketKey] = rNum
+  bRevs[bucketKey] = rNum
   local rowParts = {}
   for i = 1, math.min(10, #(rows or {})) do
     local r = rows[i]
@@ -2088,12 +2122,13 @@ function STATE.saveLeaderboardBucketCache(bucketKey, rev, rows)
     local ms = STATE.parseLapTimeMs(r.time) or 0
     table.insert(rowParts, string.format("%d^%s^%s^%d^%d", i, safeDrv, safeCar, ms, math.floor(r.penMs or 0)))
   end
-  local entry = string.format("%s|%s|%d|%s", tk, bucketKey, rNum, table.concat(rowParts, ","))
+  local scopeKey = tk .. "@" .. rId
+  local entry = string.format("%s|%s|%d|%s", scopeKey, bucketKey, rNum, table.concat(rowParts, ","))
   local raw = string.match(uiStore.finishSpMap or "", "_lbcache=([^;]*)") or ""
   local kept = { entry }
-  local prefix = tk .. "|" .. bucketKey .. "|"
+  local prefix = scopeKey .. "|" .. bucketKey .. "|"
   for item in string.gmatch(raw, "([^~]+)") do
-    if string.sub(item, 1, #prefix) ~= prefix and #kept < 18 then
+    if string.sub(item, 1, #prefix) ~= prefix and #kept < 24 then
       table.insert(kept, item)
     end
   end
@@ -2104,9 +2139,12 @@ function STATE.loadLeaderboardCacheForTrack()
   local tk = STATE.getTrackKeySafe()
   local raw = string.match(uiStore.finishSpMap or "", "_lbcache=([^;]*)") or ""
   for item in string.gmatch(raw, "([^~]+)") do
-    local itemTk, bKey, rStr, rowsCsv = string.match(item, "^([^|]+)|([^|]+)|(%d+)|(.*)$")
+    local itemScope, bKey, rStr, rowsCsv = string.match(item, "^([^|]+)|([^|]+)|(%d+)|(.*)$")
+    local itemTk, itemRt = string.match(itemScope or "", "^([^@]+)@(.+)$")
+    if not itemTk then itemTk, itemRt = itemScope, "default" end
     if itemTk == tk and bKey and bKey ~= "" then
-      STATE.bucketRevs[bKey] = tonumber(rStr) or 0
+      local listsTbl, bRevs = STATE.ensureRouteStore(itemRt)
+      bRevs[bKey] = tonumber(rStr) or 0
       local list = {}
       for rTok in string.gmatch(rowsCsv or "", "([^,]+)") do
         local rk, drv, cId, msStr, penStr = string.match(rTok, "^(%d+)%^([^%^]*)%^([^%^]*)%^(%d+)%^(%d+)$")
@@ -2122,7 +2160,7 @@ function STATE.loadLeaderboardCacheForTrack()
         end
       end
       if #list > 0 then
-        STATE.lists[bKey] = list
+        listsTbl[bKey] = list
         STATE.lbReceived = true
       end
     end
@@ -2132,15 +2170,17 @@ STATE.loadLeaderboardCacheForTrack()
 
 function NET.requestLeaderboardBucketSync(bucketKey, forceRefresh)
   if not bucketKey or bucketKey == "" then return end
+  local rId = STATE.routeId or "default"
+  local flightKey = rId .. ":" .. bucketKey
   local nowT = STATE.timer or 0
-  if STATE.lbSyncInFlight[bucketKey] and (nowT - STATE.lbSyncInFlight[bucketKey]) <= 4.0 then return end
+  if STATE.lbSyncInFlight[flightKey] and (nowT - STATE.lbSyncInFlight[flightKey]) <= 4.0 then return end
   local localRev = forceRefresh and -1 or (STATE.bucketRevs[bucketKey] or 0)
   local srvRev = STATE.serverBucketRevs[bucketKey]
   if not forceRefresh and srvRev and srvRev == localRev and STATE.lists[bucketKey] and #STATE.lists[bucketKey] > 0 then
     return
   end
-  STATE.lbSyncInFlight[bucketKey] = nowT
-  pfpState.queueCmd("!lbsync|" .. bucketKey .. ":" .. tostring(localRev), false)
+  STATE.lbSyncInFlight[flightKey] = nowT
+  pfpState.queueCmd("!lbsync|" .. bucketKey .. ":" .. tostring(localRev) .. "|" .. rId, false)
 end
 
 function STATE.parseGateCsv(csv)
@@ -3128,13 +3168,11 @@ function STATE.updateHud(dt)
   local has3DBoxes = STATE.hasAnyStartBox3D()
   local matchedBox, matchedRouteId = STATE.findActiveStartBox3D(curPos)
   if has3DBoxes and matchedRouteId and STATE.isInsideBox3D(curPos, matchedBox) then
-    STATE.routeId = matchedRouteId
-    local mRt = STATE.gates.routes and STATE.gates.routes[matchedRouteId] or nil
-    if STATE.masterMode == "FREEROAM" and mRt and mRt.routeMode and mRt.routeMode ~= "DEFAULT" then
-      STATE.mode = string.upper(mRt.routeMode)
-    end
+    STATE.setActiveRoute(matchedRouteId, false)
   elseif STATE.masterMode == "FREEROAM" and not telRec.active and not STATE.stageArmed and (STATE.holdTimer or 0) <= 0 then
-    STATE.mode = "FREEROAM"
+    if STATE.mode ~= "FREEROAM" then
+      ENGINE.setActiveMode("FREEROAM", nil, nil, nil, false)
+    end
   end
   local activeRoute = STATE.gates.routes and STATE.gates.routes[STATE.routeId or "default"] or nil
   local activeBox = activeRoute and activeRoute.startBox or nil
@@ -3216,6 +3254,9 @@ function STATE.updateHud(dt)
     telRec.loopClearedDist = true
     TEL.clearTelemetryData(false)
     STATE.lastRunTimeMs = 0
+    if inPits and STATE.masterMode == "FREEROAM" then
+      STATE.setActiveRoute("default", true)
+    end
   elseif telRec.desyncInvalid then
     -- Locked until player teleports back to pits
   elseif startToStart and isStageDiscipline and not (activeRoute and crossed3DFinish) then
@@ -3584,30 +3625,40 @@ NET.CMD_HANDLERS = {
       end
     end
   end,
+  ROUTECTX = function(payload)
+    local rId = string.match(payload, "^ROUTECTX|(.+)$")
+    if rId and rId ~= "" then NET.rxRouteId = rId end
+  end,
   CLEAR = function(payload)
     STATE.lbReceived = true
     local b = string.match(payload, "^CLEAR|(.+)$")
-    if b then STATE.lists[b] = {} end
+    if b then
+      local listsTbl = STATE.ensureRouteStore(NET.rxRouteId)
+      listsTbl[b] = {}
+    end
   end,
   ROW = function(payload)
     STATE.lbReceived = true
     local b, rk, dr, cId, lT, pMs = string.match(payload, "^ROW|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)|?(.*)$")
     if b then
-      if not STATE.lists[b] then STATE.lists[b] = {} end
-      table.insert(STATE.lists[b], { rank = rk .. ".", driver = dr, carId = cId, car = STATE.getCarLabel(cId), time = lT, penMs = tonumber(pMs) or 0 })
-      local srvR = STATE.serverBucketRevs[b]
-      if srvR and srvR > 0 then STATE.saveLeaderboardBucketCache(b, srvR, STATE.lists[b]) end
+      local rId = NET.rxRouteId or "default"
+      local listsTbl, _, srvRevs = STATE.ensureRouteStore(rId)
+      if not listsTbl[b] then listsTbl[b] = {} end
+      table.insert(listsTbl[b], { rank = rk .. ".", driver = dr, carId = cId, car = STATE.getCarLabel(cId), time = lT, penMs = tonumber(pMs) or 0 })
+      local srvR = srvRevs[b]
+      if srvR and srvR > 0 then STATE.saveLeaderboardBucketCache(b, srvR, listsTbl[b], rId) end
     end
   end,
   LBREVS = function(payload)
     local body = string.match(payload, "^LBREVS|(.+)$")
     if not body then return end
+    local listsTbl, bRevs, srvRevs = STATE.ensureRouteStore(NET.rxRouteId)
     for tok in string.gmatch(body, "([^,]+)") do
       local bKey, rStr = string.match(tok, "^([^:]+):(%d+)$")
       if bKey and rStr then
         local srvR = tonumber(rStr) or 0
-        STATE.serverBucketRevs[bKey] = srvR
-        if (STATE.bucketRevs[bKey] or 0) == srvR and STATE.lists[bKey] and #STATE.lists[bKey] > 0 then
+        srvRevs[bKey] = srvR
+        if (bRevs[bKey] or 0) == srvR and listsTbl[bKey] and #listsTbl[bKey] > 0 then
           STATE.lbReceived = true
         end
       end
@@ -3616,9 +3667,11 @@ NET.CMD_HANDLERS = {
   LBSYNC = function(payload)
     local bKey, rStr = string.match(payload, "^LBSYNC|OK|([^|]+)|(%d+)$")
     if bKey and rStr then
-      STATE.lbSyncInFlight[bKey] = nil
-      STATE.bucketRevs[bKey] = tonumber(rStr) or 0
-      STATE.serverBucketRevs[bKey] = tonumber(rStr) or 0
+      local rId = NET.rxRouteId or "default"
+      local _, bRevs, srvRevs = STATE.ensureRouteStore(rId)
+      STATE.lbSyncInFlight[rId .. ":" .. bKey] = nil
+      bRevs[bKey] = tonumber(rStr) or 0
+      srvRevs[bKey] = tonumber(rStr) or 0
       STATE.lbReceived = true
     end
   end,
@@ -3626,16 +3679,18 @@ NET.CMD_HANDLERS = {
     local bKey, rStr, partSpec, rowsCsv = string.match(payload, "^ROWS|([^|]+)|(%d+)|([^|]+)|(.*)$")
     if not bKey then return end
     STATE.lbReceived = true
+    local rId = NET.rxRouteId or "default"
+    local listsTbl, _, srvRevs = STATE.ensureRouteStore(rId)
     local revNum = tonumber(rStr) or 0
-    if string.sub(partSpec, 1, 2) == "1/" or not STATE.lists[bKey] then
-      STATE.lists[bKey] = {}
+    if string.sub(partSpec, 1, 2) == "1/" or not listsTbl[bKey] then
+      listsTbl[bKey] = {}
     end
     if rowsCsv ~= "" and rowsCsv ~= "NONE" then
       for rTok in string.gmatch(rowsCsv, "([^,]+)") do
         local rk, pid, cId, msStr, penStr = string.match(rTok, "^(%d+):([%w]+):([^:]*):(%d+):(%d+)$")
         if rk and pid then
           local _, dName = SOCIAL.resolveDriverKeyFromToken(pid)
-          table.insert(STATE.lists[bKey], {
+          table.insert(listsTbl[bKey], {
             rank = rk .. ".",
             pid = string.upper(pid),
             driver = dName or ("Driver #" .. pid),
@@ -3649,14 +3704,15 @@ NET.CMD_HANDLERS = {
     end
     local pIdx, tCnt = string.match(partSpec, "^(%d+)/(%d+)$")
     if pIdx and pIdx == tCnt then
-      STATE.lbSyncInFlight[bKey] = nil
-      STATE.serverBucketRevs[bKey] = revNum
-      STATE.saveLeaderboardBucketCache(bKey, revNum, STATE.lists[bKey])
+      STATE.lbSyncInFlight[rId .. ":" .. bKey] = nil
+      srvRevs[bKey] = revNum
+      STATE.saveLeaderboardBucketCache(bKey, revNum, listsTbl[bKey], rId)
     end
   end,
   MYRANK = function(payload)
     local bKey, totStr, myRkStr, ctxCsv = string.match(payload, "^MYRANK|([^|]+)|(%d+)|(%d+)|(.*)$")
     if not bKey then return end
+    local _, _, _, myRkTbl = STATE.ensureRouteStore(NET.rxRouteId)
     local rows = {}
     for rTok in string.gmatch(ctxCsv or "", "([^,]+)") do
       local rk, pid, cId, msStr, penStr = string.match(rTok, "^(%d+):([%w]+):([^:]*):(%d+):(%d+)$")
@@ -3674,7 +3730,7 @@ NET.CMD_HANDLERS = {
         })
       end
     end
-    STATE.myRankByBucket[bKey] = {
+    myRkTbl[bKey] = {
       totalDrivers = tonumber(totStr) or 0,
       myRank = tonumber(myRkStr) or 0,
       rows = rows
@@ -3939,9 +3995,10 @@ NET.CMD_HANDLERS = {
 local function handlePbSec(payload)
   local tag, cId, csv = string.match(payload, "^([^|]+)|([^|]+)|(.+)$")
   if tag and cId and csv then
+    local _, _, _, _, refTbl = STATE.ensureRouteStore(NET.rxRouteId)
     local arr = {}
     for tok in string.gmatch(csv, "([^,]+)") do table.insert(arr, tonumber(tok) or 0) end
-    STATE.refSectorsByBucket[(tag == "CARPB") and ("car_" .. string.lower(cId)) or string.lower(cId)] = arr
+    refTbl[(tag == "CARPB") and ("car_" .. string.lower(cId)) or string.lower(cId)] = arr
   end
 end
 NET.CMD_HANDLERS.PBSEC = handlePbSec
@@ -11320,7 +11377,7 @@ function UI.drawLeaderboardCardRow(rX, rY, rW, cardH, row, idx, firstMs, maxGapM
       NET.lastStatKey = reqKey
       NET.pendingInspectMeta = { row = row, rank = idx, firstMs = firstMs, standing = STATE.standingFilter }
       NET.queuedStatReq = nil
-      pfpState.queueCmd("!stat|" .. reqKey, true)
+      pfpState.queueCmd("!stat|" .. reqKey .. "|" .. (STATE.routeId or "default"), true)
     end
   end
 
