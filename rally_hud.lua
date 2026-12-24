@@ -576,6 +576,18 @@ function STATE.getLiveBenchmark(carId, modeOverride, expectedCount)
   if mode == "overall" then
     refTag = "VS OV #1"
     local ovLeader = ovList and ovList[1] or nil
+    if not ovLeader then
+      local bestMs = nil
+      for bKey, bList in pairs(listsTbl) do
+        local isSs = string.sub(bKey, -3) == "_ss"
+        if ((ss == "_ss") == isSs) and type(bList) == "table" and bList[1] and bList[1].time then
+          local ms = STATE.parseLapTimeMs(bList[1].time)
+          if ms and ms > 0 and (not bestMs or ms < bestMs) then
+            bestMs, ovLeader = ms, bList[1]
+          end
+        end
+      end
+    end
     local ovCar = ovLeader and string.lower(ovLeader.carId or "") or ""
     if ovLeader and ovLeader.time then targetMs = STATE.parseLapTimeMs(ovLeader.time) or 0 end
     local cand = refTbl["overall"]
@@ -663,6 +675,32 @@ function STATE.computeSplitDeltas(count, cumArr, refArr)
     isAhead = (lastCumDelta <= 0.005),
     targetTotalMs = targetTotalMs
   }
+end
+
+function STATE.recordCompletedRunSplits(runMs, cutPenMs)
+  if (cutPenMs or 0) > 0 then return end
+  local strat = STATE.resolveSplitStrategy()
+  if strat.kind == "NONE" or (strat.count or 0) <= 0 then return end
+  local segArr, prev = {}, 0
+  for s = 1, strat.count do
+    local cum = (strat.cumArr and strat.cumArr[s]) or 0
+    if cum <= 0 or cum < prev then return end
+    segArr[s] = cum - prev
+    prev = cum
+  end
+  if not STATE.isValidRefArray(segArr, strat.count) then return end
+  local lowCar = string.lower(STATE.getCarId())
+  if lowCar == "" then return end
+  local refTbl = STATE.refSectorsByBucket or {}
+  local _, _, pbTargetMs = STATE.getLiveBenchmark(lowCar, "pb", strat.count)
+  if not STATE.isValidRefArray(refTbl[lowCar], strat.count) or (runMs > 0 and (pbTargetMs <= 0 or runMs <= pbTargetMs)) then
+    refTbl[lowCar] = segArr
+  end
+  local _, _, carTargetMs = STATE.getLiveBenchmark(lowCar, "car", strat.count)
+  if not STATE.isValidRefArray(refTbl["car_" .. lowCar], strat.count) or (runMs > 0 and (carTargetMs <= 0 or runMs <= carTargetMs)) then
+    refTbl["car_" .. lowCar] = segArr
+  end
+  STATE.refRev = (STATE.refRev or 0) + 1
 end
 
 function STATE.getSplitRefVerbose(refTag)
@@ -1967,6 +2005,7 @@ function TEL.clearTelemetryData(keepFinishedPeak)
   telRec.cutJumpCount = 0
   telRec.cutCooldown = 0
   telRec.prevTrackSp = nil
+  telRec.cpSplits = {}
   telRec.sectors = { 0, 0, 0, 0, 0, 0, 0, 0, 0 }
 end
 
@@ -3358,6 +3397,7 @@ function STATE.updateHud(dt)
     telRec.triggerFinishSend = false
     if (not isCircuitLoop) and telRec.active and not telRec.sentForRun and telRec.runElapsed >= 10.0 then
       STATE.lastRunTimeMs = math.floor(telRec.runElapsed * 1000 + 0.5)
+      STATE.recordCompletedRunSplits(STATE.lastRunTimeMs, telRec.cutPenaltyMs)
       if not activeRoute then STATE.saveLearnedFinishSp(sp) end
       TEL.sendRunTelemetry(car)
       TEL.clearTelemetryData(false)
@@ -3513,6 +3553,7 @@ function STATE.updateHud(dt)
             telRec.nextCpIdx = #cps + 1
           end
           STATE.lastRunTimeMs = math.floor(telRec.runElapsed * 1000 + 0.5)
+          STATE.recordCompletedRunSplits(STATE.lastRunTimeMs, telRec.cutPenaltyMs)
           if not activeRoute then STATE.saveLearnedFinishSp(sp) end
           TEL.sendRunTelemetry(car)
           if isCircuitLoop then
@@ -4162,7 +4203,7 @@ NET.CMD_HANDLERS = {
 local function handlePbSec(payload)
   local tag, cId, csv = string.match(payload, "^([^|]+)|([^|]+)|(.+)$")
   if tag and cId and csv then
-    local _, _, _, _, refTbl = STATE.ensureRouteStore(NET.rxRouteId)
+    local _, _, _, _, refTbl = STATE.ensureRouteStore(NET.rxRouteId or STATE.routeId)
     local arr = {}
     for tok in string.gmatch(csv, "([^,]+)") do table.insert(arr, tonumber(tok) or 0) end
     refTbl[(tag == "CARPB") and ("car_" .. string.lower(cId)) or string.lower(cId)] = arr
