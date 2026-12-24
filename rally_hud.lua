@@ -2452,26 +2452,57 @@ function UI.drawAccentCard(pX, y, cW, h, T)
   ui.drawRectFilled(vec2(pX, y + 3), vec2(pX + 3, y + h - 3), T.accent, 1.5)
 end
 
+function NET.markTx()
+  NET.txHoldUntil = (STATE.timer or 0) + 1.15
+end
+
+function NET.markRx()
+  NET.rxHoldUntil = (STATE.timer or 0) + 1.15
+end
+
+function NET.getDataLinkState()
+  local nowT = STATE.timer or 0
+  local txBusy = (nowT < (NET.txHoldUntil or 0))
+    or (pfpState.masterQueue ~= nil and #pfpState.masterQueue > 0)
+    or (pfpState.socSyncInFlight == true) or (SOCIAL.searchInFlight == true)
+    or (STATE.lbSyncInFlight ~= nil and next(STATE.lbSyncInFlight) ~= nil)
+  local rxBusy = (nowT < (NET.rxHoldUntil or 0))
+    or (pfpState.inboundBuf ~= nil and next(pfpState.inboundBuf) ~= nil)
+  return (txBusy or rxBusy), txBusy, rxBusy
+end
+
 function NET.isDataLinkActive()
-  if pfpState.masterQueue and #pfpState.masterQueue > 0 then return true end
-  if pfpState.socSyncInFlight or SOCIAL.searchInFlight then return true end
-  if STATE.lbSyncInFlight and next(STATE.lbSyncInFlight) ~= nil then return true end
-  if pfpState.inboundBuf and next(pfpState.inboundBuf) ~= nil then return true end
-  return false
+  local active = NET.getDataLinkState()
+  return active
 end
 
 function UI.drawDataLinkIcon(x, y, h, t)
-  if not NET.isDataLinkActive() then return 0 end
-  local cy, cx = y + math.floor(h * 0.5), x + 6
-  local phase = math.floor((STATE.timer or 0) * 6.0) % 4
-  ui.drawCircleFilled(vec2(cx, cy + 2), 2.0, t.accent, 8)
-  for arc = 1, 3 do
-    local rad = 3.0 + arc * 2.8
-    local col = (arc <= phase) and t.accent or rgbm(t.textMuted.r, t.textMuted.g, t.textMuted.b, 0.28)
-    ui.drawLine(vec2(cx - rad * 0.7, cy + 2 - rad * 0.7), vec2(cx, cy + 2 - rad), col, 1.3)
-    ui.drawLine(vec2(cx, cy + 2 - rad), vec2(cx + rad * 0.7, cy + 2 - rad * 0.7), col, 1.3)
-  end
-  return 18
+  local active, txOn, rxOn = NET.getDataLinkState()
+  if not active then return 0 end
+  local w = 22
+  local boxY0, boxY1 = y + 2, y + h - 2
+  ui.drawRectFilled(vec2(x, boxY0), vec2(x + w, boxY1), rgbm(t.winBg.r, t.winBg.g, t.winBg.b, 0.94), 2)
+  ui.drawRect(vec2(x, boxY0), vec2(x + w, boxY1), t.btnBorder, 2, 1.0)
+
+  local cy = y + math.floor(h * 0.5)
+  local halfSpan = math.max(4, math.min(5, math.floor((h - 8) * 0.5)))
+  local pulse = 0.65 + 0.35 * math.abs(math.sin((STATE.timer or 0) * 10.0))
+  local dimCol = rgbm(t.textMuted.r, t.textMuted.g, t.textMuted.b, 0.30)
+
+  -- Left Uplink Arrow (TX -> Server)
+  local txX = x + 7
+  local txCol = txOn and rgbm(t.accent.r, t.accent.g, t.accent.b, pulse) or dimCol
+  ui.drawLine(vec2(txX, cy + halfSpan), vec2(txX, cy - halfSpan), txCol, 1.6)
+  ui.drawLine(vec2(txX - 3, cy - halfSpan + 3), vec2(txX, cy - halfSpan), txCol, 1.6)
+  ui.drawLine(vec2(txX + 3, cy - halfSpan + 3), vec2(txX, cy - halfSpan), txCol, 1.6)
+
+  -- Right Downlink Arrow (RX <- Server)
+  local rxX = x + 15
+  local rxCol = rxOn and rgbm(t.gainText.r, t.gainText.g, t.gainText.b, pulse) or dimCol
+  ui.drawLine(vec2(rxX, cy - halfSpan), vec2(rxX, cy + halfSpan), rxCol, 1.6)
+  ui.drawLine(vec2(rxX - 3, cy + halfSpan - 3), vec2(rxX, cy + halfSpan), rxCol, 1.6)
+  ui.drawLine(vec2(rxX + 3, cy + halfSpan - 3), vec2(rxX, cy + halfSpan), rxCol, 1.6)
+  return w + 4
 end
 
 function STATE.hasValidTrackSpline()
@@ -3093,6 +3124,7 @@ function STATE.updateHud(dt)
     end
     if nextPkt and #nextPkt <= pfpState.SAFE_MTU then
       NET.profCooldown = 1.65
+      NET.markTx()
       ac.sendChatMessage(nextPkt)
     end
   end
@@ -4365,6 +4397,7 @@ function NET.onChatHud(message, sender)
   end
   local trimmed = string.gsub(message, "^%s*(.-)%s*$", "%1")
   if string.sub(trimmed, 1, 5) == "[HUD]" then
+    NET.markRx()
     local payload = string.sub(trimmed, 6)
     if string.sub(payload, 1, 2) == "P|" then
       local msgId, partStr, totalStr, slice = string.match(payload, "^P|([^|]+)|(%d+)/(%d+)|(.*)$")
@@ -4484,9 +4517,6 @@ THEME_RENDERERS.flagship = {
     ENGINE.popFontStyle()
 
     ui.drawRectFilled(vec2(x0, y0), vec2(x0 + 3, y1), t.accent, 0)
-    if NET.isDataLinkActive() then
-      UI.drawDataLinkIcon(x1 - 24, y0, barSize.y, t)
-    end
   end,
   
   timerStrip = function(stPos, contentW, tSizeMode, t)
@@ -11171,6 +11201,14 @@ function UI.drawStatusBar(ctx)
   local barH = math.max(20, math.ceil(ctx.smallLineH) + 6)
   local barTextY = ctx.curY + math.max(2, math.floor((barH - ctx.smallLineH) * 0.5))
   local barPos, barSize = vec2(padX, ctx.curY), vec2(contentW, barH)
+
+  local function finishStatusBar()
+    if NET.isDataLinkActive() then
+      UI.drawDataLinkIcon(barPos.x + barSize.x - 26, barPos.y, barSize.y, t)
+    end
+    ctx.curY = ctx.curY + barH + gap
+  end
+
   if STATE.isSpectating() then
     local specDrv = STATE.getDriverName()
     local specTag = (specDrv ~= "") and (" (" .. specDrv .. ")") or ""
@@ -11180,7 +11218,7 @@ function UI.drawStatusBar(ctx)
     ui.setCursor(vec2(barPos.x + 8, barTextY))
     ui.textColored("SPECTATOR MODE" .. specTag .. " — [RACE] Spectator coming soon", t.accent)
     ENGINE.popFontStyle()
-    ctx.curY = ctx.curY + barH + gap
+    finishStatusBar()
     return
   end
 
@@ -11191,7 +11229,7 @@ function UI.drawStatusBar(ctx)
     ui.setCursor(vec2(barPos.x + 8, barTextY))
     ui.textColored("[NO-COLLISION ZONE] CAR GHOSTED — SAFE TO PARK", t.accent)
     ENGINE.popFontStyle()
-    ctx.curY = ctx.curY + barH + gap
+    finishStatusBar()
     return
   end
 
@@ -11209,12 +11247,13 @@ function UI.drawStatusBar(ctx)
       or tostring(TEL.rules.warnBanner))
     ui.textColored(alertTxt, rgbm(1, 0.96, 0.96, 1))
     ENGINE.popFontStyle()
-    ctx.curY = ctx.curY + barH + gap
+    finishStatusBar()
     return
   end
+
   if ctx.tr and ctx.tr.launchBar then
     ctx.tr.launchBar(barPos, barSize, ctx.smallLineH, t)
-    ctx.curY = ctx.curY + barH + gap
+    finishStatusBar()
     return
   end
 
@@ -11238,10 +11277,7 @@ function UI.drawStatusBar(ctx)
     ui.textColored(lb.text, lb.isReady and t.accent or t.textMuted)
   end
   ENGINE.popFontStyle()
-  if NET.isDataLinkActive() then
-    UI.drawDataLinkIcon(barPos.x + barSize.x - 24, barPos.y, barSize.y, t)
-  end
-  ctx.curY = ctx.curY + barH + gap
+  finishStatusBar()
 end
 
 function UI.drawTimerStrip(ctx)
