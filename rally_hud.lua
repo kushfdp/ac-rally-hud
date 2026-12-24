@@ -9724,7 +9724,7 @@ function SOCIAL.drawPaddockGrid(ctx)
   if UI.drawBtn(vec2(sx + sw - refW - 8, curY + 2), vec2(refW, math.ceil(smallLineH) + 5), refLbl, (cdLeft == 0 and not pfpState.socSyncInFlight), "small") then
     if cdLeft == 0 and not pfpState.socSyncInFlight then
       pfpState.lastManualRefresh = STATE.timer or 0
-      NET.requestSocialDeltaSync(true)
+      NET.requestSocialDeltaSync(false)
     end
   end
 
