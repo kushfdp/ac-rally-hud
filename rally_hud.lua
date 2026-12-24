@@ -116,6 +116,12 @@ function STATE.setActiveRoute(rId, forceMode)
   end
   if changed then
     STATE.refRev = (STATE.refRev or 0) + 1
+    if STATE.initialSynced and NET.requestLeaderboardBucketSync then
+      local myCar = STATE.getCarId and STATE.getCarId() or ""
+      if myCar ~= "" and not STATE.refSectorsByBucket[string.lower(myCar)] then
+        NET.requestLeaderboardBucketSync("car_" .. myCar, true)
+      end
+    end
   end
   return changed
 end
