@@ -114,11 +114,8 @@ function STATE.setActiveRoute(rId, forceMode)
       ENGINE.setActiveMode(targetMode, nil, nil, nil, false)
     end
   end
-  if changed and STATE.initialSynced and NET.requestLeaderboardBucketSync then
-    local myCar = STATE.getCarId and STATE.getCarId() or ""
-    if myCar ~= "" and not STATE.refSectorsByBucket[string.lower(myCar)] then
-      NET.requestLeaderboardBucketSync("car_" .. myCar, false)
-    end
+  if changed then
+    STATE.refRev = (STATE.refRev or 0) + 1
   end
   return changed
 end
@@ -531,6 +528,7 @@ function STATE.cycleSplitRefMode(cur)
   if not cur then
     local cleaned = string.gsub(uiStore.finishSpMap or "", "_splitRef=[^;]*;?", "")
     uiStore.finishSpMap = cleaned .. "_splitRef=" .. nxt .. ";"
+    STATE.refRev = (STATE.refRev or 0) + 1
   end
   return nxt
 end
@@ -548,30 +546,82 @@ function STATE.isValidRefArray(arr, expectedCount)
   return anyPositive
 end
 
-function STATE.getActiveRefSectors(carId, modeOverride, expectedCount)
+function STATE.findDriverRowInBucket(bucketList, driverLow, carLow)
+  if type(bucketList) ~= "table" then return nil end
+  for _, row in ipairs(bucketList) do
+    if string.lower(row.driver or "") == driverLow then
+      if (not carLow) or carLow == "" or string.lower(row.carId or "") == carLow then
+        return row
+      end
+    end
+  end
+  return nil
+end
+
+function STATE.getLiveBenchmark(carId, modeOverride, expectedCount)
   local mode = modeOverride or STATE.getSplitRefMode()
   local lowCar = string.lower(carId or "")
-  local refTbl = STATE.refSectorsByBucket or {}
-  if mode == "overall" then
-    local ovArr = refTbl["overall"]
-    if not STATE.isValidRefArray(ovArr, expectedCount) then
-      local ovLeader = STATE.lists.overall and STATE.lists.overall[1]
-      local ovCar = ovLeader and string.lower(ovLeader.carId or "") or ""
-      ovArr = (ovCar ~= "") and refTbl["car_" .. ovCar] or nil
-    end
-    if STATE.isValidRefArray(ovArr, expectedCount) then return ovArr, "VS OV #1" end
-    return nil, "VS OV #1"
-  elseif mode == "car" then
-    local carArr = (lowCar ~= "") and refTbl["car_" .. lowCar] or nil
-    if STATE.isValidRefArray(carArr, expectedCount) then return carArr, "VS CAR WR" end
-    return nil, "VS CAR WR"
+  local ss = STATE.standingFilter and "_ss" or ""
+  local sig = string.format("%s|%s|%s|%s|%d|%d", STATE.routeId or "default", lowCar, mode, ss, expectedCount or 0, STATE.refRev or 0)
+  if not modeOverride and STATE._benchCacheSig == sig and STATE._benchCacheVal then
+    return STATE._benchCacheVal.refArr, STATE._benchCacheVal.refTag, STATE._benchCacheVal.targetMs
   end
-  local pbArr = (lowCar ~= "") and refTbl[lowCar] or nil
-  if STATE.isValidRefArray(pbArr, expectedCount) then return pbArr, "VS MY PB" end
-  local fallbackCar = (lowCar ~= "") and refTbl["car_" .. lowCar] or nil
-  if STATE.isValidRefArray(fallbackCar, expectedCount) then return fallbackCar, "VS CAR WR*" end
-  return nil, "VS MY PB"
+
+  local refTbl = STATE.refSectorsByBucket or {}
+  local listsTbl = STATE.lists or {}
+  local ovList = listsTbl["overall" .. ss] or listsTbl["overall"]
+  local carList = (lowCar ~= "") and (listsTbl["car_" .. lowCar .. ss] or listsTbl["car_" .. lowCar]) or nil
+  local refArr, refTag, targetMs = nil, "VS MY PB", 0
+
+  if mode == "overall" then
+    refTag = "VS OV #1"
+    local ovLeader = ovList and ovList[1] or nil
+    local ovCar = ovLeader and string.lower(ovLeader.carId or "") or ""
+    if ovLeader and ovLeader.time then targetMs = STATE.parseLapTimeMs(ovLeader.time) or 0 end
+    local cand = refTbl["overall"]
+    if not STATE.isValidRefArray(cand, expectedCount) and ovCar ~= "" then
+      cand = refTbl["car_" .. ovCar]
+    end
+    if STATE.isValidRefArray(cand, expectedCount) then refArr = cand end
+  elseif mode == "car" then
+    refTag = "VS CAR WR"
+    local carLeader = carList and carList[1] or nil
+    if carLeader and carLeader.time then targetMs = STATE.parseLapTimeMs(carLeader.time) or 0 end
+    local cand = (lowCar ~= "") and refTbl["car_" .. lowCar] or nil
+    if STATE.isValidRefArray(cand, expectedCount) then refArr = cand end
+  else
+    local myLow = string.lower((ac.getDriverName and ac.getDriverName(STATE.focusCarIdx or 0)) or "")
+    local myRow = (myLow ~= "") and (STATE.findDriverRowInBucket(carList, myLow, nil) or STATE.findDriverRowInBucket(ovList, myLow, lowCar)) or nil
+    local pbCand = (lowCar ~= "") and refTbl[lowCar] or nil
+    if myRow and myRow.time then
+      refTag = "VS MY PB"
+      targetMs = STATE.parseLapTimeMs(myRow.time) or 0
+      if STATE.isValidRefArray(pbCand, expectedCount) then refArr = pbCand end
+    elseif STATE.isValidRefArray(pbCand, expectedCount) then
+      refTag = "VS MY PB"
+      refArr = pbCand
+    else
+      local carLeader = carList and carList[1] or nil
+      if carLeader and carLeader.time then
+        refTag = "VS CAR WR*"
+        targetMs = STATE.parseLapTimeMs(carLeader.time) or 0
+      end
+      local fallbackCar = (lowCar ~= "") and refTbl["car_" .. lowCar] or nil
+      if STATE.isValidRefArray(fallbackCar, expectedCount) then
+        refTag = "VS CAR WR*"
+        refArr = fallbackCar
+      end
+    end
+  end
+
+  if not modeOverride then
+    STATE._benchCacheSig = sig
+    STATE._benchCacheVal = { refArr = refArr, refTag = refTag, targetMs = targetMs }
+  end
+  return refArr, refTag, targetMs
 end
+
+STATE.getActiveRefSectors = STATE.getLiveBenchmark
 
 function STATE.computeSplitDeltas(count, cumArr, refArr)
   local cells = {}
@@ -1300,20 +1350,45 @@ function STATE.getLaunchBarState()
   return { state = "idle", text = idleTxt, progress = 0 }
 end
 
+function STATE.getSplitDeltaEval(strat)
+  strat = strat or STATE.resolveSplitStrategy()
+  local count = strat.count or 0
+  if count <= 0 then
+    return { cells = {}, hasRef = false, lastHit = 0, hasLiveDelta = false, cumDeltaSec = 0, isAhead = true, targetTotalMs = 0 }, "VS MY PB", 0
+  end
+  local refArr, refTag, lbTargetMs = STATE.getLiveBenchmark(STATE.getCarId(), nil, count)
+  local lastHit = 0
+  local cumArr = strat.cumArr
+  if cumArr then
+    for s = 1, count do
+      if (cumArr[s] or 0) > 0 then lastHit = s else break end
+    end
+  end
+  local evalSig = string.format("%s|%d|%d|%d", STATE._benchCacheSig or "", telRec.runSeq or 0, lastHit, telRec.finishedRun and 1 or 0)
+  if STATE._evalCacheSig == evalSig and STATE._evalCacheVal then
+    return STATE._evalCacheVal.eval, refTag, lbTargetMs
+  end
+  local eval = STATE.computeSplitDeltas(count, cumArr, refArr)
+  STATE._evalCacheSig = evalSig
+  STATE._evalCacheVal = { eval = eval }
+  return eval, refTag, lbTargetMs
+end
+
 function STATE.computeLivePaceDelta()
   local strat = STATE.resolveSplitStrategy()
-  local splits, refTag = STATE.getActiveRefSectors(STATE.getCarId(), nil, strat.count)
   if strat.kind == "NONE" or strat.count <= 0 then
-    return { hasLiveDelta = false, deltaSec = 0, isAhead = true, refTag = refTag, targetMs = 0 }
+    local _, refTag, lbTargetMs = STATE.getLiveBenchmark(STATE.getCarId(), nil, 0)
+    return { hasLiveDelta = false, deltaSec = 0, isAhead = true, refTag = refTag, targetMs = lbTargetMs }
   end
-  local eval = STATE.computeSplitDeltas(strat.count, strat.cumArr, splits)
+  local eval, refTag, lbTargetMs = STATE.getSplitDeltaEval(strat)
   local showLive = (telRec.active or telRec.finishedRun) and eval.hasLiveDelta
+  local effTargetMs = (eval.targetTotalMs > 0) and eval.targetTotalMs or lbTargetMs
   return {
     hasLiveDelta = showLive,
     deltaSec = eval.cumDeltaSec,
     isAhead = eval.isAhead,
     refTag = refTag,
-    targetMs = eval.targetTotalMs
+    targetMs = effTargetMs
   }
 end
 
@@ -2620,10 +2695,9 @@ end
 function UI.drawSectorGridCells(x0, y0, w, h, smallH, t, opts)
   opts = opts or {}
   local strat = STATE.resolveSplitStrategy()
-  local count, cumArr, cpPrefix = strat.count, strat.cumArr, strat.prefix
+  local count, cpPrefix = strat.count, strat.prefix
   if count <= 0 then return end
-  local refArr = STATE.getActiveRefSectors(STATE.getCarId(), nil, count)
-  local eval = STATE.computeSplitDeltas(count, cumArr, refArr)
+  local eval = STATE.getSplitDeltaEval(strat)
   local gap = opts.gap or 4
   local rows = (count > 9) and 2 or 1
   local perRow = math.ceil(count / rows)
@@ -3725,6 +3799,7 @@ NET.CMD_HANDLERS = {
     if b then
       local listsTbl = STATE.ensureRouteStore(NET.rxRouteId)
       listsTbl[b] = {}
+      STATE.refRev = (STATE.refRev or 0) + 1
     end
   end,
   ROW = function(payload)
@@ -3735,6 +3810,7 @@ NET.CMD_HANDLERS = {
       local listsTbl, _, srvRevs = STATE.ensureRouteStore(rId)
       if not listsTbl[b] then listsTbl[b] = {} end
       table.insert(listsTbl[b], { rank = rk .. ".", driver = dr, carId = cId, car = STATE.getCarLabel(cId), time = lT, penMs = tonumber(pMs) or 0 })
+      STATE.refRev = (STATE.refRev or 0) + 1
       local srvR = srvRevs[b]
       if srvR and srvR > 0 then STATE.saveLeaderboardBucketCache(b, srvR, listsTbl[b], rId) end
     end
@@ -3796,6 +3872,7 @@ NET.CMD_HANDLERS = {
     if pIdx and pIdx == tCnt then
       STATE.lbSyncInFlight[rId .. ":" .. bKey] = nil
       srvRevs[bKey] = revNum
+      STATE.refRev = (STATE.refRev or 0) + 1
       STATE.saveLeaderboardBucketCache(bKey, revNum, listsTbl[bKey], rId)
     end
   end,
@@ -4089,6 +4166,7 @@ local function handlePbSec(payload)
     local arr = {}
     for tok in string.gmatch(csv, "([^,]+)") do table.insert(arr, tonumber(tok) or 0) end
     refTbl[(tag == "CARPB") and ("car_" .. string.lower(cId)) or string.lower(cId)] = arr
+    STATE.refRev = (STATE.refRev or 0) + 1
   end
 end
 NET.CMD_HANDLERS.PBSEC = handlePbSec
@@ -5244,8 +5322,7 @@ THEME_RENDERERS.alpine = {
         local gridRows = math.max(1, math.ceil(strat.count / 3))
         local dynRowH = math.floor((stripH - 8 - (gridRows - 1) * 2) / gridRows)
         local cellW = math.floor((rW - 8) / 3)
-        local refArr = STATE.getActiveRefSectors(STATE.getCarId(), nil, strat.count)
-        local eval = STATE.computeSplitDeltas(strat.count, strat.cumArr, refArr)
+        local eval = STATE.getSplitDeltaEval(strat)
         local lblPrefix = strat.prefix or "S"
         for s = 1, strat.count do
           local cData = eval.cells[s]
