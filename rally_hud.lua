@@ -2479,30 +2479,34 @@ end
 function UI.drawDataLinkIcon(x, y, h, t)
   local active, txOn, rxOn = NET.getDataLinkState()
   if not active then return 0 end
-  local w = 22
-  local boxY0, boxY1 = y + 2, y + h - 2
-  ui.drawRectFilled(vec2(x, boxY0), vec2(x + w, boxY1), rgbm(t.winBg.r, t.winBg.g, t.winBg.b, 0.94), 2)
-  ui.drawRect(vec2(x, boxY0), vec2(x + w, boxY1), t.btnBorder, 2, 1.0)
-
+  local cx = x + 11
   local cy = y + math.floor(h * 0.5)
-  local halfSpan = math.max(4, math.min(5, math.floor((h - 8) * 0.5)))
-  local pulse = 0.65 + 0.35 * math.abs(math.sin((STATE.timer or 0) * 10.0))
-  local dimCol = rgbm(t.textMuted.r, t.textMuted.g, t.textMuted.b, 0.30)
+  local r = math.max(4.5, math.min(5.8, (h - 8) * 0.5))
+  local headAng = ((STATE.timer or 0) * 6.2) % (math.pi * 2)
 
-  -- Left Uplink Arrow (TX -> Server)
-  local txX = x + 7
-  local txCol = txOn and rgbm(t.accent.r, t.accent.g, t.accent.b, pulse) or dimCol
-  ui.drawLine(vec2(txX, cy + halfSpan), vec2(txX, cy - halfSpan), txCol, 1.6)
-  ui.drawLine(vec2(txX - 3, cy - halfSpan + 3), vec2(txX, cy - halfSpan), txCol, 1.6)
-  ui.drawLine(vec2(txX + 3, cy - halfSpan + 3), vec2(txX, cy - halfSpan), txCol, 1.6)
+  local cA = txOn and t.accent or t.gainText
+  local cB = (txOn and rxOn) and t.gainText or cA
 
-  -- Right Downlink Arrow (RX <- Server)
-  local rxX = x + 15
-  local rxCol = rxOn and rgbm(t.gainText.r, t.gainText.g, t.gainText.b, pulse) or dimCol
-  ui.drawLine(vec2(rxX, cy - halfSpan), vec2(rxX, cy + halfSpan), rxCol, 1.6)
-  ui.drawLine(vec2(rxX - 3, cy + halfSpan - 3), vec2(rxX, cy + halfSpan), rxCol, 1.6)
-  ui.drawLine(vec2(rxX + 3, cy + halfSpan - 3), vec2(rxX, cy + halfSpan), rxCol, 1.6)
-  return w + 4
+  local segs = 16
+  local step = (math.pi * 2) / segs
+  for i = 0, segs - 1 do
+    local frac = (i + 1) / segs
+    local a0 = headAng - (segs - i) * step
+    local a1 = a0 + step
+    local fade = frac * frac
+    local col = rgbm(
+      cA.r + (cB.r - cA.r) * frac,
+      cA.g + (cB.g - cA.g) * frac,
+      cA.b + (cB.b - cA.b) * frac,
+      0.06 + fade * 0.94
+    )
+    ui.drawLine(
+      vec2(cx + math.cos(a0) * r, cy + math.sin(a0) * r),
+      vec2(cx + math.cos(a1) * r, cy + math.sin(a1) * r),
+      col, 1.8
+    )
+  end
+  return 22
 end
 
 function STATE.hasValidTrackSpline()
