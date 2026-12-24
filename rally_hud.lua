@@ -537,17 +537,15 @@ end
 
 function STATE.isValidRefArray(arr, expectedCount)
   if type(arr) ~= "table" or #arr == 0 then return false end
-  if expectedCount and expectedCount > 0 then
-    if #arr ~= expectedCount then return false end
-    for i = 1, expectedCount do
-      if (tonumber(arr[i]) or 0) <= 0 then return false end
-    end
-    return true
+  local checkN = (expectedCount and expectedCount > 0) and expectedCount or #arr
+  if #arr ~= checkN then return false end
+  local anyPositive = false
+  for i = 1, checkN do
+    local v = tonumber(arr[i])
+    if v == nil or v < 0 then return false end
+    if v > 0 then anyPositive = true end
   end
-  for i = 1, #arr do
-    if (tonumber(arr[i]) or 0) <= 0 then return false end
-  end
-  return true
+  return anyPositive
 end
 
 function STATE.getActiveRefSectors(carId, modeOverride, expectedCount)
@@ -589,11 +587,11 @@ function STATE.computeSplitDeltas(count, cumArr, refArr)
       lastHit = s
     end
     local refSeg = hasRef and tonumber(refArr[s]) or nil
-    if refSeg and refSeg > 0 then
+    if refSeg ~= nil and refSeg >= 0 then
       targetTotalMs = targetTotalMs + math.floor(refSeg * 1000 + 0.5)
       refCum = refCum + refSeg
     end
-    local segDelta = (hit and refSeg and refSeg > 0) and (segVal - refSeg) or nil
+    local segDelta = (hit and refSeg ~= nil) and (segVal - refSeg) or nil
     local cumDelta = (hit and hasRef and refCum > 0) and (cum - refCum) or nil
     if cumDelta ~= nil then lastCumDelta = cumDelta end
     cells[s] = {
