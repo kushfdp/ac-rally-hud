@@ -117,9 +117,10 @@ function STATE.setActiveRoute(rId, forceMode)
   if changed then
     STATE.refRev = (STATE.refRev or 0) + 1
     if STATE.initialSynced and NET.requestLeaderboardBucketSync then
-      local myCar = STATE.getCarId and STATE.getCarId() or ""
-      if myCar ~= "" and not STATE.refSectorsByBucket[string.lower(myCar)] then
-        NET.requestLeaderboardBucketSync("car_" .. myCar, true)
+      local myPref = STATE.getCarBucketPrefix(STATE.getCarId and STATE.getCarId() or "")
+      local myCarLow = string.lower(STATE.getCarId and STATE.getCarId() or "")
+      if myPref ~= "" and not STATE.refSectorsByBucket[myCarLow] then
+        NET.requestLeaderboardBucketSync(myPref, true)
       end
     end
   end
@@ -143,6 +144,26 @@ function STATE.getCarDialMax(token)
   local model = STATE.resolveCarModel(token)
   if model == "" then return 240 end
   return STATE.carDialMax[string.lower(model)] or 240
+end
+
+function STATE.getCarBucketPrefix(carId)
+  local model = STATE.resolveCarModel(carId)
+  if model == "" then return "" end
+  local cid = STATE.cidByModel[string.lower(model)]
+  if cid and #cid == 2 then return "car_" .. cid end
+  return "car_" .. model
+end
+
+function STATE.normalizeBucketKey(bKey)
+  if not bKey or bKey == "" then return bKey end
+  local isSs = (string.sub(bKey, -3) == "_ss")
+  local base = isSs and string.sub(bKey, 1, -4) or bKey
+  if string.sub(base, 1, 4) == "car_" then
+    local tok = string.sub(base, 5)
+    local pref = STATE.getCarBucketPrefix(tok)
+    if pref ~= "" then return pref .. (isSs and "_ss" or "") end
+  end
+  return bKey
 end
 STATE.activeTab, STATE.selectedCarId, STATE.selectedGroup, STATE.hoveredGroup = "overall", "", "", ""
 STATE.carDropdownOpen, STATE.groupDropdownOpen, STATE.themeDropdownOpen, STATE.fontDropdownOpen, STATE.bootDropdownOpen = false, false, false, false, false
@@ -593,8 +614,9 @@ function STATE.getLiveBenchmark(carId, modeOverride)
   local rk = STATE.routeId or "default"
   local listsTbl = STATE.listsByRoute[rk] or STATE.lists or {}
   local refTbl = STATE.refSectorsByRoute[rk] or STATE.refSectorsByBucket or {}
+  local carPref = (lowCar ~= "") and STATE.getCarBucketPrefix(lowCar) or ""
   local ovList = listsTbl["overall" .. ss] or listsTbl["overall"]
-  local carList = (lowCar ~= "") and (listsTbl["car_" .. lowCar .. ss] or listsTbl["car_" .. lowCar]) or nil
+  local carList = (carPref ~= "") and (listsTbl[carPref .. ss] or listsTbl[carPref] or listsTbl["car_" .. lowCar .. ss] or listsTbl["car_" .. lowCar]) or nil
   local refArr, refTag, targetMs = nil, "VS MY PB", 0
 
   if mode == "overall" then
@@ -3395,9 +3417,9 @@ function STATE.updateHud(dt)
   
   if not STATE.initialSynced and STATE.timer > 3.5 then
     NET.sendCmd("LB")
-    local myCar = STATE.resolveActiveCarLow()
-    if myCar ~= "" then
-      NET.requestLeaderboardBucketSync("car_" .. myCar, true)
+    local myPref = STATE.getCarBucketPrefix(STATE.resolveActiveCarLow())
+    if myPref ~= "" then
+      NET.requestLeaderboardBucketSync(myPref, true)
     end
     SOCIAL.getActiveMyAvatarUrl()
     STATE.initialSynced = true
@@ -3893,17 +3915,21 @@ NET.CMD_HANDLERS = {
   end,
   CLEAR = function(payload)
     STATE.lbReceived = true
-    local b = string.match(payload, "^CLEAR|(.+)$")
-    if b then
+    local body = string.match(payload, "^CLEAR|(.+)$")
+    if body then
       local listsTbl = STATE.ensureRouteStore(NET.rxRouteId)
-      listsTbl[b] = {}
+      for tok in string.gmatch(body, "([^,]+)") do
+        local b = STATE.normalizeBucketKey(tok)
+        if b and b ~= "" then listsTbl[b] = {} end
+      end
       STATE.refRev = (STATE.refRev or 0) + 1
     end
   end,
   ROW = function(payload)
     STATE.lbReceived = true
-    local b, rk, dr, rawCid, lT, pMs = string.match(payload, "^ROW|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)|?(.*)$")
-    if b then
+    local rawB, rk, dr, rawCid, lT, pMs = string.match(payload, "^ROW|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)|?(.*)$")
+    if rawB then
+      local b = STATE.normalizeBucketKey(rawB)
       local cId = STATE.resolveCarModel(rawCid)
       local rId = NET.rxRouteId or "default"
       local listsTbl, _, srvRevs = STATE.ensureRouteStore(rId)
@@ -3919,8 +3945,9 @@ NET.CMD_HANDLERS = {
     if not body then return end
     local listsTbl, bRevs, srvRevs = STATE.ensureRouteStore(NET.rxRouteId)
     for tok in string.gmatch(body, "([^,]+)") do
-      local bKey, rStr = string.match(tok, "^([^:]+):(%d+)$")
-      if bKey and rStr then
+      local rawB, rStr = string.match(tok, "^([^:]+):(%d+)$")
+      if rawB and rStr then
+        local bKey = STATE.normalizeBucketKey(rawB)
         local srvR = tonumber(rStr) or 0
         srvRevs[bKey] = srvR
         if (bRevs[bKey] or 0) == srvR and listsTbl[bKey] and #listsTbl[bKey] > 0 then
@@ -3930,8 +3957,9 @@ NET.CMD_HANDLERS = {
     end
   end,
   LBSYNC = function(payload)
-    local bKey, rStr = string.match(payload, "^LBSYNC|OK|([^|]+)|(%d+)$")
-    if bKey and rStr then
+    local rawB, rStr = string.match(payload, "^LBSYNC|OK|([^|]+)|(%d+)$")
+    if rawB and rStr then
+      local bKey = STATE.normalizeBucketKey(rawB)
       local rId = NET.rxRouteId or "default"
       local _, bRevs, srvRevs = STATE.ensureRouteStore(rId)
       STATE.lbSyncInFlight[rId .. ":" .. bKey] = nil
@@ -3941,8 +3969,9 @@ NET.CMD_HANDLERS = {
     end
   end,
   ROWS = function(payload)
-    local bKey, rStr, partSpec, rowsCsv = string.match(payload, "^ROWS|([^|]+)|(%d+)|([^|]+)|(.*)$")
-    if not bKey then return end
+    local rawB, rStr, partSpec, rowsCsv = string.match(payload, "^ROWS|([^|]+)|(%d+)|([^|]+)|(.*)$")
+    if not rawB then return end
+    local bKey = STATE.normalizeBucketKey(rawB)
     STATE.lbReceived = true
     local rId = NET.rxRouteId or "default"
     local listsTbl, _, srvRevs = STATE.ensureRouteStore(rId)
@@ -3977,8 +4006,9 @@ NET.CMD_HANDLERS = {
     end
   end,
   MYRANK = function(payload)
-    local bKey, totStr, myRkStr, ctxCsv = string.match(payload, "^MYRANK|([^|]+)|(%d+)|(%d+)|(.*)$")
-    if not bKey then return end
+    local rawB, totStr, myRkStr, ctxCsv = string.match(payload, "^MYRANK|([^|]+)|(%d+)|(%d+)|(.*)$")
+    if not rawB then return end
+    local bKey = STATE.normalizeBucketKey(rawB)
     local _, _, _, myRkTbl = STATE.ensureRouteStore(NET.rxRouteId)
     local rows = {}
     for rTok in string.gmatch(ctxCsv or "", "([^,]+)") do
@@ -9218,7 +9248,8 @@ function SOCIAL.buildFallbackProfile(driverName, carId)
     end
   end
   for _, cid in ipairs(STATE.carOrder) do
-    for idx, row in ipairs(STATE.lists["car_" .. cid] or {}) do
+    local bPref = STATE.getCarBucketPrefix(cid)
+    for idx, row in ipairs(STATE.lists[bPref] or STATE.lists["car_" .. cid] or {}) do
       if string.lower(row.driver or "") == targetLow then
         local cLbl = row.car or STATE.getCarLabel(cid)
         carCounts[cLbl] = (carCounts[cLbl] or 0) + 1
@@ -11978,7 +12009,7 @@ function UI.drawHudUI()
   local rowH, hdrH = math.max(20, math.ceil(mainLineH) + 6), math.max(32, math.ceil(titleM.y) + 14)
 
   local isByCar = (STATE.activeTab == "car")
-  local baseKey = isByCar and ("car_" .. STATE.selectedCarId) or ((STATE.selectedGroup ~= "") and ("grp_" .. STATE.selectedGroup) or "overall")
+  local baseKey = isByCar and STATE.getCarBucketPrefix(STATE.selectedCarId) or ((STATE.selectedGroup ~= "") and ("grp_" .. STATE.selectedGroup) or "overall")
   local key = baseKey .. (STATE.standingFilter and "_ss" or "")
   if STATE.activePage == "hud" and STATE.initialSynced and key ~= "car_" and key ~= "car__ss" then
     local srvR = STATE.serverBucketRevs[key]
