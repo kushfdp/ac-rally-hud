@@ -144,46 +144,6 @@ function STATE.getCarDialMax(token)
   if model == "" then return 240 end
   return STATE.carDialMax[string.lower(model)] or 240
 end
-
-function STATE.registerCarMeta(cid, model, grp, vMax)
-  local cleanModel = string.gsub(model or "", "^%s*(.-)%s*$", "%1")
-  if cleanModel == "" then return "" end
-  local low = string.lower(cleanModel)
-  local cleanCid = (cid and #cid == 2 and cid ~= "00") and string.upper(cid) or nil
-  if cleanCid then
-    STATE.carByCid[cleanCid] = cleanModel
-    STATE.cidByModel[low] = cleanCid
-  end
-  local numMax = tonumber(vMax)
-  if numMax and numMax >= 120 and numMax <= 450 then
-    STATE.carDialMax[low] = math.floor(numMax + 0.5)
-  end
-  STATE.ensureCar(cleanModel, grp)
-  return cleanModel
-end
-
-function STATE.saveCarRegistryCache()
-  if not pfpState or not pfpState.setStoreKey then return end
-  local parts = {}
-  for cid, model in pairs(STATE.carByCid) do
-    local low = string.lower(model)
-    local grp = string.gsub(STATE.carGroups[low] or "Other", "[|^~;:]", "")
-    local vm = STATE.carDialMax[low] or 240
-    table.insert(parts, string.format("%s^%s^%s^%d", cid, model, grp, vm))
-    if #parts >= 64 then break end
-  end
-  pfpState.setStoreKey("_ccache", table.concat(parts, "~"))
-end
-
-function STATE.loadCarRegistryCache()
-  local raw = string.match(uiStore.finishSpMap or "", "_ccache=([^;]*)") or ""
-  for item in string.gmatch(raw, "([^~]+)") do
-    local cid, model, grp, vm = string.match(item, "^([%w][%w])%^([^%^]+)%^([^%^]*)%^(%d+)$")
-    if cid and model then
-      STATE.registerCarMeta(cid, model, grp, tonumber(vm))
-    end
-  end
-end
 STATE.activeTab, STATE.selectedCarId, STATE.selectedGroup, STATE.hoveredGroup = "overall", "", "", ""
 STATE.carDropdownOpen, STATE.groupDropdownOpen, STATE.themeDropdownOpen, STATE.fontDropdownOpen, STATE.bootDropdownOpen = false, false, false, false, false
 STATE.carInitialized, STATE.groupInitialized, STATE.standingFilter, STATE.hudVisible, STATE.initialSynced, STATE.lbReceived = false, false, false, true, false, false
@@ -934,6 +894,46 @@ do
         for fp in string.gmatch(p[6], "([^,]+)") do if #fp == 4 then table.insert(fList, string.upper(fp)) end end
         SOCIAL.friendsByPid[ePid] = fList
       end
+    end
+  end
+end
+
+function STATE.registerCarMeta(cid, model, grp, vMax)
+  local cleanModel = string.gsub(model or "", "^%s*(.-)%s*$", "%1")
+  if cleanModel == "" then return "" end
+  local low = string.lower(cleanModel)
+  local cleanCid = (cid and #cid == 2 and cid ~= "00") and string.upper(cid) or nil
+  if cleanCid then
+    STATE.carByCid[cleanCid] = cleanModel
+    STATE.cidByModel[low] = cleanCid
+  end
+  local numMax = tonumber(vMax)
+  if numMax and numMax >= 120 and numMax <= 450 then
+    STATE.carDialMax[low] = math.floor(numMax + 0.5)
+  end
+  STATE.ensureCar(cleanModel, grp)
+  return cleanModel
+end
+
+function STATE.saveCarRegistryCache()
+  if not pfpState or not pfpState.setStoreKey then return end
+  local parts = {}
+  for cid, model in pairs(STATE.carByCid) do
+    local low = string.lower(model)
+    local grp = string.gsub(STATE.carGroups[low] or "Other", "[|^~;:]", "")
+    local vm = STATE.carDialMax[low] or 240
+    table.insert(parts, string.format("%s^%s^%s^%d", cid, model, grp, vm))
+    if #parts >= 64 then break end
+  end
+  pfpState.setStoreKey("_ccache", table.concat(parts, "~"))
+end
+
+function STATE.loadCarRegistryCache()
+  local raw = string.match(uiStore.finishSpMap or "", "_ccache=([^;]*)") or ""
+  for item in string.gmatch(raw, "([^~]+)") do
+    local cid, model, grp, vm = string.match(item, "^([%w][%w])%^([^%^]+)%^([^%^]*)%^(%d+)$")
+    if cid and model then
+      STATE.registerCarMeta(cid, model, grp, tonumber(vm))
     end
   end
 end
