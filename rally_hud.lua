@@ -911,7 +911,9 @@ function STATE.registerCarMeta(cid, model, grp, vMax)
   if numMax and numMax >= 120 and numMax <= 450 then
     STATE.carDialMax[low] = math.floor(numMax + 0.5)
   end
-  STATE.ensureCar(cleanModel, grp)
+  if STATE.ensureCar then
+    STATE.ensureCar(cleanModel, grp)
+  end
   return cleanModel
 end
 
@@ -2602,6 +2604,7 @@ function STATE.ensureCar(id, grp)
   if not STATE.lists["car_" .. id] then STATE.lists["car_" .. id] = {} end
   if not STATE.lists["car_" .. id .. "_ss"] then STATE.lists["car_" .. id .. "_ss"] = {} end
 end
+STATE.loadCarRegistryCache()
 
 
 function STATE.getCarGroupLabel(id)
