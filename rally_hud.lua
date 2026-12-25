@@ -128,6 +128,62 @@ end
 
 STATE.setActiveRoute("default", true)
 STATE.carOrder, STATE.carLabels, STATE.carGroups = {}, {}, {}
+STATE.carByCid, STATE.cidByModel, STATE.carDialMax = {}, {}, {}
+
+function STATE.resolveCarModel(token)
+  if not token or token == "" or token == "00" or token == "unknown" then return "" end
+  local up = string.upper(token)
+  if #up == 2 and STATE.carByCid[up] then
+    return STATE.carByCid[up]
+  end
+  return token
+end
+
+function STATE.getCarDialMax(token)
+  local model = STATE.resolveCarModel(token)
+  if model == "" then return 240 end
+  return STATE.carDialMax[string.lower(model)] or 240
+end
+
+function STATE.registerCarMeta(cid, model, grp, vMax)
+  local cleanModel = string.gsub(model or "", "^%s*(.-)%s*$", "%1")
+  if cleanModel == "" then return "" end
+  local low = string.lower(cleanModel)
+  local cleanCid = (cid and #cid == 2 and cid ~= "00") and string.upper(cid) or nil
+  if cleanCid then
+    STATE.carByCid[cleanCid] = cleanModel
+    STATE.cidByModel[low] = cleanCid
+  end
+  local numMax = tonumber(vMax)
+  if numMax and numMax >= 120 and numMax <= 450 then
+    STATE.carDialMax[low] = math.floor(numMax + 0.5)
+  end
+  STATE.ensureCar(cleanModel, grp)
+  return cleanModel
+end
+
+function STATE.saveCarRegistryCache()
+  if not pfpState or not pfpState.setStoreKey then return end
+  local parts = {}
+  for cid, model in pairs(STATE.carByCid) do
+    local low = string.lower(model)
+    local grp = string.gsub(STATE.carGroups[low] or "Other", "[|^~;:]", "")
+    local vm = STATE.carDialMax[low] or 240
+    table.insert(parts, string.format("%s^%s^%s^%d", cid, model, grp, vm))
+    if #parts >= 64 then break end
+  end
+  pfpState.setStoreKey("_ccache", table.concat(parts, "~"))
+end
+
+function STATE.loadCarRegistryCache()
+  local raw = string.match(uiStore.finishSpMap or "", "_ccache=([^;]*)") or ""
+  for item in string.gmatch(raw, "([^~]+)") do
+    local cid, model, grp, vm = string.match(item, "^([%w][%w])%^([^%^]+)%^([^%^]*)%^(%d+)$")
+    if cid and model then
+      STATE.registerCarMeta(cid, model, grp, tonumber(vm))
+    end
+  end
+end
 STATE.activeTab, STATE.selectedCarId, STATE.selectedGroup, STATE.hoveredGroup = "overall", "", "", ""
 STATE.carDropdownOpen, STATE.groupDropdownOpen, STATE.themeDropdownOpen, STATE.fontDropdownOpen, STATE.bootDropdownOpen = false, false, false, false, false
 STATE.carInitialized, STATE.groupInitialized, STATE.standingFilter, STATE.hudVisible, STATE.initialSynced, STATE.lbReceived = false, false, false, true, false, false
@@ -881,6 +937,7 @@ do
     end
   end
 end
+STATE.loadCarRegistryCache()
 
 function pfpState.enqueueSingleRaw(pkt, priority)
   if not pkt or pkt == "" or #pkt > pfpState.SAFE_MTU then return end
@@ -3773,23 +3830,30 @@ NET.CMD_HANDLERS = {
     local rL = string.match(payload, "^CARS|(.+)$")
     if not rL then return end
     for tok in string.gmatch(rL, "([^,]+)") do
-      local cid, grp = string.match(tok, "^([^:]+):(.+)$")
-      if not cid then cid = tok end
-      STATE.ensureCar(cid, grp)
-      if STATE.selectedCarId == "" then STATE.selectedCarId = cid end
+      local cId, mod, grp, vm = string.match(tok, "^([%w][%w]):([^:]+):([^:]*):(%d+)$")
+      local modelName
+      if cId and mod then
+        modelName = STATE.registerCarMeta(cId, mod, grp, tonumber(vm))
+      else
+        local legCid, legGrp = string.match(tok, "^([^:]+):(.+)$")
+        modelName = STATE.registerCarMeta(nil, legCid or tok, legGrp, nil)
+      end
+      if modelName ~= "" and STATE.selectedCarId == "" then STATE.selectedCarId = modelName end
     end
+    STATE.saveCarRegistryCache()
   end,
   DRIVERS = function(payload)
     local rL = string.match(payload, "^DRIVERS|(.+)$")
     if not rL then return end
     SOCIAL.driverByPid = SOCIAL.driverByPid or {}
     for tok in string.gmatch(rL, "([^,]+)") do
-      local pid, dName, cid = string.match(tok, "^([%w]+):([^:]+):(.*)$")
-      if not pid then dName, cid = string.match(tok, "^([^:]+):(.*)$"); pid = "" end
+      local pid, dName, rawCid = string.match(tok, "^([%w]+):([^:]+):(.*)$")
+      if not pid then dName, rawCid = string.match(tok, "^([^:]+):(.*)$"); pid = "" end
+      local cid = STATE.resolveCarModel(rawCid or "")
       if dName and dName ~= "" then
         local low = string.lower(dName)
         pid = string.upper(pid or "")
-        SOCIAL.allServerDrivers[low] = { pid = pid, name = dName, carId = cid or "" }
+        SOCIAL.allServerDrivers[low] = { pid = pid, name = dName, carId = cid }
         if #pid == 4 and pid ~= "0000" then
           SOCIAL.driverByPid[pid] = dName
           local cached = pfpState.cacheByPid and pfpState.cacheByPid[pid] or nil
@@ -3835,8 +3899,9 @@ NET.CMD_HANDLERS = {
   end,
   ROW = function(payload)
     STATE.lbReceived = true
-    local b, rk, dr, cId, lT, pMs = string.match(payload, "^ROW|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)|?(.*)$")
+    local b, rk, dr, rawCid, lT, pMs = string.match(payload, "^ROW|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)|?(.*)$")
     if b then
+      local cId = STATE.resolveCarModel(rawCid)
       local rId = NET.rxRouteId or "default"
       local listsTbl, _, srvRevs = STATE.ensureRouteStore(rId)
       if not listsTbl[b] then listsTbl[b] = {} end
@@ -3884,15 +3949,16 @@ NET.CMD_HANDLERS = {
     end
     if rowsCsv ~= "" and rowsCsv ~= "NONE" then
       for rTok in string.gmatch(rowsCsv, "([^,]+)") do
-        local rk, pid, cId, msStr, penStr = string.match(rTok, "^(%d+):([%w]+):([^:]*):(%d+):(%d+)$")
+        local rk, pid, rawCid, msStr, penStr = string.match(rTok, "^(%d+):([%w]+):([^:]*):(%d+):(%d+)$")
         if rk and pid then
+          local cId = STATE.resolveCarModel(rawCid or "")
           local _, dName = SOCIAL.resolveDriverKeyFromToken(pid)
           table.insert(listsTbl[bKey], {
             rank = rk .. ".",
             pid = string.upper(pid),
             driver = dName or ("Driver #" .. pid),
-            carId = cId or "",
-            car = STATE.getCarLabel(cId or ""),
+            carId = cId,
+            car = STATE.getCarLabel(cId),
             time = STATE.formatMsToLapStr(tonumber(msStr) or 0),
             penMs = tonumber(penStr) or 0
           })
@@ -3913,16 +3979,17 @@ NET.CMD_HANDLERS = {
     local _, _, _, myRkTbl = STATE.ensureRouteStore(NET.rxRouteId)
     local rows = {}
     for rTok in string.gmatch(ctxCsv or "", "([^,]+)") do
-      local rk, pid, cId, msStr, penStr = string.match(rTok, "^(%d+):([%w]+):([^:]*):(%d+):(%d+)$")
+      local rk, pid, rawCid, msStr, penStr = string.match(rTok, "^(%d+):([%w]+):([^:]*):(%d+):(%d+)$")
       if rk and pid then
+        local cId = STATE.resolveCarModel(rawCid or "")
         local _, dName = SOCIAL.resolveDriverKeyFromToken(pid)
         table.insert(rows, {
           rank = rk .. ".",
           rankNum = tonumber(rk) or 0,
           pid = string.upper(pid),
           driver = dName or ("Driver #" .. pid),
-          carId = cId or "",
-          car = STATE.getCarLabel(cId or ""),
+          carId = cId,
+          car = STATE.getCarLabel(cId),
           time = STATE.formatMsToLapStr(tonumber(msStr) or 0),
           penMs = tonumber(penStr) or 0
         })
@@ -4191,8 +4258,10 @@ NET.CMD_HANDLERS = {
 }
 
 local function handlePbSec(payload)
-  local tag, cId, csv = string.match(payload, "^([^|]+)|([^|]+)|(.+)$")
-  if tag and cId and csv then
+  local tag, rawCid, csv = string.match(payload, "^([^|]+)|([^|]+)|(.+)$")
+  if tag and rawCid and csv then
+    local cId = STATE.resolveCarModel(rawCid)
+    if cId == "" then cId = rawCid end
     local targetRoute = (NET.rxRouteId and NET.rxRouteId ~= "") and NET.rxRouteId or (STATE.routeId or "default")
     local _, _, _, _, refTbl = STATE.ensureRouteStore(targetRoute)
     local arr = {}
@@ -4325,26 +4394,33 @@ NET.CMD_HANDLERS.PROFBULK = function(payload)
   local lowKey, dName = SOCIAL.resolveDriverKeyFromToken(pid)
   if not lowKey or not dName then return end
   local prev = SOCIAL.profByDriver[lowKey]
+  local favModel = STATE.resolveCarModel(f[7] or "")
+  local srvBestTime = (f[19] and f[19] ~= "" and f[19] ~= "No PB yet") and f[19] or nil
+  local srvBestRank = (f[20] and f[20] ~= "" and f[20] ~= "--") and f[20] or nil
   local prof = {
     isServerSynced = true, fetchedAt = STATE.timer or 0, pid = pid, rev = srvRev, driver = dName,
     stages = tonumber(f[4]) or 0, runs = tonumber(f[5]) or 0, podiums = tonumber(f[6]) or 0,
-    favCar = (f[7] and f[7] ~= "" and f[7] ~= "unknown") and STATE.getCarLabel(f[7]) or (prev and prev.favCar) or nil,
+    favCar = (favModel ~= "") and STATE.getCarLabel(favModel) or (prev and prev.favCar) or nil,
+    bestTime = srvBestTime or (prev and prev.bestTime) or "No PB yet",
+    bestRank = srvBestRank or (prev and prev.bestRank) or "--",
+    srvBestTime = srvBestTime,
+    srvBestRank = srvBestRank,
     wot = tonumber(f[8]) or 0, brk = tonumber(f[9]) or 0,
     slide = tonumber(f[10]) or 0, air = tonumber(f[11]) or 0, latG = tonumber(f[12]) or 0,
     dmg = tonumber(f[13]) or 0, coast = tonumber(f[14]) or 0, hb = tonumber(f[15]) or 0,
     dirt = tonumber(f[16]) or 0, brkG = tonumber(f[17]) or 0, spins = tonumber(f[18]) or 0,
-    stageRuns = tonumber(f[20]) or (tonumber(f[5]) or 0),
-    circuitLaps = tonumber(f[21]) or 0,
-    dragWins = tonumber(f[22]) or 0,
-    driftPts = tonumber(f[23]) or 0,
-    driftLast5 = f[24] or "",
-    driftPbsBeaten = tonumber(f[25]) or 0,
+    stageRuns = tonumber(f[23]) or (tonumber(f[5]) or 0),
+    circuitLaps = tonumber(f[24]) or 0,
+    dragWins = tonumber(f[25]) or 0,
+    driftPts = tonumber(f[26]) or 0,
+    driftLast5 = f[27] or "",
+    driftPbsBeaten = tonumber(f[28]) or 0,
     rankLabel = prev and prev.rankLabel or nil, rankColor = prev and prev.rankColor or nil,
     sigLabel = prev and prev.sigLabel or nil, sigDesc = prev and prev.sigDesc or nil,
     pfpUrl = prev and prev.pfpUrl or nil, quote = (prev and prev.quote) or ""
   }
-  local statsSlice = table.concat({ f[4], f[5], f[6], f[7], f[8], f[9], f[10], f[11], f[12], f[13], f[14], f[15], f[16], f[17], f[18] }, "|")
-  local friendsCsv = f[19] or ""
+  local statsSlice = table.concat({ f[4], f[5], f[6], favModel, f[8], f[9], f[10], f[11], f[12], f[13], f[14], f[15], f[16], f[17], f[18] }, "|")
+  local friendsCsv = f[22] or ""
   if friendsCsv ~= "" or f[19] ~= nil then
     local fList = {}
     for fp in string.gmatch(friendsCsv, "([^,]+)") do
@@ -9159,7 +9235,9 @@ function SOCIAL.buildFallbackProfile(driverName, carId)
 
   local cached = SOCIAL.profByDriver[targetLow]
   if cached then
-    cached.bestTime, cached.bestRank, cached.favCar = bestStr, bestRank, favCar
+    cached.bestTime = cached.srvBestTime or ((bestStr ~= "No PB yet") and bestStr or (cached.bestTime or "No PB yet"))
+    cached.bestRank = cached.srvBestRank or ((bestRank ~= "--") and bestRank or (cached.bestRank or "--"))
+    cached.favCar = cached.favCar or favCar
     cached.runs = math.max(cached.runs or 0, runs)
     cached.podiums = math.max(cached.podiums or 0, podiums)
     if isMe then
@@ -12141,5 +12219,7 @@ return {
   queueDeferredReload = function()
     ENGINE.pendingReload = true
     ENGINE.reloadClearTimer = 0
-  end
+  end,
+  getCarDialMax = STATE.getCarDialMax,
+  resolveCarModel = STATE.resolveCarModel
 }
