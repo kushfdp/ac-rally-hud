@@ -462,7 +462,7 @@ NET.profCooldown = 0
 SOCIAL.profByDriver = {}
 SOCIAL.allServerDrivers = {}
 STATE.timer, STATE.keyCooldown, STATE.menuHoverAnim = 0, 0, 0
-STATE.refSectorsByBucket, STATE.learnedFinishSp, STATE.lastRunTimeMs = {}, 1.0, 0
+STATE.learnedFinishSp, STATE.lastRunTimeMs = 1.0, 0
 
 -- Persistent UI layout & theme storage (survives hot-reloads & game restarts)
 local uiStore = ac.storage({
@@ -573,8 +573,9 @@ function STATE.getLiveBenchmark(carId, modeOverride, expectedCount)
     return STATE._benchCacheVal.refArr, STATE._benchCacheVal.refTag, STATE._benchCacheVal.targetMs
   end
 
-  local refTbl = STATE.refSectorsByBucket or {}
-  local listsTbl = STATE.lists or {}
+  local rk = STATE.routeId or "default"
+  local listsTbl = STATE.listsByRoute[rk] or STATE.lists or {}
+  local refTbl = STATE.refSectorsByRoute[rk] or STATE.refSectorsByBucket or {}
   local ovList = listsTbl["overall" .. ss] or listsTbl["overall"]
   local carList = (lowCar ~= "") and (listsTbl["car_" .. lowCar .. ss] or listsTbl["car_" .. lowCar]) or nil
   local refArr, refTag, targetMs = nil, "VS MY PB", 0
@@ -697,7 +698,7 @@ function STATE.recordCompletedRunSplits(runMs, cutPenMs)
   if not STATE.isValidRefArray(segArr, strat.count) then return end
   local lowCar = string.lower(STATE.getCarId())
   if lowCar == "" then return end
-  local refTbl = STATE.refSectorsByBucket or {}
+  local _, _, _, _, refTbl = STATE.ensureRouteStore(STATE.routeId)
   local _, _, pbTargetMs = STATE.getLiveBenchmark(lowCar, "pb", strat.count)
   if not STATE.isValidRefArray(refTbl[lowCar], strat.count) or (runMs > 0 and (pbTargetMs <= 0 or runMs <= pbTargetMs)) then
     refTbl[lowCar] = segArr
