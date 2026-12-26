@@ -9616,7 +9616,7 @@ function SOCIAL.drawLicenseCompare(ctx)
 end
 
 function SOCIAL.drawDisciplineVaultCards(x, y, w, p, barRad, t)
-  local effStageRuns = math.max(p.stageRuns or 0, p.runs or 0)
+local effStageRuns = (p.stageRuns ~= nil) and p.stageRuns or math.max(0, (p.runs or 0) - (p.circuitLaps or 0) - (p.dragWins or 0))
   local cards = {
     { num = tostring(effStageRuns),       lbl = "STAGE RUNS",   col = t.accent,    unlocked = true },
     { num = tostring(p.circuitLaps or 0), lbl = "CIRCUIT LAPS", col = t.gainText,  unlocked = (p.circuitLaps or 0) > 0 },
