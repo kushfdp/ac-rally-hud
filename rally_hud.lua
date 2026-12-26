@@ -130,12 +130,17 @@ end
 STATE.setActiveRoute("default", true)
 STATE.carOrder, STATE.carLabels, STATE.carGroups = {}, {}, {}
 STATE.carByCid, STATE.cidByModel, STATE.carDialMax = {}, {}, {}
+STATE.pendingCidLookups, STATE.requestedCidsAt = {}, {}
 
 function STATE.resolveCarModel(token)
   if not token or token == "" or token == "00" or token == "unknown" then return "" end
   local up = string.upper(token)
-  if #up == 2 and STATE.carByCid[up] then
-    return STATE.carByCid[up]
+  if #up == 2 and string.match(up, "^[%w][%w]$") then
+    if STATE.carByCid[up] then return STATE.carByCid[up] end
+    local nowT = STATE.timer or 0
+    if not STATE.requestedCidsAt[up] or (nowT - STATE.requestedCidsAt[up]) > 15.0 then
+      STATE.pendingCidLookups[up] = true
+    end
   end
   return token
 end
@@ -889,7 +894,7 @@ function pfpState.saveCachedProfileEntry(pid, rev, url, quote, statsCsv, friends
   local entries = { string.format("%s^%d^%s^%s^%s^%s^%s^%s^%s^%s", pid, rNum, cleanUrl, cleanQt, cleanStats, cleanFr, cleanRk, cleanCol, cleanSig, cleanDesc) }
   for item in string.gmatch(raw, "([^~]+)") do
     local ePid = string.match(item, "^([%w]+)%^")
-    if ePid and string.upper(ePid) ~= pid and #entries < 32 then table.insert(entries, item) end
+    if ePid and string.upper(ePid) ~= pid and #entries < 128 then table.insert(entries, item) end
   end
   pfpState.setStoreKey("_pcache", table.concat(entries, "~"))
 end
@@ -928,6 +933,7 @@ function STATE.registerCarMeta(cid, model, grp, vMax)
   if cleanCid then
     STATE.carByCid[cleanCid] = cleanModel
     STATE.cidByModel[low] = cleanCid
+    if STATE.pendingCidLookups then STATE.pendingCidLookups[cleanCid] = nil end
   end
   local numMax = tonumber(vMax)
   if numMax and numMax >= 120 and numMax <= 450 then
@@ -947,7 +953,7 @@ function STATE.saveCarRegistryCache()
     local grp = string.gsub(STATE.carGroups[low] or "Other", "[|^~;:]", "")
     local vm = STATE.carDialMax[low] or 240
     table.insert(parts, string.format("%s^%s^%s^%d", cid, model, grp, vm))
-    if #parts >= 64 then break end
+    if #parts >= 256 then break end
   end
   pfpState.setStoreKey("_ccache", table.concat(parts, "~"))
 end
@@ -3344,6 +3350,21 @@ function STATE.updateHud(dt)
   if SOCIAL.searchInFlight and ((STATE.timer or 0) - (SOCIAL.searchSentAt or 0)) > 4.5 then
     SOCIAL.searchInFlight = false
   end
+  if STATE.initialSynced and STATE.pendingCidLookups and next(STATE.pendingCidLookups) ~= nil then
+    local nowT = STATE.timer or 0
+    local batch = {}
+    for cid, _ in pairs(STATE.pendingCidLookups) do
+      if not STATE.carByCid[cid] and (not STATE.requestedCidsAt[cid] or (nowT - STATE.requestedCidsAt[cid]) > 15.0) then
+        STATE.requestedCidsAt[cid] = nowT
+        table.insert(batch, cid)
+        if #batch >= 20 then break end
+      end
+      STATE.pendingCidLookups[cid] = nil
+    end
+    if #batch > 0 then
+      pfpState.queueCmd("!carinfo|" .. table.concat(batch, ","), false)
+    end
+  end
   if ENGINE.pendingReload then
     local busy = telRec.active or STATE.stageArmed or (pfpState.masterQueue and #pfpState.masterQueue > 0)
     if busy then
@@ -4670,7 +4691,7 @@ function NET.onChatHud(message, sender)
   if clean == "!arm" or clean == "!disarm" or clean == "!syncarm" or clean == "!lb" or clean == "!mynum"
      or string.sub(clean, 1, 9) == "!dragreq|" or string.sub(clean, 1, 9) == "!dragacc|"
      or string.sub(clean, 1, 11) == "!dragsplit|" or string.sub(clean, 1, 9) == "!dragwin|"
-     or string.sub(clean, 1, 3) == "!p|" or string.sub(clean, 1, 7) == "!batch|" or string.sub(clean, 1, 9) == "!socsync|" or string.sub(clean, 1, 8) == "!lbsync|"
+     or string.sub(clean, 1, 3) == "!p|" or string.sub(clean, 1, 7) == "!batch|" or string.sub(clean, 1, 9) == "!socsync|" or string.sub(clean, 1, 8) == "!lbsync|" or string.sub(clean, 1, 9) == "!carinfo|"
      or string.sub(clean, 1, 6) == "!fadd|" or string.sub(clean, 1, 6) == "!fdel|" or string.sub(clean, 1, 9) == "!psearch|"
      or string.sub(clean, 1, 5) == "!sms|" or string.sub(clean, 1, 8) == "!finish|"
      or string.sub(clean, 1, 11) == "!routeinit|" or string.sub(clean, 1, 10) == "!routebox|"
