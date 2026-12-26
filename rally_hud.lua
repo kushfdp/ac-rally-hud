@@ -2607,11 +2607,14 @@ end
 
 function STATE.getCarLabel(id)
   if not id or id == "" then return "Select Car" end
-  local l = string.lower(id)
+  if id == "00" then return "Unknown" end
+  local resolved = STATE.resolveCarModel(id)
+  local effId = (resolved ~= "") and resolved or id
+  local l = string.lower(effId)
   if STATE.carLabels[l] and STATE.carLabels[l] ~= "" then
     return STATE.carLabels[l]
   end
-  return STATE.prettifyCarId(id)
+  return STATE.prettifyCarId(effId)
 end
 
 function STATE.ensureCar(id, grp)
@@ -3886,8 +3889,9 @@ NET.CMD_HANDLERS = {
         if #pid == 4 and pid ~= "0000" then
           SOCIAL.driverByPid[pid] = dName
           local cached = pfpState.cacheByPid and pfpState.cacheByPid[pid] or nil
-          if cached and not SOCIAL.profByDriver[low] then
-            local pObj = SOCIAL.buildFallbackProfile(dName, cid or "")
+          local existingProf = SOCIAL.profByDriver[low]
+          if cached and (not existingProf or not existingProf.isServerSynced) then
+            local pObj = existingProf or SOCIAL.buildFallbackProfile(dName, cid or "")
             pObj.pid, pObj.rev, pObj.pfpUrl, pObj.quote = pid, cached.rev, SOCIAL.sanitizePfpUrl(cached.pfpUrl), cached.quote or ""
             if (cached.rankLabel or "") ~= "" then
               pObj.rankLabel, pObj.rankColor = cached.rankLabel, (cached.rankColor ~= "" and cached.rankColor or "#EDF2FA")
@@ -3901,7 +3905,7 @@ NET.CMD_HANDLERS = {
               if #sf >= 15 then
                 pObj.isServerSynced, pObj.fetchedAt = true, STATE.timer or 0
                 pObj.stages, pObj.runs, pObj.podiums = tonumber(sf[1]) or 0, tonumber(sf[2]) or 0, tonumber(sf[3]) or 0
-                pObj.favCar = STATE.getCarLabel(STATE.resolveCarModel(sf[4]))
+                pObj.favCar = STATE.getCarLabel(sf[4])
                 pObj.wot, pObj.brk, pObj.slide, pObj.air = tonumber(sf[5]) or 0, tonumber(sf[6]) or 0, tonumber(sf[7]) or 0, tonumber(sf[8]) or 0
                 pObj.latG, pObj.dmg, pObj.coast, pObj.hb = tonumber(sf[9]) or 0, tonumber(sf[10]) or 0, tonumber(sf[11]) or 0, tonumber(sf[12]) or 0
                 pObj.dirt, pObj.brkG, pObj.spins = tonumber(sf[13]) or 0, tonumber(sf[14]) or 0, tonumber(sf[15]) or 0
@@ -9692,7 +9696,8 @@ function SOCIAL.drawLicenseProfile(ctx)
 
   ui.drawRectFilled(vec2(pX, ctx.curY), vec2(pX + cW, ctx.curY + 24), t.cardBg, barRad)
   ENGINE.pushFontStyle("small")
-  ui.setCursor(vec2(pX + 8, ctx.curY + 5)); ui.textColored("FAV: " .. (p.favCar or "Unknown"), t.titleText)
+  local dispFav = (p.favCar and p.favCar ~= "" and p.favCar ~= "Unknown") and STATE.getCarLabel(p.favCar) or "Unknown"
+  ui.setCursor(vec2(pX + 8, ctx.curY + 5)); ui.textColored("FAV: " .. dispFav, t.titleText)
   local pbBadge = "STAGE PB: " .. (p.bestRank or "--") .. " (" .. (p.bestTime or "--") .. ")"
   ui.setCursor(vec2(pX + cW - ui.measureText(pbBadge).x - 8, ctx.curY + 5)); ui.textColored(pbBadge, t.accent)
   ENGINE.popFontStyle()
@@ -10000,7 +10005,8 @@ function SOCIAL.drawMyCard(ctx)
 
   ui.drawRectFilled(vec2(ix, curY), vec2(ix + iw, curY + barH), t.btnBg, barRad)
   ENGINE.pushFontStyle("small")
-  ui.setCursor(vec2(ix + 8, curY + 5)); ui.textColored("FAV: " .. (myProf.favCar or "Unknown"), t.titleText)
+  local myDispFav = (myProf.favCar and myProf.favCar ~= "" and myProf.favCar ~= "Unknown") and STATE.getCarLabel(myProf.favCar) or "Unknown"
+  ui.setCursor(vec2(ix + 8, curY + 5)); ui.textColored("FAV: " .. myDispFav, t.titleText)
   local pbTxt = "STAGE PB: " .. (myProf.bestRank or "--") .. " (" .. (myProf.bestTime or "--") .. ")"
   ui.setCursor(vec2(ix + iw - ui.measureText(pbTxt).x - 8, curY + 5)); ui.textColored(pbTxt, t.accent)
   ENGINE.popFontStyle()
