@@ -2384,6 +2384,7 @@ function STATE.loadLeaderboardCacheForTrack()
     local itemTk, itemRt = string.match(itemScope or "", "^([^@]+)@(.+)$")
     if not itemTk then itemTk, itemRt = itemScope, "default" end
     if itemTk == tk and bKey and bKey ~= "" then
+      bKey = STATE.normalizeBucketKey(bKey)
       local listsTbl, bRevs = STATE.ensureRouteStore(itemRt)
       bRevs[bKey] = tonumber(rStr) or 0
       local list = {}
@@ -2623,8 +2624,11 @@ function STATE.ensureCar(id, grp)
     if string.lower(e) == l then return end
   end
   table.insert(STATE.carOrder, id)
-  if not STATE.lists["car_" .. id] then STATE.lists["car_" .. id] = {} end
-  if not STATE.lists["car_" .. id .. "_ss"] then STATE.lists["car_" .. id .. "_ss"] = {} end
+  local pref = STATE.getCarBucketPrefix(id)
+  if pref ~= "" then
+    if not STATE.lists[pref] then STATE.lists[pref] = {} end
+    if not STATE.lists[pref .. "_ss"] then STATE.lists[pref .. "_ss"] = {} end
+  end
 end
 STATE.loadCarRegistryCache()
 
