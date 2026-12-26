@@ -925,7 +925,7 @@ do
   end
 end
 
-function STATE.registerCarMeta(cid, model, grp, vMax)
+function STATE.registerCarMeta(cid, model, grp, vMax, displayName)
   local cleanModel = string.gsub(model or "", "^%s*(.-)%s*$", "%1")
   if cleanModel == "" then return "" end
   local low = string.lower(cleanModel)
@@ -934,6 +934,10 @@ function STATE.registerCarMeta(cid, model, grp, vMax)
     STATE.carByCid[cleanCid] = cleanModel
     STATE.cidByModel[low] = cleanCid
     if STATE.pendingCidLookups then STATE.pendingCidLookups[cleanCid] = nil end
+  end
+  local cleanLbl = string.gsub(displayName or "", "^%s*(.-)%s*$", "%1")
+  if cleanLbl ~= "" and string.lower(cleanLbl) ~= low then
+    STATE.carLabels[low] = cleanLbl
   end
   local numMax = tonumber(vMax)
   if numMax and numMax >= 120 and numMax <= 450 then
@@ -952,7 +956,8 @@ function STATE.saveCarRegistryCache()
     local low = string.lower(model)
     local grp = string.gsub(STATE.carGroups[low] or "Other", "[|^~;:]", "")
     local vm = STATE.carDialMax[low] or 240
-    table.insert(parts, string.format("%s^%s^%s^%d", cid, model, grp, vm))
+    local lbl = string.gsub(STATE.carLabels[low] or "", "[|^~;:]", "")
+    table.insert(parts, string.format("%s^%s^%s^%d^%s", cid, model, grp, vm, lbl))
     if #parts >= 256 then break end
   end
   pfpState.setStoreKey("_ccache", table.concat(parts, "~"))
@@ -961,9 +966,9 @@ end
 function STATE.loadCarRegistryCache()
   local raw = string.match(uiStore.finishSpMap or "", "_ccache=([^;]*)") or ""
   for item in string.gmatch(raw, "([^~]+)") do
-    local cid, model, grp, vm = string.match(item, "^([%w][%w])%^([^%^]+)%^([^%^]*)%^(%d+)$")
+    local cid, model, grp, vm, lbl = string.match(item, "^([%w][%w])%^([^%^]+)%^([^%^]*)%^(%d+)%^?(.*)$")
     if cid and model then
-      STATE.registerCarMeta(cid, model, grp, tonumber(vm))
+      STATE.registerCarMeta(cid, model, grp, tonumber(vm), lbl)
     end
   end
 end
@@ -3883,10 +3888,10 @@ NET.CMD_HANDLERS = {
     local rL = string.match(payload, "^CARS|(.+)$")
     if not rL then return end
     for tok in string.gmatch(rL, "([^,]+)") do
-      local cId, mod, grp, vm = string.match(tok, "^([%w][%w]):([^:]+):([^:]*):(%d+)$")
+      local cId, mod, grp, vm, lbl = string.match(tok, "^([%w][%w]):([^:]+):([^:]*):(%d+):?(.*)$")
       local modelName
       if cId and mod then
-        modelName = STATE.registerCarMeta(cId, mod, grp, tonumber(vm))
+        modelName = STATE.registerCarMeta(cId, mod, grp, tonumber(vm), lbl)
       else
         local legCid, legGrp = string.match(tok, "^([^:]+):(.+)$")
         modelName = STATE.registerCarMeta(nil, legCid or tok, legGrp, nil)
