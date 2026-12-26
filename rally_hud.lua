@@ -969,6 +969,9 @@ function STATE.loadCarRegistryCache()
     local cid, model, grp, vm, lbl = string.match(item, "^([%w][%w])%^([^%^]+)%^([^%^]*)%^(%d+)%^?(.*)$")
     if cid and model then
       STATE.registerCarMeta(cid, model, grp, tonumber(vm), lbl)
+      if (lbl or "") == "" and STATE.pendingCidLookups then
+        STATE.pendingCidLookups[string.upper(cid)] = true
+      end
     end
   end
 end
