@@ -122,6 +122,9 @@ function STATE.setActiveRoute(rId, forceMode)
       if myPref ~= "" and not STATE.refSectorsByBucket[myCarLow] then
         NET.requestLeaderboardBucketSync(myPref, true)
       end
+      if STATE.getSplitRefMode() == "overall" and not STATE.refSectorsByBucket["overall"] then
+        NET.requestLeaderboardBucketSync("overall", true)
+      end
     end
   end
   return changed
@@ -11568,10 +11571,15 @@ function UI.drawStatusBar(ctx)
   ctx.ddPos, ctx.ddSize, ctx.selGrp = ddPos, ddSize, selGrp
 
   if not ctx.isByCar then
-    local dispGrp = (STATE.selectedGroup ~= "") and STATE.selectedGroup or "All Cars"
-    local gClicked, _, gH = UI.drawBtn(ddPos, ddSize, "Group: " .. dispGrp .. (STATE.groupDropdownOpen and " [v]" or " [>]"), STATE.groupDropdownOpen)
-    if gClicked then STATE.groupDropdownOpen = not STATE.groupDropdownOpen end
-    ctx.curY = ctx.curY + gH + gap
+    local grpOrder = STATE.getGroupedCars()
+    if #grpOrder > 1 then
+      local dispGrp = (STATE.selectedGroup ~= "") and STATE.selectedGroup or "All Cars"
+      local gClicked, _, gH = UI.drawBtn(ddPos, ddSize, "Group: " .. dispGrp .. (STATE.groupDropdownOpen and " [v]" or " [>]"), STATE.groupDropdownOpen)
+      if gClicked then STATE.groupDropdownOpen = not STATE.groupDropdownOpen end
+      ctx.curY = ctx.curY + gH + gap
+    else
+      STATE.groupDropdownOpen = false
+    end
   else
     local cClicked, _, cH = UI.drawBtn(ddPos, ddSize, "Car: " .. selGrp .. "  >  " .. STATE.getCarLabel(STATE.selectedCarId) .. (STATE.carDropdownOpen and " [v]" or " [>]"), STATE.carDropdownOpen)
     if cClicked then
@@ -11600,7 +11608,7 @@ function UI.drawStatusBar(ctx)
     ui.drawRect(barPos, barPos + barSize, t.accent, ctx.barRad, 1.0)
     ENGINE.pushFontStyle("small")
     ui.setCursor(vec2(barPos.x + 8, barTextY))
-    ui.textColored("SPECTATOR MODE" .. specTag .. " — [RACE] Spectator coming soon", t.accent)
+    ui.textColored("SPECTATOR MODE" .. specTag .. " — VBOX BROADCAST ACTIVE (TIMING LOCKED)", t.accent)
     ENGINE.popFontStyle()
     finishStatusBar()
     return
@@ -11696,7 +11704,7 @@ function UI.drawTimerStrip(ctx)
   end
 
   local isSpec = STATE.isSpectating()
-  local specCoverMsg = isSpec and "SPECTATOR MODE - [RACE] SPECTATOR COMING SOON" or nil
+  local specCoverMsg = isSpec and "SPECTATOR MODE - TIMING LOCKED (VBOX ACTIVE)" or nil
 
   if ctx.tr and ctx.tr.timerStrip then
     local sH = ctx.tr.timerStrip(vec2(padX, ctx.curY), contentW, tSizeMode, t)
@@ -12048,7 +12056,8 @@ function UI.drawHudUI()
   local rowH, hdrH = math.max(20, math.ceil(mainLineH) + 6), math.max(32, math.ceil(titleM.y) + 14)
 
   local isByCar = (STATE.activeTab == "car")
-  local baseKey = isByCar and STATE.getCarBucketPrefix(STATE.selectedCarId) or ((STATE.selectedGroup ~= "") and ("grp_" .. STATE.selectedGroup) or "overall")
+  local activeGrp = (#STATE.getGroupedCars() > 1) and STATE.selectedGroup or ""
+  local baseKey = isByCar and STATE.getCarBucketPrefix(STATE.selectedCarId) or ((activeGrp ~= "") and ("grp_" .. activeGrp) or "overall")
   local key = baseKey .. (STATE.standingFilter and "_ss" or "")
   if STATE.activePage == "hud" and STATE.initialSynced and key ~= "car_" and key ~= "car__ss" then
     local srvR = STATE.serverBucketRevs[key]
