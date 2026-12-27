@@ -12076,7 +12076,11 @@ function UI.drawHudUI()
   local rowH, hdrH = math.max(20, math.ceil(mainLineH) + 6), math.max(32, math.ceil(titleM.y) + 14)
 
   local isByCar = (STATE.activeTab == "car")
-  local activeGrp = (#STATE.getGroupedCars() > 1) and STATE.selectedGroup or ""
+  local grpList = STATE.getGroupedCars()
+  local activeGrp = (#grpList > 1) and STATE.selectedGroup or ""
+  if #grpList == 1 and #(STATE.lists["overall"] or {}) == 0 and #(STATE.lists["grp_" .. grpList[1]] or {}) > 0 then
+    activeGrp = grpList[1]
+  end
   local baseKey = isByCar and STATE.getCarBucketPrefix(STATE.selectedCarId) or ((activeGrp ~= "") and ("grp_" .. activeGrp) or "overall")
   local key = baseKey .. (STATE.standingFilter and "_ss" or "")
   if STATE.activePage == "hud" and STATE.initialSynced and key ~= "car_" and key ~= "car__ss" then
