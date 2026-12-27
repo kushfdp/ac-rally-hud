@@ -3184,21 +3184,30 @@ function TEL.drawTelemetryWindow()
   TEL.inspectRefMode = TEL.inspectRefMode or "car"
   local refSplits, inspectRefTag, benchTargetMs = STATE.getLiveBenchmark(st.carId, TEL.inspectRefMode)
 
-  -- Compute Theoretical Best from active reference splits
-  local theoMs, refSumMs, anySplit = 0, 0, false
+  -- Compute Theoretical Best across all splits + final sector to finish line
+  local runTotalMs = STATE.parseLapTimeMs(st.time) or 0
+  local curSumMs, theoSplitsMs, refSumMs, anySplit = 0, 0, 0, false
   if st.sectors and #st.sectors > 0 then
     for idx, sec in ipairs(st.sectors) do
       local curS = sec.time or 0
       local refS = (refSplits and refSplits[idx] and refSplits[idx] > 0) and refSplits[idx] or nil
       if curS > 0 then
         anySplit = true
-        local bestS = (refS and refS < curS) and refS or curS
-        theoMs = theoMs + math.floor(bestS * 1000 + 0.5)
+        local curMs = math.floor(curS * 1000 + 0.5)
+        curSumMs = curSumMs + curMs
+        local bestMs = (refS and refS < curS) and math.floor(refS * 1000 + 0.5) or curMs
+        theoSplitsMs = theoSplitsMs + bestMs
       end
       if refS then refSumMs = refSumMs + math.floor(refS * 1000 + 0.5) end
     end
   end
   local effBenchMs = (benchTargetMs and benchTargetMs > 0) and benchTargetMs or refSumMs
+  local theoMs = theoSplitsMs
+  if anySplit and runTotalMs > curSumMs then
+    local curFinalMs = runTotalMs - curSumMs
+    local refFinalMs = (effBenchMs > refSumMs and refSumMs > 0) and (effBenchMs - refSumMs) or curFinalMs
+    theoMs = theoSplitsMs + math.min(curFinalMs, refFinalMs)
+  end
 
   -- Card 1: Run Summary, Benchmark Ledger & Conditions Strip
   TEL.drawCardBox(pX, y1, cW, 84, "1. RUN SUMMARY & BENCHMARK", lX)
@@ -3213,22 +3222,24 @@ function TEL.drawTelemetryWindow()
   local isRaw = (string.upper(aPart or "RAW") == "RAW" or string.upper(aPart or "") == "OFF")
   local pillTxt = string.format("[%s] [%s]", string.upper(iPart or "WHEEL"), isRaw and "RAW" or string.upper(aPart or ""))
   local pillW = ui.measureText(pillTxt).x + 8
-  local leftColEnd = pX + math.floor(cW * 0.56)
+  local leftColEnd = pX + math.floor(cW * 0.55)
   ui.drawRectFilled(vec2(leftColEnd - pillW - 6, y1 + 20), vec2(leftColEnd - 6, y1 + 35), isRaw and t.accentSoft or t.btnBg, 2)
   ui.setCursor(vec2(leftColEnd - pillW - 2, y1 + 21)); ui.textColored(pillTxt, isRaw and t.gold or t.textMuted)
+  ui.setCursor(vec2(lX, y1 + 44))
+  ui.textColored("0-100: " .. tostring(st.zeroToHundred), t.textPrimary)
 
   -- Right Benchmark Ledger
   local bX, bW = leftColEnd + 4, (pX + cW - 8) - (leftColEnd + 4)
   ui.drawLine(vec2(leftColEnd - 1, y1 + 18), vec2(leftColEnd - 1, y1 + 56), t.btnBorder, 1.0)
   UI.drawPair(bX, y1 + 19, bW, inspectRefTag .. ":", (effBenchMs > 0) and STATE.formatMsToLapStr(effBenchMs) or "--:--.---", t.accent)
   UI.drawPair(bX, y1 + 34, bW, "Theoretical Best:", (anySplit and theoMs > 0) and STATE.formatMsToLapStr(theoMs) or "--:--.---", t.gainText)
-  UI.drawPair(bX, y1 + 49, bW, "Top / 0-100:", tostring(st.topSpeed) .. " | " .. tostring(st.zeroToHundred), t.titleText)
+  UI.drawPair(bX, y1 + 49, bW, "Top / Avg Speed:", tostring(st.topSpeed) .. " | " .. tostring(st.avgSpeed), t.titleText)
 
-  -- Bottom Conditions & Pace Strip inside Card 1
+  -- Bottom Conditions Strip inside Card 1
   local wSpd = TEL.parseNum(st.wind)
   local wDeg = tonumber(string.match(tostring(st.wind or ""), "%((%d+)")) or 0
-  local condTxt = string.format("GRIP %s  •  TEMP %s  •  %s  •  WIND %d km/h %s  •  AVG %s",
-    tostring(st.grip), tostring(st.temps), tostring(st.weather), wSpd, APPS.degToCompass(wDeg), tostring(st.avgSpeed))
+  local condTxt = string.format("GRIP %s  •  TEMP %s  •  %s  •  WIND %d km/h %s",
+    tostring(st.grip), tostring(st.temps), tostring(st.weather), wSpd, APPS.degToCompass(wDeg))
   ui.drawLine(vec2(lX, y1 + 63), vec2(pX + cW - 8, y1 + 63), rgbm(1, 1, 1, 0.10), 1.0)
   ui.setCursor(vec2(lX, y1 + 66)); ui.textColored(condTxt, t.textPrimary)
   ENGINE.popFontStyle()
