@@ -577,15 +577,64 @@ function STATE.getSplitRefMode()
   return (m == "car" or m == "overall") and m or "pb"
 end
 
-function STATE.cycleSplitRefMode(cur)
-  local m = cur or STATE.getSplitRefMode()
-  local nxt = (m == "pb") and "car" or ((m == "car") and "overall" or "pb")
-  if not cur then
+UI.splitRefMenu = { open = false, pos = vec2(0, 0), target = "hud" }
+
+function STATE.setSplitRefMode(mode, isInspect)
+  local nxt = (mode == "car" or mode == "overall") and mode or "pb"
+  if isInspect then
+    TEL.inspectRefMode = nxt
+  else
     local cleaned = string.gsub(uiStore.finishSpMap or "", "_splitRef=[^;]*;?", "")
     uiStore.finishSpMap = cleaned .. "_splitRef=" .. nxt .. ";"
     STATE.refRev = (STATE.refRev or 0) + 1
   end
+  if nxt == "overall" and STATE.initialSynced and NET.requestLeaderboardBucketSync and not STATE.refSectorsByBucket["overall"] then
+    NET.requestLeaderboardBucketSync("overall", true)
+  end
   return nxt
+end
+
+function UI.openSplitRefMenu(target)
+  local mp = ui.mousePos()
+  local vSz = ui.windowSize and ui.windowSize() or vec2(1920, 1080)
+  local mW, mH = 148, 78
+  UI.closeAllMenus()
+  UI.splitRefMenu.open = true
+  UI.splitRefMenu.target = target or "hud"
+  UI.splitRefMenu.pos = vec2(
+    math.max(6, math.min(vSz.x - mW - 6, math.floor(mp.x))),
+    math.max(6, math.min(vSz.y - mH - 6, math.floor(mp.y)))
+  )
+end
+
+function UI.drawSplitRefContextMenu()
+  if not UI.splitRefMenu.open then return end
+  local t = ENGINE.getTheme()
+  local isInspect = (UI.splitRefMenu.target == "tel")
+  local activeMode = isInspect and (TEL.inspectRefMode or "car") or STATE.getSplitRefMode()
+  local mPos = UI.splitRefMenu.pos
+  local mW, rowH = 148, 22
+  local opts = {
+    { id = "pb",      lbl = "Personal Best" },
+    { id = "car",     lbl = "Car Record" },
+    { id = "overall", lbl = "Overall #1" }
+  }
+  local mH = (#opts * rowH) + 8
+  local barRad = math.max(0, t.radius - 2)
+  ui.drawRectFilled(mPos, mPos + vec2(mW, mH), t.dropBg, barRad)
+  ui.drawRect(mPos, mPos + vec2(mW, mH), t.dropBorder, barRad, 1.2)
+  for idx, opt in ipairs(opts) do
+    local isSel = (activeMode == opt.id)
+    local tag = isSel and ("* " .. opt.lbl) or ("  " .. opt.lbl)
+    if UI.drawBtn(vec2(mPos.x + 3, mPos.y + 4 + (idx - 1) * rowH), vec2(mW - 6, rowH - 2), tag, isSel, "small") then
+      STATE.setSplitRefMode(opt.id, isInspect)
+      UI.splitRefMenu.open = false
+      return
+    end
+  end
+  if ui.mouseClicked(ui.MouseButton.Left) and not UI.isHovered(mPos.x, mPos.y, mW, mH) then
+    UI.splitRefMenu.open = false
+  end
 end
 
 function STATE.isValidRefArray(arr)
@@ -3309,10 +3358,10 @@ function TEL.drawTelemetryWindow()
   TEL.drawCardBox(pX, y4, cW, card4H, card4Title, lX)
   if totalSplits > 0 and UI.isHovered(lX, y4 + 52, cW - 16, card4H - 60) then
     if ui.setTooltip then
-      ui.setTooltip("Split Reference: " .. STATE.getSplitRefVerbose(inspectRefTag) .. "\nClick splits to cycle (Car Record / Personal Best / Overall #1)")
+      ui.setTooltip("Split Reference: " .. STATE.getSplitRefVerbose(inspectRefTag) .. "\nRight-click to change comparison")
     end
-    if ui.mouseClicked(ui.MouseButton.Left) then
-      TEL.inspectRefMode = STATE.cycleSplitRefMode(TEL.inspectRefMode)
+    if ui.mouseClicked(ui.MouseButton.Right) then
+      UI.openSplitRefMenu("tel")
     end
   end
   local rTemp = tonumber(string.match(tostring(st.temps or ""), "/%s*(%d+)")) or 18
@@ -9161,6 +9210,7 @@ function UI.closeAllMenus()
   STATE.themeDropdownOpen = false
   STATE.fontDropdownOpen = false
   STATE.bootDropdownOpen = false
+  if UI.splitRefMenu then UI.splitRefMenu.open = false end
 end
 
 function UI.navigateToPage(pageId)
@@ -11765,10 +11815,10 @@ function UI.drawTimerStrip(ctx)
   local function handleTimerStripClickAndHint(x0, y0, w, h)
     if UI.isHovered(x0, y0, w, h) then
       if ui.setTooltip then
-        ui.setTooltip("Split Reference: " .. STATE.getSplitRefVerbose(refTag) .. "\nClick timer strip to cycle (Personal Best / Car Record / Overall #1)")
+        ui.setTooltip("Split Reference: " .. STATE.getSplitRefVerbose(refTag) .. "\nRight-click to change comparison")
       end
-      if ui.mouseClicked(ui.MouseButton.Left) then
-        STATE.cycleSplitRefMode()
+      if ui.mouseClicked(ui.MouseButton.Right) then
+        UI.openSplitRefMenu("hud")
       end
     end
   end
@@ -12325,7 +12375,7 @@ function UI.drawHudUI()
   end
 
   UI.drawDropdownMenus(ctx); UI.drawPageChrome(winSize, t)
-  TEL.drawTelemetryWindow(); SOCIAL.drawLicenseViewerWindow(); APPS.drawAppPopoutWindow(frameDt); SOCIAL.drawPfpZoomModal(); APPS.drag.drawOverlay()
+  TEL.drawTelemetryWindow(); SOCIAL.drawLicenseViewerWindow(); APPS.drawAppPopoutWindow(frameDt); SOCIAL.drawPfpZoomModal(); APPS.drag.drawOverlay(); UI.drawSplitRefContextMenu()
 end
 
 function STATE.emitQuad3D(p1, p2, p3, p4, col)
