@@ -131,7 +131,7 @@ function STATE.setActiveRoute(rId, forceMode)
 end
 
 STATE.setActiveRoute("default", true)
-STATE.carOrder, STATE.carLabels, STATE.carGroups = {}, {}, {}
+STATE.carOrder, STATE.activeCarOrder, STATE.carLabels, STATE.carGroups = {}, {}, {}, {}
 STATE.carByCid, STATE.cidByModel, STATE.carDialMax = {}, {}, {}
 STATE.pendingCidLookups, STATE.requestedCidsAt = {}, {}
 
@@ -928,7 +928,7 @@ do
   end
 end
 
-function STATE.registerCarMeta(cid, model, grp, vMax, displayName)
+function STATE.registerCarMeta(cid, model, grp, vMax, displayName, isActiveRoster)
   local cleanModel = string.gsub(model or "", "^%s*(.-)%s*$", "%1")
   if cleanModel == "" then return "" end
   local low = string.lower(cleanModel)
@@ -947,7 +947,7 @@ function STATE.registerCarMeta(cid, model, grp, vMax, displayName)
     STATE.carDialMax[low] = math.floor(numMax + 0.5)
   end
   if STATE.ensureCar then
-    STATE.ensureCar(cleanModel, grp)
+    STATE.ensureCar(cleanModel, grp, isActiveRoster)
   end
   return cleanModel
 end
@@ -2634,16 +2634,29 @@ function STATE.getCarLabel(id)
   return STATE.prettifyCarId(effId)
 end
 
-function STATE.ensureCar(id, grp)
+function STATE.ensureCar(id, grp, isActiveRoster)
   if not id or id == "" then return end
   local l = string.lower(id)
   if grp and grp ~= "" then
     STATE.carGroups[l] = grp
   end
+  local foundAll = false
   for _, e in ipairs(STATE.carOrder) do
-    if string.lower(e) == l then return end
+    if string.lower(e) == l then foundAll = true break end
   end
-  table.insert(STATE.carOrder, id)
+  if not foundAll then
+    table.insert(STATE.carOrder, id)
+  end
+  if isActiveRoster then
+    local foundAct = false
+    for _, e in ipairs(STATE.activeCarOrder) do
+      if string.lower(e) == l then foundAct = true break end
+    end
+    if not foundAct then
+      table.insert(STATE.activeCarOrder, id)
+      animState.cachedGrpOrder = nil
+    end
+  end
   local pref = STATE.getCarBucketPrefix(id)
   if pref ~= "" then
     if not STATE.lists[pref] then STATE.lists[pref] = {} end
@@ -2659,11 +2672,12 @@ function STATE.getCarGroupLabel(id)
 end
 
 function STATE.getGroupedCars()
-  if animState.cachedGrpOrder and animState.cachedGrpCount == #STATE.carOrder then
+  local listSrc = (#STATE.activeCarOrder > 0) and STATE.activeCarOrder or STATE.carOrder
+  if animState.cachedGrpOrder and animState.cachedGrpCount == #listSrc then
     return animState.cachedGrpOrder, animState.cachedByGrp
   end
   local grpOrder, byGrp = {}, {}
-  for _, cid in ipairs(STATE.carOrder) do
+  for _, cid in ipairs(listSrc) do
     local g = STATE.getCarGroupLabel(cid)
     if not byGrp[g] then
       byGrp[g] = {}
@@ -2672,7 +2686,7 @@ function STATE.getGroupedCars()
     table.insert(byGrp[g], cid)
   end
   table.sort(grpOrder)
-  animState.cachedGrpOrder, animState.cachedByGrp, animState.cachedGrpCount = grpOrder, byGrp, #STATE.carOrder
+  animState.cachedGrpOrder, animState.cachedByGrp, animState.cachedGrpCount = grpOrder, byGrp, #listSrc
   return grpOrder, byGrp
 end
 function UI.isHovered(x, y, w, h)
@@ -3440,7 +3454,7 @@ function STATE.updateHud(dt)
   if car and not STATE.carInitialized then
     local myId = STATE.getCarId()
     if myId and myId ~= "" then
-      STATE.ensureCar(myId)
+      STATE.ensureCar(myId, nil, true)
       STATE.selectedCarId = myId
       STATE.carInitialized = true
     end
@@ -3893,14 +3907,15 @@ NET.CMD_HANDLERS = {
   CARS = function(payload)
     local rL = string.match(payload, "^CARS|(.+)$")
     if not rL then return end
+    local isFromBootstrap = (STATE.pendingCidLookups == nil or next(STATE.pendingCidLookups) == nil)
     for tok in string.gmatch(rL, "([^,]+)") do
       local cId, mod, grp, vm, lbl = string.match(tok, "^([%w][%w]):([^:]+):([^:]*):(%d+):?(.*)$")
       local modelName
       if cId and mod then
-        modelName = STATE.registerCarMeta(cId, mod, grp, tonumber(vm), lbl)
+        modelName = STATE.registerCarMeta(cId, mod, grp, tonumber(vm), lbl, isFromBootstrap)
       else
         local legCid, legGrp = string.match(tok, "^([^:]+):(.+)$")
-        modelName = STATE.registerCarMeta(nil, legCid or tok, legGrp, nil)
+        modelName = STATE.registerCarMeta(nil, legCid or tok, legGrp, nil, nil, true)
       end
       if modelName ~= "" and STATE.selectedCarId == "" then STATE.selectedCarId = modelName end
     end
@@ -11438,13 +11453,18 @@ function UI.drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, s
   ENGINE.popFontStyle()
   optY = optY + math.ceil(smallLineH) + 6
   if UI.drawBtn(vec2(sx, optY), vec2(halfW, smallBtnH), "Refresh Times (!lb)", false, "small") and not anyOptDrop then NET.sendCmd("LB") end
-  if UI.drawBtn(vec2(sx + halfW + 6, optY), vec2(halfW, smallBtnH), "Reset Style & Layout", false, "small") and not anyOptDrop then
+  if UI.drawBtn(vec2(sx + halfW + 6, optY), vec2(halfW, smallBtnH), "Reset Layout & Cache", false, "small") and not anyOptDrop then
     STATE.winPos, STATE.winWidth, STATE.customWinH, TEL.winPos = vec2(30, 180), 520, 0, vec2(564, 180)
     uiStore.winX, uiStore.winY, uiStore.winW, uiStore.winH, uiStore.extraH = 30, 180, 520, 0, 0
     uiStore.telX, uiStore.telY = 564, 180
     uiStore.themeId, uiStore.fontId, uiStore.accentIdx = "flagship", "sans", 0
     uiStore.bgAlpha, uiStore.cornerRadius = 0.88, -1
     uiStore.uiScale, uiStore.timerSize = 1.0, "medium"
+    pfpState.setStoreKey("_ccache", nil)
+    pfpState.setStoreKey("_lbcache", nil)
+    pfpState.setStoreKey("_pcache", nil)
+    STATE.activeCarOrder, animState.cachedGrpOrder = {}, nil
+    NET.sendCmd("LB")
   end
 
   local totalOptH = (optY + btnH + 8 + STATE.scrollY) - viewTop
