@@ -52,22 +52,48 @@ local vboxStore = ac.storage({
   timeY = 112
 })
 
-local sharedHudStore = ac.storage({
-  finishSpMap = ""
-})
+VBOX.carMaxByModel = {}
+
+local function snapDialCeiling(rawKmh)
+  local steps = { 160, 180, 200, 220, 240, 260, 280, 300, 320, 340, 360, 400 }
+  for _, s in ipairs(steps) do
+    if rawKmh <= s - 6 then return s end
+  end
+  return 400
+end
+
+function VBOX.readLocalCarVMax(carId)
+  if not carId or carId == "" then return nil end
+  local baseDir = (ac.getFolder and ac.FolderID and ac.FolderID.ContentCars and ac.getFolder(ac.FolderID.ContentCars)) or "content/cars"
+  local path = baseDir .. "/" .. carId .. "/ui/ui_car.json"
+  local ok, raw = pcall(function()
+    local f = io.open(path, "r")
+    if not f then return nil end
+    local txt = f:read("*a")
+    f:close()
+    return txt
+  end)
+  if ok and type(raw) == "string" and raw ~= "" then
+    local tsBlock = string.match(raw, '"topspeed"%s*:%s*"([^"]+)"')
+    if tsBlock then
+      local num = tonumber(string.match(tsBlock, "(%d+%.?%d*)"))
+      if num and num > 60 then
+        if string.find(string.lower(tsBlock), "mph", 1, true) then num = num * 1.60934 end
+        return snapDialCeiling(num)
+      end
+    end
+  end
+  return nil
+end
 
 function VBOX.getCarDialMax(carId)
   if not carId or carId == "" then return nil end
-  local targetLow = string.lower(carId)
-  local raw = string.match(sharedHudStore.finishSpMap or "", "_ccache=([^;]*)") or ""
-  for item in string.gmatch(raw, "([^~]+)") do
-    local _, model, _, vm = string.match(item, "^([%w][%w])%^([^%^]+)%^([^%^]*)%^(%d+)")
-    if model and string.lower(model) == targetLow then
-      local numMax = tonumber(vm)
-      if numMax and numMax >= 120 and numMax <= 450 then
-        return math.floor(numMax + 0.5)
-      end
-    end
+  local low = string.lower(carId)
+  if VBOX.carMaxByModel[low] then return VBOX.carMaxByModel[low] end
+  local localMax = VBOX.readLocalCarVMax(carId)
+  if localMax then
+    VBOX.carMaxByModel[low] = localMax
+    return localMax
   end
   return nil
 end
@@ -952,7 +978,25 @@ function VBOX.drawUI()
 end
 
 function VBOX.onChat(msg)
-  local clean = string.lower(string.gsub(msg or "", "^%s*(.-)%s*$", "%1"))
+  local trimmed = string.gsub(msg or "", "^%s*(.-)%s*$", "%1")
+  if string.sub(trimmed, 1, 9) == "[HUD]CARS" then
+    local body = string.match(trimmed, "^%[HUD%]CARS|(.+)$")
+    if body then
+      for tok in string.gmatch(body, "([^,]+)") do
+        local _, mod, _, vm = string.match(tok, "^([%w][%w]):([^:]+):([^:]*):(%d+)")
+        local numMax = tonumber(vm)
+        if mod and numMax and numMax >= 120 and numMax <= 450 then
+          local low = string.lower(mod)
+          -- Prefer local ui_car.json if server only had default 240 fallback
+          local localMax = (numMax == 240) and VBOX.readLocalCarVMax(mod) or nil
+          VBOX.carMaxByModel[low] = localMax or math.floor(numMax + 0.5)
+        end
+      end
+      VBOX.lastFocusIdx = -1
+    end
+    return false
+  end
+  local clean = string.lower(trimmed)
   if clean == "!vbox" then
     VBOX.forcePreview = not VBOX.forcePreview
     if VBOX.forcePreview then vboxStore.vboxVisible = true end
