@@ -3239,7 +3239,7 @@ function TEL.drawTelemetryWindow()
   ENGINE.popFontStyle()
 
   ENGINE.pushFontStyle("huge")
-  ui.setCursor(vec2(lX, y1 + 32)); ui.textColored(st.time or "--:--.---", t.gold)
+  ui.setCursor(vec2(lX, y1 + 30)); ui.textColored(st.time or "--:--.---", t.gold)
   ENGINE.popFontStyle()
   ui.popClipRect()
 
