@@ -52,6 +52,26 @@ local vboxStore = ac.storage({
   timeY = 112
 })
 
+local sharedHudStore = ac.storage({
+  finishSpMap = ""
+})
+
+function VBOX.getCarDialMax(carId)
+  if not carId or carId == "" then return nil end
+  local targetLow = string.lower(carId)
+  local raw = string.match(sharedHudStore.finishSpMap or "", "_ccache=([^;]*)") or ""
+  for item in string.gmatch(raw, "([^~]+)") do
+    local _, model, _, vm = string.match(item, "^([%w][%w])%^([^%^]+)%^([^%^]*)%^(%d+)")
+    if model and string.lower(model) == targetLow then
+      local numMax = tonumber(vm)
+      if numMax and numMax >= 120 and numMax <= 450 then
+        return math.floor(numMax + 0.5)
+      end
+    end
+  end
+  return nil
+end
+
 local function clamp(v, lo, hi)
   if v < lo then return lo end
   if v > hi then return hi end
@@ -143,22 +163,39 @@ function VBOX.update(dt)
   if not car then return end
   VBOX.buildTrackMap()
 
+  local isMph = vboxStore.vboxMph and true or false
+  local rawDispSpd = isMph and ((car.speedKmh or 0) * 0.621371) or (car.speedKmh or 0)
+
   if VBOX.lastFocusIdx ~= fIdx then
     VBOX.lastFocusIdx = fIdx
     local inPit = car.isInPit or car.isInPitlane
     VBOX.resetTracker((not inPit) and (car.speedKmh or 0) > 12.0)
+    local carId = (ac.getCarID and ac.getCarID(fIdx)) or ""
+    VBOX.carMaxKmh = VBOX.getCarDialMax(carId) or 200
+    VBOX.carMaxResolved = (VBOX.getCarDialMax(carId) ~= nil)
+    VBOX.needleSpd = rawDispSpd
+    VBOX.needleVel = 0
+  elseif not VBOX.carMaxResolved then
+    local carId = (ac.getCarID and ac.getCarID(fIdx)) or ""
+    local cachedMax = VBOX.getCarDialMax(carId)
+    if cachedMax then
+      VBOX.carMaxKmh = cachedMax
+      VBOX.carMaxResolved = true
+    end
   end
 
   local targetIllum = (car.headlightsActive and true or false) and 1.0 or 0.0
   local illumRate = (targetIllum > VBOX.illumAlpha) and 8.5 or 4.5
   VBOX.illumAlpha = VBOX.illumAlpha + (targetIllum - VBOX.illumAlpha) * math.min(1, dt * illumRate)
 
-  local isMph = vboxStore.vboxMph and true or false
-  local rawDispSpd = isMph and ((car.speedKmh or 0) * 0.621371) or (car.speedKmh or 0)
   local dtSafe = math.min(0.05, math.max(0.001, dt))
   local accel = (rawDispSpd - VBOX.needleSpd) * 140.0 - VBOX.needleVel * 18.0
   VBOX.needleVel = VBOX.needleVel + accel * dtSafe
   VBOX.needleSpd = math.max(0, VBOX.needleSpd + VBOX.needleVel * dtSafe)
+  if rawDispSpd < 0.05 and math.abs(VBOX.needleVel) < 0.2 and VBOX.needleSpd < 0.15 then
+    VBOX.needleSpd = 0
+    VBOX.needleVel = 0
+  end
 
   local rawLat, rawLong = 0, 0
   if car.acceleration then
@@ -196,10 +233,20 @@ function VBOX.update(dt)
     return
   end
 
+  if (VBOX.splitFlashTimer or 0) > 0 then
+    VBOX.splitFlashTimer = math.max(0, VBOX.splitFlashTimer - dt)
+  end
+
   local lapMs = car.lapTimeMs or 0
   local lapJustStarted = (lapMs > 0) and (VBOX.prevLapMs == 0 or lapMs < VBOX.prevLapMs)
   VBOX.prevLapMs = lapMs
-  if lapJustStarted and not VBOX.active then
+  if lapJustStarted then
+    if VBOX.active and VBOX.runElapsed >= 5.0 then
+      VBOX.lastRunMs = math.floor(VBOX.runElapsed * 1000 + 0.5)
+      VBOX.splitFlashText = formatTimer(VBOX.lastRunMs)
+      VBOX.splitFlashCol = rgbm(0.30, 0.94, 0.56, 1.0)
+      VBOX.splitFlashTimer = 4.5
+    end
     VBOX.active = true
     VBOX.midRun = false
     VBOX.runElapsed = 0
@@ -233,14 +280,6 @@ function VBOX.sanitizeImgurUrl(url)
     end
   end
   return nil
-end
-
-local function drawSlotGuide(x0, y0, w, h, label)
-  ui.pushFont(ui.Font.Small)
-  local m = ui.measureText(label)
-  ui.setCursor(vec2(x0 + math.floor((w - m.x) * 0.5), y0 + math.floor((h - m.y) * 0.5)))
-  ui.textColored(label, rgbm(0.55, 0.60, 0.68, 0.55))
-  ui.popFont()
 end
 
 function VBOX.projectMapPt(wx, wz, boxX, boxY, boxW, boxH)
@@ -598,7 +637,7 @@ function VBOX.drawTrackZone(x0, y0, w, h, car, focusIdx)
 end
 
 function VBOX.resolveCarScale(car, isMph)
-  if car then
+  if car and not VBOX.carMaxResolved then
     local spd = car.speedKmh or 0
     local rpm = car.rpm or 0
     local lim = (car.rpmLimiter and car.rpmLimiter > 1000) and car.rpmLimiter or 0
@@ -615,7 +654,7 @@ function VBOX.resolveCarScale(car, isMph)
   end
   local targetMax = isMph and (VBOX.carMaxKmh * 0.621371) or VBOX.carMaxKmh
   local rounded = math.ceil(targetMax / 20) * 20
-  return clamp(rounded, isMph and 120 or 180, isMph and 240 or 360)
+  return clamp(rounded, isMph and 120 or 160, isMph and 260 or 400)
 end
 
 function VBOX.drawVboxLogo(cx, yTop)
@@ -641,7 +680,7 @@ function VBOX.drawAnalogSpeedo(cx, cy, radius, speedVal, maxScale, unitLbl, illu
   local ia = clamp(illumAlpha or 0, 0, 1)
   local mScale = math.max(100, maxScale or 220)
   local rawSpd = clamp(speedVal or 0, 0, mScale * 1.03)
-  local dispNeedle = clamp((VBOX.needleSpd > 0.1) and VBOX.needleSpd or rawSpd, 0, mScale * 1.03)
+  local dispNeedle = clamp(VBOX.needleSpd or 0, 0, mScale * 1.03)
   local a0, aSpan = math.rad(145), math.rad(250)
   local needleAng = a0 + aSpan * (dispNeedle / mScale)
   local isKmh = (unitLbl == "KM/H")
@@ -659,10 +698,10 @@ function VBOX.drawAnalogSpeedo(cx, cy, radius, speedVal, maxScale, unitLbl, illu
     )
   end
 
-  -- Graduated major, minor & 5-unit micro-ticks with spatial tungsten bulb falloff
-  local stepVal = (mScale <= 240) and 20 or 40
+  -- Graduated major, minor & micro-ticks with spatial tungsten bulb falloff (exact 0..mScale division)
+  local stepVal = (mScale <= 260) and 20 or ((mScale % 40 == 0) and 40 or ((mScale % 30 == 0) and 30 or 20))
   local totalSteps = math.floor(mScale / stepVal)
-  local subDiv = (stepVal == 20) and 4 or 4
+  local subDiv = (stepVal == 30) and 3 or 4
   ui.pushFont(ui.Font.Small)
   for i = 0, totalSteps * subDiv do
     local tFrac = i / (totalSteps * subDiv)
