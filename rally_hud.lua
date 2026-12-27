@@ -807,17 +807,6 @@ function STATE.recordCompletedRunSplits(runMs, cutPenMs)
   STATE.refRev = (STATE.refRev or 0) + 1
 end
 
-function STATE.getSplitRefVerbose(refTag)
-  if refTag == "VS CAR WR" then
-    return "Car Record (Fastest clean run in this car model)"
-  elseif refTag == "VS CAR WR*" then
-    return "Car Record (No personal best set yet — using fastest run in this car)"
-  elseif refTag == "VS OV #1" then
-    return "Overall #1 (Fastest clean run across all cars)"
-  end
-  return "Your Personal Best (Your fastest clean run in this car)"
-end
-
 
 ENGINE.fwFlashState = {
   active = false,
@@ -3357,8 +3346,8 @@ function TEL.drawTelemetryWindow()
   local card4Title = (totalSplits == 0) and "4. RUN CONDITIONS" or string.format("4. RUN CONDITIONS & %d-SPLIT DELTAS", totalSplits)
   TEL.drawCardBox(pX, y4, cW, card4H, card4Title, lX)
   if totalSplits > 0 and UI.isHovered(lX, y4 + 52, cW - 16, card4H - 60) then
-    if ui.setTooltip then
-      ui.setTooltip("Split Reference: " .. STATE.getSplitRefVerbose(inspectRefTag) .. "\nRight-click to change comparison")
+    if ui.setTooltip and not UI.splitRefMenu.open then
+      ui.setTooltip(inspectRefTag .. " — Right-click to switch")
     end
     if ui.mouseClicked(ui.MouseButton.Right) then
       UI.openSplitRefMenu("tel")
@@ -11814,8 +11803,8 @@ function UI.drawTimerStrip(ctx)
 
   local function handleTimerStripClickAndHint(x0, y0, w, h)
     if UI.isHovered(x0, y0, w, h) then
-      if ui.setTooltip then
-        ui.setTooltip("Split Reference: " .. STATE.getSplitRefVerbose(refTag) .. "\nRight-click to change comparison")
+      if ui.setTooltip and not UI.splitRefMenu.open then
+        ui.setTooltip(refTag .. " — Right-click to switch")
       end
       if ui.mouseClicked(ui.MouseButton.Right) then
         UI.openSplitRefMenu("hud")
