@@ -87,6 +87,7 @@ STATE.serverBucketRevsByRoute = {}
 STATE.myRankByRoute = {}
 STATE.refSectorsByRoute = {}
 STATE.lbSyncInFlight = {}
+STATE.lbSearch = { draft = "", activeQuery = "", bucket = "", routeId = "", rows = {}, total = 0, inFlight = false, sentAt = 0, showMyContext = false }
 
 function STATE.ensureRouteStore(rId)
   local rk = (rId and rId ~= "") and rId or "default"
@@ -115,6 +116,9 @@ function STATE.setActiveRoute(rId, forceMode)
     end
   end
   if changed then
+    STATE.lbSearch.activeQuery = ""
+    STATE.lbSearch.rows = {}
+    STATE.lbSearch.showMyContext = false
     STATE.refRev = (STATE.refRev or 0) + 1
     if STATE.initialSynced and NET.requestLeaderboardBucketSync then
       local myPref = STATE.getCarBucketPrefix(STATE.getCarId and STATE.getCarId() or "")
@@ -2442,6 +2446,20 @@ function NET.requestLeaderboardBucketSync(bucketKey, forceRefresh)
   pfpState.queueCmd("!lbsync|" .. bucketKey .. ":" .. tostring(localRev) .. "|" .. rId, false)
 end
 
+function NET.requestLeaderboardSearch(bucketKey, query)
+  local q = string.gsub(string.gsub(query or "", "^%s*(.-)%s*$", "%1"), "[|;\r\n%c]", "")
+  if #q < 2 or not bucketKey or bucketKey == "" then return end
+  local rId = STATE.routeId or "default"
+  STATE.lbSearch.activeQuery = q
+  STATE.lbSearch.bucket = bucketKey
+  STATE.lbSearch.routeId = rId
+  STATE.lbSearch.rows = {}
+  STATE.lbSearch.inFlight = true
+  STATE.lbSearch.sentAt = STATE.timer or 0
+  STATE.lbSearch.showMyContext = false
+  pfpState.queueCmd("!lbsearch|" .. bucketKey .. "|" .. string.sub(q, 1, 20) .. "|" .. rId, true)
+end
+
 function STATE.parseGateCsv(csv)
   local p = {}
   for tok in string.gmatch(csv or "", "([^,]+)") do table.insert(p, tonumber(tok)) end
@@ -3375,6 +3393,9 @@ function STATE.updateHud(dt)
   if SOCIAL.searchInFlight and ((STATE.timer or 0) - (SOCIAL.searchSentAt or 0)) > 4.5 then
     SOCIAL.searchInFlight = false
   end
+  if STATE.lbSearch.inFlight and ((STATE.timer or 0) - (STATE.lbSearch.sentAt or 0)) > 4.5 then
+    STATE.lbSearch.inFlight = false
+  end
   if STATE.initialSynced and STATE.pendingCidLookups and next(STATE.pendingCidLookups) ~= nil then
     local nowT = STATE.timer or 0
     local batch = {}
@@ -4089,6 +4110,35 @@ NET.CMD_HANDLERS = {
       rows = rows
     }
   end,
+  LBSEARCH = function(payload)
+    local rawB, totStr, rowsCsv = string.match(payload, "^LBSEARCH|([^|]+)|(%d+)|(.*)$")
+    if not rawB then return end
+    local bKey = STATE.normalizeBucketKey(rawB)
+    STATE.lbSearch.inFlight = false
+    STATE.lbSearch.bucket = bKey
+    STATE.lbSearch.total = tonumber(totStr) or 0
+    local rows = {}
+    if rowsCsv ~= "" and rowsCsv ~= "NONE" then
+      for rTok in string.gmatch(rowsCsv, "([^,]+)") do
+        local rk, pid, rawCid, msStr, penStr = string.match(rTok, "^(%d+):([%w]+):([^:]*):(%d+):(%d+)$")
+        if rk and pid then
+          local cId = STATE.resolveCarModel(rawCid or "")
+          local _, dName = SOCIAL.resolveDriverKeyFromToken(pid)
+          table.insert(rows, {
+            rank = rk .. ".",
+            rankNum = tonumber(rk) or 0,
+            pid = string.upper(pid),
+            driver = dName or ("Driver #" .. pid),
+            carId = cId,
+            car = STATE.getCarLabel(cId),
+            time = STATE.formatMsToLapStr(tonumber(msStr) or 0),
+            penMs = tonumber(penStr) or 0
+          })
+        end
+      end
+    end
+    STATE.lbSearch.rows = rows
+  end,
   CUTEXP = function(payload)
     local rawZ = string.match(payload, "^CUTEXP|(.*)$") or ""
     telRec.cutExceptions = {}
@@ -4717,7 +4767,7 @@ function NET.onChatHud(message, sender)
   if clean == "!arm" or clean == "!disarm" or clean == "!syncarm" or clean == "!lb" or clean == "!mynum"
      or string.sub(clean, 1, 9) == "!dragreq|" or string.sub(clean, 1, 9) == "!dragacc|"
      or string.sub(clean, 1, 11) == "!dragsplit|" or string.sub(clean, 1, 9) == "!dragwin|"
-     or string.sub(clean, 1, 3) == "!p|" or string.sub(clean, 1, 7) == "!batch|" or string.sub(clean, 1, 9) == "!socsync|" or string.sub(clean, 1, 8) == "!lbsync|" or string.sub(clean, 1, 9) == "!carinfo|"
+     or string.sub(clean, 1, 3) == "!p|" or string.sub(clean, 1, 7) == "!batch|" or string.sub(clean, 1, 9) == "!socsync|" or string.sub(clean, 1, 8) == "!lbsync|" or string.sub(clean, 1, 10) == "!lbsearch|" or string.sub(clean, 1, 9) == "!carinfo|"
      or string.sub(clean, 1, 6) == "!fadd|" or string.sub(clean, 1, 6) == "!fdel|" or string.sub(clean, 1, 9) == "!psearch|"
      or string.sub(clean, 1, 5) == "!sms|" or string.sub(clean, 1, 8) == "!finish|"
      or string.sub(clean, 1, 11) == "!routeinit|" or string.sub(clean, 1, 10) == "!routebox|"
@@ -11809,16 +11859,17 @@ function UI.drawLeaderboardCardRow(rX, rY, rW, cardH, row, idx, firstMs, maxGapM
   end
   ui.drawRectFilled(vec2(rX, rY + 2), vec2(rX + 3, rY + cardH - 2), isMe and t.accent or rkCol, 0)
 
+  local trueRank = row.rankNum or idx
   if hov and ui.mouseClicked(ui.MouseButton.Left) then
-    local reqKey = key .. "|" .. tostring(idx)
+    local reqKey = key .. "|" .. tostring(trueRank)
     if not TEL.winOpen then
       TEL.winPos = vec2(STATE.winPos.x + STATE.winWidth + 12, STATE.winPos.y)
       TEL.winOpen = true
     end
     if reqKey ~= NET.lastStatKey then
-      TEL.selectedRunStat = NET.makePlaceholderStat(row, idx, firstMs, "Loading telemetry...")
+      TEL.selectedRunStat = NET.makePlaceholderStat(row, trueRank, firstMs, "Loading telemetry...")
       NET.lastStatKey = reqKey
-      NET.pendingInspectMeta = { row = row, rank = idx, firstMs = firstMs, standing = STATE.standingFilter }
+      NET.pendingInspectMeta = { row = row, rank = trueRank, firstMs = firstMs, standing = STATE.standingFilter }
       NET.queuedStatReq = nil
       pfpState.queueCmd("!stat|" .. reqKey .. "|" .. (STATE.routeId or "default"), true)
     end
@@ -11832,11 +11883,13 @@ function UI.drawLeaderboardCardRow(rX, rY, rW, cardH, row, idx, firstMs, maxGapM
   local drvMaxW = math.max(60, penX - drvX - 6)
 
   -- POS Badge
+  local dispRk = row.rankNum or idx
+  local dispRkCol = (dispRk == 1) and t.gold or ((dispRk == 2) and t.silver or ((dispRk == 3) and t.bronze or t.rankRest))
   ui.drawRectFilled(vec2(posX, rY + 4), vec2(posX + posW, rY + cardH - 4), t.btnBg, math.max(1, barRad - 1))
   ENGINE.pushFontStyle("main")
-  local rkTxt = string.format("%02d", idx)
+  local rkTxt = (dispRk >= 100) and tostring(dispRk) or string.format("%02d", dispRk)
   ui.setCursor(vec2(posX + math.max(2, math.floor((posW - ui.measureText(rkTxt).x) * 0.5)), rY + math.max(2, math.floor((cardH - ui.measureText("Ag").y) * 0.5))))
-  ui.textColored(rkTxt, rkCol)
+  ui.textColored(rkTxt, dispRkCol)
 
   -- DRIVER (Top) + CAR (Bottom)
   local dDisp = row.driver or "Driver"
@@ -11902,8 +11955,110 @@ function UI.drawLeaderboardRows(ctx)
   local hasPinnedFooter = (myRankInfo and myRankInfo.myRank and myRankInfo.myRank > #currentList and myRankInfo.rows and #myRankInfo.rows > 0) and true or false
   local footerH = hasPinnedFooter and (cardH + 22) or 0
 
+  local myNameLow = string.lower(ac.getDriverName(0) or "")
+  local myTopIdx = nil
+  for i, r in ipairs(currentList) do
+    if string.lower(r.driver or "") == myNameLow then myTopIdx = i break end
+  end
+  local myActualRank = myTopIdx or (myRankInfo and myRankInfo.myRank) or nil
+  local hasMyOutsideTop = (not myTopIdx) and (myRankInfo ~= nil and (myRankInfo.myRank or 0) > #currentList and myRankInfo.rows and #myRankInfo.rows > 0)
+
+  -- Compact Search + [Jump to My Time] Navigation Bar
+  local navH = 22
+  local nX, nY, nW = padX, ctx.curY, contentW
+  local jumpW = myActualRank and 86 or 0
+  local findBtnW = 54
+  local clrBtnW = ((STATE.lbSearch.draft or "") ~= "" or (STATE.lbSearch.activeQuery or "") ~= "" or STATE.lbSearch.showMyContext) and 22 or 0
+  local inpW = math.max(110, nW - jumpW - findBtnW - clrBtnW - ((jumpW > 0) and 8 or 4) - ((clrBtnW > 0) and 4 or 0))
+
+  ENGINE.pushFontStyle("small")
+  ui.setCursor(vec2(nX, nY))
+  local qTyped = ui.inputText("##lbSearchInp", STATE.lbSearch.draft or "", ui.InputTextFlags.None, vec2(inpW, navH))
+  if qTyped ~= nil then
+    STATE.lbSearch.draft = string.sub(string.gsub(qTyped, "[|;\r\n%c]", ""), 1, 20)
+    if STATE.lbSearch.draft == "" then
+      STATE.lbSearch.activeQuery = ""
+      STATE.lbSearch.rows = {}
+    end
+  end
+  if (STATE.lbSearch.draft or "") == "" then
+    ui.setCursor(vec2(nX + 6, nY + 4))
+    ui.textColored("Find driver or PID...", t.textMuted)
+  end
+
+  local bx = nX + inpW + 4
+  if UI.drawBtn(vec2(bx, nY), vec2(findBtnW, navH), STATE.lbSearch.inFlight and "..." or "Find", (STATE.lbSearch.activeQuery or "") ~= "", "small") then
+    local qClean = string.gsub(STATE.lbSearch.draft or "", "^%s*(.-)%s*$", "%1")
+    if #qClean >= 2 and not STATE.lbSearch.inFlight then
+      NET.requestLeaderboardSearch(key, qClean)
+    end
+  end
+  bx = bx + findBtnW + 4
+
+  if clrBtnW > 0 then
+    if UI.drawBtn(vec2(bx, nY), vec2(clrBtnW, navH), "X", false, "small") then
+      STATE.lbSearch.draft = ""
+      STATE.lbSearch.activeQuery = ""
+      STATE.lbSearch.rows = {}
+      STATE.lbSearch.showMyContext = false
+    end
+    bx = bx + clrBtnW + 4
+  end
+
+  if myActualRank then
+    local jLbl = STATE.lbSearch.showMyContext and "Top 10" or string.format("My #%d", myActualRank)
+    if UI.drawBtn(vec2(nX + nW - jumpW, nY), vec2(jumpW, navH), jLbl, STATE.lbSearch.showMyContext, "small") then
+      STATE.lbSearch.draft = ""
+      STATE.lbSearch.activeQuery = ""
+      STATE.lbSearch.rows = {}
+      if myTopIdx then
+        local targetScroll = math.max(0, (myTopIdx - 1) * rowStep + ((myTopIdx > 3) and divH or 0) - rowStep)
+        STATE.scrollY = math.min(STATE.maxScrollY, targetScroll)
+      elseif hasMyOutsideTop then
+        STATE.lbSearch.showMyContext = not STATE.lbSearch.showMyContext
+        STATE.scrollY = 0
+      end
+    end
+  end
+  ENGINE.popFontStyle()
+
+  -- Resolve Active Display Rows (Search Results vs My Neighborhood vs Top N)
+  local displayList = currentList
+  local isFilteredView = false
+  local draftLow = string.lower(string.gsub(STATE.lbSearch.draft or "", "^%s*(.-)%s*$", "%1"))
+  if STATE.lbSearch.showMyContext and hasMyOutsideTop then
+    displayList = myRankInfo.rows
+    isFilteredView = true
+    footerH = 0
+  elseif (STATE.lbSearch.activeQuery or "") ~= "" and STATE.lbSearch.bucket == key then
+    displayList = STATE.lbSearch.rows or {}
+    isFilteredView = true
+    footerH = 0
+  elseif #draftLow >= 2 then
+    local localMatches = {}
+    for i, r in ipairs(currentList) do
+      if string.find(string.lower(r.driver or ""), draftLow, 1, true) or string.lower(r.pid or "") == draftLow then
+        local copy = {}
+        for k, v in pairs(r) do copy[k] = v end
+        copy.rankNum = r.rankNum or i
+        table.insert(localMatches, copy)
+      end
+    end
+    if myRankInfo and myRankInfo.rows then
+      for _, r in ipairs(myRankInfo.rows) do
+        if string.find(string.lower(r.driver or ""), draftLow, 1, true) or string.lower(r.pid or "") == draftLow then
+          table.insert(localMatches, r)
+        end
+      end
+    end
+    displayList = localMatches
+    isFilteredView = true
+    footerH = 0
+  end
+  if isFilteredView then divH = 0 end
+
   -- Sticky Broadcast Column Header Strip
-  local hX, hY, hW = padX, ctx.curY, contentW
+  local hX, hY, hW = padX, nY + navH + 4, contentW
   ui.drawRectFilled(vec2(hX, hY), vec2(hX + hW, hY + hdrStripH), t.cardBg, ctx.barRad)
   ui.drawLine(vec2(hX, hY + hdrStripH), vec2(hX + hW, hY + hdrStripH), t.winBorder, 1.0)
   ENGINE.pushFontStyle("small")
@@ -11912,7 +12067,7 @@ function UI.drawLeaderboardRows(ctx)
   local penX = timeX - penW - 6
   local drvX = hX + 6 + posW + 6
   ui.setCursor(vec2(hX + 8, hY + 2)); ui.textColored("POS", t.textMuted)
-  ui.setCursor(vec2(drvX, hY + 2)); ui.textColored("DRIVER / CAR", t.textMuted)
+  ui.setCursor(vec2(drvX, hY + 2)); ui.textColored(isFilteredView and string.format("MATCHES (%d)", #displayList) or "DRIVER / CAR", t.textMuted)
   ui.setCursor(vec2(penX + math.floor((penW - ui.measureText("PEN").x) * 0.5), hY + 2)); ui.textColored("PEN", t.textMuted)
   ui.setCursor(vec2(timeX + timeW - ui.measureText("TIME / GAP").x, hY + 2)); ui.textColored("TIME / GAP", t.textMuted)
   ENGINE.popFontStyle()
@@ -11920,7 +12075,7 @@ function UI.drawLeaderboardRows(ctx)
   local listTop = hY + hdrStripH + 4
   local minListH = math.max(rowStep * 2, 70)
   local listViewH = math.max(minListH, viewBot - listTop - footerH)
-  local totalRowsH = math.max(1, #currentList) * rowStep + divH
+  local totalRowsH = math.max(1, #displayList) * rowStep + divH
   STATE.maxScrollY = math.max(0, totalRowsH - listViewH)
   local inListView = UI.isHovered(STATE.winPos.x, math.max(viewTop, listTop), winSize.x, math.max(1, math.min(viewBot - footerH, listTop + listViewH) - math.max(viewTop, listTop)))
 
@@ -11945,21 +12100,24 @@ function UI.drawLeaderboardRows(ctx)
   local innerClipBot = math.max(innerClipTop + 1, viewBot - footerH)
   ui.pushClipRect(vec2(STATE.winPos.x + 2, innerClipTop), vec2(STATE.winPos.x + winSize.x - 2 - outerSbPad, innerClipBot), true)
 
-  if #currentList == 0 then
+  if #displayList == 0 then
     ui.setCursor(vec2(padX, listTop + 4))
     ENGINE.pushFontStyle("main")
-    if not STATE.lbReceived then
+    if STATE.lbSearch.inFlight then
+      ui.textColored("Searching server leaderboard" .. string.rep(".", (math.floor(STATE.timer * 3) % 3) + 1), t.accent)
+    elseif isFilteredView then
+      ui.textColored("No matching drivers found — click [Find] to query full server ranks.", t.textMuted)
+    elseif not STATE.lbReceived then
       ui.textColored("Syncing leaderboards from server" .. string.rep(".", (math.floor(STATE.timer * 3) % 3) + 1), t.accent)
     else
       ui.textColored("No clean times recorded yet for this filter.", t.textMuted)
     end
     ENGINE.popFontStyle()
   else
-    local firstMs = STATE.parseLapTimeMs(currentList[1].time)
-    local lastMs = STATE.parseLapTimeMs(currentList[#currentList].time)
+    local firstMs = (#currentList > 0) and STATE.parseLapTimeMs(currentList[1].time) or STATE.parseLapTimeMs(displayList[1].time)
+    local lastMs = STATE.parseLapTimeMs(displayList[#displayList].time)
     local maxGapMs = (firstMs and lastMs and lastMs > firstMs) and (lastMs - firstMs) or 1000
-    local myNameLow = string.lower(ac.getDriverName(0) or "")
-    for i, row in ipairs(currentList) do
+    for i, row in ipairs(displayList) do
       local extraDiv = (i > 3 and divH > 0) and divH or 0
       local y = listTop - STATE.scrollY + (i - 1) * rowStep + extraDiv
       if i == 4 and divH > 0 then
@@ -11973,9 +12131,9 @@ function UI.drawLeaderboardRows(ctx)
         ui.setCursor(vec2(fMid + 5, dy - 6)); ui.textColored(fLbl, t.textMuted)
         ENGINE.popFontStyle()
       end
-      local rowP = uiStore.animLb and math.max(0, math.min(1, (animState.lbReveal * 1.4) - (i - 1) * 0.06)) or 1.0
+      local rowP = (not isFilteredView and uiStore.animLb) and math.max(0, math.min(1, (animState.lbReveal * 1.4) - (i - 1) * 0.06)) or 1.0
       local slideX = math.floor((1.0 - rowP) * 14)
-      UI.drawLeaderboardCardRow(padX + slideX, y, listW, cardH, row, i, firstMs, maxGapMs, key, inListView, anyDropdownOpen, myNameLow, ctx.barRad, t)
+      UI.drawLeaderboardCardRow(padX + slideX, y, listW, cardH, row, row.rankNum or i, firstMs, maxGapMs, key, inListView, anyDropdownOpen, myNameLow, ctx.barRad, t)
     end
   end
   ui.popClipRect()
@@ -11990,7 +12148,7 @@ function UI.drawLeaderboardRows(ctx)
     local myRowObj = myRankInfo.rows[1]
     for _, r in ipairs(myRankInfo.rows) do if r.rankNum == myRankInfo.myRank then myRowObj = r break end end
     local firstMs = (#currentList > 0) and STATE.parseLapTimeMs(currentList[1].time) or nil
-    UI.drawLeaderboardCardRow(padX, fY + 17, contentW, cardH, myRowObj, myRankInfo.myRank, firstMs, 5000, key, false, true, string.lower(ac.getDriverName(0) or ""), ctx.barRad, t)
+    UI.drawLeaderboardCardRow(padX, fY + 17, contentW, cardH, myRowObj, myRankInfo.myRank, firstMs, 5000, key, true, anyDropdownOpen, myNameLow, ctx.barRad, t)
   end
 
   local unshiftedListTop = listTop + (animState.hudScrollY or 0)
