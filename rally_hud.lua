@@ -3221,25 +3221,25 @@ function TEL.drawTelemetryWindow()
   local condY = y1 + 88
 
   -- Left Hero Column (strictly clipped to left of splitX and above condY)
-  ui.pushClipRect(vec2(lX, y1 + 20), vec2(splitX - 6, condY - 2), true)
+  ui.pushClipRect(vec2(lX, y1 + 19), vec2(splitX - 6, condY - 1), true)
   ENGINE.pushFontStyle("small")
   local isLeader = (st.gap == "LEADER")
   local gapBadge = isLeader and "LEADER" or ("GAP " .. tostring(st.gap))
   local gbW = ui.measureText(gapBadge).x + 10
-  ui.drawRectFilled(vec2(lX, y1 + 22), vec2(lX + gbW, y1 + 37), isLeader and t.fastBg or t.slowBg, 2)
-  ui.setCursor(vec2(lX + 5, y1 + 23)); ui.textColored(gapBadge, isLeader and t.gainText or t.gapText)
+  ui.drawRectFilled(vec2(lX, y1 + 20), vec2(lX + gbW, y1 + 34), isLeader and t.fastBg or t.slowBg, 2)
+  ui.setCursor(vec2(lX + 5, y1 + 20)); ui.textColored(gapBadge, isLeader and t.gainText or t.gapText)
 
   local aPart, iPart = string.match(tostring(st.assistsInput or ""), "^([^|]+)%s*|%s*(.+)$")
   local isRaw = (string.upper(aPart or "RAW") == "RAW" or string.upper(aPart or "") == "OFF")
   local pillTxt = string.format("[%s] [%s]", string.upper(iPart or "WHEEL"), isRaw and "RAW" or string.upper(aPart or ""))
   local pillX = lX + gbW + 6
   local pillW = ui.measureText(pillTxt).x + 8
-  ui.drawRectFilled(vec2(pillX, y1 + 22), vec2(pillX + pillW, y1 + 37), isRaw and t.accentSoft or t.btnBg, 2)
-  ui.setCursor(vec2(pillX + 4, y1 + 23)); ui.textColored(pillTxt, isRaw and t.gold or t.textMuted)
+  ui.drawRectFilled(vec2(pillX, y1 + 20), vec2(pillX + pillW, y1 + 34), isRaw and t.accentSoft or t.btnBg, 2)
+  ui.setCursor(vec2(pillX + 4, y1 + 20)); ui.textColored(pillTxt, isRaw and t.gold or t.textMuted)
   ENGINE.popFontStyle()
 
   ENGINE.pushFontStyle("huge")
-  ui.setCursor(vec2(lX, y1 + 40)); ui.textColored(st.time or "--:--.---", t.gold)
+  ui.setCursor(vec2(lX, y1 + 35)); ui.textColored(st.time or "--:--.---", t.gold)
   ENGINE.popFontStyle()
   ui.popClipRect()
 
