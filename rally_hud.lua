@@ -10463,6 +10463,7 @@ function APPS.updateEnvScanner(car, sim)
     sc.lastSplineT = nowT
     sc.lastSplineTrack = trkId
     sc.splinePts = {}
+    sc.gridCells = {}
     local activeRt = STATE.gates.routes and STATE.gates.routes[STATE.routeId or "default"] or nil
     if activeRt and (activeRt.startGate or activeRt.finishGate) then
       if activeRt.startGate then table.insert(sc.splinePts, vec3(activeRt.startGate.posX, activeRt.startGate.posY, activeRt.startGate.posZ)) end
@@ -10477,44 +10478,22 @@ function APPS.updateEnvScanner(car, sim)
         if p then table.insert(sc.splinePts, vec3(p.x, p.y, p.z)) end
       end
     end
-  end
 
-  if car and car.position and physics and (physics.raycastTrack or physics.raycast) then
-    local cellStep = 55.0
-    local gx0 = math.floor(car.position.x / cellStep) * cellStep
-    local gz0 = math.floor(car.position.z / cellStep) * cellStep
-    for _ = 1, 4 do
-      sc.scanCursor = (sc.scanCursor % 121) + 1
-      local idx0 = sc.scanCursor - 1
-      local ix = (idx0 % 11) - 5
-      local iz = math.floor(idx0 / 11) - 5
-      local wx = gx0 + ix * cellStep
-      local wz = gz0 + iz * cellStep
-      local key = tostring(math.floor(wx)) .. ":" .. tostring(math.floor(wz))
-      local groundY = car.position.y
-      local hasGround = false
-      if physics.raycastTrack then
-        local hit = physics.raycastTrack(vec3(wx, car.position.y + 45.0, wz), vec3(0, -1, 0), 120.0)
-        if hit and hit > 0 then
-          groundY = (car.position.y + 45.0) - hit
-          hasGround = true
+    if car and car.position then
+      local carY = car.position.y or 0
+      for i, pt in ipairs(sc.splinePts) do
+        if (i % 3 == 0) and ((pt.y - carY) < -1.8) then
+          sc.gridCells["dip_" .. i] = { x = pt.x, y = pt.y, z = pt.z, sheltered = false, isDip = true }
         end
       end
-      local sheltered = false
-      if physics.raycast then
-        local upHit = physics.raycast(vec3(wx, groundY + 2.2, wz), vec3(0, 1, 0), 34.0)
-        if upHit and upHit > 0 then sheltered = true end
+      for id, nc in pairs(STATE.gates.noCol3D or {}) do
+        if nc.kind == "ribbon" and nc.points and nc.points[1] then
+          local mid = nc.points[math.max(1, math.floor(#nc.points * 0.5))]
+          sc.gridCells["nc_" .. tostring(id)] = { x = mid.x, y = mid.y, z = mid.z, sheltered = true, isDip = false }
+        elseif nc.posX then
+          sc.gridCells["nc_" .. tostring(id)] = { x = nc.posX, y = nc.posY, z = nc.posZ, sheltered = true, isDip = false }
+        end
       end
-      sc.gridCells[key] = {
-        x = wx, y = groundY, z = wz,
-        hasGround = hasGround,
-        sheltered = sheltered,
-        isDip = hasGround and ((groundY - car.position.y) < -1.8)
-      }
-    end
-    for k, cell in pairs(sc.gridCells) do
-      local dx, dz = cell.x - car.position.x, cell.z - car.position.z
-      if (dx * dx + dz * dz) > (420.0 * 420.0) then sc.gridCells[k] = nil end
     end
   end
 end
@@ -10603,7 +10582,7 @@ function UI.drawTacticalRadarCanvas(x0, y0, w, h, info, t)
 
   local hdgRad = 0
   if sc.headingUp and car and car.look then
-    hdgRad = math.atan2(car.look.x or 0, car.look.z or 1)
+    hdgRad = math.atan(car.look.x or 0, car.look.z or 1)
   end
   local cosH, sinH = math.cos(hdgRad), math.sin(hdgRad)
 
@@ -10686,7 +10665,7 @@ function UI.drawTacticalRadarCanvas(x0, y0, w, h, info, t)
     end
   end
 
-  local carAng = sc.headingUp and 0 or ((car and car.look) and math.atan2(car.look.x or 0, car.look.z or 1) or 0)
+  local carAng = sc.headingUp and 0 or ((car and car.look) and math.atan(car.look.x or 0, car.look.z or 1) or 0)
   local cCos, cSin = math.cos(carAng), math.sin(carAng)
   local function rotCar(dx, dy) return vec2(cx + dx * cCos - dy * cSin, cy + dx * cSin + dy * cCos) end
   ui.pathClear()
