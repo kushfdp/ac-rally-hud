@@ -10395,16 +10395,64 @@ APPS.envScanner = {
   rainTrend = 0,
   wetRatePerMin = 0,
   etaSec = nil,
-  lidarBins = {},          -- 1..25 forward cone (-60..+60 deg): { dist = m, highDist = m }
-  lidarCursor = 0,
-  lidarHits = 0,
+  sgiCols = 16,
+  sgiRows = 10,
+  sgiMesh = {},            -- [row][col] = { x, y, z, isRay }
+  sgiCursor = 0,
+  sgiRayHits = 0,
+  sgiRayMode = "SCAN",
   carSheltered = false,
-  overheadCursor = 0,
-  shelterHits = 0,
   wheelHydro = { 0, 0, 0, 0 },
   hydroLevel = "LOW",
   avgWheelMu = 1.0
 }
+
+APPS._rayOutPos = vec3(0, 0, 0)
+APPS._rayOutNorm = vec3(0, 1, 0)
+
+function APPS.probeSurfaceY(wx, refY, wz)
+  local startY = refY + 42.0
+  local origin = vec3(wx, startY, wz)
+  local down = vec3(0, -1, 0)
+  if physics then
+    if physics.raycastTrack then
+      local ok, res = pcall(physics.raycastTrack, origin, down, 140.0, APPS._rayOutPos, APPS._rayOutNorm)
+      if ok and type(res) == "number" and res > 0 and res < 140.0 then
+        return startY - res, true
+      end
+      local ok2, res2 = pcall(physics.raycastTrack, origin, down, 140.0)
+      if ok2 and type(res2) == "number" and res2 > 0 and res2 < 140.0 then
+        return startY - res2, true
+      end
+    end
+    if physics.raycast then
+      local ok3, res3 = pcall(physics.raycast, origin, down, 140.0, APPS._rayOutPos, APPS._rayOutNorm)
+      if ok3 and type(res3) == "number" and res3 > 0 and res3 < 140.0 then
+        return startY - res3, true
+      end
+      local ok4, res4 = pcall(physics.raycast, origin, down, 140.0)
+      if ok4 and type(res4) == "number" and res4 > 0 and res4 < 140.0 then
+        return startY - res4, true
+      end
+    end
+  end
+  local fallbackY = refY
+  pcall(function()
+    if ac.worldCoordinateToTrackProgress and ac.trackProgressToWorldCoordinate then
+      local sp = ac.worldCoordinateToTrackProgress(vec3(wx, refY, wz))
+      if sp and sp >= 0 and sp <= 1 then
+        local w = ac.trackProgressToWorldCoordinate(sp)
+        if w then
+          local dSq = (w.x - wx) * (w.x - wx) + (w.z - wz) * (w.z - wz)
+          if dSq < (65.0 * 65.0) then
+            fallbackY = w.y
+          end
+        end
+      end
+    end
+  end)
+  return fallbackY, false
+end
 
 function APPS.updateEnvScanner(car, sim)
   local sc = APPS.envScanner
@@ -10466,18 +10514,53 @@ function APPS.updateEnvScanner(car, sim)
   end)
   sc.avgWheelMu = curGrip
   sc.hydroLevel = (maxW >= 0.68) and "HIGH" or ((maxW >= 0.34) and "MED" or "LOW")
-
   sc.carSheltered = (STATE.inNoColZone == true)
-  if car and car.position and (nowT - (sc.lastPovSampleT or -10)) >= 0.15 then
-    sc.lastPovSampleT = nowT
-    sc.povRoadPts = {}
-    if ac.trackProgressToWorldCoordinate and STATE.hasValidTrackSpline() then
-      local baseSp = car.splinePosition or 0
-      for k = 1, 18 do
-        local p = ac.trackProgressToWorldCoordinate((baseSp + k * 0.0014) % 1.0)
-        if p then table.insert(sc.povRoadPts, vec3(p.x, p.y, p.z)) end
+
+  -- 16x10 SGI 3D Terrain Raycast Mesh (updates 20 vertices/frame -> full 160-vertex mesh at 8Hz)
+  if car and car.position and car.look then
+    local lx, lz = car.look.x or 0, car.look.z or -1
+    local lLen = math.sqrt(lx * lx + lz * lz)
+    local fwdX, fwdZ = (lLen > 0.001) and (lx / lLen) or 0, (lLen > 0.001) and (lz / lLen) or -1
+    local rgtX, rgtZ = -fwdZ, fwdX
+    local px, py, pz = car.position.x, car.position.y or 0, car.position.z
+    local cols, rows = sc.sgiCols, sc.sgiRows
+    local totalVtx = cols * rows
+
+    local batchCount = (sc.viewMode == "pov") and 20 or 4
+    for _ = 1, batchCount do
+      sc.sgiCursor = (sc.sgiCursor % totalVtx) + 1
+      local idx0 = sc.sgiCursor - 1
+      local r = math.floor(idx0 / cols) + 1
+      local c = (idx0 % cols) + 1
+      sc.sgiMesh[r] = sc.sgiMesh[r] or {}
+
+      local rNorm = (r - 1) / (rows - 1)
+      local distFwd = 7.0 + (rNorm * rNorm) * 138.0
+      local halfSpan = 12.0 + rNorm * 34.0
+      local cNorm = ((c - 1) / (cols - 1)) * 2.0 - 1.0
+      local latOff = cNorm * halfSpan
+
+      local wx = px + fwdX * distFwd + rgtX * latOff
+      local wz = pz + fwdZ * distFwd + rgtZ * latOff
+      local hitY, usedRay = APPS.probeSurfaceY(wx, py, wz)
+      sc.sgiMesh[r][c] = { x = wx, y = hitY, z = wz, isRay = usedRay }
+    end
+
+    local rayCnt, validCnt = 0, 0
+    for r = 1, rows do
+      local rowTbl = sc.sgiMesh[r]
+      if rowTbl then
+        for c = 1, cols do
+          local v = rowTbl[c]
+          if v then
+            validCnt = validCnt + 1
+            if v.isRay then rayCnt = rayCnt + 1 end
+          end
+        end
       end
     end
+    sc.sgiRayHits = validCnt
+    sc.sgiRayMode = (rayCnt > 0) and "PHYS-RAY" or "TOPO-MESH"
   end
 end
 function APPS.getTrackBriefingData()
@@ -10556,16 +10639,21 @@ end
 function UI.drawPovSonarCanvas(x0, y0, w, h, info, t)
   local sc = info.scanner
   local car = STATE.getCar()
-  local horY = y0 + math.floor(h * 0.44)
-  local botY = y0 + h - 22
   local cx = x0 + math.floor(w * 0.5)
+  local pitchOff = (car and car.look and car.look.y) and math.floor(car.look.y * h * 0.45) or 0
+  local horY = math.max(y0 + 30, math.min(y0 + h - 42, y0 + math.floor(h * 0.40) + pitchOff))
 
-  local gridCol = rgbm(t.accent.r, t.accent.g, t.accent.b, 0.14)
-  ui.drawLine(vec2(x0, horY), vec2(x0 + w, horY), rgbm(t.accent.r, t.accent.g, t.accent.b, 0.35), 1.0)
-  for r = 1, 4 do
-    local frac = (r / 4) * (r / 4)
-    local gy = horY + math.floor((botY - horY) * frac)
-    ui.drawLine(vec2(x0, gy), vec2(x0 + w, gy), gridCol, 1.0)
+  -- 80s Blade Runner / SGI CRT Phosphor Scanlines & Horizon Reference
+  local scanCol = rgbm(t.accent.r, t.accent.g, t.accent.b, 0.045)
+  for sy = y0 + 24, y0 + h - 22, 4 do
+    ui.drawLine(vec2(x0 + 2, sy), vec2(x0 + w - 2, sy), scanCol, 1.0)
+  end
+  local horCol = rgbm(t.accent.r, t.accent.g, t.accent.b, 0.45)
+  ui.drawLine(vec2(x0 + 4, horY), vec2(x0 + w - 4, horY), horCol, 1.0)
+  -- Side Pitch Ladder Ticks (80s Esper / SGI Flight Vector Style)
+  for _, dy in ipairs({ -18, 18 }) do
+    ui.drawLine(vec2(x0 + 6, horY + dy), vec2(x0 + 16, horY + dy), horCol, 1.0)
+    ui.drawLine(vec2(x0 + w - 16, horY + dy), vec2(x0 + w - 6, horY + dy), horCol, 1.0)
   end
 
   if not (car and car.position and car.look) then return end
@@ -10573,40 +10661,78 @@ function UI.drawPovSonarCanvas(x0, y0, w, h, info, t)
   local lLen = math.sqrt(lx * lx + lz * lz)
   local fwdX, fwdZ = (lLen > 0.001) and (lx / lLen) or 0, (lLen > 0.001) and (lz / lLen) or -1
   local rgtX, rgtZ = -fwdZ, fwdX
-  local camX, camY, camZ = car.position.x, (car.position.y or 0) + 1.15, car.position.z
-  local focal = w * 0.72
+  local baseCarY = car.position.y or 0
+  local camX, camY, camZ = car.position.x, baseCarY + 1.45, car.position.z
+  local focal = w * 0.76
 
   local function project3D(wx, wy, wz)
     local ox, oy, oz = wx - camX, wy - camY, wz - camZ
     local zFwd = ox * fwdX + oz * fwdZ
-    if zFwd <= 1.5 or zFwd > 240.0 then return nil end
+    if zFwd <= 2.0 or zFwd > 220.0 then return nil end
     local xLat = ox * rgtX + oz * rgtZ
     local sx = cx + (xLat / zFwd) * focal
     local sy = horY - (oy / zFwd) * focal
     return vec2(sx, sy), zFwd
   end
 
-  -- 1. 3D Perspective Road Horizon Ribbon (when spline exists)
-  local rPts = sc.povRoadPts
-  if rPts and #rPts >= 2 then
-    local prevL, prevR = nil, nil
-    for _, pt in ipairs(rPts) do
-      local pL, zD = project3D(pt.x - rgtX * 4.5, pt.y, pt.z - rgtZ * 4.5)
-      local pR = project3D(pt.x + rgtX * 4.5, pt.y, pt.z + rgtZ * 4.5)
-      if pL and pR and zD then
-        local fade = math.max(0.15, 1.0 - (zD / 240.0))
-        local edgeCol = rgbm(t.accent.r, t.accent.g, t.accent.b, fade * 0.75)
-        ui.drawLine(pL, pR, rgbm(t.accent.r, t.accent.g, t.accent.b, fade * 0.22), 1.0)
-        if prevL and prevR then
-          ui.drawLine(prevL, pL, edgeCol, 1.4)
-          ui.drawLine(prevR, pR, edgeCol, 1.4)
+  -- 1. 16x10 SGI 3D Wireframe Terrain Mesh (Lateral Scanlines + Longitudinal Depth Ribs)
+  local cols, rows = sc.sgiCols, sc.sgiRows
+  local projGrid = {}
+  for r = 1, rows do
+    local rowTbl = sc.sgiMesh[r]
+    if rowTbl then
+      projGrid[r] = {}
+      for c = 1, cols do
+        local v = rowTbl[c]
+        if v then
+          local pt, zD = project3D(v.x, v.y, v.z)
+          if pt and zD then
+            projGrid[r][c] = { pt = pt, z = zD, dy = v.y - baseCarY }
+          end
         end
-        prevL, prevR = pL, pR
       end
     end
   end
 
-  -- 2. 3D Perspective Route Gates & Checkpoints (works on ALL open-world & spline maps)
+  local phosNear = rgbm(0.22, 0.92, 1.00, 1.0)
+  local phosFar  = rgbm(t.accent.r, t.accent.g, t.accent.b, 1.0)
+  for r = 1, rows do
+    local pRow = projGrid[r]
+    if pRow then
+      for c = 1, cols do
+        local cur = pRow[c]
+        if cur then
+          local depthFade = math.max(0.14, math.min(0.92, 1.0 - (cur.z / 165.0)))
+          local cRight = pRow[c + 1]
+          if cRight then
+            local slope = math.abs(cur.dy - cRight.dy)
+            local isRidge = (slope > 0.35)
+            local col = isRidge
+              and rgbm(t.amber and t.amber.r or 1.0, t.amber and t.amber.g or 0.65, 0.18, math.min(0.98, depthFade + 0.15))
+              or rgbm(
+                phosFar.r + (phosNear.r - phosFar.r) * depthFade,
+                phosFar.g + (phosNear.g - phosFar.g) * depthFade,
+                phosFar.b + (phosNear.b - phosFar.b) * depthFade,
+                depthFade * 0.85
+              )
+            ui.drawLine(cur.pt, cRight.pt, col, isRidge and 1.4 or 1.0)
+          end
+          local cNext = projGrid[r + 1] and projGrid[r + 1][c] or nil
+          if cNext then
+            local colL = rgbm(
+              phosFar.r + (phosNear.r - phosFar.r) * depthFade,
+              phosFar.g + (phosNear.g - phosFar.g) * depthFade,
+              phosFar.b + (phosNear.b - phosFar.b) * depthFade,
+              depthFade * 0.68
+            )
+            ui.drawLine(cur.pt, cNext.pt, colL, 1.0)
+          end
+        end
+      end
+    end
+  end
+
+  -- 2. 3D Wireframe Route Gate Arches (START / CHECKPOINTS / FINISH)
   local activeRt = STATE.gates.routes and STATE.gates.routes[STATE.routeId or "default"] or nil
   local gateList = {}
   if activeRt then
@@ -10627,8 +10753,8 @@ function UI.drawPovSonarCanvas(x0, y0, w, h, info, t)
     local hw = g.halfWidth or 10.0
     local bL, zD = project3D(g.posX - grx * hw, g.posY, g.posZ - grz * hw)
     local bR = project3D(g.posX + grx * hw, g.posY, g.posZ + grz * hw)
-    local tL = project3D(g.posX - grx * hw, g.posY + 3.2, g.posZ - grz * hw)
-    local tR = project3D(g.posX + grx * hw, g.posY + 3.2, g.posZ + grz * hw)
+    local tL = project3D(g.posX - grx * hw, g.posY + 3.4, g.posZ - grz * hw)
+    local tR = project3D(g.posX + grx * hw, g.posY + 3.4, g.posZ + grz * hw)
     if bL and bR and tL and tR and zD then
       trackedCount = trackedCount + 1
       if zD < minNearDist then minNearDist = zD end
@@ -10636,41 +10762,43 @@ function UI.drawPovSonarCanvas(x0, y0, w, h, info, t)
       ui.drawLine(bR, tR, item.col, 1.6)
       ui.drawLine(tL, tR, item.col, 1.6)
       local midTop = vec2((tL.x + tR.x) * 0.5, math.min(tL.y, tR.y) - 12)
-      if midTop.x > x0 + 6 and midTop.x < x0 + w - 40 and midTop.y > y0 + 22 then
+      if midTop.x > x0 + 6 and midTop.x < x0 + w - 44 and midTop.y > y0 + 22 then
         ui.setCursor(midTop)
-        ui.textColored(string.format("%s %dm", item.lbl, math.floor(zD + 0.5)), item.col)
+        ui.textColored(string.format("[%s %dm]", item.lbl, math.floor(zD + 0.5)), item.col)
       end
     end
   end
 
-  -- 3. 3D Perspective Connected Cars Ahead (Traffic / Rival Targets)
+  -- 3. 3D Blade Runner Target Lock Reticles on Connected Cars Ahead
   local sim = ac.getSim()
   if sim and sim.carsCount and sim.carsCount > 1 then
     for i = 1, sim.carsCount - 1 do
       local oc = ac.getCar(i)
       if oc and oc.isConnected and oc.position then
         local pBot, zD = project3D(oc.position.x, oc.position.y, oc.position.z)
-        local pTop = project3D(oc.position.x, oc.position.y + 1.4, oc.position.z)
+        local pTop = project3D(oc.position.x, oc.position.y + 1.45, oc.position.z)
         if pBot and pTop and zD then
           trackedCount = trackedCount + 1
           if zD < minNearDist then minNearDist = zD end
-          local boxH = math.max(6, math.abs(pBot.y - pTop.y))
-          local boxW = math.floor(boxH * 1.45)
+          local boxH = math.max(8, math.abs(pBot.y - pTop.y))
+          local boxW = math.floor(boxH * 1.5)
           local p0 = vec2(pBot.x - boxW * 0.5, pTop.y)
           local p1 = vec2(pBot.x + boxW * 0.5, pBot.y)
-          ui.drawRect(p0, p1, t.gold, 1, 1.4)
+          ui.drawRect(p0, p1, t.gold, 0, 1.4)
+          ui.drawLine(vec2(p0.x - 3, p0.y), vec2(p0.x + 4, p0.y), t.titleText, 1.5)
+          ui.drawLine(vec2(p1.x - 4, p1.y), vec2(p1.x + 3, p1.y), t.titleText, 1.5)
           ui.setCursor(vec2(p0.x, math.max(y0 + 22, p0.y - 12)))
-          ui.textColored(string.format("%dm", math.floor(zD + 0.5)), t.gold)
+          ui.textColored(string.format("TGT %dm", math.floor(zD + 0.5)), t.gold)
         end
       end
     end
   end
 
   ui.setCursor(vec2(x0 + 8, y0 + 6))
-  ui.textColored(string.format("POV HUD // %d TARGETS", trackedCount), t.accent)
-  local proxTxt = (minNearDist < 900) and string.format("NEXT: %dm", math.floor(minNearDist + 0.5)) or "CLEAR (>240m)"
+  ui.textColored(string.format("SGI-IRIS // %s (%d VTX)", sc.sgiRayMode or "MESH", sc.sgiRayHits or 0), phosNear)
+  local proxTxt = (minNearDist < 900) and string.format("LOCK: %dm", math.floor(minNearDist + 0.5)) or "SCANNING 145m"
   ui.setCursor(vec2(x0 + 8, y0 + h - 19))
-  ui.textColored(proxTxt, (minNearDist < 40) and t.accent or t.gainText)
+  ui.textColored(proxTxt, (minNearDist < 40) and t.accent or phosNear)
   ENGINE.popFontStyle()
 end
 
