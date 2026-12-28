@@ -4898,6 +4898,7 @@ function NET.onChatHud(message, sender)
         if complete then
           pfpState.inboundBuf[msgId] = nil
           local fullPayload = table.concat(entry.parts)
+          if string.sub(fullPayload, 1, 5) == "[HUD]" then fullPayload = string.sub(fullPayload, 6) end
           local fullCmd = string.match(fullPayload, "^([^|]+)")
           if fullCmd and NET.CMD_HANDLERS[fullCmd] then NET.CMD_HANDLERS[fullCmd](fullPayload) end
         end
