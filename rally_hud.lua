@@ -3112,7 +3112,8 @@ function TEL.drawTelemetryWindow()
   local totalSplits = #(st.sectors or {})
   local splitRows = (totalSplits > 9) and 2 or 1
   local card3H = (totalSplits == 0) and 42 or ((splitRows == 2) and 168 or 110)
-  local baseH = 46 + 124 + 8 + 74 + 8 + card3H + 8 + 26 + 10
+  local debriefH = 98
+  local baseH = 46 + 124 + 8 + debriefH + 8 + card3H + 8 + 26 + 10
   local targetH = st.isLoading and 128 or (st.isLegacy and 212 or (baseH + (TEL.detailsOpen and 206 or 0)))
 
   if uiStore.animTel then
@@ -3281,23 +3282,23 @@ function TEL.drawTelemetryWindow()
   end
   ENGINE.popFontStyle()
 
-  -- Card 2: Two-Layer Race Engineer Debrief (Title Headline + Main Sub-Caption)
+  -- Card 2: Dedicated Race Engineer Debrief Section
   local y2 = y1 + 132
-  UI.drawAccentCard(pX, y2, cW, 74, t)
+  TEL.drawCardBox(pX, y2, cW, debriefH, "2. RACE ENGINEER DEBRIEF", lX)
   local headTxt = (st.debriefHead and st.debriefHead ~= "") and st.debriefHead
     or string.format("Clean run completed in %s (%s full throttle).", tostring(st.time), tostring(st.fullThrottle))
   local subTxt = (st.debriefSub and st.debriefSub ~= "") and st.debriefSub
     or string.format("%s clean runs in this car — personal best %s (%s gained).",
       tostring(st.prog and st.prog.count or "1"), tostring(st.prog and st.prog.best or st.time), tostring(st.prog and st.prog.gain or "0.0s"))
   ENGINE.pushFontStyle("title")
-  ui.setCursor(vec2(lX, y2 + 6)); ui.textColored(headTxt, t.titleText)
+  ui.setCursor(vec2(lX, y2 + 23)); ui.textColored(headTxt, t.titleText)
   ENGINE.popFontStyle()
   ENGINE.pushFontStyle("main")
-  ui.setCursor(vec2(lX, y2 + 29)); ui.textWrapped(subTxt, lX + cW - 20)
+  ui.setCursor(vec2(lX, y2 + 47)); ui.textWrapped(subTxt, lX + cW - 20)
   ENGINE.popFontStyle()
 
   -- Card 3: Open-Canvas Divergent Split Delta Chart
-  local y3 = y2 + 82
+  local y3 = y2 + debriefH + 8
   local card3Title = (totalSplits == 0)
     and "3. SPLIT-BY-SPLIT DELTAS (SINGLE-GATE ROUTE)"
     or string.format("3. WHERE THE TIME WENT  (%s)", inspectRefTag)
