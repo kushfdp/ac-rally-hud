@@ -10471,8 +10471,16 @@ function APPS.updateEnvScanner(car, sim)
   sc.carSheltered = (STATE.inNoColZone == true)
 
   pcall(function()
-    if sim and sim.time then sc.timeMinutes = (sim.time / 60.0) % 1440.0 end
-    if sim and sim.sunAngle then sc.sunAngle = sim.sunAngle end
+    if sim then
+      local okH, th = pcall(function() return sim.timeHours end)
+      local okM, tm = pcall(function() return sim.timeMinutes end)
+      if okH and okM and type(th) == "number" and type(tm) == "number" then
+        sc.timeMinutes = ((math.floor(th) % 24) * 60) + (math.floor(tm) % 60)
+      elseif sim.time then
+        sc.timeMinutes = (sim.time / 60.0) % 1440.0
+      end
+      if sim.sunAngle then sc.sunAngle = sim.sunAngle end
+    end
   end)
 
   -- OutRun Pseudo-3D Scanline Road State (smooth damped spline slices on splined tracks, classic curve on open-world)
@@ -10556,7 +10564,11 @@ function APPS.getTrackBriefingData()
       rainInt = sim.rainIntensity or 0
       rainWet = sim.rainWetness or 0
       rainWat = sim.rainWater or 0
-      if sim.time then
+      local okH, th = pcall(function() return sim.timeHours end)
+      local okM, tm = pcall(function() return sim.timeMinutes end)
+      if okH and okM and type(th) == "number" and type(tm) == "number" then
+        clockStr = string.format("%02d:%02d", math.floor(th) % 24, math.floor(tm) % 60)
+      elseif sim.time then
         local mins = math.floor((sim.time / 60) % 1440)
         clockStr = string.format("%02d:%02d", math.floor(mins / 60), mins % 60)
       end
