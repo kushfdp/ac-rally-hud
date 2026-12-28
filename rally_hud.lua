@@ -10442,19 +10442,21 @@ function APPS.updateEnvScanner(car, sim)
   local spdFactor = math.max(0, math.min(1.35, (spd - 45.0) / 135.0))
   local watFactor = math.max(0, math.min(1.5, curWat * 2.2 + curWet * 0.35))
   local maxW, muSum, muCnt = 0, 0, 0
-  for w = 0, 3 do
-    local wh = car and car.wheels and car.wheels[w] or nil
-    local slip = wh and math.abs(wh.ndSlip or 0) or 0
-    local load = wh and (wh.load or 2500) or 2500
-    local unloadBoost = (spd > 60 and load < 900) and 0.25 or 0
-    local hRisk = math.max(0, math.min(1.0, (watFactor * spdFactor * 0.78) + (slip * 0.35) + unloadBoost))
-    sc.wheelHydro[w + 1] = hRisk
-    if hRisk > maxW then maxW = hRisk end
-    if wh and wh.surfaceGrip and wh.surfaceGrip > 0.1 then
-      muSum = muSum + wh.surfaceGrip
-      muCnt = muCnt + 1
+  pcall(function()
+    if car and car.wheels then
+      for w = 0, 3 do
+        local wh = car.wheels[w]
+        if wh then
+          local slip = math.abs(wh.ndSlip or 0)
+          local load = wh.load or 2500
+          local unloadBoost = (spd > 60 and load < 900) and 0.25 or 0
+          local hRisk = math.max(0, math.min(1.0, (watFactor * spdFactor * 0.78) + (slip * 0.35) + unloadBoost))
+          sc.wheelHydro[w + 1] = hRisk
+          if hRisk > maxW then maxW = hRisk end
+        end
+      end
     end
-  end
+  end)
   sc.avgWheelMu = (muCnt > 0) and (muSum / muCnt) or curGrip
   sc.hydroLevel = (maxW >= 0.68) and "HIGH" or ((maxW >= 0.34) and "MED" or "LOW")
 
@@ -10582,7 +10584,7 @@ function UI.drawTacticalRadarCanvas(x0, y0, w, h, info, t)
 
   local hdgRad = 0
   if sc.headingUp and car and car.look then
-    hdgRad = math.atan(car.look.x or 0, car.look.z or 1)
+    hdgRad = math.atan2(car.look.x or 0, car.look.z or 1)
   end
   local cosH, sinH = math.cos(hdgRad), math.sin(hdgRad)
 
@@ -10665,7 +10667,7 @@ function UI.drawTacticalRadarCanvas(x0, y0, w, h, info, t)
     end
   end
 
-  local carAng = sc.headingUp and 0 or ((car and car.look) and math.atan(car.look.x or 0, car.look.z or 1) or 0)
+  local carAng = sc.headingUp and 0 or ((car and car.look) and math.atan2(car.look.x or 0, car.look.z or 1) or 0)
   local cCos, cSin = math.cos(carAng), math.sin(carAng)
   local function rotCar(dx, dy) return vec2(cx + dx * cCos - dy * cSin, cy + dx * cSin + dy * cCos) end
   ui.pathClear()
@@ -10692,6 +10694,7 @@ function UI.drawTacticalRadarCanvas(x0, y0, w, h, info, t)
   ui.popClipRect()
 end
 function UI.drawTrackInfoPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
+  local okDraw, errDraw = xpcall(function()
   local info = APPS.getTrackBriefingData()
   local tr = ENGINE.getActiveThemeRenderer()
   local fxActive = ENGINE.isThemeFxEnabled() and (tr ~= nil)
@@ -10871,6 +10874,12 @@ function UI.drawTrackInfoPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
   ui.popClipRect()
   STATE.scrollY = animState.drawScrollbar("main", STATE.winPos.x + winSize.x - 7, viewTop, viewBot, STATE.scrollY, STATE.maxScrollY, totalH, t)
   UI.drawPageChrome(winSize, t)
+  end, debug.traceback)
+  if not okDraw then
+    ui.popClipRect()
+    UI.drawSkeletonStubPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap,
+      "TRACK INFO DIAGNOSTIC", { tostring(errDraw) }, t)
+  end
 end
 
 function UI.getHelpSystemData()
