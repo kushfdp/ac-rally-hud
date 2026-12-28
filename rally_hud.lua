@@ -3111,8 +3111,20 @@ function TEL.drawTelemetryWindow()
   local st = TEL.selectedRunStat
   local totalSplits = #(st.sectors or {})
   local splitRows = (totalSplits > 9) and 2 or 1
+  local wrapW = 488 - 20
+  local headTxt = (st.debriefHead and st.debriefHead ~= "") and st.debriefHead
+    or string.format("Clean run completed in %s (%s full throttle).", tostring(st.time), tostring(st.fullThrottle))
+  local subTxt = (st.debriefSub and st.debriefSub ~= "") and st.debriefSub
+    or string.format("%s clean runs in this car — personal best %s (%s gained).",
+      tostring(st.prog and st.prog.count or "1"), tostring(st.prog and st.prog.best or st.time), tostring(st.prog and st.prog.gain or "0.0s"))
+  ENGINE.pushFontStyle("title")
+  local headH = ui.measureText(headTxt, wrapW).y
+  ENGINE.popFontStyle()
+  ENGINE.pushFontStyle("main")
+  local subH = ui.measureText(subTxt, wrapW).y
+  ENGINE.popFontStyle()
+  local debriefH = math.max(76, 23 + headH + 4 + subH + 10)
   local card3H = (totalSplits == 0) and 42 or ((splitRows == 2) and 168 or 110)
-  local debriefH = 112
   local baseH = 46 + 124 + 8 + debriefH + 8 + card3H + 8 + 26 + 10
   local targetH = st.isLoading and 128 or (st.isLegacy and 212 or (baseH + (TEL.detailsOpen and 206 or 0)))
 
@@ -3285,16 +3297,11 @@ function TEL.drawTelemetryWindow()
   -- Card 2: Dedicated Race Engineer Debrief Section
   local y2 = y1 + 132
   TEL.drawCardBox(pX, y2, cW, debriefH, "2. RACE ENGINEER DEBRIEF", lX)
-  local headTxt = (st.debriefHead and st.debriefHead ~= "") and st.debriefHead
-    or string.format("Clean run completed in %s (%s full throttle).", tostring(st.time), tostring(st.fullThrottle))
-  local subTxt = (st.debriefSub and st.debriefSub ~= "") and st.debriefSub
-    or string.format("%s clean runs in this car — personal best %s (%s gained).",
-      tostring(st.prog and st.prog.count or "1"), tostring(st.prog and st.prog.best or st.time), tostring(st.prog and st.prog.gain or "0.0s"))
   ENGINE.pushFontStyle("title")
-  ui.setCursor(vec2(lX, y2 + 23)); ui.textColored(headTxt, t.titleText)
+  ui.setCursor(vec2(lX, y2 + 23)); ui.textWrapped(headTxt, lX + cW - 20)
   ENGINE.popFontStyle()
   ENGINE.pushFontStyle("main")
-  ui.setCursor(vec2(lX, y2 + 47)); ui.textWrapped(subTxt, lX + cW - 20)
+  ui.setCursor(vec2(lX, y2 + 23 + headH + 4)); ui.textWrapped(subTxt, lX + cW - 20)
   ENGINE.popFontStyle()
 
   -- Card 3: Open-Canvas Divergent Split Delta Chart
