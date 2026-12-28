@@ -10517,11 +10517,9 @@ function APPS.getTrackBriefingData()
   local gripPct, ambT, roadT, windSpd, windDeg = 100, 16, 20, 0, 0
   local rainInt, rainWet, rainWat = 0, 0, 0
   local clockStr = "12:00"
-  pcall(function()
-    if sim then
+  if sim then
+    pcall(function()
       wType = sim.weatherType or 15
-      nextWType = sim.nextWeatherType or wType
-      wTrans = sim.weatherTransition or 0
       gripPct = math.floor(((sim.roadGrip or 1.0) * 100) + 0.5)
       ambT = math.floor((sim.ambientTemperature or 16) + 0.5)
       roadT = math.floor((sim.roadTemperature or 20) + 0.5)
@@ -10534,8 +10532,12 @@ function APPS.getTrackBriefingData()
         local mins = math.floor((sim.time / 60) % 1440)
         clockStr = string.format("%02d:%02d", math.floor(mins / 60), mins % 60)
       end
-    end
-  end)
+    end)
+    pcall(function()
+      nextWType = sim.nextWeatherType or wType
+      wTrans = sim.weatherTransition or 0
+    end)
+  end
   local node = APPS.rollMarkovForecast(wType, false)
   return {
     trackName = trkName,
