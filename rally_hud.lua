@@ -10406,20 +10406,6 @@ APPS.envScanner = {
   avgWheelMu = 1.0
 }
 
-function APPS.castRayDist(origin, dir, maxDist)
-  if not (physics and physics.raycast) then return -1 end
-  local hitDist = -1
-  pcall(function()
-    local res = physics.raycast(origin, dir, maxDist)
-    if type(res) == "number" then
-      hitDist = res
-    elseif res ~= nil and res.distance ~= nil then
-      hitDist = res.distance
-    end
-  end)
-  return (hitDist and hitDist > 0 and hitDist <= maxDist) and hitDist or -1
-end
-
 function APPS.updateEnvScanner(car, sim)
   local sc = APPS.envScanner
   local nowT = STATE.timer or 0
@@ -10481,39 +10467,17 @@ function APPS.updateEnvScanner(car, sim)
   sc.avgWheelMu = curGrip
   sc.hydroLevel = (maxW >= 0.68) and "HIGH" or ((maxW >= 0.34) and "MED" or "LOW")
 
-  -- Forward-Cone LiDAR & Overhead Canopy Raycast Sweep (5 rays/frame, zero spline needed)
-  if car and car.position and car.look then
-    local lx, lz = car.look.x or 0, car.look.z or -1
-    local lLen = math.sqrt(lx * lx + lz * lz)
-    local fwdX, fwdZ = (lLen > 0.001) and (lx / lLen) or 0, (lLen > 0.001) and (lz / lLen) or -1
-    local rgtX, rgtZ = -fwdZ, fwdX
-    local px, py, pz = car.position.x, car.position.y, car.position.z
-
-    for _ = 1, 5 do
-      sc.lidarCursor = (sc.lidarCursor % 25) + 1
-      local idx = sc.lidarCursor
-      local frac = ((idx - 1) / 24.0) * 2.0 - 1.0
-      local ang = frac * math.rad(58.0)
-      local ca, sa = math.cos(ang), math.sin(ang)
-      local dx = fwdX * ca + rgtX * sa
-      local dz = fwdZ * ca + rgtZ * sa
-      local originLow = vec3(px + dx * 2.3, py + 0.68, pz + dz * 2.3)
-      local originHigh = vec3(px + dx * 2.3, py + 2.35, pz + dz * 2.3)
-      local dLow = APPS.castRayDist(originLow, vec3(dx, 0.01, dz):normalize(), 110.0)
-      local dHigh = APPS.castRayDist(originHigh, vec3(dx, 0.02, dz):normalize(), 110.0)
-      sc.lidarBins[idx] = { dist = dLow, highDist = dHigh }
+  sc.carSheltered = (STATE.inNoColZone == true)
+  if car and car.position and (nowT - (sc.lastPovSampleT or -10)) >= 0.15 then
+    sc.lastPovSampleT = nowT
+    sc.povRoadPts = {}
+    if ac.trackProgressToWorldCoordinate and STATE.hasValidTrackSpline() then
+      local baseSp = car.splinePosition or 0
+      for k = 1, 18 do
+        local p = ac.trackProgressToWorldCoordinate((baseSp + k * 0.0014) % 1.0)
+        if p then table.insert(sc.povRoadPts, vec3(p.x, p.y, p.z)) end
+      end
     end
-
-    local hits = 0
-    for i = 1, 25 do
-      local b = sc.lidarBins[i]
-      if b and ((b.dist and b.dist > 0) or (b.highDist and b.highDist > 0)) then hits = hits + 1 end
-    end
-    sc.lidarHits = hits
-
-    -- Overhead canopy / tunnel check directly above car
-    local upDist = APPS.castRayDist(vec3(px, py + 1.8, pz), vec3(0, 1, 0), 30.0)
-    sc.carSheltered = (upDist > 0) or (STATE.inNoColZone == true)
   end
 end
 function APPS.getTrackBriefingData()
@@ -10591,57 +10555,122 @@ end
 
 function UI.drawPovSonarCanvas(x0, y0, w, h, info, t)
   local sc = info.scanner
+  local car = STATE.getCar()
   local horY = y0 + math.floor(h * 0.44)
   local botY = y0 + h - 22
+  local cx = x0 + math.floor(w * 0.5)
 
-  -- Perspective Ground Grid Lines (Driver POV Horizon)
-  local gridCol = rgbm(t.accent.r, t.accent.g, t.accent.b, 0.16)
-  ui.drawLine(vec2(x0, horY), vec2(x0 + w, horY), rgbm(t.accent.r, t.accent.g, t.accent.b, 0.38), 1.0)
+  local gridCol = rgbm(t.accent.r, t.accent.g, t.accent.b, 0.14)
+  ui.drawLine(vec2(x0, horY), vec2(x0 + w, horY), rgbm(t.accent.r, t.accent.g, t.accent.b, 0.35), 1.0)
   for r = 1, 4 do
     local frac = (r / 4) * (r / 4)
     local gy = horY + math.floor((botY - horY) * frac)
     ui.drawLine(vec2(x0, gy), vec2(x0 + w, gy), gridCol, 1.0)
   end
-  local cx = x0 + math.floor(w * 0.5)
-  for ray = -3, 3 do
-    ui.drawLine(vec2(cx + ray * 10, horY), vec2(cx + ray * math.floor(w * 0.22), botY), gridCol, 1.0)
+
+  if not (car and car.position and car.look) then return end
+  local lx, lz = car.look.x or 0, car.look.z or -1
+  local lLen = math.sqrt(lx * lx + lz * lz)
+  local fwdX, fwdZ = (lLen > 0.001) and (lx / lLen) or 0, (lLen > 0.001) and (lz / lLen) or -1
+  local rgtX, rgtZ = -fwdZ, fwdX
+  local camX, camY, camZ = car.position.x, (car.position.y or 0) + 1.15, car.position.z
+  local focal = w * 0.72
+
+  local function project3D(wx, wy, wz)
+    local ox, oy, oz = wx - camX, wy - camY, wz - camZ
+    local zFwd = ox * fwdX + oz * fwdZ
+    if zFwd <= 1.5 or zFwd > 240.0 then return nil end
+    local xLat = ox * rgtX + oz * rgtZ
+    local sx = cx + (xLat / zFwd) * focal
+    local sy = horY - (oy / zFwd) * focal
+    return vec2(sx, sy), zFwd
   end
 
-  -- Render 25 Forward LiDAR Depth Columns (-58..+58 deg)
-  local bins = sc.lidarBins
-  local colW = (w - 16) / 25.0
-  local maxDist = 110.0
-  local minNearDist = 999
-  for i = 1, 25 do
-    local b = bins[i]
-    local dLow = b and b.dist or -1
-    local dHigh = b and b.highDist or -1
-    local bx0 = x0 + 8 + (i - 1) * colW
-    local bx1 = bx0 + math.max(2, colW - 1.5)
-
-    if dLow > 0 then
-      if dLow < minNearDist then minNearDist = dLow end
-      local closeness = math.max(0.08, math.min(1.0, 1.0 - (dLow / maxDist)))
-      local barH = math.max(4, math.floor(closeness * (botY - horY) * 0.92))
-      local col = (dLow < 22.0) and t.gapText or ((dLow < 50.0) and t.accent or rgbm(0.28, 0.84, 1.0, 0.85))
-      ui.drawRectFilled(vec2(bx0, horY - math.floor(barH * 0.45)), vec2(bx1, horY + math.floor(barH * 0.55)), rgbm(col.r, col.g, col.b, 0.28 + closeness * 0.55), 1)
-      ui.drawLine(vec2(bx0, horY - math.floor(barH * 0.45)), vec2(bx1, horY - math.floor(barH * 0.45)), col, 1.4)
-    end
-    if dHigh > 0 and (dLow <= 0 or math.abs(dHigh - dLow) > 4.0) then
-      local cH = math.max(0.10, math.min(1.0, 1.0 - (dHigh / maxDist)))
-      local archY = y0 + 26 + math.floor((1.0 - cH) * (horY - y0 - 30))
-      ui.drawLine(vec2(bx0, archY), vec2(bx1, archY), t.gainText, 1.6)
+  -- 1. 3D Perspective Road Horizon Ribbon (when spline exists)
+  local rPts = sc.povRoadPts
+  if rPts and #rPts >= 2 then
+    local prevL, prevR = nil, nil
+    for _, pt in ipairs(rPts) do
+      local pL, zD = project3D(pt.x - rgtX * 4.5, pt.y, pt.z - rgtZ * 4.5)
+      local pR = project3D(pt.x + rgtX * 4.5, pt.y, pt.z + rgtZ * 4.5)
+      if pL and pR and zD then
+        local fade = math.max(0.15, 1.0 - (zD / 240.0))
+        local edgeCol = rgbm(t.accent.r, t.accent.g, t.accent.b, fade * 0.75)
+        ui.drawLine(pL, pR, rgbm(t.accent.r, t.accent.g, t.accent.b, fade * 0.22), 1.0)
+        if prevL and prevR then
+          ui.drawLine(prevL, pL, edgeCol, 1.4)
+          ui.drawLine(prevR, pR, edgeCol, 1.4)
+        end
+        prevL, prevR = pL, pR
+      end
     end
   end
 
+  -- 2. 3D Perspective Route Gates & Checkpoints (works on ALL open-world & spline maps)
+  local activeRt = STATE.gates.routes and STATE.gates.routes[STATE.routeId or "default"] or nil
+  local gateList = {}
+  if activeRt then
+    if activeRt.startGate then table.insert(gateList, { g = activeRt.startGate, lbl = "START", col = t.gainText }) end
+    for idx, cp in ipairs(activeRt.checkpoints or {}) do
+      table.insert(gateList, { g = cp, lbl = "CP" .. idx, col = t.accent })
+    end
+    if activeRt.finishGate and not activeRt.isLoop then
+      table.insert(gateList, { g = activeRt.finishGate, lbl = "FINISH", col = t.gapText })
+    end
+  end
+
+  local trackedCount, minNearDist = 0, 999
   ENGINE.pushFontStyle("small")
-  ui.setCursor(vec2(x0 + 8, y0 + 6))
-  ui.textColored(string.format("POV LIDAR // %d/25 RAYS", sc.lidarHits or 0), t.accent)
+  for _, item in ipairs(gateList) do
+    local g = item.g
+    local grx, grz = -g.dirZ, g.dirX
+    local hw = g.halfWidth or 10.0
+    local bL, zD = project3D(g.posX - grx * hw, g.posY, g.posZ - grz * hw)
+    local bR = project3D(g.posX + grx * hw, g.posY, g.posZ + grz * hw)
+    local tL = project3D(g.posX - grx * hw, g.posY + 3.2, g.posZ - grz * hw)
+    local tR = project3D(g.posX + grx * hw, g.posY + 3.2, g.posZ + grz * hw)
+    if bL and bR and tL and tR and zD then
+      trackedCount = trackedCount + 1
+      if zD < minNearDist then minNearDist = zD end
+      ui.drawLine(bL, tL, item.col, 1.6)
+      ui.drawLine(bR, tR, item.col, 1.6)
+      ui.drawLine(tL, tR, item.col, 1.6)
+      local midTop = vec2((tL.x + tR.x) * 0.5, math.min(tL.y, tR.y) - 12)
+      if midTop.x > x0 + 6 and midTop.x < x0 + w - 40 and midTop.y > y0 + 22 then
+        ui.setCursor(midTop)
+        ui.textColored(string.format("%s %dm", item.lbl, math.floor(zD + 0.5)), item.col)
+      end
+    end
+  end
 
-  local proxTxt = (minNearDist < 900) and string.format("PROX: %.1fm", minNearDist) or "CLEAR (>110m)"
-  local proxCol = (minNearDist < 22.0) and t.gapText or ((minNearDist < 50.0) and t.accent or t.gainText)
+  -- 3. 3D Perspective Connected Cars Ahead (Traffic / Rival Targets)
+  local sim = ac.getSim()
+  if sim and sim.carsCount and sim.carsCount > 1 then
+    for i = 1, sim.carsCount - 1 do
+      local oc = ac.getCar(i)
+      if oc and oc.isConnected and oc.position then
+        local pBot, zD = project3D(oc.position.x, oc.position.y, oc.position.z)
+        local pTop = project3D(oc.position.x, oc.position.y + 1.4, oc.position.z)
+        if pBot and pTop and zD then
+          trackedCount = trackedCount + 1
+          if zD < minNearDist then minNearDist = zD end
+          local boxH = math.max(6, math.abs(pBot.y - pTop.y))
+          local boxW = math.floor(boxH * 1.45)
+          local p0 = vec2(pBot.x - boxW * 0.5, pTop.y)
+          local p1 = vec2(pBot.x + boxW * 0.5, pBot.y)
+          ui.drawRect(p0, p1, t.gold, 1, 1.4)
+          ui.setCursor(vec2(p0.x, math.max(y0 + 22, p0.y - 12)))
+          ui.textColored(string.format("%dm", math.floor(zD + 0.5)), t.gold)
+        end
+      end
+    end
+  end
+
+  ui.setCursor(vec2(x0 + 8, y0 + 6))
+  ui.textColored(string.format("POV HUD // %d TARGETS", trackedCount), t.accent)
+  local proxTxt = (minNearDist < 900) and string.format("NEXT: %dm", math.floor(minNearDist + 0.5)) or "CLEAR (>240m)"
   ui.setCursor(vec2(x0 + 8, y0 + h - 19))
-  ui.textColored(proxTxt, proxCol)
+  ui.textColored(proxTxt, (minNearDist < 40) and t.accent or t.gainText)
   ENGINE.popFontStyle()
 end
 
