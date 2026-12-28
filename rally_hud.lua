@@ -10396,9 +10396,9 @@ APPS.envScanner = {
   wetRatePerMin = 0,
   etaSec = nil,
   trenchRows = 14,
-  trenchSlices = {},       -- [1..14] = { cx, cy, cz, lx, ly, lz, rx, ry, rz, lWall, rWall }
-  trenchCursor = 0,
-  fwdHits = {},            -- [1..5] = { dist, px, py, pz }
+  trenchSlices = {},
+  lastScanT = -10,
+  fwdHits = {},
   wallCount = 0,
   carSheltered = false,
   wheelHydro = { 0, 0, 0, 0 },
@@ -10417,15 +10417,6 @@ function APPS.rayTrackY(wx, refY, wz)
     return startY - res
   end
   return nil
-end
-
-function APPS.rayWorldDist(origin, dir, maxDist)
-  if not (physics and physics.raycast) then return -1 end
-  local ok, res = pcall(physics.raycast, origin, dir, maxDist, APPS._rayOutPos, APPS._rayOutNorm)
-  if ok and type(res) == "number" and res > 0 and res <= maxDist then
-    return res
-  end
-  return -1
 end
 
 function APPS.updateEnvScanner(car, sim)
@@ -10488,86 +10479,110 @@ function APPS.updateEnvScanner(car, sim)
   end)
   sc.avgWheelMu = curGrip
   sc.hydroLevel = (maxW >= 0.68) and "HIGH" or ((maxW >= 0.34) and "MED" or "LOW")
+  sc.carSheltered = (STATE.inNoColZone == true)
 
-  if car and car.position and car.look then
+  -- Road-Following Raycast Stepper + Berm/Wall Elevation Detector (0.08s cadence in POV mode)
+  if sc.viewMode == "pov" and car and car.position and car.look and (nowT - (sc.lastScanT or -10)) >= 0.08 then
+    sc.lastScanT = nowT
     local lx, lz = car.look.x or 0, car.look.z or -1
     local lLen = math.sqrt(lx * lx + lz * lz)
-    local fwdX, fwdZ = (lLen > 0.001) and (lx / lLen) or 0, (lLen > 0.001) and (lz / lLen) or -1
-    local rgtX, rgtZ = -fwdZ, fwdX
-    local px, py, pz = car.position.x, car.position.y or 0, car.position.z
+    local curFx = (lLen > 0.001) and (lx / lLen) or 0
+    local curFz = (lLen > 0.001) and (lz / lLen) or -1
+    local curX, curY, curZ = car.position.x, car.position.y or 0, car.position.z
+    local stepDist = 8.5
+    local wHits = 0
 
-    local upDist = APPS.rayWorldDist(vec3(px, py + 1.8, pz), vec3(0, 1, 0), 28.0)
-    sc.carSheltered = (upDist > 0) or (STATE.inNoColZone == true)
+    sc.trenchSlices = {}
+    sc.fwdHits = {}
 
-    -- Update 3 road-trench slices/frame + 5 forward barrier rays when in POV mode
-    local stepRows = (sc.viewMode == "pov") and 3 or 1
-    for _ = 1, stepRows do
-      sc.trenchCursor = (sc.trenchCursor % sc.trenchRows) + 1
-      local r = sc.trenchCursor
-      local rNorm = (r - 1) / (sc.trenchRows - 1)
-      local distFwd = 6.0 + (rNorm * rNorm) * 134.0
-      local bx, bz = px + fwdX * distFwd, pz + fwdZ * distFwd
+    for r = 1, sc.trenchRows do
+      local rgtX, rgtZ = -curFz, curFx
+      local nx, nz = curX + curFx * stepDist, curZ + curFz * stepDist
+      local cY = APPS.rayTrackY(nx, curY, nz)
 
-      -- Find road centerline & left/right asphalt edges via physics.raycastTrack
-      local cY = APPS.rayTrackY(bx, py, bz) or py
-      local leftOff, rightOff = -5.5, 5.5
+      -- If straight ahead hits a steep wall/embankment or drops off, steer seeker left/right to follow the turn
+      local bestLat = 0
+      if not cY or math.abs(cY - curY) > 1.35 then
+        local foundTurn = false
+        for _, candLat in ipairs({ -4.5, 4.5, -9.0, 9.0, -13.5, 13.5 }) do
+          local tx, tz = nx + rgtX * candLat, nz + rgtZ * candLat
+          local ty = APPS.rayTrackY(tx, curY, tz)
+          if ty and math.abs(ty - curY) <= 1.35 then
+            nx, nz, cY, bestLat = tx, tz, ty, candLat
+            foundTurn = true
+            break
+          end
+        end
+        if not foundTurn then
+          -- Dead-end wall / steep hill directly across path -> log head-on barrier & stop advancing
+          local wallY = cY or (curY + 2.2)
+          local dFromCar = math.sqrt((nx - car.position.x)^2 + (nz - car.position.z)^2)
+          sc.fwdHits[1] = { dist = dFromCar, x = nx, y = curY, z = nz, h = math.max(1.8, math.min(4.5, math.abs(wallY - curY))) }
+          wHits = wHits + 1
+          break
+        end
+      end
+
+      -- Update tangent heading so subsequent slices follow curves smoothly
+      local segDx, segDz = nx - curX, nz - curZ
+      local segLen = math.sqrt(segDx * segDx + segDz * segDz)
+      if segLen > 0.1 then
+        curFx, curFz = segDx / segLen, segDz / segLen
+        rgtX, rgtZ = -curFz, curFx
+      end
+      curX, curY, curZ = nx, cY, nz
+
+      -- Scan left & right road edges + detect raised walls/berms (dy >= 0.75m)
+      local leftOff, rightOff = -5.0, 5.0
       local leftY, rightY = cY, cY
-      for s = 3, 18, 3 do
-        local tyL = APPS.rayTrackY(bx - rgtX * s, cY, bz - rgtZ * s)
-        if tyL and math.abs(tyL - cY) < 1.2 then
-          leftOff, leftY = -s, tyL
-        else
-          break
-        end
-      end
-      for s = 3, 18, 3 do
-        local tyR = APPS.rayTrackY(bx + rgtX * s, cY, bz + rgtZ * s)
-        if tyR and math.abs(tyR - cY) < 1.2 then
-          rightOff, rightY = s, tyR
+      local wLx, wLy, wLz, wLh = nil, cY, nil, 0
+      local wRx, wRy, wRz, wRh = nil, cY, nil, 0
+
+      for s = 3, 21, 3 do
+        local pxL, pzL = curX - rgtX * s, curZ - rgtZ * s
+        local tyL = APPS.rayTrackY(pxL, cY, pzL)
+        if tyL then
+          local dy = tyL - cY
+          if math.abs(dy) <= 0.65 then
+            leftOff, leftY = -s, tyL
+          elseif dy >= 0.75 then
+            wLx, wLy, wLz, wLh = pxL, cY, pzL, math.min(4.5, math.max(1.5, dy))
+            wHits = wHits + 1
+            break
+          else
+            break
+          end
         else
           break
         end
       end
 
-      local edgeLx, edgeLz = bx + rgtX * leftOff, bz + rgtZ * leftOff
-      local edgeRx, edgeRz = bx + rgtX * rightOff, bz + rgtZ * rightOff
-
-      -- Cast horizontal wall/guardrail rays outward from left & right road edges
-      local dWallL = APPS.rayWorldDist(vec3(edgeLx, leftY + 0.85, edgeLz), vec3(-rgtX, 0, -rgtZ), 14.0)
-      local dWallR = APPS.rayWorldDist(vec3(edgeRx, rightY + 0.85, edgeRz), vec3(rgtX, 0, rgtZ), 14.0)
-      local wLx = (dWallL > 0) and (edgeLx - rgtX * dWallL) or nil
-      local wLz = (dWallL > 0) and (edgeLz - rgtZ * dWallL) or nil
-      local wRx = (dWallR > 0) and (edgeRx + rgtX * dWallR) or nil
-      local wRz = (dWallR > 0) and (edgeRz + rgtZ * dWallR) or nil
+      for s = 3, 21, 3 do
+        local pxR, pzR = curX + rgtX * s, curZ + rgtZ * s
+        local tyR = APPS.rayTrackY(pxR, cY, pzR)
+        if tyR then
+          local dy = tyR - cY
+          if math.abs(dy) <= 0.65 then
+            rightOff, rightY = s, tyR
+          elseif dy >= 0.75 then
+            wRx, wRy, wRz, wRh = pxR, cY, pzR, math.min(4.5, math.max(1.5, dy))
+            wHits = wHits + 1
+            break
+          else
+            break
+          end
+        else
+          break
+        end
+      end
 
       sc.trenchSlices[r] = {
-        cx = bx, cy = cY, cz = bz,
-        lx = edgeLx, ly = leftY, lz = edgeLz,
-        rx = edgeRx, ry = rightY, rz = edgeRz,
-        wLx = wLx, wLy = leftY, wLz = wLz,
-        wRx = wRx, wRy = rightY, wRz = wRz
+        cx = curX, cy = cY, cz = curZ,
+        lx = curX + rgtX * leftOff, ly = leftY, lz = curZ + rgtZ * leftOff,
+        rx = curX + rgtX * rightOff, ry = rightY, rz = curZ + rgtZ * rightOff,
+        wLx = wLx, wLy = wLy, wLz = wLz, wLh = wLh,
+        wRx = wRx, wRy = wRy, wRz = wRz, wRh = wRh
       }
-    end
-
-    -- 5 Forward Bumper Rays (-18, -9, 0, +9, +18 deg) for head-on walls/hairpins
-    local wHits = 0
-    for fIdx = 1, 5 do
-      local ang = math.rad((fIdx - 3) * 9.0)
-      local ca, sa = math.cos(ang), math.sin(ang)
-      local dx = fwdX * ca + rgtX * sa
-      local dz = fwdZ * ca + rgtZ * sa
-      local orig = vec3(px + dx * 2.4, py + 0.85, pz + dz * 2.4)
-      local dHit = APPS.rayWorldDist(orig, vec3(dx, 0.01, dz):normalize(), 95.0)
-      if dHit > 0 then
-        wHits = wHits + 1
-        sc.fwdHits[fIdx] = { dist = dHit, x = orig.x + dx * dHit, y = py, z = orig.z + dz * dHit }
-      else
-        sc.fwdHits[fIdx] = nil
-      end
-    end
-    for r = 1, sc.trenchRows do
-      local sl = sc.trenchSlices[r]
-      if sl and (sl.wLx or sl.wRx) then wHits = wHits + 1 end
     end
     sc.wallCount = wHits
   end
@@ -10680,7 +10695,7 @@ function UI.drawPovSonarCanvas(x0, y0, w, h, info, t)
     return vec2(sx, sy), zFwd
   end
 
-  -- 1. Clean 3-Rail Road Trench + Vertical Extruded Wall Panels (Zero Floor Grid Clutter!)
+  -- 1. Road-Following 3-Rail Vector Corridor + Extruded Berm/Wall Panels
   local prevC, prevL, prevR, prevWL_b, prevWL_t, prevWR_b, prevWR_t = nil, nil, nil, nil, nil, nil, nil
   for r = 1, sc.trenchRows do
     local sl = sc.trenchSlices[r]
@@ -10689,9 +10704,9 @@ function UI.drawPovSonarCanvas(x0, y0, w, h, info, t)
       local pL = project3D(sl.lx, sl.ly, sl.lz)
       local pR = project3D(sl.rx, sl.ry, sl.rz)
       if pC and pL and pR and zD then
-        local fade = math.max(0.20, math.min(1.0, 1.0 - (zD / 155.0)))
+        local fade = math.max(0.20, math.min(1.0, 1.0 - (zD / 145.0)))
         local railCol = rgbm(vecGreen.r, vecGreen.g, vecGreen.b, fade * 0.95)
-        local centerCol = rgbm(vecGreen.r, vecGreen.g, vecGreen.b, fade * 0.52)
+        local centerCol = rgbm(vecGreen.r, vecGreen.g, vecGreen.b, fade * 0.50)
 
         if prevC and prevL and prevR then
           ui.drawLine(prevL, pL, railCol, 1.6)
@@ -10700,10 +10715,9 @@ function UI.drawPovSonarCanvas(x0, y0, w, h, info, t)
         end
         prevC, prevL, prevR = pC, pL, pR
 
-        -- Left Flanking Vector Wall Panel (1983 Trench Vertical Ribs + Top Rail)
         if sl.wLx and sl.wLz then
           local bPt = project3D(sl.wLx, sl.wLy, sl.wLz)
-          local tPt = project3D(sl.wLx, sl.wLy + 3.4, sl.wLz)
+          local tPt = project3D(sl.wLx, sl.wLy + (sl.wLh or 2.6), sl.wLz)
           if bPt and tPt then
             local wCol = rgbm(vecGreen.r, vecGreen.g, vecGreen.b, fade * 0.85)
             ui.drawLine(bPt, tPt, wCol, 1.2)
@@ -10717,10 +10731,9 @@ function UI.drawPovSonarCanvas(x0, y0, w, h, info, t)
           prevWL_b, prevWL_t = nil, nil
         end
 
-        -- Right Flanking Vector Wall Panel
         if sl.wRx and sl.wRz then
           local bPt = project3D(sl.wRx, sl.wRy, sl.wRz)
-          local tPt = project3D(sl.wRx, sl.wRy + 3.4, sl.wRz)
+          local tPt = project3D(sl.wRx, sl.wRy + (sl.wRh or 2.6), sl.wRz)
           if bPt and tPt then
             local wCol = rgbm(vecGreen.r, vecGreen.g, vecGreen.b, fade * 0.85)
             ui.drawLine(bPt, tPt, wCol, 1.2)
@@ -10737,29 +10750,20 @@ function UI.drawPovSonarCanvas(x0, y0, w, h, info, t)
     end
   end
 
-  -- 2. Head-On Wall / Barrier Obstacles Ahead (High-Contrast Red Vector Panels)
+  -- 2. Head-On Embankment / Steep Hill Barrier Ahead (Red Vector Wall Gate)
   local minNearDist = 999
-  local prevFwdB, prevFwdT = nil, nil
-  for fIdx = 1, 5 do
-    local fh = sc.fwdHits[fIdx]
-    if fh then
-      if fh.dist < minNearDist then minNearDist = fh.dist end
-      local bPt, zD = project3D(fh.x, fh.y, fh.z)
-      local tPt = project3D(fh.x, fh.y + 2.4, fh.z)
-      if bPt and tPt and zD then
-        local fade = math.max(0.30, math.min(1.0, 1.0 - (zD / 110.0)))
-        local fCol = rgbm(vecRed.r, vecRed.g, vecRed.b, fade)
-        ui.drawLine(bPt, tPt, fCol, 1.6)
-        if prevFwdB and prevFwdT then
-          ui.drawLine(prevFwdB, bPt, fCol, 1.5)
-          ui.drawLine(prevFwdT, tPt, fCol, 1.5)
-        end
-        prevFwdB, prevFwdT = bPt, tPt
-      else
-        prevFwdB, prevFwdT = nil, nil
-      end
-    else
-      prevFwdB, prevFwdT = nil, nil
+  local fh = sc.fwdHits[1]
+  if fh then
+    if fh.dist < minNearDist then minNearDist = fh.dist end
+    local bL, zD = project3D(fh.x - rgtX * 7.0, fh.y, fh.z - rgtZ * 7.0)
+    local bR = project3D(fh.x + rgtX * 7.0, fh.y, fh.z + rgtZ * 7.0)
+    local tL = project3D(fh.x - rgtX * 7.0, fh.y + (fh.h or 2.5), fh.z - rgtZ * 7.0)
+    local tR = project3D(fh.x + rgtX * 7.0, fh.y + (fh.h or 2.5), fh.z + rgtZ * 7.0)
+    if bL and bR and tL and tR and zD then
+      ui.drawLine(bL, tL, vecRed, 1.6)
+      ui.drawLine(bR, tR, vecRed, 1.6)
+      ui.drawLine(tL, tR, vecRed, 1.6)
+      ui.drawLine(bL, bR, vecRed, 1.3)
     end
   end
 
@@ -10831,8 +10835,8 @@ function UI.drawPovSonarCanvas(x0, y0, w, h, info, t)
   ui.drawLine(vec2(cx + 20, noseY + 6 + tilt), vec2(cx + 8, noseY - 2 + tilt * 0.5), vecCyan, 1.3)
 
   ui.setCursor(vec2(x0 + 8, y0 + 6))
-  ui.textColored(string.format("POV VECTOR // %d WALLS", sc.wallCount or 0), vecGreen)
-  local proxTxt = (minNearDist < 900) and string.format("PROX: %dm", math.floor(minNearDist + 0.5)) or "TRENCH CLEAR"
+  ui.textColored(string.format("POV LIDAR // %d BERMS", sc.wallCount or 0), vecGreen)
+  local proxTxt = (minNearDist < 900) and string.format("PROX: %dm", math.floor(minNearDist + 0.5)) or "PATH CLEAR"
   ui.setCursor(vec2(x0 + 8, y0 + h - 19))
   ui.textColored(proxTxt, (minNearDist < 30) and vecRed or vecGreen)
   ENGINE.popFontStyle()
