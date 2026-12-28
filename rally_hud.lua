@@ -10384,6 +10384,7 @@ function APPS.rollMarkovForecast(curW, forceReroll)
 end
 
 APPS.envScanner = {
+  viewMode = "wx",         -- "wx" | "pov"
   headingUp = true,
   lastSampleT = -10,
   lastGrip = nil,
@@ -10394,15 +10395,30 @@ APPS.envScanner = {
   rainTrend = 0,
   wetRatePerMin = 0,
   etaSec = nil,
-  gridCells = {},
-  scanCursor = 0,
-  splinePts = {},
-  lastSplineT = -10,
-  lastSplineTrack = "",
+  lidarBins = {},          -- 1..25 forward cone (-60..+60 deg): { dist = m, highDist = m }
+  lidarCursor = 0,
+  lidarHits = 0,
+  carSheltered = false,
+  overheadCursor = 0,
+  shelterHits = 0,
   wheelHydro = { 0, 0, 0, 0 },
   hydroLevel = "LOW",
   avgWheelMu = 1.0
 }
+
+function APPS.castRayDist(origin, dir, maxDist)
+  if not (physics and physics.raycast) then return -1 end
+  local hitDist = -1
+  pcall(function()
+    local res = physics.raycast(origin, dir, maxDist)
+    if type(res) == "number" then
+      hitDist = res
+    elseif res ~= nil and res.distance ~= nil then
+      hitDist = res.distance
+    end
+  end)
+  return (hitDist and hitDist > 0 and hitDist <= maxDist) and hitDist or -1
+end
 
 function APPS.updateEnvScanner(car, sim)
   local sc = APPS.envScanner
@@ -10410,15 +10426,15 @@ function APPS.updateEnvScanner(car, sim)
   local dtSample = nowT - (sc.lastSampleT or -10)
 
   local curGrip, curWet, curRain, curWat, curTr = 1.0, 0.0, 0.0, 0.0, 0.0
-  pcall(function()
-    if sim then
+  if sim then
+    pcall(function()
       curGrip = sim.roadGrip or 1.0
       curWet  = sim.rainWetness or 0.0
       curRain = sim.rainIntensity or 0.0
       curWat  = sim.rainWater or 0.0
-      curTr   = sim.weatherTransition or 0.0
-    end
-  end)
+    end)
+    pcall(function() curTr = sim.weatherTransition or 0.0 end)
+  end
 
   if dtSample >= 0.5 then
     if sc.lastGrip ~= nil then
@@ -10446,7 +10462,7 @@ function APPS.updateEnvScanner(car, sim)
   local spd = (car and car.speedKmh) or 0
   local spdFactor = math.max(0, math.min(1.35, (spd - 45.0) / 135.0))
   local watFactor = math.max(0, math.min(1.5, curWat * 2.2 + curWet * 0.35))
-  local maxW, muSum, muCnt = 0, 0, 0
+  local maxW = 0
   pcall(function()
     if car and car.wheels then
       for w = 0, 3 do
@@ -10462,46 +10478,42 @@ function APPS.updateEnvScanner(car, sim)
       end
     end
   end)
-  sc.avgWheelMu = (muCnt > 0) and (muSum / muCnt) or curGrip
+  sc.avgWheelMu = curGrip
   sc.hydroLevel = (maxW >= 0.68) and "HIGH" or ((maxW >= 0.34) and "MED" or "LOW")
 
-  local trkId = STATE.getTrackKeySafe()
-  if (nowT - (sc.lastSplineT or -10)) >= 0.30 or sc.lastSplineTrack ~= trkId then
-    sc.lastSplineT = nowT
-    sc.lastSplineTrack = trkId
-    sc.splinePts = {}
-    sc.gridCells = {}
-    local activeRt = STATE.gates.routes and STATE.gates.routes[STATE.routeId or "default"] or nil
-    if activeRt and (activeRt.startGate or activeRt.finishGate) then
-      if activeRt.startGate then table.insert(sc.splinePts, vec3(activeRt.startGate.posX, activeRt.startGate.posY, activeRt.startGate.posZ)) end
-      for _, cp in ipairs(activeRt.checkpoints or {}) do
-        table.insert(sc.splinePts, vec3(cp.posX, cp.posY, cp.posZ))
-      end
-      if activeRt.finishGate then table.insert(sc.splinePts, vec3(activeRt.finishGate.posX, activeRt.finishGate.posY, activeRt.finishGate.posZ)) end
-    elseif ac.trackProgressToWorldCoordinate and car then
-      local baseSp = car.splinePosition or 0
-      for k = -24, 28 do
-        local p = ac.trackProgressToWorldCoordinate((baseSp + k * 0.0022) % 1.0)
-        if p then table.insert(sc.splinePts, vec3(p.x, p.y, p.z)) end
-      end
+  -- Forward-Cone LiDAR & Overhead Canopy Raycast Sweep (5 rays/frame, zero spline needed)
+  if car and car.position and car.look then
+    local lx, lz = car.look.x or 0, car.look.z or -1
+    local lLen = math.sqrt(lx * lx + lz * lz)
+    local fwdX, fwdZ = (lLen > 0.001) and (lx / lLen) or 0, (lLen > 0.001) and (lz / lLen) or -1
+    local rgtX, rgtZ = -fwdZ, fwdX
+    local px, py, pz = car.position.x, car.position.y, car.position.z
+
+    for _ = 1, 5 do
+      sc.lidarCursor = (sc.lidarCursor % 25) + 1
+      local idx = sc.lidarCursor
+      local frac = ((idx - 1) / 24.0) * 2.0 - 1.0
+      local ang = frac * math.rad(58.0)
+      local ca, sa = math.cos(ang), math.sin(ang)
+      local dx = fwdX * ca + rgtX * sa
+      local dz = fwdZ * ca + rgtZ * sa
+      local originLow = vec3(px + dx * 2.3, py + 0.68, pz + dz * 2.3)
+      local originHigh = vec3(px + dx * 2.3, py + 2.35, pz + dz * 2.3)
+      local dLow = APPS.castRayDist(originLow, vec3(dx, 0.01, dz):normalize(), 110.0)
+      local dHigh = APPS.castRayDist(originHigh, vec3(dx, 0.02, dz):normalize(), 110.0)
+      sc.lidarBins[idx] = { dist = dLow, highDist = dHigh }
     end
 
-    if car and car.position then
-      local carY = car.position.y or 0
-      for i, pt in ipairs(sc.splinePts) do
-        if (i % 3 == 0) and ((pt.y - carY) < -1.8) then
-          sc.gridCells["dip_" .. i] = { x = pt.x, y = pt.y, z = pt.z, sheltered = false, isDip = true }
-        end
-      end
-      for id, nc in pairs(STATE.gates.noCol3D or {}) do
-        if nc.kind == "ribbon" and nc.points and nc.points[1] then
-          local mid = nc.points[math.max(1, math.floor(#nc.points * 0.5))]
-          sc.gridCells["nc_" .. tostring(id)] = { x = mid.x, y = mid.y, z = mid.z, sheltered = true, isDip = false }
-        elseif nc.posX then
-          sc.gridCells["nc_" .. tostring(id)] = { x = nc.posX, y = nc.posY, z = nc.posZ, sheltered = true, isDip = false }
-        end
-      end
+    local hits = 0
+    for i = 1, 25 do
+      local b = sc.lidarBins[i]
+      if b and ((b.dist and b.dist > 0) or (b.highDist and b.highDist > 0)) then hits = hits + 1 end
     end
+    sc.lidarHits = hits
+
+    -- Overhead canopy / tunnel check directly above car
+    local upDist = APPS.castRayDist(vec3(px, py + 1.8, pz), vec3(0, 1, 0), 30.0)
+    sc.carSheltered = (upDist > 0) or (STATE.inNoColZone == true)
   end
 end
 function APPS.getTrackBriefingData()
@@ -10577,6 +10589,62 @@ function UI.drawVectorTrendTri(cx, cy, dir, col)
   ui.pathFillConvex(col)
 end
 
+function UI.drawPovSonarCanvas(x0, y0, w, h, info, t)
+  local sc = info.scanner
+  local horY = y0 + math.floor(h * 0.44)
+  local botY = y0 + h - 22
+
+  -- Perspective Ground Grid Lines (Driver POV Horizon)
+  local gridCol = rgbm(t.accent.r, t.accent.g, t.accent.b, 0.16)
+  ui.drawLine(vec2(x0, horY), vec2(x0 + w, horY), rgbm(t.accent.r, t.accent.g, t.accent.b, 0.38), 1.0)
+  for r = 1, 4 do
+    local frac = (r / 4) * (r / 4)
+    local gy = horY + math.floor((botY - horY) * frac)
+    ui.drawLine(vec2(x0, gy), vec2(x0 + w, gy), gridCol, 1.0)
+  end
+  local cx = x0 + math.floor(w * 0.5)
+  for ray = -3, 3 do
+    ui.drawLine(vec2(cx + ray * 10, horY), vec2(cx + ray * math.floor(w * 0.22), botY), gridCol, 1.0)
+  end
+
+  -- Render 25 Forward LiDAR Depth Columns (-58..+58 deg)
+  local bins = sc.lidarBins
+  local colW = (w - 16) / 25.0
+  local maxDist = 110.0
+  local minNearDist = 999
+  for i = 1, 25 do
+    local b = bins[i]
+    local dLow = b and b.dist or -1
+    local dHigh = b and b.highDist or -1
+    local bx0 = x0 + 8 + (i - 1) * colW
+    local bx1 = bx0 + math.max(2, colW - 1.5)
+
+    if dLow > 0 then
+      if dLow < minNearDist then minNearDist = dLow end
+      local closeness = math.max(0.08, math.min(1.0, 1.0 - (dLow / maxDist)))
+      local barH = math.max(4, math.floor(closeness * (botY - horY) * 0.92))
+      local col = (dLow < 22.0) and t.gapText or ((dLow < 50.0) and t.accent or rgbm(0.28, 0.84, 1.0, 0.85))
+      ui.drawRectFilled(vec2(bx0, horY - math.floor(barH * 0.45)), vec2(bx1, horY + math.floor(barH * 0.55)), rgbm(col.r, col.g, col.b, 0.28 + closeness * 0.55), 1)
+      ui.drawLine(vec2(bx0, horY - math.floor(barH * 0.45)), vec2(bx1, horY - math.floor(barH * 0.45)), col, 1.4)
+    end
+    if dHigh > 0 and (dLow <= 0 or math.abs(dHigh - dLow) > 4.0) then
+      local cH = math.max(0.10, math.min(1.0, 1.0 - (dHigh / maxDist)))
+      local archY = y0 + 26 + math.floor((1.0 - cH) * (horY - y0 - 30))
+      ui.drawLine(vec2(bx0, archY), vec2(bx1, archY), t.gainText, 1.6)
+    end
+  end
+
+  ENGINE.pushFontStyle("small")
+  ui.setCursor(vec2(x0 + 8, y0 + 6))
+  ui.textColored(string.format("POV LIDAR // %d/25 RAYS", sc.lidarHits or 0), t.accent)
+
+  local proxTxt = (minNearDist < 900) and string.format("PROX: %.1fm", minNearDist) or "CLEAR (>110m)"
+  local proxCol = (minNearDist < 22.0) and t.gapText or ((minNearDist < 50.0) and t.accent or t.gainText)
+  ui.setCursor(vec2(x0 + 8, y0 + h - 19))
+  ui.textColored(proxTxt, proxCol)
+  ENGINE.popFontStyle()
+end
+
 function UI.drawTacticalRadarCanvas(x0, y0, w, h, info, t)
   local sc = info.scanner
   local car = STATE.getCar()
@@ -10584,112 +10652,120 @@ function UI.drawTacticalRadarCanvas(x0, y0, w, h, info, t)
   ui.drawRectFilled(vec2(x0, y0), vec2(x0 + w, y0 + h), rgbm(0.03, 0.05, 0.07, 0.94), rad)
   ui.drawRect(vec2(x0, y0), vec2(x0 + w, y0 + h), t.btnBorder, rad, 1.0)
 
-  local cx = x0 + math.floor(w * 0.5)
-  local cy = y0 + math.floor(h * 0.54)
-  local maxRangeM = 320.0
-  local pxPerM = math.min(w, h) / (maxRangeM * 1.95)
-
-  local hdgRad = 0
-  if sc.headingUp and car and car.look then
-    hdgRad = math.atan2(car.look.x or 0, car.look.z or 1)
-  end
-  local cosH, sinH = math.cos(hdgRad), math.sin(hdgRad)
-
-  local function worldToRadar(wx, wz)
-    local ox = wx - ((car and car.position and car.position.x) or 0)
-    local oz = wz - ((car and car.position and car.position.z) or 0)
-    local lx = ox * cosH - oz * sinH
-    local lz = ox * sinH + oz * cosH
-    return vec2(cx + lx * pxPerM, cy - lz * pxPerM)
-  end
-
   ui.pushClipRect(vec2(x0 + 1, y0 + 1), vec2(x0 + w - 1, y0 + h - 1), true)
 
-  local ringCol = rgbm(t.textMuted.r, t.textMuted.g, t.textMuted.b, 0.16)
-  ui.drawLine(vec2(x0, cy), vec2(x0 + w, cy), ringCol, 1.0)
-  ui.drawLine(vec2(cx, y0), vec2(cx, y0 + h), ringCol, 1.0)
-  ENGINE.pushFontStyle("small")
-  for _, distM in ipairs({ 100, 200, 300 }) do
-    local rPx = distM * pxPerM
-    ui.drawCircle(vec2(cx, cy), rPx, ringCol, 32, 1.0)
-    if cx - rPx > x0 + 6 then
-      ui.setCursor(vec2(cx - rPx + 2, cy - 12))
-      ui.textColored(tostring(distM) .. "m", rgbm(t.textMuted.r, t.textMuted.g, t.textMuted.b, 0.45))
-    end
-  end
+  if sc.viewMode == "pov" then
+    UI.drawPovSonarCanvas(x0, y0, w, h, info, t)
+  else
+    local cx = x0 + math.floor(w * 0.5)
+    local cy = y0 + math.floor(h * 0.54)
+    local maxRangeM = 320.0
+    local pxPerM = math.min(w, h) / (maxRangeM * 1.95)
 
-  local halfCellPx = math.max(10, 28.0 * pxPerM)
-  local shelterSumX, shelterSumY, shelterCnt = 0, 0, 0
-  local dipSumX, dipSumY, dipCnt = 0, 0, 0
-  local hasMoisture = (info.wetPct >= 15 or info.waterMm >= 0.15)
-  for _, cell in pairs(sc.gridCells) do
-    local pt = worldToRadar(cell.x, cell.z)
-    if pt.x >= x0 - 20 and pt.x <= x0 + w + 20 and pt.y >= y0 - 20 and pt.y <= y0 + h + 20 then
-      if cell.sheltered then
-        ui.drawCircleFilled(pt, halfCellPx * 1.25, rgbm(0.18, 0.72, 0.44, 0.18), 14)
-        shelterSumX, shelterSumY, shelterCnt = shelterSumX + pt.x, shelterSumY + pt.y, shelterCnt + 1
-      elseif cell.isDip and hasMoisture then
-        ui.drawCircleFilled(pt, halfCellPx * 1.25, rgbm(0.92, 0.28, 0.24, 0.20), 14)
-        dipSumX, dipSumY, dipCnt = dipSumX + pt.x, dipSumY + pt.y, dipCnt + 1
+    local fwdX, fwdZ = 0, -1
+    if sc.headingUp and car and car.look then
+      local lx, lz = car.look.x or 0, car.look.z or -1
+      local len = math.sqrt(lx * lx + lz * lz)
+      if len > 0.001 then fwdX, fwdZ = lx / len, lz / len end
+    end
+    local rgtX, rgtZ = -fwdZ, fwdX
+    local hdgRad = math.atan2(fwdX, -fwdZ)
+
+    local function worldToRadar(wx, wz)
+      local ox = wx - ((car and car.position and car.position.x) or 0)
+      local oz = wz - ((car and car.position and car.position.z) or 0)
+      local lx = ox * rgtX + oz * rgtZ
+      local lz = ox * fwdX + oz * fwdZ
+      return vec2(cx + lx * pxPerM, cy - lz * pxPerM)
+    end
+
+    -- Subtle Precipitation Tint Field when Rain / Wetness is Active
+    if info.rainIntensity > 0.02 or info.wetPct >= 15 then
+      local wetAlpha = math.min(0.18, 0.04 + info.rainIntensity * 0.14 + (info.wetPct / 100.0) * 0.06)
+      ui.drawCircleFilled(vec2(cx, cy), 300 * pxPerM, rgbm(0.20, 0.66, 0.98, wetAlpha), 32)
+    end
+
+    -- Concentric 100m / 200m / 300m Range Rings & Compass Crosshairs
+    local ringCol = rgbm(t.textMuted.r, t.textMuted.g, t.textMuted.b, 0.18)
+    ui.drawLine(vec2(x0, cy), vec2(x0 + w, cy), ringCol, 1.0)
+    ui.drawLine(vec2(cx, y0), vec2(cx, y0 + h), ringCol, 1.0)
+    ENGINE.pushFontStyle("small")
+    for _, distM in ipairs({ 100, 200, 300 }) do
+      local rPx = distM * pxPerM
+      ui.drawCircle(vec2(cx, cy), rPx, ringCol, 32, 1.0)
+      if cx - rPx > x0 + 6 then
+        ui.setCursor(vec2(cx - rPx + 2, cy - 12))
+        ui.textColored(tostring(distM) .. "m", rgbm(t.textMuted.r, t.textMuted.g, t.textMuted.b, 0.48))
       end
     end
-  end
 
-  if shelterCnt > 0 then
-    local lx = math.max(x0 + 8, math.min(x0 + w - 128, math.floor(shelterSumX / shelterCnt) - 56))
-    local ly = math.max(y0 + 24, math.min(y0 + h - 34, math.floor(shelterSumY / shelterCnt) - 10))
-    ui.setCursor(vec2(lx, ly)); ui.textColored("OVERHEAD SHELTER", t.gainText)
-    ui.setCursor(vec2(lx, ly + 11)); ui.textColored("(DRYING ZONE)", rgbm(t.gainText.r, t.gainText.g, t.gainText.b, 0.78))
-  end
-  if dipCnt > 0 then
-    local lx = math.max(x0 + 8, math.min(x0 + w - 124, math.floor(dipSumX / dipCnt) - 54))
-    local ly = math.max(y0 + 24, math.min(y0 + h - 34, math.floor(dipSumY / dipCnt) - 10))
-    ui.setCursor(vec2(lx, ly)); ui.textColored("LOW-LYING DIP", t.gapText)
-    ui.setCursor(vec2(lx, ly + 11)); ui.textColored("(WATER POOLING)", rgbm(t.gapText.r, t.gapText.g, t.gapText.b, 0.78))
-  end
-
-  local wFromRad = math.rad(info.windDeg or 0) - hdgRad
-  local wxDir, wyDir = -math.sin(wFromRad), math.cos(wFromRad)
-  local wSpeedPx = math.max(12.0, (info.windSpeed or 0) * 1.4)
-  local tFlow = (STATE.timer or 0) * wSpeedPx
-  local stCol = rgbm(t.textMuted.r, t.textMuted.g, t.textMuted.b, 0.26)
-  for s = 1, 7 do
-    local seedX = ((s * 67) % math.max(40, w)) - w * 0.5
-    local seedY = ((s * 43) % math.max(40, h)) - h * 0.5
-    local travel = (tFlow + s * 29) % math.max(60, math.min(w, h))
-    local px = cx + seedX + wxDir * (travel - 40)
-    local py = cy + seedY + wyDir * (travel - 40)
-    ui.drawLine(vec2(px, py), vec2(px + wxDir * 14, py + wyDir * 14), stCol, 1.1)
-  end
-
-  local pts = sc.splinePts
-  if pts and #pts >= 2 then
-    local haloCol = rgbm(t.accent.r, t.accent.g, t.accent.b, 0.24)
-    local coreCol = (info.wetPct >= 35) and rgbm(0.32, 0.86, 1.0, 0.95) or t.accent
-    for i = 1, #pts - 1 do
-      local pA = worldToRadar(pts[i].x, pts[i].z)
-      local pB = worldToRadar(pts[i + 1].x, pts[i + 1].z)
-      ui.drawLine(pA, pB, haloCol, 5.5)
-      ui.drawLine(pA, pB, coreCol, 2.0)
+    -- North Marker on Outer 300m Ring
+    local nPt = vec2(cx - math.sin(hdgRad) * (300 * pxPerM), cy - math.cos(hdgRad) * (300 * pxPerM))
+    if nPt.x > x0 + 6 and nPt.x < x0 + w - 14 and nPt.y > y0 + 20 and nPt.y < y0 + h - 22 then
+      ui.setCursor(vec2(nPt.x - 3, nPt.y - 6))
+      ui.textColored("N", t.accent)
     end
+
+    -- Animated Real Wind Streamlines (from windDirectionDeg + windSpeedKmh)
+    local wFromRad = math.rad(info.windDeg or 0) - hdgRad
+    local wxDir, wyDir = -math.sin(wFromRad), math.cos(wFromRad)
+    local wSpeedPx = math.max(14.0, (info.windSpeed or 0) * 1.45)
+    local tFlow = (STATE.timer or 0) * wSpeedPx
+    local stCol = rgbm(t.accent.r, t.accent.g, t.accent.b, 0.26)
+    for s = 1, 8 do
+      local seedX = ((s * 67) % math.max(40, w)) - w * 0.5
+      local seedY = ((s * 43) % math.max(40, h)) - h * 0.5
+      local travel = (tFlow + s * 29) % math.max(60, math.min(w, h))
+      local px = cx + seedX + wxDir * (travel - 40)
+      local py = cy + seedY + wyDir * (travel - 40)
+      ui.drawLine(vec2(px, py), vec2(px + wxDir * 15, py + wyDir * 15), stCol, 1.2)
+    end
+
+    -- Live Nearby Connected Cars in Shard (Traffic / Paddock Blips)
+    local sim = ac.getSim()
+    if sim and sim.carsCount and sim.carsCount > 1 then
+      for i = 1, sim.carsCount - 1 do
+        local oc = ac.getCar(i)
+        if oc and oc.isConnected and oc.position then
+          local bp = worldToRadar(oc.position.x, oc.position.z)
+          if bp.x >= x0 + 6 and bp.x <= x0 + w - 6 and bp.y >= y0 + 22 and bp.y <= y0 + h - 22 then
+            ui.drawCircleFilled(bp, 3.0, t.accent, 10)
+          end
+        end
+      end
+    end
+
+    -- Center Car Heading Arrow + Overhead Shelter Status Badge
+    local carAng = sc.headingUp and 0 or ((car and car.look) and math.atan2(car.look.x or 0, car.look.z or -1) or 0)
+    local cCos, cSin = math.cos(carAng), math.sin(carAng)
+    local function rotCar(dx, dy) return vec2(cx + dx * cCos - dy * cSin, cy + dx * cSin + dy * cCos) end
+    ui.pathClear()
+    ui.pathLineTo(rotCar(0, -9))
+    ui.pathLineTo(rotCar(6, 7))
+    ui.pathLineTo(rotCar(0, 4))
+    ui.pathLineTo(rotCar(-6, 7))
+    ui.pathFillConvex(t.titleText)
+    ui.drawLine(rotCar(0, -9), rotCar(6, 7), t.accent, 1.2)
+    ui.drawLine(rotCar(0, -9), rotCar(-6, 7), t.accent, 1.2)
+
+    if sc.carSheltered then
+      ui.setCursor(vec2(x0 + 8, y0 + h - 19))
+      ui.textColored("SHELTERED", t.gainText)
+    end
+
+    local hdgLbl = sc.headingUp and "HDG" or "N-UP"
+    local hW = ui.measureText(hdgLbl).x + 8
+    if UI.drawBtn(vec2(x0 + 6, y0 + 6), vec2(hW, 18), hdgLbl, false, "small") then
+      sc.headingUp = not sc.headingUp
+    end
+    ENGINE.popFontStyle()
   end
 
-  local carAng = sc.headingUp and 0 or ((car and car.look) and math.atan2(car.look.x or 0, car.look.z or 1) or 0)
-  local cCos, cSin = math.cos(carAng), math.sin(carAng)
-  local function rotCar(dx, dy) return vec2(cx + dx * cCos - dy * cSin, cy + dx * cSin + dy * cCos) end
-  ui.pathClear()
-  ui.pathLineTo(rotCar(0, -9))
-  ui.pathLineTo(rotCar(6, 7))
-  ui.pathLineTo(rotCar(0, 4))
-  ui.pathLineTo(rotCar(-6, 7))
-  ui.pathFillConvex(t.titleText)
-  ui.drawLine(rotCar(0, -9), rotCar(6, 7), t.accent, 1.2)
-  ui.drawLine(rotCar(0, -9), rotCar(-6, 7), t.accent, 1.2)
-
-  local modeLbl = sc.headingUp and "HDG-UP" or "N-UP"
-  local mW = ui.measureText(modeLbl).x + 10
-  if UI.drawBtn(vec2(x0 + w - mW - 6, y0 + 6), vec2(mW, 18), modeLbl, false, "small") then
-    sc.headingUp = not sc.headingUp
+  ENGINE.pushFontStyle("small")
+  local viewLbl = (sc.viewMode == "pov") and "WX RADAR" or "POV SONAR"
+  local vW = ui.measureText(viewLbl).x + 10
+  if UI.drawBtn(vec2(x0 + w - vW - 6, y0 + 6), vec2(vW, 18), viewLbl, sc.viewMode == "pov", "small") then
+    sc.viewMode = (sc.viewMode == "pov") and "wx" or "pov"
   end
 
   local windStr = string.format("WIND: %d km/h %s", info.windSpeed, info.windDir)
