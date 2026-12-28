@@ -3112,7 +3112,7 @@ function TEL.drawTelemetryWindow()
   local totalSplits = #(st.sectors or {})
   local splitRows = (totalSplits > 9) and 2 or 1
   local card3H = (totalSplits == 0) and 42 or ((splitRows == 2) and 168 or 110)
-  local debriefH = 98
+  local debriefH = 112
   local baseH = 46 + 124 + 8 + debriefH + 8 + card3H + 8 + 26 + 10
   local targetH = st.isLoading and 128 or (st.isLegacy and 212 or (baseH + (TEL.detailsOpen and 206 or 0)))
 
@@ -4406,6 +4406,8 @@ NET.CMD_HANDLERS = {
     if not dRaw or dRaw == "" then return end
     local head, sub = string.match(dRaw, "^([^|]*)|(.*)$")
     if not head then head, sub = dRaw, "" end
+    sub = string.gsub(sub, "([a-z])([A-Z])", "%1 %2")
+    sub = string.gsub(sub, "%.%s+", ".\n", 1)
     TEL.pendingDebriefHead = head
     TEL.pendingDebriefSub = sub
     if TEL.selectedRunStat then
