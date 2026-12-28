@@ -10409,11 +10409,16 @@ function APPS.updateEnvScanner(car, sim)
   local nowT = STATE.timer or 0
   local dtSample = nowT - (sc.lastSampleT or -10)
 
-  local curGrip = (sim and sim.roadGrip) or 1.0
-  local curWet  = (sim and sim.rainWetness) or 0.0
-  local curRain = (sim and sim.rainIntensity) or 0.0
-  local curWat  = (sim and sim.rainWater) or 0.0
-  local curTr   = (sim and sim.weatherTransition) or 0.0
+  local curGrip, curWet, curRain, curWat, curTr = 1.0, 0.0, 0.0, 0.0, 0.0
+  pcall(function()
+    if sim then
+      curGrip = sim.roadGrip or 1.0
+      curWet  = sim.rainWetness or 0.0
+      curRain = sim.rainIntensity or 0.0
+      curWat  = sim.rainWater or 0.0
+      curTr   = sim.weatherTransition or 0.0
+    end
+  end)
 
   if dtSample >= 0.5 then
     if sc.lastGrip ~= nil then
