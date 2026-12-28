@@ -10472,21 +10472,22 @@ function APPS.updateEnvScanner(car, sim)
 
   pcall(function()
     if sim and sim.time then sc.timeMinutes = (sim.time / 60.0) % 1440.0 end
+    if sim and sim.sunAngle then sc.sunAngle = sim.sunAngle end
   end)
 
-  -- OutRun Pseudo-3D Scanline Road State (accurate spline slices on splined tracks, classic curve fallback on open-world)
+  -- OutRun Pseudo-3D Scanline Road State (smooth damped spline slices on splined tracks, classic curve on open-world)
   if sc.viewMode == "pov" and car then
     local dt = math.max(0.001, math.min(0.1, (ac.getDeltaT and ac.getDeltaT()) or 0.016))
     sc.outrunDist = (sc.outrunDist or 0) + (spd / 3.6) * dt
 
-    if (nowT - (sc.lastOutrunT or -10)) >= 0.09 then
+    if (nowT - (sc.lastOutrunT or -10)) >= 0.08 then
       sc.lastOutrunT = nowT
       local targetCurve, targetHill, targetLat = 0, 0, 0
       if ac.trackProgressToWorldCoordinate and STATE.hasValidTrackSpline() and car.position and car.look then
         local sp0 = car.splinePosition or 0
         local p0 = ac.trackProgressToWorldCoordinate(sp0)
         local trackLen = (sim and sim.trackLengthM and sim.trackLengthM > 100) and sim.trackLengthM or 3600.0
-        local stepSp = 175.0 / (24.0 * trackLen)
+        local stepSp = 165.0 / (24.0 * trackLen)
         if p0 then
           local lx, lz = car.look.x or 0, car.look.z or -1
           local lLen = math.sqrt(lx * lx + lz * lz)
@@ -10494,35 +10495,40 @@ function APPS.updateEnvScanner(car, sim)
           local fwdZ = (lLen > 0.001) and (lz / lLen) or -1
           local rgtX, rgtZ = -fwdZ, fwdX
           local baseY = car.position.y or p0.y or 0
-          local slices = {}
+          sc.outrunSlices = sc.outrunSlices or {}
           for k = 1, 24 do
             local pk = ac.trackProgressToWorldCoordinate((sp0 + k * stepSp) % 1.0)
             if pk then
-              local latM = (pk.x - car.position.x) * rgtX + (pk.z - car.position.z) * rgtZ
-              local dyM = (pk.y - baseY)
-              slices[k] = { lat = latM, dy = dyM }
+              local rawLat = math.max(-42.0, math.min(42.0, (pk.x - p0.x) * rgtX + (pk.z - p0.z) * rgtZ))
+              local rawDy  = math.max(-18.0, math.min(18.0, pk.y - baseY))
+              local prevS = sc.outrunSlices[k]
+              if prevS then
+                prevS.lat = prevS.lat + (rawLat - prevS.lat) * 0.25
+                prevS.dy  = prevS.dy + (rawDy - prevS.dy) * 0.25
+              else
+                sc.outrunSlices[k] = { lat = rawLat, dy = rawDy }
+              end
             end
           end
-          sc.outrunSlices = slices
-          local farS = slices[24] or slices[#slices]
+          local farS = sc.outrunSlices[24]
           if farS then
-            targetCurve = math.max(-1.6, math.min(1.6, farS.lat / 28.0))
-            targetHill = math.max(-1.0, math.min(1.0, farS.dy / 14.0))
+            targetCurve = math.max(-1.15, math.min(1.15, farS.lat / 42.0))
+            targetHill = math.max(-0.75, math.min(0.75, farS.dy / 18.0))
           end
           local latCar = (car.position.x - p0.x) * rgtX + (car.position.z - p0.z) * rgtZ
-          targetLat = math.max(-1.2, math.min(1.2, latCar / 7.5))
+          targetLat = math.max(-1.1, math.min(1.1, latCar / 8.0))
         else
           sc.outrunSlices = nil
         end
       else
         sc.outrunSlices = nil
         local latG = (car.acceleration and car.acceleration.x) or 0
-        targetCurve = math.max(-1.4, math.min(1.4, -latG * 0.9))
-        targetHill = (car.look and car.look.y) and math.max(-0.8, math.min(0.8, car.look.y * 2.5)) or 0
+        targetCurve = math.max(-1.15, math.min(1.15, -latG * 0.85))
+        targetHill = (car.look and car.look.y) and math.max(-0.65, math.min(0.65, car.look.y * 2.2)) or 0
       end
-      sc.outrunCurve = (sc.outrunCurve or 0) + (targetCurve - (sc.outrunCurve or 0)) * 0.28
-      sc.outrunHill = (sc.outrunHill or 0) + (targetHill - (sc.outrunHill or 0)) * 0.28
-      sc.outrunLatOffset = (sc.outrunLatOffset or 0) + (targetLat - (sc.outrunLatOffset or 0)) * 0.35
+      sc.outrunCurve = (sc.outrunCurve or 0) + (targetCurve - (sc.outrunCurve or 0)) * 0.22
+      sc.outrunHill = (sc.outrunHill or 0) + (targetHill - (sc.outrunHill or 0)) * 0.22
+      sc.outrunLatOffset = (sc.outrunLatOffset or 0) + (targetLat - (sc.outrunLatOffset or 0)) * 0.30
     end
   end
 end
@@ -10607,10 +10613,11 @@ function UI.drawPovSonarCanvas(x0, y0, w, h, info, t)
   local horY = math.max(y0 + 34, math.min(y0 + h - 54, y0 + math.floor(h * 0.44) - hillShift))
   local botY = y0 + h - 1
 
-  -- 1. Time-of-Day & Weather Reactive Sky Palette
+  -- 1. Time-of-Day & Weather Reactive Sky Palette (uses both sim.sunAngle & sim.time)
   local mins = sc.timeMinutes or 720
-  local isNight = (mins >= 1230 or mins < 330)
-  local isTwilight = (not isNight) and ((mins >= 330 and mins < 450) or (mins >= 1050 and mins < 1230))
+  local sunAng = sc.sunAngle
+  local isNight = (sunAng and sunAng >= 89.0) or (mins >= 1230 or mins < 330)
+  local isTwilight = (not isNight) and ((sunAng and sunAng >= 77.0) or (mins >= 330 and mins < 450) or (mins >= 1050 and mins < 1230))
   local isWet = (info.rainIntensity > 0.05 or info.wetPct >= 35)
 
   local skyCol, skyLow, hillCol
@@ -10679,25 +10686,28 @@ function UI.drawPovSonarCanvas(x0, y0, w, h, info, t)
 
   local function evalRoadAtP(p)
     local farPow = (1.0 - p) * (1.0 - p)
-    local roadCx = cx + (curve * w * 0.36 * farPow) - (latShift * p)
+    local roadCx = cx + (curve * w * 0.30 * farPow) - (latShift * p)
     local yOff = 0
     if spSlices and #spSlices >= 4 then
       local sIdx = math.max(1, math.min(#spSlices, math.floor((1.0 - p) * (#spSlices - 1) + 1.5)))
       local sl = spSlices[sIdx]
       if sl then
-        roadCx = cx + (sl.lat / 24.0) * (w * 0.42) * (0.25 + 0.75 * farPow)
-        yOff = math.max(-14, math.min(14, -(sl.dy / 12.0) * (roadH * 0.30) * (1.0 - p * 0.6)))
+        roadCx = cx + (sl.lat / 58.0) * (w * 0.36) * (0.18 + 0.82 * farPow) - (latShift * p)
+        yOff = math.max(-8, math.min(8, -(sl.dy / 22.0) * (roadH * 0.22) * (1.0 - p * 0.7)))
       end
     end
     local halfRoadW = math.max(6, (w * 0.03) + (w * 0.44) * p)
     return roadCx, halfRoadW, yOff
   end
 
+  local prevBottomY = horY
   for i = 0, numSlices - 1 do
     local p = (i + 0.5) / numSlices
     local roadCx, halfRoadW, yOff = evalRoadAtP(p)
-    local sy0 = math.max(horY, horY + i * sliceH + yOff)
-    local sy1 = math.min(botY, sy0 + sliceH + 1)
+    local sy0 = prevBottomY
+    local rawBottom = horY + (i + 1) * sliceH + yOff
+    local sy1 = (i == numSlices - 1) and botY or math.max(sy0 + 1, math.min(botY, rawBottom))
+    prevBottomY = sy1
     if sy1 > sy0 then
       local zDepth = 1.0 / math.max(0.06, p)
       local segIdx = math.floor(zDepth * 1.35 + basePhase)
@@ -10776,10 +10786,11 @@ function UI.drawPovSonarCanvas(x0, y0, w, h, info, t)
     for _, sp in ipairs(sprites) do
       local ox, oz = sp.x - car.position.x, sp.z - car.position.z
       local zFwd = ox * fwdX + oz * fwdZ
-      if zFwd > 4.0 and zFwd < maxObjDist then
+      local xLat = ox * rgtX + oz * rgtZ
+      if zFwd > 4.0 and zFwd < maxObjDist and math.abs(xLat) < (zFwd * 0.95 + 22.0) then
         if zFwd < minNearDist then minNearDist = zFwd end
         sp.zFwd = zFwd
-        sp.xLat = ox * rgtX + oz * rgtZ
+        sp.xLat = xLat
         table.insert(visible, sp)
       end
     end
