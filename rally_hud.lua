@@ -10395,29 +10395,16 @@ APPS.envScanner = {
   rainTrend = 0,
   wetRatePerMin = 0,
   etaSec = nil,
-  trenchRows = 14,
-  trenchSlices = {},
-  lastScanT = -10,
-  fwdHits = {},
-  wallCount = 0,
+  outrunDist = 0,
+  outrunCurve = 0,
+  outrunHill = 0,
+  outrunLatOffset = 0,
+  lastOutrunT = -10,
   carSheltered = false,
   wheelHydro = { 0, 0, 0, 0 },
   hydroLevel = "LOW",
   avgWheelMu = 1.0
 }
-
-APPS._rayOutPos = vec3(0, 0, 0)
-APPS._rayOutNorm = vec3(0, 1, 0)
-
-function APPS.rayTrackY(wx, refY, wz)
-  if not (physics and physics.raycastTrack) then return nil end
-  local startY = refY + 25.0
-  local ok, res = pcall(physics.raycastTrack, vec3(wx, startY, wz), vec3(0, -1, 0), 90.0, APPS._rayOutPos, APPS._rayOutNorm)
-  if ok and type(res) == "number" and res > 0 and res < 90.0 then
-    return startY - res
-  end
-  return nil
-end
 
 function APPS.updateEnvScanner(car, sim)
   local sc = APPS.envScanner
@@ -10481,110 +10468,40 @@ function APPS.updateEnvScanner(car, sim)
   sc.hydroLevel = (maxW >= 0.68) and "HIGH" or ((maxW >= 0.34) and "MED" or "LOW")
   sc.carSheltered = (STATE.inNoColZone == true)
 
-  -- Road-Following Raycast Stepper + Berm/Wall Elevation Detector (0.08s cadence in POV mode)
-  if sc.viewMode == "pov" and car and car.position and car.look and (nowT - (sc.lastScanT or -10)) >= 0.08 then
-    sc.lastScanT = nowT
-    local lx, lz = car.look.x or 0, car.look.z or -1
-    local lLen = math.sqrt(lx * lx + lz * lz)
-    local curFx = (lLen > 0.001) and (lx / lLen) or 0
-    local curFz = (lLen > 0.001) and (lz / lLen) or -1
-    local curX, curY, curZ = car.position.x, car.position.y or 0, car.position.z
-    local stepDist = 8.5
-    local wHits = 0
+  -- OutRun Pseudo-3D Scanline Road State (driven by real speed, spline curvature & elevation)
+  if sc.viewMode == "pov" and car then
+    local dt = math.max(0.001, math.min(0.1, (ac.getDeltaT and ac.getDeltaT()) or 0.016))
+    sc.outrunDist = (sc.outrunDist or 0) + (spd / 3.6) * dt
 
-    sc.trenchSlices = {}
-    sc.fwdHits = {}
-
-    for r = 1, sc.trenchRows do
-      local rgtX, rgtZ = -curFz, curFx
-      local nx, nz = curX + curFx * stepDist, curZ + curFz * stepDist
-      local cY = APPS.rayTrackY(nx, curY, nz)
-
-      -- If straight ahead hits a steep wall/embankment or drops off, steer seeker left/right to follow the turn
-      local bestLat = 0
-      if not cY or math.abs(cY - curY) > 1.35 then
-        local foundTurn = false
-        for _, candLat in ipairs({ -4.5, 4.5, -9.0, 9.0, -13.5, 13.5 }) do
-          local tx, tz = nx + rgtX * candLat, nz + rgtZ * candLat
-          local ty = APPS.rayTrackY(tx, curY, tz)
-          if ty and math.abs(ty - curY) <= 1.35 then
-            nx, nz, cY, bestLat = tx, tz, ty, candLat
-            foundTurn = true
-            break
-          end
+    if (nowT - (sc.lastOutrunT or -10)) >= 0.12 then
+      sc.lastOutrunT = nowT
+      local targetCurve, targetHill, targetLat = 0, 0, 0
+      if ac.trackProgressToWorldCoordinate and STATE.hasValidTrackSpline() and car.position and car.look then
+        local sp0 = car.splinePosition or 0
+        local p0 = ac.trackProgressToWorldCoordinate(sp0)
+        local pMid = ac.trackProgressToWorldCoordinate((sp0 + 0.012) % 1.0)
+        local pFar = ac.trackProgressToWorldCoordinate((sp0 + 0.028) % 1.0)
+        if p0 and pMid and pFar then
+          local lx, lz = car.look.x or 0, car.look.z or -1
+          local lLen = math.sqrt(lx * lx + lz * lz)
+          local fwdX = (lLen > 0.001) and (lx / lLen) or 0
+          local fwdZ = (lLen > 0.001) and (lz / lLen) or -1
+          local rgtX, rgtZ = -fwdZ, fwdX
+          local latFar = (pFar.x - p0.x) * rgtX + (pFar.z - p0.z) * rgtZ
+          targetCurve = math.max(-1.6, math.min(1.6, latFar / 28.0))
+          targetHill = math.max(-1.0, math.min(1.0, (pFar.y - p0.y) / 14.0))
+          local latCar = (car.position.x - p0.x) * rgtX + (car.position.z - p0.z) * rgtZ
+          targetLat = math.max(-1.2, math.min(1.2, latCar / 7.5))
         end
-        if not foundTurn then
-          -- Dead-end wall / steep hill directly across path -> log head-on barrier & stop advancing
-          local wallY = cY or (curY + 2.2)
-          local dFromCar = math.sqrt((nx - car.position.x)^2 + (nz - car.position.z)^2)
-          sc.fwdHits[1] = { dist = dFromCar, x = nx, y = curY, z = nz, h = math.max(1.8, math.min(4.5, math.abs(wallY - curY))) }
-          wHits = wHits + 1
-          break
-        end
+      else
+        local latG = (car.acceleration and car.acceleration.x) or 0
+        targetCurve = math.max(-1.4, math.min(1.4, -latG * 0.9))
+        targetHill = (car.look and car.look.y) and math.max(-0.8, math.min(0.8, car.look.y * 2.5)) or 0
       end
-
-      -- Update tangent heading so subsequent slices follow curves smoothly
-      local segDx, segDz = nx - curX, nz - curZ
-      local segLen = math.sqrt(segDx * segDx + segDz * segDz)
-      if segLen > 0.1 then
-        curFx, curFz = segDx / segLen, segDz / segLen
-        rgtX, rgtZ = -curFz, curFx
-      end
-      curX, curY, curZ = nx, cY, nz
-
-      -- Scan left & right road edges + detect raised walls/berms (dy >= 0.75m)
-      local leftOff, rightOff = -5.0, 5.0
-      local leftY, rightY = cY, cY
-      local wLx, wLy, wLz, wLh = nil, cY, nil, 0
-      local wRx, wRy, wRz, wRh = nil, cY, nil, 0
-
-      for s = 3, 21, 3 do
-        local pxL, pzL = curX - rgtX * s, curZ - rgtZ * s
-        local tyL = APPS.rayTrackY(pxL, cY, pzL)
-        if tyL then
-          local dy = tyL - cY
-          if math.abs(dy) <= 0.65 then
-            leftOff, leftY = -s, tyL
-          elseif dy >= 0.75 then
-            wLx, wLy, wLz, wLh = pxL, cY, pzL, math.min(4.5, math.max(1.5, dy))
-            wHits = wHits + 1
-            break
-          else
-            break
-          end
-        else
-          break
-        end
-      end
-
-      for s = 3, 21, 3 do
-        local pxR, pzR = curX + rgtX * s, curZ + rgtZ * s
-        local tyR = APPS.rayTrackY(pxR, cY, pzR)
-        if tyR then
-          local dy = tyR - cY
-          if math.abs(dy) <= 0.65 then
-            rightOff, rightY = s, tyR
-          elseif dy >= 0.75 then
-            wRx, wRy, wRz, wRh = pxR, cY, pzR, math.min(4.5, math.max(1.5, dy))
-            wHits = wHits + 1
-            break
-          else
-            break
-          end
-        else
-          break
-        end
-      end
-
-      sc.trenchSlices[r] = {
-        cx = curX, cy = cY, cz = curZ,
-        lx = curX + rgtX * leftOff, ly = leftY, lz = curZ + rgtZ * leftOff,
-        rx = curX + rgtX * rightOff, ry = rightY, rz = curZ + rgtZ * rightOff,
-        wLx = wLx, wLy = wLy, wLz = wLz, wLh = wLh,
-        wRx = wRx, wRy = wRy, wRz = wRz, wRh = wRh
-      }
+      sc.outrunCurve = (sc.outrunCurve or 0) + (targetCurve - (sc.outrunCurve or 0)) * 0.25
+      sc.outrunHill = (sc.outrunHill or 0) + (targetHill - (sc.outrunHill or 0)) * 0.25
+      sc.outrunLatOffset = (sc.outrunLatOffset or 0) + (targetLat - (sc.outrunLatOffset or 0)) * 0.35
     end
-    sc.wallCount = wHits
   end
 end
 function APPS.getTrackBriefingData()
@@ -10664,181 +10581,135 @@ function UI.drawPovSonarCanvas(x0, y0, w, h, info, t)
   local sc = info.scanner
   local car = STATE.getCar()
   local cx = x0 + math.floor(w * 0.5)
-  local pitchOff = (car and car.look and car.look.y) and math.floor(car.look.y * h * 0.42) or 0
-  local horY = math.max(y0 + 28, math.min(y0 + h - 46, y0 + math.floor(h * 0.42) + pitchOff))
+  local hillShift = math.floor((sc.outrunHill or 0) * (h * 0.14))
+  local horY = math.max(y0 + 34, math.min(y0 + h - 54, y0 + math.floor(h * 0.44) - hillShift))
+  local botY = y0 + h - 1
 
-  -- Clean Pure-Black Vector Trench Backdrop + Subtle Horizon Line
-  ui.drawRectFilled(vec2(x0 + 1, y0 + 1), vec2(x0 + w - 1, y0 + h - 1), rgbm(0.01, 0.015, 0.02, 0.98), 2)
-  local vecGreen = rgbm(0.20, 0.96, 0.46, 1.0)
-  local vecCyan  = rgbm(0.22, 0.86, 1.00, 1.0)
-  local vecRed   = rgbm(0.98, 0.28, 0.34, 1.0)
-  local vecAmber = rgbm(1.00, 0.72, 0.16, 1.0)
+  -- 1. Weather-Reactive OutRun Sky & Distant Horizon Mountains
+  local isWet = (info.rainIntensity > 0.05 or info.wetPct >= 35)
+  local skyCol = isWet and rgbm(0.10, 0.22, 0.36, 0.98) or rgbm(0.05, 0.46, 0.92, 0.98)
+  local skyLow = isWet and rgbm(0.22, 0.34, 0.46, 0.98) or rgbm(0.32, 0.72, 1.00, 0.98)
+  ui.drawRectFilled(vec2(x0 + 1, y0 + 1), vec2(x0 + w - 1, horY), skyCol, 0)
+  ui.drawRectFilled(vec2(x0 + 1, horY - 12), vec2(x0 + w - 1, horY), skyLow, 0)
 
-  ui.drawLine(vec2(x0 + 8, horY), vec2(x0 + w - 8, horY), rgbm(vecGreen.r, vecGreen.g, vecGreen.b, 0.24), 1.0)
+  -- Pixel-stepped OutRun clouds & distant coastal hills scrolling with road curve
+  local cloudOff = -((sc.outrunCurve or 0) * 28.0)
+  local cloudCol = isWet and rgbm(0.45, 0.52, 0.60, 0.85) or rgbm(0.96, 0.98, 1.00, 0.92)
+  ui.drawRectFilled(vec2(x0 + 18 + cloudOff, y0 + 26), vec2(x0 + 74 + cloudOff, y0 + 36), cloudCol, 3)
+  ui.drawRectFilled(vec2(x0 + 32 + cloudOff, y0 + 21), vec2(x0 + 62 + cloudOff, y0 + 28), cloudCol, 3)
+  ui.drawRectFilled(vec2(x0 + w - 88 + cloudOff, y0 + 28), vec2(x0 + w - 28 + cloudOff, y0 + 37), cloudCol, 3)
 
-  if not (car and car.position and car.look) then return end
-  local lx, lz = car.look.x or 0, car.look.z or -1
-  local lLen = math.sqrt(lx * lx + lz * lz)
-  local fwdX, fwdZ = (lLen > 0.001) and (lx / lLen) or 0, (lLen > 0.001) and (lz / lLen) or -1
-  local rgtX, rgtZ = -fwdZ, fwdX
-  local baseCarY = car.position.y or 0
-  local camX, camY, camZ = car.position.x, baseCarY + 1.55, car.position.z
-  local focal = w * 0.78
+  local hillCol = isWet and rgbm(0.14, 0.34, 0.28, 1.0) or rgbm(0.14, 0.66, 0.34, 1.0)
+  ui.drawRectFilled(vec2(x0 + 14 + cloudOff * 1.3, horY - 6), vec2(x0 + 68 + cloudOff * 1.3, horY), hillCol, 2)
+  ui.drawRectFilled(vec2(x0 + w - 76 + cloudOff * 1.3, horY - 5), vec2(x0 + w - 22 + cloudOff * 1.3, horY), hillCol, 2)
 
-  local function project3D(wx, wy, wz)
-    local ox, oy, oz = wx - camX, wy - camY, wz - camZ
-    local zFwd = ox * fwdX + oz * fwdZ
-    if zFwd <= 2.2 or zFwd > 190.0 then return nil end
-    local xLat = ox * rgtX + oz * rgtZ
-    local sx = cx + (xLat / zFwd) * focal
-    local sy = horY - (oy / zFwd) * focal
-    return vec2(sx, sy), zFwd
-  end
+  -- 2. Mega Drive Scanline Raster Road (Alternating Ground, Curbs, Asphalt & Lane Dashes)
+  local grassA = isWet and rgbm(0.12, 0.36, 0.24, 1.0) or rgbm(0.92, 0.84, 0.62, 1.0)
+  local grassB = isWet and rgbm(0.09, 0.28, 0.19, 1.0) or rgbm(0.84, 0.74, 0.52, 1.0)
+  local roadA  = isWet and rgbm(0.16, 0.22, 0.30, 1.0) or rgbm(0.36, 0.38, 0.42, 1.0)
+  local roadB  = isWet and rgbm(0.13, 0.18, 0.25, 1.0) or rgbm(0.31, 0.33, 0.37, 1.0)
+  local curbA  = rgbm(0.94, 0.22, 0.22, 1.0)
+  local curbB  = rgbm(0.96, 0.96, 0.98, 1.0)
+  local dashCol = rgbm(0.96, 0.96, 0.98, 0.92)
 
-  -- 1. Road-Following 3-Rail Vector Corridor + Extruded Berm/Wall Panels
-  local prevC, prevL, prevR, prevWL_b, prevWL_t, prevWR_b, prevWR_t = nil, nil, nil, nil, nil, nil, nil
-  for r = 1, sc.trenchRows do
-    local sl = sc.trenchSlices[r]
-    if sl then
-      local pC, zD = project3D(sl.cx, sl.cy, sl.cz)
-      local pL = project3D(sl.lx, sl.ly, sl.lz)
-      local pR = project3D(sl.rx, sl.ry, sl.rz)
-      if pC and pL and pR and zD then
-        local fade = math.max(0.20, math.min(1.0, 1.0 - (zD / 145.0)))
-        local railCol = rgbm(vecGreen.r, vecGreen.g, vecGreen.b, fade * 0.95)
-        local centerCol = rgbm(vecGreen.r, vecGreen.g, vecGreen.b, fade * 0.50)
+  local roadH = math.max(12, botY - horY)
+  local sliceH = 3
+  local numSlices = math.ceil(roadH / sliceH)
+  local curve = sc.outrunCurve or 0
+  local latShift = (sc.outrunLatOffset or 0) * (w * 0.24)
+  local basePhase = (sc.outrunDist or 0) * 0.42
 
-        if prevC and prevL and prevR then
-          ui.drawLine(prevL, pL, railCol, 1.6)
-          ui.drawLine(prevR, pR, railCol, 1.6)
-          ui.drawLine(prevC, pC, centerCol, 1.1)
-        end
-        prevC, prevL, prevR = pC, pL, pR
+  for i = 0, numSlices - 1 do
+    local sy0 = horY + i * sliceH
+    local sy1 = math.min(botY, sy0 + sliceH)
+    local p = (i + 0.5) / numSlices -- 0 at horizon -> 1 at bottom bumper
+    local zDepth = 1.0 / math.max(0.06, p)
+    local segIdx = math.floor(zDepth * 1.35 + basePhase)
+    local alt = (segIdx % 2 == 0)
 
-        if sl.wLx and sl.wLz then
-          local bPt = project3D(sl.wLx, sl.wLy, sl.wLz)
-          local tPt = project3D(sl.wLx, sl.wLy + (sl.wLh or 2.6), sl.wLz)
-          if bPt and tPt then
-            local wCol = rgbm(vecGreen.r, vecGreen.g, vecGreen.b, fade * 0.85)
-            ui.drawLine(bPt, tPt, wCol, 1.2)
-            if prevWL_b and prevWL_t then
-              ui.drawLine(prevWL_b, bPt, wCol, 1.3)
-              ui.drawLine(prevWL_t, tPt, wCol, 1.4)
-            end
-            prevWL_b, prevWL_t = bPt, tPt
-          end
-        else
-          prevWL_b, prevWL_t = nil, nil
-        end
+    -- Exponential curve bending toward horizon + lateral car offset near bumper
+    local farPow = (1.0 - p) * (1.0 - p)
+    local roadCx = cx + (curve * w * 0.36 * farPow) - (latShift * p)
+    local halfRoadW = math.max(6, (w * 0.03) + (w * 0.44) * p)
+    local curbW = math.max(2, halfRoadW * 0.11)
 
-        if sl.wRx and sl.wRz then
-          local bPt = project3D(sl.wRx, sl.wRy, sl.wRz)
-          local tPt = project3D(sl.wRx, sl.wRy + (sl.wRh or 2.6), sl.wRz)
-          if bPt and tPt then
-            local wCol = rgbm(vecGreen.r, vecGreen.g, vecGreen.b, fade * 0.85)
-            ui.drawLine(bPt, tPt, wCol, 1.2)
-            if prevWR_b and prevWR_t then
-              ui.drawLine(prevWR_b, bPt, wCol, 1.3)
-              ui.drawLine(prevWR_t, tPt, wCol, 1.4)
-            end
-            prevWR_b, prevWR_t = bPt, tPt
-          end
-        else
-          prevWR_b, prevWR_t = nil, nil
-        end
-      end
+    ui.drawRectFilled(vec2(x0 + 1, sy0), vec2(x0 + w - 1, sy1), alt and grassA or grassB, 0)
+    ui.drawRectFilled(vec2(roadCx - halfRoadW - curbW, sy0), vec2(roadCx + halfRoadW + curbW, sy1), alt and curbA or curbB, 0)
+    ui.drawRectFilled(vec2(roadCx - halfRoadW, sy0), vec2(roadCx + halfRoadW, sy1), alt and roadA or roadB, 0)
+
+    if alt and halfRoadW > 14 then
+      local laneOff = halfRoadW * 0.34
+      local dashW = math.max(1.5, halfRoadW * 0.035)
+      ui.drawRectFilled(vec2(roadCx - laneOff - dashW, sy0), vec2(roadCx - laneOff + dashW, sy1), dashCol, 0)
+      ui.drawRectFilled(vec2(roadCx + laneOff - dashW, sy0), vec2(roadCx + laneOff + dashW, sy1), dashCol, 0)
     end
   end
 
-  -- 2. Head-On Embankment / Steep Hill Barrier Ahead (Red Vector Wall Gate)
+  -- 3. Animated Rain Streaks when Weather is Wet
+  if info.rainIntensity > 0.03 then
+    local rCol = rgbm(0.76, 0.90, 1.00, 0.45)
+    local tR = (STATE.timer or 0) * 190
+    for k = 1, 12 do
+      local rx = x0 + ((k * 47 + math.floor(tR * 0.3)) % math.max(20, w - 8)) + 4
+      local ry = y0 + ((k * 31 + math.floor(tR)) % math.max(20, horY - y0))
+      ui.drawLine(vec2(rx, ry), vec2(rx - 3, ry + 7), rCol, 1.0)
+    end
+  end
+
+  -- 4. Connected Rival Cars Scaled Along the OutRun Road Ahead
   local minNearDist = 999
-  local fh = sc.fwdHits[1]
-  if fh then
-    if fh.dist < minNearDist then minNearDist = fh.dist end
-    local bL, zD = project3D(fh.x - rgtX * 7.0, fh.y, fh.z - rgtZ * 7.0)
-    local bR = project3D(fh.x + rgtX * 7.0, fh.y, fh.z + rgtZ * 7.0)
-    local tL = project3D(fh.x - rgtX * 7.0, fh.y + (fh.h or 2.5), fh.z - rgtZ * 7.0)
-    local tR = project3D(fh.x + rgtX * 7.0, fh.y + (fh.h or 2.5), fh.z + rgtZ * 7.0)
-    if bL and bR and tL and tR and zD then
-      ui.drawLine(bL, tL, vecRed, 1.6)
-      ui.drawLine(bR, tR, vecRed, 1.6)
-      ui.drawLine(tL, tR, vecRed, 1.6)
-      ui.drawLine(bL, bR, vecRed, 1.3)
-    end
-  end
-
-  -- 3. Route Gates & Checkpoints (Cyan Vector Arches)
-  local activeRt = STATE.gates.routes and STATE.gates.routes[STATE.routeId or "default"] or nil
-  local gateList = {}
-  if activeRt then
-    if activeRt.startGate then table.insert(gateList, { g = activeRt.startGate, lbl = "START", col = vecCyan }) end
-    for idx, cp in ipairs(activeRt.checkpoints or {}) do
-      table.insert(gateList, { g = cp, lbl = "CP" .. idx, col = vecCyan })
-    end
-    if activeRt.finishGate and not activeRt.isLoop then
-      table.insert(gateList, { g = activeRt.finishGate, lbl = "FINISH", col = vecAmber })
-    end
-  end
-
-  ENGINE.pushFontStyle("small")
-  for _, item in ipairs(gateList) do
-    local g = item.g
-    local grx, grz = -g.dirZ, g.dirX
-    local hw = g.halfWidth or 10.0
-    local bL, zD = project3D(g.posX - grx * hw, g.posY, g.posZ - grz * hw)
-    local bR = project3D(g.posX + grx * hw, g.posY, g.posZ + grz * hw)
-    local tL = project3D(g.posX - grx * hw, g.posY + 3.4, g.posZ - grz * hw)
-    local tR = project3D(g.posX + grx * hw, g.posY + 3.4, g.posZ + grz * hw)
-    if bL and bR and tL and tR and zD then
-      if zD < minNearDist then minNearDist = zD end
-      ui.drawLine(bL, tL, item.col, 1.6)
-      ui.drawLine(bR, tR, item.col, 1.6)
-      ui.drawLine(tL, tR, item.col, 1.6)
-      local midTop = vec2((tL.x + tR.x) * 0.5, math.min(tL.y, tR.y) - 12)
-      if midTop.x > x0 + 6 and midTop.x < x0 + w - 44 and midTop.y > y0 + 22 then
-        ui.setCursor(midTop)
-        ui.textColored(string.format("%s %dm", item.lbl, math.floor(zD + 0.5)), item.col)
-      end
-    end
-  end
-
-  -- 4. Connected Rival Cars Ahead (Amber/Red Wireframe Cage)
   local sim = ac.getSim()
-  if sim and sim.carsCount and sim.carsCount > 1 then
+  if sim and sim.carsCount and sim.carsCount > 1 and car and car.position and car.look then
+    local lx, lz = car.look.x or 0, car.look.z or -1
+    local lLen = math.sqrt(lx * lx + lz * lz)
+    local fwdX = (lLen > 0.001) and (lx / lLen) or 0
+    local fwdZ = (lLen > 0.001) and (lz / lLen) or -1
+    local rgtX, rgtZ = -fwdZ, fwdX
     for i = 1, sim.carsCount - 1 do
       local oc = ac.getCar(i)
       if oc and oc.isConnected and oc.position then
-        local pBot, zD = project3D(oc.position.x, oc.position.y, oc.position.z)
-        local pTop = project3D(oc.position.x, oc.position.y + 1.4, oc.position.z)
-        if pBot and pTop and zD then
-          if zD < minNearDist then minNearDist = zD end
-          local boxH = math.max(8, math.abs(pBot.y - pTop.y))
-          local boxW = math.floor(boxH * 1.55)
-          local p0 = vec2(pBot.x - boxW * 0.5, pTop.y)
-          local p1 = vec2(pBot.x + boxW * 0.5, pBot.y)
-          ui.drawRect(p0, p1, vecAmber, 0, 1.5)
-          ui.setCursor(vec2(p0.x, math.max(y0 + 22, p0.y - 12)))
-          ui.textColored(string.format("CAR %dm", math.floor(zD + 0.5)), vecAmber)
+        local ox, oz = oc.position.x - car.position.x, oc.position.z - car.position.z
+        local zFwd = ox * fwdX + oz * fwdZ
+        if zFwd > 4.0 and zFwd < 160.0 then
+          if zFwd < minNearDist then minNearDist = zFwd end
+          local p = math.max(0.05, math.min(0.95, 1.0 - (zFwd / 160.0)))
+          local p2 = p * p
+          local sy = horY + math.floor(roadH * p2)
+          local farPow = (1.0 - p2) * (1.0 - p2)
+          local roadCx = cx + (curve * w * 0.36 * farPow) - (latShift * p2)
+          local xLat = ox * rgtX + oz * rgtZ
+          local sx = roadCx + (xLat / 8.0) * (w * 0.36 * p2)
+          local cw = math.max(10, math.floor(34 * p2))
+          local ch = math.max(6, math.floor(15 * p2))
+          ui.drawRectFilled(vec2(sx - cw * 0.5, sy - ch), vec2(sx + cw * 0.5, sy), rgbm(0.96, 0.72, 0.14, 0.95), 2)
+          ui.drawRectFilled(vec2(sx - cw * 0.34, sy - ch * 0.85), vec2(sx + cw * 0.34, sy - ch * 0.45), rgbm(0.12, 0.16, 0.24, 0.95), 1)
         end
       end
     end
   end
 
-  -- 5. Subtle 1983 Vector Nose/Hood Reference at Bottom Center (reacts to steering/roll G)
-  local latG = (car.acceleration and car.acceleration.x) or 0
-  local tilt = math.max(-6, math.min(6, latG * 4.5))
-  local noseY = y0 + h - 24
-  ui.drawLine(vec2(cx - 28, noseY + 4 - tilt), vec2(cx - 12, noseY - 6 - tilt * 0.5), vecRed, 1.5)
-  ui.drawLine(vec2(cx - 12, noseY - 6 - tilt * 0.5), vec2(cx + 12, noseY - 6 + tilt * 0.5), vecRed, 1.5)
-  ui.drawLine(vec2(cx + 12, noseY - 6 + tilt * 0.5), vec2(cx + 28, noseY + 4 + tilt), vecRed, 1.5)
-  ui.drawLine(vec2(cx - 20, noseY + 6 - tilt), vec2(cx - 8, noseY - 2 - tilt * 0.5), vecCyan, 1.3)
-  ui.drawLine(vec2(cx + 20, noseY + 6 + tilt), vec2(cx + 8, noseY - 2 + tilt * 0.5), vecCyan, 1.3)
+  -- 5. Iconic Red Testarossa Rear Silhouette at Bottom-Center (reacts to steering/G-force)
+  local latG = (car and car.acceleration and car.acceleration.x) or 0
+  local tilt = math.max(-5, math.min(5, latG * 4.0))
+  local carW, carH = 44, 15
+  local carX = cx + math.floor(latG * 10)
+  local carY = botY - 22
+  ui.drawRectFilled(vec2(carX - carW * 0.5, carY - 7 + tilt * 0.3), vec2(carX + carW * 0.5, carY + 3 + tilt * 0.3), rgbm(0.92, 0.14, 0.16, 1.0), 3)
+  ui.drawRectFilled(vec2(carX - carW * 0.34, carY - 13 + tilt * 0.2), vec2(carX + carW * 0.34, carY - 6 + tilt * 0.2), rgbm(0.96, 0.22, 0.24, 1.0), 2)
+  ui.drawRectFilled(vec2(carX - carW * 0.28, carY - 11 + tilt * 0.2), vec2(carX + carW * 0.28, carY - 7 + tilt * 0.2), rgbm(0.14, 0.22, 0.34, 0.95), 1)
+  ui.drawRectFilled(vec2(carX - carW * 0.46, carY + 2), vec2(carX - carW * 0.24, carY + 6), rgbm(0.08, 0.08, 0.10, 1.0), 1)
+  ui.drawRectFilled(vec2(carX + carW * 0.24, carY + 2), vec2(carX + carW * 0.46, carY + 6), rgbm(0.08, 0.08, 0.10, 1.0), 1)
 
-  ui.setCursor(vec2(x0 + 8, y0 + 6))
-  ui.textColored(string.format("POV LIDAR // %d BERMS", sc.wallCount or 0), vecGreen)
-  local proxTxt = (minNearDist < 900) and string.format("PROX: %dm", math.floor(minNearDist + 0.5)) or "PATH CLEAR"
-  ui.setCursor(vec2(x0 + 8, y0 + h - 19))
-  ui.textColored(proxTxt, (minNearDist < 30) and vecRed or vecGreen)
+  ENGINE.pushFontStyle("small")
+  ui.drawRectFilled(vec2(x0 + 5, y0 + 5), vec2(x0 + 114, y0 + 23), rgbm(0.02, 0.04, 0.08, 0.72), 2)
+  ui.setCursor(vec2(x0 + 9, y0 + 6))
+  ui.textColored(string.format("OUTRUN // %d KM/H", math.floor(((car and car.speedKmh) or 0) + 0.5)), t.gold)
+
+  local stStr = (minNearDist < 900) and string.format("RIVAL %dm", math.floor(minNearDist + 0.5)) or (isWet and "WET STAGE" or "CLEAR SKY")
+  local stW = ui.measureText(stStr).x + 8
+  ui.drawRectFilled(vec2(x0 + 5, y0 + h - 20), vec2(x0 + 5 + stW, y0 + h - 4), rgbm(0.02, 0.04, 0.06, 0.82), 2)
+  ui.setCursor(vec2(x0 + 9, y0 + h - 19))
+  ui.textColored(stStr, t.titleText)
   ENGINE.popFontStyle()
 end
 
