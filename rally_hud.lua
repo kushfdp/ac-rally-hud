@@ -2757,11 +2757,20 @@ end
 function NET.parseProg(raw)
   local c, f, b, g, rest = string.match(raw or "", "^([^;]*);([^;]*);([^;]*);([^;]*);(.*)$")
   if not c or c == "" then
-    return { count = "1", first = "N/A", best = "N/A", gain = "0.0s", hist = "Loading...", ideal = nil }
+    return { count = "1", first = "N/A", best = "N/A", gain = "0.0s", hist = "Loading...", ideal = nil, bestSplits = nil }
   end
-  local h, ideal = string.match(rest or "", "^([^;]*);([^;]+)$")
-  if not h then h = rest end
-  return { count = c, first = f, best = b, gain = g, hist = h, ideal = ideal }
+  local p = {}
+  for tok in string.gmatch((rest or "") .. ";", "([^;]*);") do table.insert(p, tok) end
+  local h = p[1] or ""
+  local ideal = (p[2] and p[2] ~= "") and p[2] or nil
+  local bSplits = nil
+  if p[3] and p[3] ~= "" then
+    bSplits = {}
+    for numStr in string.gmatch(p[3], "([^,]+)") do
+      table.insert(bSplits, tonumber(numStr) or 0)
+    end
+  end
+  return { count = c, first = f, best = b, gain = g, hist = h, ideal = ideal, bestSplits = bSplits }
 end
 
 function NET.makePlaceholderStat(row, rk, fMs, stLbl, isLeg, progRaw)
@@ -3323,6 +3332,14 @@ function TEL.drawTelemetryWindow()
 
       local hasVal = (sec.time or 0) > 0
       local refSp = (refSplits and refSplits[idx] and refSplits[idx] > 0) and refSplits[idx] or nil
+      local isIdealCmp = false
+      if hasVal and refSp and math.abs(sec.time - refSp) < 0.005 and inspectRefTag == "VS MY PB" then
+        local idealSp = st.prog and st.prog.bestSplits and st.prog.bestSplits[idx] or nil
+        if idealSp and idealSp > 0 then
+          refSp = idealSp
+          isIdealCmp = true
+        end
+      end
       local delta = (hasVal and refSp) and (sec.time - refSp) or 0
       local isBench = hasVal and refSp and (math.abs(delta) < 0.005)
       local isF = not (hasVal and refSp and delta > 0.005)
@@ -3349,7 +3366,7 @@ function TEL.drawTelemetryWindow()
         local tW = ui.measureText(tStr).x
         ui.setCursor(vec2(bx + math.max(2, math.floor((colW - tW) * 0.5)), zeroY - 15))
         ui.textColored(tStr, t.titleText)
-        local bTag = isBench and "BENCH" or "--"
+        local bTag = isBench and (isIdealCmp and "BEST" or "BENCH") or "--"
         ui.setCursor(vec2(bx + math.max(2, math.floor((colW - ui.measureText(bTag).x) * 0.5)), zeroY + 3))
         ui.textColored(bTag, t.accent)
       end
