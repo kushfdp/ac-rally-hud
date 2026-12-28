@@ -10974,7 +10974,7 @@ function UI.drawTacticalRadarCanvas(x0, y0, w, h, info, t)
       end
     end
 
-    -- Center Car Heading Arrow + Overhead Shelter Status Badge
+    -- Center Car Heading Arrow (Secret Easter-Egg Trigger — No Visual Hint)
     local carAng = sc.headingUp and 0 or ((car and car.look) and math.atan2(car.look.x or 0, car.look.z or -1) or 0)
     local cCos, cSin = math.cos(carAng), math.sin(carAng)
     local function rotCar(dx, dy) return vec2(cx + dx * cCos - dy * cSin, cy + dx * cSin + dy * cCos) end
@@ -10986,6 +10986,9 @@ function UI.drawTacticalRadarCanvas(x0, y0, w, h, info, t)
     ui.pathFillConvex(t.titleText)
     ui.drawLine(rotCar(0, -9), rotCar(6, 7), t.accent, 1.2)
     ui.drawLine(rotCar(0, -9), rotCar(-6, 7), t.accent, 1.2)
+    if UI.isClicked(cx - 10, cy - 10, 20, 20) then
+      sc.viewMode = "pov"
+    end
 
     if sc.carSheltered then
       ui.setCursor(vec2(x0 + 8, y0 + h - 19))
@@ -11001,10 +11004,12 @@ function UI.drawTacticalRadarCanvas(x0, y0, w, h, info, t)
   end
 
   ENGINE.pushFontStyle("small")
-  local viewLbl = (sc.viewMode == "pov") and "WX RADAR" or "POV SONAR"
-  local vW = ui.measureText(viewLbl).x + 10
-  if UI.drawBtn(vec2(x0 + w - vW - 6, y0 + 6), vec2(vW, 18), viewLbl, sc.viewMode == "pov", "small") then
-    sc.viewMode = (sc.viewMode == "pov") and "wx" or "pov"
+  if sc.viewMode == "pov" then
+    local exitLbl = "WX RADAR"
+    local vW = ui.measureText(exitLbl).x + 10
+    if UI.drawBtn(vec2(x0 + w - vW - 6, y0 + 6), vec2(vW, 18), exitLbl, false, "small") then
+      sc.viewMode = "wx"
+    end
   end
 
   local windStr = string.format("WIND: %d km/h %s", info.windSpeed, info.windDir)
