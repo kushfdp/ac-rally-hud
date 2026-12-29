@@ -11202,7 +11202,7 @@ function UI.drawTrackInfoPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
   local ix, iw = sx + 10, sw - 20
 
   ENGINE.pushFontStyle("small")
-  local hdrTitle = "TACTICAL SURFACE & MICRO-CLIMATE RADAR"
+  local hdrTitle = "TACTICAL MICRO-CLIMATE RADAR"
   local hdrTitleW = ui.measureText(hdrTitle).x
   ui.setCursor(vec2(ix, sy + 5))
   ui.textColored(hdrTitle, t.cardTitle)
@@ -11300,7 +11300,7 @@ function UI.drawTrackInfoPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
 
   ENGINE.pushFontStyle("small")
   ui.setCursor(vec2(ix, curY + 5))
-  ui.textColored(isBlending and "WEATHERFX TRANSITION // SHIFTING WEATHER FRONT" or ("WEATHERFX // " .. info.node.gate), t.cardTitle)
+  ui.textColored(isBlending and "CURRENT WEATHER" or ("WEATHER // " .. info.node.gate), t.cardTitle)
   local scanCd = math.max(0, math.ceil(30.0 - ((STATE.timer or 0) - (sc.lastManualWxScan or -40))))
   local scanLbl = (scanCd > 0) and string.format("Scan (%ds)", scanCd) or "Re-Scan"
   local scanW = math.max(74, ui.measureText(scanLbl).x + 12)
@@ -11341,7 +11341,7 @@ function UI.drawTrackInfoPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
   ENGINE.pushFontStyle("small")
   local leftTag = isBlending
     and string.format("TRANSITIONING FROM (%.1f mm/h)", info.rainMmH)
-    or string.format("CURRENT ON STAGE (%.1f mm/h)", info.rainMmH)
+    or string.format("CURRENT WEATHER: (%.1f mm/h)", info.rainMmH)
   ui.setCursor(vec2(ix + 10, rowY + 4))
   ui.textColored(leftTag, isBlending and t.accent or t.textMuted)
   if sc.rainTrend ~= 0 then
@@ -11396,7 +11396,7 @@ function UI.drawTrackInfoPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
     or ((rateVal < 0) and string.format("DRYING: %.1f%%/min", rateVal) or string.format("WETTING: +%.1f%%/min", rateVal))
   local footTxt = isBlending
     and string.format("TRANSITION: %d%% COMPLETE   |   ARRIVAL ETA: %s   |   %s", math.floor(info.transition * 100), etaStr, rateStr)
-    or string.format("NEXT FRONT WINDOW: %s   |   %s", etaStr, rateStr)
+    or string.format("NEXT WEATHER: %s   |   %s", etaStr, rateStr)
   ui.setCursor(vec2(ix, pBarY + 12))
   ui.textColored(footTxt, t.textMuted)
   ENGINE.popFontStyle()
