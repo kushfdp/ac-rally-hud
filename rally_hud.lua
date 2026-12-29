@@ -4433,17 +4433,6 @@ NET.CMD_HANDLERS = {
       elseif stg == "FOUL" then APPS.drag.opp.rt = -1 end
     end
   end,
-  WX = function(payload)
-    local phStr, remStr, nxtStr = string.match(payload, "^WX|([01])|([%-0-9]+)|([%-0-9]+)$")
-    if phStr then
-      local sc = APPS.envScanner
-      sc.srvWxPhase = tonumber(phStr) or 0
-      local rem = tonumber(remStr) or -1
-      sc.srvWxRemSec = (rem >= 0) and rem or nil
-      sc.srvWxNextId = tonumber(nxtStr) or -1
-      sc.srvWxSyncedAt = STATE.timer or 0
-    end
-  end,
   WARN = function(payload)
     local reason, strike = string.match(payload, "^WARN|([^|]+)|(.*)$")
     if reason then
@@ -4846,7 +4835,7 @@ function NET.onChatHud(message, sender)
     return true
   end
   if clean == "!gates" then STATE.gates.debugDraw = not STATE.gates.debugDraw; return true end
-  if clean == "!arm" or clean == "!disarm" or clean == "!syncarm" or clean == "!lb" or clean == "!mynum" or clean == "!wx"
+  if clean == "!arm" or clean == "!disarm" or clean == "!syncarm" or clean == "!lb" or clean == "!mynum"
      or string.sub(clean, 1, 9) == "!dragreq|" or string.sub(clean, 1, 9) == "!dragacc|"
      or string.sub(clean, 1, 11) == "!dragsplit|" or string.sub(clean, 1, 9) == "!dragwin|"
      or string.sub(clean, 1, 3) == "!p|" or string.sub(clean, 1, 7) == "!batch|" or string.sub(clean, 1, 9) == "!socsync|" or string.sub(clean, 1, 8) == "!lbsync|" or string.sub(clean, 1, 10) == "!lbsearch|" or string.sub(clean, 1, 9) == "!carinfo|"
@@ -10409,11 +10398,6 @@ function APPS.updateEnvScanner(car, sim)
     pcall(function() curTr = sim.weatherTransition or 0.0 end)
   end
 
-  -- Decrement authoritative server weather countdown when synced
-  if sc.srvWxRemSec ~= nil and sc.srvWxRemSec > 0 then
-    sc.srvWxRemSec = math.max(0, sc.srvWxRemSec - dtFrame)
-  end
-
   -- Detect WeatherFX transition start edge & maintain smooth live countdown timer
   local inBlend = (curTr > 0.005 and curTr < 0.995)
   if inBlend then
@@ -10421,11 +10405,7 @@ function APPS.updateEnvScanner(car, sim)
       sc.transActive = true
       sc.transStartAt = nowT
       sc.transRateEma = (1.0 - curTr) / math.max(15.0, sc.lastKnownDurSec or 120.0)
-      sc.etaSec = (sc.srvWxPhase == 1 and sc.srvWxRemSec and sc.srvWxRemSec > 0)
-        and sc.srvWxRemSec
-        or math.max(1, (1.0 - curTr) / sc.transRateEma)
-    elseif sc.srvWxPhase == 1 and sc.srvWxRemSec and sc.srvWxRemSec > 0 then
-      sc.etaSec = sc.srvWxRemSec
+      sc.etaSec = math.max(1, (1.0 - curTr) / sc.transRateEma)
     elseif sc.etaSec ~= nil then
       sc.etaSec = math.max(1.0, sc.etaSec - dtFrame)
     end
@@ -11229,7 +11209,6 @@ function UI.drawTrackInfoPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
   if UI.drawBtn(vec2(ix + iw - scanW, curY + 3), vec2(scanW, 18), scanLbl, scanCd == 0, "small") and scanCd == 0 then
     sc.lastManualWxScan = STATE.timer or 0
     APPS.rollMarkovForecast(info.curWeather, true)
-    pfpState.queueCmd("!wx", false)
   end
   ENGINE.popFontStyle()
 
@@ -11263,14 +11242,11 @@ function UI.drawTrackInfoPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
   ui.drawRectFilled(vec2(ix, pBarY), vec2(ix + iw, pBarY + 6), t.btnBg, 2)
   ui.drawRectFilled(vec2(ix, pBarY), vec2(ix + math.floor(iw * barPct), pBarY + 6), isBlending and t.accent or riskCol, 2)
 
-  -- Authoritative Server Weather Countdown (or local fallback if server weather plugin is absent)
+  -- Client-Side Transition Arrival Countdown (measured from sim.weatherTransition) & Real-Time Outlook Window
   local fc = info.forecast
   local etaStr
   if isBlending then
-    local rem = (sc.srvWxPhase == 1 and sc.srvWxRemSec and sc.srvWxRemSec > 0) and sc.srvWxRemSec or sc.etaSec
-    etaStr = rem and string.format("%02dm %02ds", math.floor(rem / 60), math.floor(rem % 60)) or "ACTIVE"
-  elseif sc.srvWxPhase == 0 and sc.srvWxRemSec and sc.srvWxRemSec > 0 then
-    etaStr = string.format("%02dm %02ds", math.floor(sc.srvWxRemSec / 60), math.floor(sc.srvWxRemSec % 60))
+    etaStr = sc.etaSec and string.format("%02dm %02ds", math.floor(sc.etaSec / 60), math.floor(sc.etaSec % 60)) or "ACTIVE"
   else
     local nowReal = STATE.timer or 0
     if not fc.targetRealTimer or nowReal >= fc.targetRealTimer then
