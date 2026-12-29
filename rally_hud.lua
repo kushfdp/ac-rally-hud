@@ -10352,11 +10352,10 @@ function APPS.rollMarkovForecast(curW, forceReroll)
     fc.predictedProb = math.max(1, math.floor((picked[2] / totalW) * 100 + 0.5))
     fc.runnerUpId = second and second[1] or picked[1]
     fc.runnerUpProb = second and math.max(1, math.floor((second[2] / totalW) * 100 + 0.5)) or 0
-    -- Anchor outlook deadline to sim-clock so Re-Scan preserves the live countdown
-    if weatherChanged or not fc.targetSimMinutes then
-      local curSimM = (APPS.envScanner and APPS.envScanner.timeMinutes) or 720
-      fc.etaMins = math.random(7, 22)
-      fc.targetSimMinutes = (curSimM + fc.etaMins) % 1440
+    -- Anchor outlook deadline to real wall-clock timer so Re-Scan preserves the 1:1 countdown
+    if weatherChanged or not fc.targetRealTimer then
+      fc.etaMins = math.random(12, 35)
+      fc.targetRealTimer = (STATE.timer or 0) + (fc.etaMins * 60)
     end
   end
   return node
@@ -11273,16 +11272,12 @@ function UI.drawTrackInfoPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
   elseif sc.srvWxPhase == 0 and sc.srvWxRemSec and sc.srvWxRemSec > 0 then
     etaStr = string.format("%02dm %02ds", math.floor(sc.srvWxRemSec / 60), math.floor(sc.srvWxRemSec % 60))
   else
-    local curSimM = sc.timeMinutes or 720
-    local tgtM = fc.targetSimMinutes or ((curSimM + (fc.etaMins or 15)) % 1440)
-    local diffM = (tgtM - curSimM) % 1440
-    if diffM > 720 then
-      fc.targetSimMinutes = (curSimM + math.random(5, 12)) % 1440
-      diffM = (fc.targetSimMinutes - curSimM) % 1440
+    local nowReal = STATE.timer or 0
+    if not fc.targetRealTimer or nowReal >= fc.targetRealTimer then
+      fc.targetRealTimer = nowReal + (math.random(10, 25) * 60)
     end
-    local remMin = math.floor(diffM)
-    local remSec = math.floor((diffM - remMin) * 60)
-    etaStr = string.format("%02dm %02ds", remMin, remSec)
+    local remTotal = math.max(0, fc.targetRealTimer - nowReal)
+    etaStr = string.format("%02dm %02ds", math.floor(remTotal / 60), math.floor(remTotal % 60))
   end
 
   local rateVal = sc.wetRatePerMin or 0
