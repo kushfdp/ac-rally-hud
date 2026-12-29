@@ -10928,10 +10928,10 @@ function UI.drawTacticalRadarCanvas(x0, y0, w, h, info, t)
       sc._nexradRays = rays
     end
 
-    local cx = x0 + math.floor(w * 0.54)
+    local maxRangeM = math.max(300.0, math.min(600.0, sc.radarRangeM or 300.0))
+    local cx = x0 + math.floor(w * 0.50)
     local cy = y0 + math.floor(h * 0.53)
-    local maxRangeM = 300.0
-    local pxPerM = math.min(w - 28, h - 12) / (maxRangeM * 2.16)
+    local pxPerM = math.min(w - 44, h - 14) / (maxRangeM * 2.16)
     local outerR = maxRangeM * pxPerM
 
     local fwdX, fwdZ = 0, -1
@@ -10942,16 +10942,18 @@ function UI.drawTacticalRadarCanvas(x0, y0, w, h, info, t)
     end
     local rgtX, rgtZ = -fwdZ, fwdX
     local hdgRad = math.atan2(fwdX, -fwdZ)
+    local carX = (car and car.position and car.position.x) or 0
+    local carZ = (car and car.position and car.position.z) or 0
 
     local function worldToRadar(wx, wz)
-      local ox = wx - ((car and car.position and car.position.x) or 0)
-      local oz = wz - ((car and car.position and car.position.z) or 0)
+      local ox = wx - carX
+      local oz = wz - carZ
       local lx = ox * rgtX + oz * rgtZ
       local lz = ox * fwdX + oz * fwdZ
       return vec2(cx + lx * pxPerM, cy - lz * pxPerM)
     end
 
-    -- 1. NEXRAD WSR-88D Polar Azimuthal Range-Gate Reflectivity (N0Q)
+    -- 1. World-Anchored NEXRAD WSR-88D Polar Reflectivity (N0Q — Zero Center Warp)
     local wCur = info.curWeather or 15
     local wNext = info.nextWeather or wCur
     local isBlending = (info.transition > 0.02 and wNext ~= wCur)
@@ -10960,9 +10962,12 @@ function UI.drawTacticalRadarCanvas(x0, y0, w, h, info, t)
     local nextPrecip = isBlending and ((wNext >= 0 and wNext <= 14) or wNext == 26)
     local wFromRad = math.rad(info.windDeg or 0) - hdgRad
     local wxDir, wyDir = -math.sin(wFromRad), math.cos(wFromRad)
-    local wSpeedPx = math.max(12.0, (info.windSpeed or 0) * 1.35)
+    local wWorldRad = math.rad(info.windDeg or 0)
+    local cloudMps = math.max(1.5, (info.windSpeed or 0) * 0.14)
+    local wDriftX = -math.sin(wWorldRad) * cloudMps
+    local wDriftZ = math.cos(wWorldRad) * cloudMps
     local nowT = STATE.timer or 0
-    local tFlow = nowT * wSpeedPx
+    local tFlow = nowT * math.max(12.0, (info.windSpeed or 0) * 1.35)
     local sweepAng = (nowT * 1.65) % (math.pi * 2)
     local peakDbz = 0
 
@@ -10979,7 +10984,10 @@ function UI.drawTacticalRadarCanvas(x0, y0, w, h, info, t)
       local nBins = 9
       local rMin = outerR * 0.08
       local rStep = (outerR - rMin) / nBins
-      local driftDist = tFlow * 0.35
+      local invPxPerM = 1.0 / math.max(0.01, pxPerM)
+      local uvScale = 1.0 / 58.0
+      local driftOffX = wDriftX * nowT
+      local driftOffZ = wDriftZ * nowT
 
       for _, ray in ipairs(sc._nexradRays) do
         local angDiff = (sweepAng - ray.aMid) % (math.pi * 2)
@@ -10991,13 +10999,16 @@ function UI.drawTacticalRadarCanvas(x0, y0, w, h, info, t)
           local ox, oy = ray.cm * rMid, ray.sm * rMid
           local alongNorm = (ox * wxDir + oy * wyDir) / math.max(1.0, outerR)
           local crossNorm = (-ox * wyDir + oy * wxDir) / math.max(1.0, outerR)
-          local squallWave = math.sin(crossNorm * 4.8 + nowT * 0.55) * 0.12 + math.cos(crossNorm * 9.5 - nowT * 0.35) * 0.05
+          local squallWave = math.sin(crossNorm * 4.8 + nowT * 0.35) * 0.12 + math.cos(crossNorm * 9.5 - nowT * 0.22) * 0.05
           if (not nextPrecip) or isPrecip or (alongNorm <= (frontCutoff + squallWave)) then
-            local ax = (ox - wxDir * driftDist) / math.max(6.0, rStep)
-            local ay = (oy - wyDir * driftDist) / math.max(6.0, rStep)
-            local warp = math.sin(ay * 0.52 + ax * 0.24) * 1.35
-            local w1 = math.sin(ax * 0.62 + warp)
-            local w2 = math.cos(ay * 0.74 - ax * 0.38 + math.sin(ax * 0.45))
+            -- Map radar gate offset to true world XZ coordinates for seamless, non-warping cloud UV
+            local lxM = ox * invPxPerM
+            local lzM = -oy * invPxPerM
+            local u = (carX + lxM * rgtX + lzM * fwdX - driftOffX) * uvScale
+            local v = (carZ + lxM * rgtZ + lzM * fwdZ - driftOffZ) * uvScale
+            local warp = math.sin(v * 0.72 + u * 0.38) * 1.35
+            local w1 = math.sin(u * 0.85 + warp)
+            local w2 = math.cos(v * 0.92 - u * 0.54 + math.sin(u * 0.60))
             local field = (w1 * 0.56 + w2 * 0.44 + 1.0) * 0.5
             local dbzNorm = (field * 0.65 + 0.35) * baseInt + (isHeavy and 0.14 or 0.0)
             if dbzNorm >= 0.16 then
@@ -11033,13 +11044,14 @@ function UI.drawTacticalRadarCanvas(x0, y0, w, h, info, t)
     ui.pathFillConvex(rgbm(0.18, 0.85, 0.52, 0.07))
     ui.drawLine(vec2(cx, cy), vec2(cx + math.cos(sweepAng) * outerR, cy + math.sin(sweepAng) * outerR), rgbm(0.24, 0.92, 0.58, 0.36), 1.2)
 
-    -- 3. Hybrid Spline Track Path Ribbon (-120m behind to +320m ahead)
+    -- 3. Hybrid Spline Track Path Ribbon (-120m behind to +maxRangeM ahead)
     local sim = ac.getSim()
     if ac.trackProgressToWorldCoordinate and STATE.hasValidTrackSpline() and car then
       local trackLen = (sim and sim.trackLengthM and sim.trackLengthM > 100) and sim.trackLengthM or 3600.0
       local sp0 = car.splinePosition or 0
       local prevPt = nil
-      for dM = -120, 320, 20 do
+      local maxAheadM = math.floor(maxRangeM + 20)
+      for dM = -120, maxAheadM, 20 do
         local wp = ac.trackProgressToWorldCoordinate((sp0 + (dM / trackLen)) % 1.0)
         if wp then
           local rp = worldToRadar(wp.x, wp.z)
@@ -11053,7 +11065,7 @@ function UI.drawTacticalRadarCanvas(x0, y0, w, h, info, t)
       end
     end
 
-    -- 4. NEXRAD Azimuth Compass Ring, 30-Deg Ticks & 100m/200m/300m Range Rings
+    -- 4. NEXRAD Azimuth Compass Ring, 30-Deg Ticks & Dynamic Range Rings
     local ringCol = rgbm(0.42, 0.50, 0.58, 0.24)
     ui.drawLine(vec2(cx - outerR, cy), vec2(cx + outerR, cy), ringCol, 1.0)
     ui.drawLine(vec2(cx, cy - outerR), vec2(cx, cy + outerR), ringCol, 1.0)
@@ -11067,18 +11079,20 @@ function UI.drawTacticalRadarCanvas(x0, y0, w, h, info, t)
       )
     end
     ENGINE.pushFontStyle("small")
-    for _, distM in ipairs({ 100, 200, 300 }) do
+    local ringList = (maxRangeM >= 475) and { 200, 400, math.floor(maxRangeM) }
+      or ((maxRangeM >= 375) and { 150, 300, math.floor(maxRangeM) } or { 100, 200, math.floor(maxRangeM) })
+    for _, distM in ipairs(ringList) do
       local rPx = distM * pxPerM
       ui.drawCircle(vec2(cx, cy), rPx, ringCol, 36, 1.0)
-      if cx - rPx > x0 + 22 then
+      if cx - rPx > x0 + 24 then
         ui.setCursor(vec2(cx - rPx + 2, cy - 12))
         ui.textColored(tostring(distM) .. "m", rgbm(0.58, 0.68, 0.78, 0.55))
       end
     end
 
-    -- North Marker on Outer 300m Ring
+    -- North Marker on Outer Range Ring
     local nPt = vec2(cx - math.sin(hdgRad) * outerR, cy - math.cos(hdgRad) * outerR)
-    if nPt.x > x0 + 20 and nPt.x < x0 + w - 14 and nPt.y > y0 + 22 and nPt.y < y0 + h - 22 then
+    if nPt.x > x0 + 22 and nPt.x < x0 + w - 22 and nPt.y > y0 + 22 and nPt.y < y0 + h - 22 then
       ui.setCursor(vec2(nPt.x - 3, nPt.y - 6))
       ui.textColored("N", t.accent)
     end
@@ -11087,7 +11101,7 @@ function UI.drawTacticalRadarCanvas(x0, y0, w, h, info, t)
     local stCol = isPrecip and rgbm(0.45, 0.88, 1.00, 0.42) or rgbm(t.accent.r, t.accent.g, t.accent.b, 0.24)
     local lineCount = isPrecip and 10 or 6
     for s = 1, lineCount do
-      local seedX = ((s * 67) % math.max(40, w - 30)) - (w - 30) * 0.5
+      local seedX = ((s * 67) % math.max(40, w - 44)) - (w - 44) * 0.5
       local seedY = ((s * 43) % math.max(40, h)) - h * 0.5
       local travel = (tFlow + s * 29) % math.max(60, math.min(w, h))
       local px = cx + seedX + wxDir * (travel - 40)
@@ -11101,7 +11115,7 @@ function UI.drawTacticalRadarCanvas(x0, y0, w, h, info, t)
         local oc = ac.getCar(i)
         if oc and oc.isConnected and oc.position then
           local bp = worldToRadar(oc.position.x, oc.position.z)
-          if bp.x >= x0 + 22 and bp.x <= x0 + w - 6 and bp.y >= y0 + 24 and bp.y <= y0 + h - 22 then
+          if bp.x >= x0 + 24 and bp.x <= x0 + w - 24 and bp.y >= y0 + 24 and bp.y <= y0 + h - 22 then
             ui.drawCircleFilled(bp, 3.0, t.accent, 10)
           end
         end
@@ -11132,6 +11146,39 @@ function UI.drawTacticalRadarCanvas(x0, y0, w, h, info, t)
     ui.drawRect(vec2(barX, barY), vec2(barX + barW, barY + barH), rgbm(0.45, 0.52, 0.60, 0.60), 0, 1.0)
     ui.setCursor(vec2(barX + barW + 3, barY - 2));        ui.textColored("60", rgbm(0.65, 0.72, 0.80, 0.75))
     ui.setCursor(vec2(barX + barW + 3, barY + barH - 10)); ui.textColored("10", rgbm(0.65, 0.72, 0.80, 0.75))
+
+    -- 9. Right Vertical Range Zoom Fidget Slider (300m bottom .. 600m top)
+    local zBarX = x0 + w - 10
+    local zMidX = zBarX + 2
+    local zTopY, zBotY = barY, barY + barH
+    local zNorm = (maxRangeM - 300.0) / 300.0
+    local thumbY = zBotY - zNorm * barH
+    local zHov = UI.isHovered(zBarX - 8, zTopY - 6, 18, barH + 12)
+    if zHov and ui.mouseClicked(ui.MouseButton.Left) then sc.zoomDragging = true end
+    if sc.zoomDragging then
+      if ui.mouseDown(ui.MouseButton.Left) then
+        local my = ui.mousePos().y
+        local rawNorm = math.max(0.0, math.min(1.0, (zBotY - my) / math.max(1.0, barH)))
+        local stepped = math.floor((300.0 + rawNorm * 300.0) / 25.0 + 0.5) * 25.0
+        sc.radarRangeM = math.max(300.0, math.min(600.0, stepped))
+        maxRangeM = sc.radarRangeM
+        zNorm = (maxRangeM - 300.0) / 300.0
+        thumbY = zBotY - zNorm * barH
+      else
+        sc.zoomDragging = false
+      end
+    end
+    ui.drawLine(vec2(zMidX, zTopY), vec2(zMidX, zBotY), rgbm(0.45, 0.52, 0.60, 0.55), 1.4)
+    for _, tkFrac in ipairs({ 0.0, 0.5, 1.0 }) do
+      local ty = zBotY - tkFrac * barH
+      ui.drawLine(vec2(zMidX - 2.5, ty), vec2(zMidX + 2.5, ty), rgbm(0.55, 0.64, 0.74, 0.65), 1.0)
+    end
+    local thumbCol = (zHov or sc.zoomDragging) and t.accent or t.titleText
+    ui.drawRectFilled(vec2(zMidX - 4, thumbY - 2.5), vec2(zMidX + 4, thumbY + 2.5), thumbCol, 1)
+    local rngStr = string.format("%dm", math.floor(maxRangeM + 0.5))
+    local rngW = ui.measureText(rngStr).x
+    ui.setCursor(vec2(zBarX - rngW - 4, math.max(zTopY - 2, math.min(zBotY - 10, thumbY - 5))))
+    ui.textColored(rngStr, (zHov or sc.zoomDragging) and t.accent or rgbm(0.65, 0.72, 0.80, 0.75))
 
     if sc.carSheltered then
       ui.setCursor(vec2(x0 + 24, y0 + h - 19)); ui.textColored("SHELTERED", t.gainText)
