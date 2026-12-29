@@ -10999,14 +10999,14 @@ function UI.drawTacticalRadarCanvas(x0, y0, w, h, info, t)
             local w1 = math.sin(ax * 0.62 + warp)
             local w2 = math.cos(ay * 0.74 - ax * 0.38 + math.sin(ax * 0.45))
             local field = (w1 * 0.56 + w2 * 0.44 + 1.0) * 0.5
-            local dbzNorm = field * baseInt + (isHeavy and 0.12 or 0.0)
-            if dbzNorm >= 0.21 then
+            local dbzNorm = (field * 0.65 + 0.35) * baseInt + (isHeavy and 0.14 or 0.0)
+            if dbzNorm >= 0.16 then
               local alpha = math.min(0.56, 0.16 + dbzNorm * 0.28 + pingBoost)
-              local gCol = (dbzNorm >= 0.78) and rgbm(0.84, 0.16, 0.72, alpha)
-                or ((dbzNorm >= 0.66) and rgbm(0.92, 0.14, 0.14, alpha)
-                or ((dbzNorm >= 0.54) and rgbm(0.96, 0.52, 0.08, alpha)
-                or ((dbzNorm >= 0.42) and rgbm(0.94, 0.86, 0.12, alpha)
-                or ((dbzNorm >= 0.30) and rgbm(0.08, 0.68, 0.22, alpha)
+              local gCol = (dbzNorm >= 0.76) and rgbm(0.84, 0.16, 0.72, alpha)
+                or ((dbzNorm >= 0.64) and rgbm(0.92, 0.14, 0.14, alpha)
+                or ((dbzNorm >= 0.50) and rgbm(0.96, 0.52, 0.08, alpha)
+                or ((dbzNorm >= 0.38) and rgbm(0.94, 0.86, 0.12, alpha)
+                or ((dbzNorm >= 0.24) and rgbm(0.08, 0.68, 0.22, alpha)
                 or rgbm(0.14, 0.52, 0.62, alpha * 0.85)))))
               ui.pathClear()
               ui.pathLineTo(vec2(cx + ray.c0 * r0, cy + ray.s0 * r0))
@@ -11137,18 +11137,14 @@ function UI.drawTacticalRadarCanvas(x0, y0, w, h, info, t)
       ui.setCursor(vec2(x0 + 24, y0 + h - 19)); ui.textColored("SHELTERED", t.gainText)
     end
 
-    local hdgLbl = sc.headingUp and "HDG" or "N-UP"
-    local hW = ui.measureText(hdgLbl).x + 8
-    if UI.drawBtn(vec2(x0 + 6, y0 + 6), vec2(hW, 18), hdgLbl, false, "small") then sc.headingUp = not sc.headingUp end
-    local prodTag = "WSR-88D N0Q"
-    if x0 + hW + 14 + ui.measureText(prodTag).x < x0 + w - 76 then
-      ui.setCursor(vec2(x0 + hW + 12, y0 + 7)); ui.textColored(prodTag, rgbm(0.55, 0.66, 0.76, 0.80))
-    end
+    local prodTag = "NEXRAD WSR-88D"
+    local prodW = ui.measureText(prodTag).x
+    ui.setCursor(vec2(x0 + 7, y0 + 7)); ui.textColored(prodTag, rgbm(0.55, 0.66, 0.76, 0.85))
 
     local wxBadge = (peakDbz > 0) and string.format("%s %ddBZ", string.upper(APPS.weatherLabel(wCur)), peakDbz) or string.upper(APPS.weatherLabel(wCur))
     local wxCol = isPrecip and rgbm(0.28, 0.88, 0.54, 1.0) or (isFog and rgbm(0.36, 0.80, 0.92, 1.0) or t.textPrimary)
     local wxW = ui.measureText(wxBadge).x + 8
-    if x0 + hW + 14 + wxW < x0 + w - 4 then
+    if x0 + prodW + 16 + wxW < x0 + w - 4 then
       ui.drawRectFilled(vec2(x0 + w - wxW - 6, y0 + 6), vec2(x0 + w - 6, y0 + 22), rgbm(0.02, 0.03, 0.04, 0.88), 2)
       ui.setCursor(vec2(x0 + w - wxW - 2, y0 + 7)); ui.textColored(wxBadge, wxCol)
     end
