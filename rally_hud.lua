@@ -2942,28 +2942,34 @@ function UI.drawSectorGridCells(x0, y0, w, h, smallH, t, opts)
   end
 end
 
-function UI.drawMiniWeatherIcon(cx, cy, wId, col)
+function UI.drawMiniWeatherIcon(cx, cy, wId, col, scale)
+  local s = scale or 1.0
+  local th = 1.3 * s
   if wId == 15 or wId == 30 then
-    ui.drawCircle(vec2(cx, cy), 4.5, col, 14, 1.3)
+    ui.drawCircle(vec2(cx, cy), 4.8 * s, col, 16, th)
     for a = 0, 7 do
       local ang = a * (math.pi / 4)
-      ui.drawLine(vec2(cx + math.cos(ang) * 6.5, cy + math.sin(ang) * 6.5), vec2(cx + math.cos(ang) * 9, cy + math.sin(ang) * 9), col, 1.1)
+      ui.drawLine(vec2(cx + math.cos(ang) * (6.8 * s), cy + math.sin(ang) * (6.8 * s)), vec2(cx + math.cos(ang) * (9.5 * s), cy + math.sin(ang) * (9.5 * s)), col, 1.15 * s)
     end
   elseif wId >= 0 and wId <= 2 then
-    ui.drawLine(vec2(cx + 2, cy - 7), vec2(cx - 2.5, cy), col, 1.5)
-    ui.drawLine(vec2(cx - 2.5, cy), vec2(cx + 2, cy), col, 1.5)
-    ui.drawLine(vec2(cx + 2, cy), vec2(cx - 2.5, cy + 7), col, 1.5)
+    ui.drawCircle(vec2(cx - 2 * s, cy - 3 * s), 3.6 * s, col, 12, 1.1 * s)
+    ui.drawRectFilled(vec2(cx - 6.5 * s, cy - 2 * s), vec2(cx + 6.5 * s, cy + 1.5 * s), col, 2)
+    ui.drawLine(vec2(cx + 1.5 * s, cy + 1 * s), vec2(cx - 2 * s, cy + 4.5 * s), col, 1.5 * s)
+    ui.drawLine(vec2(cx - 2 * s, cy + 4.5 * s), vec2(cx + 1.5 * s, cy + 4.5 * s), col, 1.5 * s)
+    ui.drawLine(vec2(cx + 1.5 * s, cy + 4.5 * s), vec2(cx - 2 * s, cy + 8.5 * s), col, 1.5 * s)
   elseif wId >= 3 and wId <= 14 then
-    ui.drawRectFilled(vec2(cx - 7, cy - 4.5), vec2(cx + 7, cy), col, 2)
-    ui.drawLine(vec2(cx - 3.5, cy + 2.5), vec2(cx - 5.5, cy + 7), col, 1.2)
-    ui.drawLine(vec2(cx + 2.5, cy + 2.5), vec2(cx + 0.5, cy + 7), col, 1.2)
+    ui.drawCircle(vec2(cx - 2.5 * s, cy - 3.5 * s), 3.8 * s, col, 12, 1.1 * s)
+    ui.drawRectFilled(vec2(cx - 7.5 * s, cy - 3 * s), vec2(cx + 7.5 * s, cy + 1 * s), col, 2)
+    ui.drawLine(vec2(cx - 4 * s, cy + 3 * s), vec2(cx - 6 * s, cy + 8 * s), col, 1.3 * s)
+    ui.drawLine(vec2(cx + 0.5 * s, cy + 3 * s), vec2(cx - 1.5 * s, cy + 8 * s), col, 1.3 * s)
+    ui.drawLine(vec2(cx + 5 * s, cy + 3 * s), vec2(cx + 3 * s, cy + 8 * s), col, 1.3 * s)
   elseif wId == 20 or wId == 21 or wId == 31 then
-    ui.drawLine(vec2(cx - 7, cy - 3.5), vec2(cx + 7, cy - 3.5), col, 1.3)
-    ui.drawLine(vec2(cx - 5.5, cy),     vec2(cx + 8, cy),     col, 1.3)
-    ui.drawLine(vec2(cx - 7, cy + 3.5), vec2(cx + 5.5, cy + 3.5), col, 1.3)
+    ui.drawLine(vec2(cx - 8 * s, cy - 4 * s), vec2(cx + 8 * s, cy - 4 * s), col, th)
+    ui.drawLine(vec2(cx - 6 * s, cy),         vec2(cx + 9 * s, cy),         col, th)
+    ui.drawLine(vec2(cx - 8 * s, cy + 4 * s), vec2(cx + 6 * s, cy + 4 * s), col, th)
   else
-    ui.drawCircle(vec2(cx - 2.5, cy - 1.5), 4.0, col, 12, 1.2)
-    ui.drawRectFilled(vec2(cx - 6.5, cy - 0.5), vec2(cx + 7.5, cy + 4), col, 2)
+    ui.drawCircle(vec2(cx - 3 * s, cy - 2 * s), 4.5 * s, col, 14, th)
+    ui.drawRectFilled(vec2(cx - 7.5 * s, cy - 0.5 * s), vec2(cx + 8.5 * s, cy + 4.5 * s), col, 2)
   end
 end
 
@@ -10398,6 +10404,15 @@ function APPS.updateEnvScanner(car, sim)
     pcall(function() curTr = sim.weatherTransition or 0.0 end)
   end
 
+  -- Cache last known non-Dynamic weather ID so transitions never display "Dynamic"
+  local rawWId = 15
+  if sim then
+    pcall(function() rawWId = sim.weatherType or 15 end)
+  end
+  if rawWId ~= 255 and APPS.wLabels[rawWId] then
+    sc.lastSteadyWeatherId = rawWId
+  end
+
   -- Detect WeatherFX transition start edge & maintain smooth live countdown timer
   local inBlend = (curTr > 0.005 and curTr < 0.995)
   if inBlend then
@@ -10406,6 +10421,7 @@ function APPS.updateEnvScanner(car, sim)
       sc.transStartAt = nowT
       sc.transRateEma = (1.0 - curTr) / math.max(15.0, sc.lastKnownDurSec or 120.0)
       sc.etaSec = math.max(1, (1.0 - curTr) / sc.transRateEma)
+      sc.etaJitterSec = math.random(-260, 280)
     elseif sc.etaSec ~= nil then
       sc.etaSec = math.max(1.0, sc.etaSec - dtFrame)
     end
@@ -10554,6 +10570,11 @@ function APPS.getTrackBriefingData()
   if sim then
     pcall(function()
       wType = sim.weatherType or 15
+      if wType == 255 or not APPS.wLabels[wType] then
+        local prevW = nil
+        pcall(function() prevW = sim.prevWeatherType end)
+        wType = (prevW and APPS.wLabels[prevW]) and prevW or (APPS.envScanner.lastSteadyWeatherId or 15)
+      end
       gripPct = math.floor(((sim.roadGrip or 1.0) * 100) + 0.5)
       ambT = math.floor((sim.ambientTemperature or 16) + 0.5)
       roadT = math.floor((sim.roadTemperature or 20) + 0.5)
@@ -11098,7 +11119,7 @@ function UI.drawTrackInfoPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
 
   ui.pushClipRect(vec2(STATE.winPos.x + 2, viewTop), vec2(STATE.winPos.x + winSize.x - 2, viewBot), true)
 
-  local botCardH = 92
+  local botCardH = 116
   local topCardH = math.max(196, viewH - botCardH - gap - 4)
   drawSectionCard(sx, sy, sw, topCardH)
   local ix, iw = sx + 10, sw - 20
@@ -11202,58 +11223,95 @@ function UI.drawTrackInfoPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
 
   ENGINE.pushFontStyle("small")
   ui.setCursor(vec2(ix, curY + 5))
-  ui.textColored(isBlending and "WEATHERFX TRANSITION // ACTIVE FRONT" or ("WEATHERFX // " .. info.node.gate), t.cardTitle)
+  ui.textColored(isBlending and "WEATHERFX TRANSITION // SHIFTING WEATHER FRONT" or ("WEATHERFX // " .. info.node.gate), t.cardTitle)
   local scanCd = math.max(0, math.ceil(30.0 - ((STATE.timer or 0) - (sc.lastManualWxScan or -40))))
   local scanLbl = (scanCd > 0) and string.format("Scan (%ds)", scanCd) or "Re-Scan"
   local scanW = math.max(74, ui.measureText(scanLbl).x + 12)
   if UI.drawBtn(vec2(ix + iw - scanW, curY + 3), vec2(scanW, 18), scanLbl, scanCd == 0, "small") and scanCd == 0 then
     sc.lastManualWxScan = STATE.timer or 0
+    sc.etaJitterSec = math.random(-260, 280)
     APPS.rollMarkovForecast(info.curWeather, true)
   end
   ENGINE.popFontStyle()
 
-  local rowY = curY + 25
-  local halfW = math.floor((iw - gap) / 2)
-  ui.drawRectFilled(vec2(ix, rowY), vec2(ix + halfW, rowY + 24), t.btnBg, barRad)
-  ui.drawRectFilled(vec2(ix + halfW + gap, rowY), vec2(ix + iw, rowY + 24), t.btnBg, barRad)
+  local rowY = curY + 26
+  local pillH = 44
+  local arrowGap = isBlending and 22 or gap
+  local halfW = math.floor((iw - arrowGap) / 2)
+  local rPillX = ix + halfW + arrowGap
 
-  UI.drawMiniWeatherIcon(ix + 14, rowY + 12, info.curWeather, t.accent)
-  UI.drawMiniWeatherIcon(ix + halfW + gap + 14, rowY + 12, nextId, riskCol)
-
-  ENGINE.pushFontStyle("small")
-  local nowTxt = string.format("NOW: %s (%.1f mm/h)", APPS.weatherLabel(info.curWeather), info.rainMmH)
-  ui.setCursor(vec2(ix + 28, rowY + 5))
-  ui.textColored(nowTxt, t.titleText)
-  if sc.rainTrend ~= 0 then
-    local nW = ui.measureText(nowTxt).x
-    if 28 + nW + 16 < halfW then
-      UI.drawVectorTrendTri(ix + 34 + nW, rowY + 12, sc.rainTrend, (sc.rainTrend > 0) and t.gapText or t.gainText)
+  ui.drawRectFilled(vec2(ix, rowY), vec2(ix + halfW, rowY + pillH), t.btnBg, barRad)
+  ui.drawRectFilled(vec2(ix, rowY), vec2(ix + 3, rowY + pillH), t.accent, 0)
+  ui.drawRectFilled(vec2(rPillX, rowY), vec2(ix + iw, rowY + pillH), t.btnBg, barRad)
+  ui.drawRectFilled(vec2(rPillX, rowY), vec2(rPillX + 3, rowY + pillH), riskCol, 0)
+  if isBlending then
+    ui.drawRect(vec2(rPillX, rowY), vec2(ix + iw, rowY + pillH), riskCol, barRad, 1.0)
+    -- Animated >> transition chevrons between outgoing and incoming weather cards
+    local midX = ix + halfW + math.floor(arrowGap * 0.5)
+    local midY = rowY + math.floor(pillH * 0.5)
+    local pulse = 0.45 + 0.55 * math.abs(math.sin((STATE.timer or 0) * 4.5))
+    local chevCol = rgbm(t.accent.r, t.accent.g, t.accent.b, pulse)
+    for cOff = -3, 3, 6 do
+      ui.drawLine(vec2(midX + cOff - 3, midY - 5), vec2(midX + cOff + 2, midY), chevCol, 1.6)
+      ui.drawLine(vec2(midX + cOff + 2, midY), vec2(midX + cOff - 3, midY + 5), chevCol, 1.6)
     end
   end
 
-  local incTxt = isBlending
-    and string.format("INCOMING: %s (%d%%)", APPS.weatherLabel(nextId), math.floor(info.transition * 100 + 0.5))
-    or string.format("NEXT UP: %s (%d%%)", APPS.weatherLabel(nextId), info.forecast.predictedProb)
-  ui.setCursor(vec2(ix + halfW + gap + 28, rowY + 5))
-  ui.textColored(incTxt, riskCol)
+  -- 1.45x Scaled Vector Weather Icons on Right Side of Each Pill
+  UI.drawMiniWeatherIcon(ix + halfW - 22, rowY + 22, info.curWeather, t.accent, 1.45)
+  UI.drawMiniWeatherIcon(ix + iw - 22, rowY + 22, nextId, riskCol, 1.45)
 
-  local pBarY = rowY + 30
+  ENGINE.pushFontStyle("small")
+  local leftTag = isBlending
+    and string.format("TRANSITIONING FROM (%.1f mm/h)", info.rainMmH)
+    or string.format("CURRENT ON STAGE (%.1f mm/h)", info.rainMmH)
+  ui.setCursor(vec2(ix + 10, rowY + 4))
+  ui.textColored(leftTag, isBlending and t.accent or t.textMuted)
+  if sc.rainTrend ~= 0 then
+    local ltW = ui.measureText(leftTag).x
+    if 10 + ltW + 14 < halfW - 38 then
+      UI.drawVectorTrendTri(ix + 15 + ltW, rowY + 10, sc.rainTrend, (sc.rainTrend > 0) and t.gapText or t.gainText)
+    end
+  end
+
+  local rightTag = isBlending
+    and string.format("INCOMING FRONT (%d%%)", math.floor(info.transition * 100 + 0.5))
+    or string.format("NEXT UP (%d%% PROB)", info.forecast.predictedProb)
+  ui.setCursor(vec2(rPillX + 10, rowY + 4))
+  ui.textColored(rightTag, riskCol)
+  ENGINE.popFontStyle()
+
+  ENGINE.pushFontStyle("title")
+  ui.setCursor(vec2(ix + 10, rowY + 20))
+  ui.textColored(APPS.weatherLabel(info.curWeather), t.titleText)
+  ui.setCursor(vec2(rPillX + 10, rowY + 20))
+  ui.textColored(APPS.weatherLabel(nextId), riskCol)
+  ENGINE.popFontStyle()
+
+  ENGINE.pushFontStyle("small")
+  local pBarY = rowY + pillH + 7
   local barPct = isBlending and math.max(0, math.min(1, info.transition)) or (info.forecast.predictedProb / 100.0)
-  ui.drawRectFilled(vec2(ix, pBarY), vec2(ix + iw, pBarY + 6), t.btnBg, 2)
-  ui.drawRectFilled(vec2(ix, pBarY), vec2(ix + math.floor(iw * barPct), pBarY + 6), isBlending and t.accent or riskCol, 2)
+  ui.drawRectFilled(vec2(ix, pBarY), vec2(ix + iw, pBarY + 8), t.btnBg, 2)
+  ui.drawRectFilled(vec2(ix, pBarY), vec2(ix + math.floor(iw * barPct), pBarY + 8), isBlending and t.accent or riskCol, 2)
 
-  -- Client-Side Transition Arrival Countdown (measured from sim.weatherTransition) & Real-Time Outlook Window
+  -- Display-only +-5m meteorological jitter (never alters underlying transition math)
   local fc = info.forecast
+  local jitter = sc.etaJitterSec or 0
   local etaStr
   if isBlending then
-    etaStr = sc.etaSec and string.format("%02dm %02ds", math.floor(sc.etaSec / 60), math.floor(sc.etaSec % 60)) or "ACTIVE"
+    if sc.etaSec then
+      local dispRem = math.max(15, sc.etaSec + jitter)
+      etaStr = string.format("~%02dm %02ds", math.floor(dispRem / 60), math.floor(dispRem % 60))
+    else
+      etaStr = "ACTIVE"
+    end
   else
     local nowReal = STATE.timer or 0
     if not fc.targetRealTimer or nowReal >= fc.targetRealTimer then
-      fc.targetRealTimer = nowReal + (math.random(10, 25) * 60)
+      fc.targetRealTimer = nowReal + (math.random(12, 28) * 60)
     end
-    local remTotal = math.max(0, fc.targetRealTimer - nowReal)
-    etaStr = string.format("%02dm %02ds", math.floor(remTotal / 60), math.floor(remTotal % 60))
+    local remTotal = math.max(30, (fc.targetRealTimer - nowReal) + jitter)
+    etaStr = string.format("~%02dm %02ds", math.floor(remTotal / 60), math.floor(remTotal % 60))
   end
 
   local rateVal = sc.wetRatePerMin or 0
@@ -11262,7 +11320,7 @@ function UI.drawTrackInfoPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
   local footTxt = isBlending
     and string.format("TRANSITION: %d%% COMPLETE   |   ARRIVAL ETA: %s   |   %s", math.floor(info.transition * 100), etaStr, rateStr)
     or string.format("NEXT FRONT WINDOW: %s   |   %s", etaStr, rateStr)
-  ui.setCursor(vec2(ix, pBarY + 10))
+  ui.setCursor(vec2(ix, pBarY + 12))
   ui.textColored(footTxt, t.textMuted)
   ENGINE.popFontStyle()
 
