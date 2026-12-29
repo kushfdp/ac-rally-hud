@@ -10908,7 +10908,7 @@ function UI.drawTacticalRadarCanvas(x0, y0, w, h, info, t)
   local sc = info.scanner
   local car = STATE.getCar()
   local rad = math.max(2, t.cardRadius or 3)
-  ui.drawRectFilled(vec2(x0, y0), vec2(x0 + w, y0 + h), rgbm(0.03, 0.05, 0.07, 0.94), rad)
+  ui.drawRectFilled(vec2(x0, y0), vec2(x0 + w, y0 + h), rgbm(0.02, 0.025, 0.032, 0.97), rad)
   ui.drawRect(vec2(x0, y0), vec2(x0 + w, y0 + h), t.btnBorder, rad, 1.0)
 
   ui.pushClipRect(vec2(x0 + 1, y0 + 1), vec2(x0 + w - 1, y0 + h - 1), true)
@@ -10916,10 +10916,23 @@ function UI.drawTacticalRadarCanvas(x0, y0, w, h, info, t)
   if sc.viewMode == "pov" then
     UI.drawPovSonarCanvas(x0, y0, w, h, info, t)
   else
-    local cx = x0 + math.floor(w * 0.5)
-    local cy = y0 + math.floor(h * 0.52)
+    if not sc._nexradRays then
+      local nRays = 56
+      local stepA = (math.pi * 2) / nRays
+      local rays = {}
+      for i = 1, nRays do
+        local a0, a1 = (i - 1) * stepA, i * stepA
+        local aMid = (a0 + a1) * 0.5
+        rays[i] = { c0 = math.cos(a0), s0 = math.sin(a0), c1 = math.cos(a1), s1 = math.sin(a1), cm = math.cos(aMid), sm = math.sin(aMid), aMid = aMid }
+      end
+      sc._nexradRays = rays
+    end
+
+    local cx = x0 + math.floor(w * 0.54)
+    local cy = y0 + math.floor(h * 0.53)
     local maxRangeM = 300.0
-    local pxPerM = math.min(w, h) / (maxRangeM * 2.18)
+    local pxPerM = math.min(w - 28, h - 12) / (maxRangeM * 2.16)
+    local outerR = maxRangeM * pxPerM
 
     local fwdX, fwdZ = 0, -1
     if sc.headingUp and car and car.look then
@@ -10938,7 +10951,7 @@ function UI.drawTacticalRadarCanvas(x0, y0, w, h, info, t)
       return vec2(cx + lx * pxPerM, cy - lz * pxPerM)
     end
 
-    -- 1. Hybrid NEXRAD Gridded Squall Radar + Advancing Front & PPI Sweep
+    -- 1. NEXRAD WSR-88D Polar Azimuthal Range-Gate Reflectivity (N0Q)
     local wCur = info.curWeather or 15
     local wNext = info.nextWeather or wCur
     local isBlending = (info.transition > 0.02 and wNext ~= wCur)
@@ -10947,79 +10960,80 @@ function UI.drawTacticalRadarCanvas(x0, y0, w, h, info, t)
     local nextPrecip = isBlending and ((wNext >= 0 and wNext <= 14) or wNext == 26)
     local wFromRad = math.rad(info.windDeg or 0) - hdgRad
     local wxDir, wyDir = -math.sin(wFromRad), math.cos(wFromRad)
-    local wSpeedPx = math.max(14.0, (info.windSpeed or 0) * 1.45)
+    local wSpeedPx = math.max(12.0, (info.windSpeed or 0) * 1.35)
     local nowT = STATE.timer or 0
     local tFlow = nowT * wSpeedPx
-    local outerR = 300.0 * pxPerM
-    local sweepAng = (nowT * 1.55) % (math.pi * 2)
+    local sweepAng = (nowT * 1.65) % (math.pi * 2)
+    local peakDbz = 0
 
     if isPrecip or nextPrecip or info.wetPct >= 15 then
       local isHeavy = (info.rainIntensity >= 0.45) or (wCur == 1 or wCur == 2 or wCur == 8 or wCur == 11 or wCur == 14)
         or (nextPrecip and (wNext == 1 or wNext == 2 or wNext == 8 or wNext == 11 or wNext == 14))
-      local baseInt = isPrecip and math.max(0.25, math.min(1.0, math.max(info.rainIntensity, info.wetPct / 120.0)))
-        or (nextPrecip and (0.22 + math.min(0.75, info.transition) * 0.65) or math.min(0.45, info.wetPct / 160.0))
-      if isHeavy then baseInt = math.max(baseInt, 0.72) end
+      local baseInt = isPrecip and math.max(0.28, math.min(1.0, math.max(info.rainIntensity, info.wetPct / 115.0)))
+        or (nextPrecip and (0.24 + math.min(0.75, info.transition) * 0.65) or math.min(0.42, info.wetPct / 160.0))
+      if isHeavy then baseInt = math.max(baseInt, 0.74) end
+      peakDbz = math.floor(15 + baseInt * 48 + (isHeavy and 6 or 0))
 
-      -- Front coverage sweeps smoothly from upwind edge (-1.0) across the entire scope (+1.0) as transition progresses
-      local frontReach = nextPrecip and math.max(0.05, math.min(1.0, info.transition)) or 1.0
+      local frontReach = nextPrecip and math.max(0.06, math.min(1.0, info.transition)) or 1.0
       local frontCutoff = 1.0 - (frontReach * 2.15)
-      local cellStep = math.max(7, math.floor(outerR / 11))
-      local cellPad = math.max(1, math.floor(cellStep * 0.16))
-      local driftU = (tFlow * 0.42) / cellStep
-      local maxSteps = math.ceil(outerR / cellStep)
+      local nBins = 9
+      local rMin = outerR * 0.08
+      local rStep = (outerR - rMin) / nBins
+      local driftDist = tFlow * 0.35
 
-      for gx = -maxSteps, maxSteps do
-        local ox = gx * cellStep
-        for gy = -maxSteps, maxSteps do
-          local oy = gy * cellStep
-          local dist = math.sqrt(ox * ox + oy * oy)
-          if dist <= (outerR - cellStep * 0.35) then
-            -- Project cell onto upwind axis (-1 = upwind edge, +1 = downwind edge)
-            local alongNorm = (ox * wxDir + oy * wyDir) / math.max(1.0, outerR)
-            local crossNorm = (-ox * wyDir + oy * wxDir) / math.max(1.0, outerR)
-            -- Soft squall-line edge modulation so front advances organically like real cloud cover
-            local edgeWave = math.sin(crossNorm * 5.2 + nowT * 0.6) * 0.11 + math.cos(crossNorm * 11.0 - nowT * 0.4) * 0.05
-            if (not nextPrecip) or isPrecip or (alongNorm <= (frontCutoff + edgeWave)) then
-              local u = (ox * wxDir + oy * wyDir) / cellStep - driftU
-              local v = (-ox * wyDir + oy * wxDir) / cellStep
-              local n1 = math.sin(u * 0.55 + math.cos(v * 0.42) * 1.4)
-              local n2 = math.cos(v * 0.68 - u * 0.31)
-              local field = (n1 * 0.55 + n2 * 0.45 + 1.0) * 0.5
-              local cellVal = field * baseInt + (isHeavy and 0.14 or 0.0)
-              if cellVal >= 0.22 then
-                local cellAng = math.atan2(oy, ox)
-                local angDiff = (sweepAng - cellAng) % (math.pi * 2)
-                local pingBoost = (angDiff < 0.55) and ((1.0 - angDiff / 0.55) * 0.14) or 0.0
-                local alpha = math.min(0.46, 0.12 + cellVal * 0.24 + pingBoost)
-                local cCol
-                if cellVal >= 0.72 then
-                  cCol = rgbm(0.95, 0.24, 0.20, alpha)      -- Heavy Storm Core (Red)
-                elseif cellVal >= 0.54 then
-                  cCol = rgbm(0.98, 0.62, 0.14, alpha)      -- Heavy Rain Band (Amber)
-                elseif cellVal >= 0.38 then
-                  cCol = rgbm(0.18, 0.76, 0.98, alpha)      -- Moderate Rain (Cyan)
-                else
-                  cCol = rgbm(0.16, 0.80, 0.52, alpha * 0.85) -- Light Drizzle / Damp (Emerald)
-                end
-                local px0 = cx + ox - math.floor(cellStep * 0.5) + cellPad
-                local py0 = cy + oy - math.floor(cellStep * 0.5) + cellPad
-                local px1 = px0 + cellStep - cellPad * 2
-                local py1 = py0 + cellStep - cellPad * 2
-                ui.drawRectFilled(vec2(px0, py0), vec2(px1, py1), cCol, 1)
-              end
+      for _, ray in ipairs(sc._nexradRays) do
+        local angDiff = (sweepAng - ray.aMid) % (math.pi * 2)
+        local pingBoost = (angDiff < 0.65) and ((1.0 - angDiff / 0.65) * 0.14) or 0.0
+        for b = 1, nBins do
+          local r0 = rMin + (b - 1) * rStep
+          local r1 = r0 + rStep
+          local rMid = (r0 + r1) * 0.5
+          local ox, oy = ray.cm * rMid, ray.sm * rMid
+          local alongNorm = (ox * wxDir + oy * wyDir) / math.max(1.0, outerR)
+          local crossNorm = (-ox * wyDir + oy * wxDir) / math.max(1.0, outerR)
+          local squallWave = math.sin(crossNorm * 4.8 + nowT * 0.55) * 0.12 + math.cos(crossNorm * 9.5 - nowT * 0.35) * 0.05
+          if (not nextPrecip) or isPrecip or (alongNorm <= (frontCutoff + squallWave)) then
+            local ax = (ox - wxDir * driftDist) / math.max(6.0, rStep)
+            local ay = (oy - wyDir * driftDist) / math.max(6.0, rStep)
+            local warp = math.sin(ay * 0.52 + ax * 0.24) * 1.35
+            local w1 = math.sin(ax * 0.62 + warp)
+            local w2 = math.cos(ay * 0.74 - ax * 0.38 + math.sin(ax * 0.45))
+            local field = (w1 * 0.56 + w2 * 0.44 + 1.0) * 0.5
+            local dbzNorm = field * baseInt + (isHeavy and 0.12 or 0.0)
+            if dbzNorm >= 0.21 then
+              local alpha = math.min(0.56, 0.16 + dbzNorm * 0.28 + pingBoost)
+              local gCol = (dbzNorm >= 0.78) and rgbm(0.84, 0.16, 0.72, alpha)
+                or ((dbzNorm >= 0.66) and rgbm(0.92, 0.14, 0.14, alpha)
+                or ((dbzNorm >= 0.54) and rgbm(0.96, 0.52, 0.08, alpha)
+                or ((dbzNorm >= 0.42) and rgbm(0.94, 0.86, 0.12, alpha)
+                or ((dbzNorm >= 0.30) and rgbm(0.08, 0.68, 0.22, alpha)
+                or rgbm(0.14, 0.52, 0.62, alpha * 0.85)))))
+              ui.pathClear()
+              ui.pathLineTo(vec2(cx + ray.c0 * r0, cy + ray.s0 * r0))
+              ui.pathLineTo(vec2(cx + ray.c0 * r1, cy + ray.s0 * r1))
+              ui.pathLineTo(vec2(cx + ray.c1 * r1, cy + ray.s1 * r1))
+              ui.pathLineTo(vec2(cx + ray.c1 * r0, cy + ray.s1 * r0))
+              ui.pathFillConvex(gCol)
             end
           end
         end
       end
     elseif isFog then
-      ui.drawCircleFilled(vec2(cx, cy), outerR * 0.86, rgbm(0.68, 0.76, 0.84, 0.14), 28)
+      peakDbz = 12
+      ui.drawCircleFilled(vec2(cx, cy), outerR * 0.86, rgbm(0.16, 0.48, 0.58, 0.16), 32)
     end
 
-    -- Subtle Rotating PPI Radar Sweep Beam
-    local beamEnd = vec2(cx + math.cos(sweepAng) * outerR, cy + math.sin(sweepAng) * outerR)
-    ui.drawLine(vec2(cx, cy), beamEnd, rgbm(t.accent.r, t.accent.g, t.accent.b, 0.28), 1.2)
+    -- 2. WSR-88D Phosphor Trailing Sweep Sector + Beam
+    ui.pathClear()
+    ui.pathLineTo(vec2(cx, cy))
+    for s = 0, 5 do
+      local a = sweepAng - 0.42 * (1.0 - s / 5)
+      ui.pathLineTo(vec2(cx + math.cos(a) * outerR, cy + math.sin(a) * outerR))
+    end
+    ui.pathFillConvex(rgbm(0.18, 0.85, 0.52, 0.07))
+    ui.drawLine(vec2(cx, cy), vec2(cx + math.cos(sweepAng) * outerR, cy + math.sin(sweepAng) * outerR), rgbm(0.24, 0.92, 0.58, 0.36), 1.2)
 
-    -- 2. Hybrid Spline Track Path Ribbon (-120m behind to +320m ahead)
+    -- 3. Hybrid Spline Track Path Ribbon (-120m behind to +320m ahead)
     local sim = ac.getSim()
     if ac.trackProgressToWorldCoordinate and STATE.hasValidTrackSpline() and car then
       local trackLen = (sim and sim.trackLengthM and sim.trackLengthM > 100) and sim.trackLengthM or 3600.0
@@ -11030,63 +11044,71 @@ function UI.drawTacticalRadarCanvas(x0, y0, w, h, info, t)
         if wp then
           local rp = worldToRadar(wp.x, wp.z)
           if prevPt then
-            local roadCol = (dM >= 0) and rgbm(t.titleText.r, t.titleText.g, t.titleText.b, 0.38)
-              or rgbm(t.textMuted.r, t.textMuted.g, t.textMuted.b, 0.22)
-            ui.drawLine(prevPt, rp, roadCol, 2.4)
+            local roadCol = (dM >= 0) and rgbm(0.95, 0.97, 1.00, 0.46)
+              or rgbm(t.textMuted.r, t.textMuted.g, t.textMuted.b, 0.24)
+            ui.drawLine(prevPt, rp, roadCol, 2.3)
           end
           prevPt = rp
         end
       end
     end
 
-    -- 3. Concentric 100m / 200m / 300m Range Rings & Compass Crosshairs
-    local ringCol = rgbm(t.textMuted.r, t.textMuted.g, t.textMuted.b, 0.18)
-    ui.drawLine(vec2(x0, cy), vec2(x0 + w, cy), ringCol, 1.0)
-    ui.drawLine(vec2(cx, y0), vec2(cx, y0 + h), ringCol, 1.0)
+    -- 4. NEXRAD Azimuth Compass Ring, 30-Deg Ticks & 100m/200m/300m Range Rings
+    local ringCol = rgbm(0.42, 0.50, 0.58, 0.24)
+    ui.drawLine(vec2(cx - outerR, cy), vec2(cx + outerR, cy), ringCol, 1.0)
+    ui.drawLine(vec2(cx, cy - outerR), vec2(cx, cy + outerR), ringCol, 1.0)
+    for deg = 0, 330, 30 do
+      local radA = math.rad(deg) - hdgRad
+      local tickIn = (deg % 90 == 0) and (outerR - 6) or (outerR - 3.5)
+      ui.drawLine(
+        vec2(cx + math.sin(radA) * tickIn, cy - math.cos(radA) * tickIn),
+        vec2(cx + math.sin(radA) * outerR, cy - math.cos(radA) * outerR),
+        rgbm(0.55, 0.66, 0.76, (deg % 90 == 0) and 0.48 or 0.26), 1.0
+      )
+    end
     ENGINE.pushFontStyle("small")
     for _, distM in ipairs({ 100, 200, 300 }) do
       local rPx = distM * pxPerM
-      ui.drawCircle(vec2(cx, cy), rPx, ringCol, 32, 1.0)
-      if cx - rPx > x0 + 6 then
+      ui.drawCircle(vec2(cx, cy), rPx, ringCol, 36, 1.0)
+      if cx - rPx > x0 + 22 then
         ui.setCursor(vec2(cx - rPx + 2, cy - 12))
-        ui.textColored(tostring(distM) .. "m", rgbm(t.textMuted.r, t.textMuted.g, t.textMuted.b, 0.48))
+        ui.textColored(tostring(distM) .. "m", rgbm(0.58, 0.68, 0.78, 0.55))
       end
     end
 
     -- North Marker on Outer 300m Ring
-    local nPt = vec2(cx - math.sin(hdgRad) * (300 * pxPerM), cy - math.cos(hdgRad) * (300 * pxPerM))
-    if nPt.x > x0 + 6 and nPt.x < x0 + w - 14 and nPt.y > y0 + 20 and nPt.y < y0 + h - 22 then
+    local nPt = vec2(cx - math.sin(hdgRad) * outerR, cy - math.cos(hdgRad) * outerR)
+    if nPt.x > x0 + 20 and nPt.x < x0 + w - 14 and nPt.y > y0 + 22 and nPt.y < y0 + h - 22 then
       ui.setCursor(vec2(nPt.x - 3, nPt.y - 6))
       ui.textColored("N", t.accent)
     end
 
-    -- 4. Animated Real Wind Streamlines + Rain Streaks
-    local stCol = isPrecip and rgbm(0.42, 0.84, 1.00, 0.46) or rgbm(t.accent.r, t.accent.g, t.accent.b, 0.26)
-    local lineCount = isPrecip and 14 or 8
+    -- 5. Subtle Wind / Storm Motion Streamlines
+    local stCol = isPrecip and rgbm(0.45, 0.88, 1.00, 0.42) or rgbm(t.accent.r, t.accent.g, t.accent.b, 0.24)
+    local lineCount = isPrecip and 10 or 6
     for s = 1, lineCount do
-      local seedX = ((s * 67) % math.max(40, w)) - w * 0.5
+      local seedX = ((s * 67) % math.max(40, w - 30)) - (w - 30) * 0.5
       local seedY = ((s * 43) % math.max(40, h)) - h * 0.5
       local travel = (tFlow + s * 29) % math.max(60, math.min(w, h))
       local px = cx + seedX + wxDir * (travel - 40)
       local py = cy + seedY + wyDir * (travel - 40)
-      local segLen = isPrecip and 11 or 15
-      ui.drawLine(vec2(px, py), vec2(px + wxDir * segLen, py + wyDir * segLen), stCol, isPrecip and 1.4 or 1.2)
+      ui.drawLine(vec2(px, py), vec2(px + wxDir * 12, py + wyDir * 12), stCol, 1.2)
     end
 
-    -- 5. Live Nearby Connected Cars in Shard
+    -- 6. Live Nearby Connected Cars in Shard
     if sim and sim.carsCount and sim.carsCount > 1 then
       for i = 1, sim.carsCount - 1 do
         local oc = ac.getCar(i)
         if oc and oc.isConnected and oc.position then
           local bp = worldToRadar(oc.position.x, oc.position.z)
-          if bp.x >= x0 + 6 and bp.x <= x0 + w - 6 and bp.y >= y0 + 22 and bp.y <= y0 + h - 22 then
+          if bp.x >= x0 + 22 and bp.x <= x0 + w - 6 and bp.y >= y0 + 24 and bp.y <= y0 + h - 22 then
             ui.drawCircleFilled(bp, 3.0, t.accent, 10)
           end
         end
       end
     end
 
-    -- 6. Center Car Heading Arrow (Easter-Egg Trigger)
+    -- 7. Center Car Heading Arrow (Easter-Egg Trigger)
     local carAng = sc.headingUp and 0 or ((car and car.look) and math.atan2(car.look.x or 0, car.look.z or -1) or 0)
     local cCos, cSin = math.cos(carAng), math.sin(carAng)
     local function rotCar(dx, dy) return vec2(cx + dx * cCos - dy * cSin, cy + dx * cSin + dy * cCos) end
@@ -11097,19 +11119,37 @@ function UI.drawTacticalRadarCanvas(x0, y0, w, h, info, t)
     ui.drawLine(rotCar(0, -9), rotCar(-6, 7), t.accent, 1.2)
     if UI.isClicked(cx - 10, cy - 10, 20, 20) then sc.viewMode = "pov" end
 
+    -- 8. Left Vertical NWS dBZ Reflectivity Color Ramp Legend (10 .. 60 dBZ)
+    local barX, barY, barW, barH = x0 + 6, y0 + 30, 6, math.max(54, h - 56)
+    local rampCols = {
+      rgbm(0.84, 0.16, 0.72, 0.90), rgbm(0.92, 0.14, 0.14, 0.90), rgbm(0.96, 0.52, 0.08, 0.90),
+      rgbm(0.94, 0.86, 0.12, 0.90), rgbm(0.08, 0.68, 0.22, 0.90), rgbm(0.14, 0.52, 0.62, 0.85)
+    }
+    local segH = barH / #rampCols
+    for idx, rCol in ipairs(rampCols) do
+      ui.drawRectFilled(vec2(barX, barY + (idx - 1) * segH), vec2(barX + barW, barY + idx * segH), rCol, 0)
+    end
+    ui.drawRect(vec2(barX, barY), vec2(barX + barW, barY + barH), rgbm(0.45, 0.52, 0.60, 0.60), 0, 1.0)
+    ui.setCursor(vec2(barX + barW + 3, barY - 2));        ui.textColored("60", rgbm(0.65, 0.72, 0.80, 0.75))
+    ui.setCursor(vec2(barX + barW + 3, barY + barH - 10)); ui.textColored("10", rgbm(0.65, 0.72, 0.80, 0.75))
+
     if sc.carSheltered then
-      ui.setCursor(vec2(x0 + 8, y0 + h - 19)); ui.textColored("SHELTERED", t.gainText)
+      ui.setCursor(vec2(x0 + 24, y0 + h - 19)); ui.textColored("SHELTERED", t.gainText)
     end
 
     local hdgLbl = sc.headingUp and "HDG" or "N-UP"
     local hW = ui.measureText(hdgLbl).x + 8
     if UI.drawBtn(vec2(x0 + 6, y0 + 6), vec2(hW, 18), hdgLbl, false, "small") then sc.headingUp = not sc.headingUp end
+    local prodTag = "WSR-88D N0Q"
+    if x0 + hW + 14 + ui.measureText(prodTag).x < x0 + w - 76 then
+      ui.setCursor(vec2(x0 + hW + 12, y0 + 7)); ui.textColored(prodTag, rgbm(0.55, 0.66, 0.76, 0.80))
+    end
 
-    local wxBadge = string.upper(APPS.weatherLabel(wCur))
-    local wxCol = isPrecip and rgbm(0.36, 0.84, 1.00, 1.0) or (isFog and t.accent or t.textPrimary)
+    local wxBadge = (peakDbz > 0) and string.format("%s %ddBZ", string.upper(APPS.weatherLabel(wCur)), peakDbz) or string.upper(APPS.weatherLabel(wCur))
+    local wxCol = isPrecip and rgbm(0.28, 0.88, 0.54, 1.0) or (isFog and rgbm(0.36, 0.80, 0.92, 1.0) or t.textPrimary)
     local wxW = ui.measureText(wxBadge).x + 8
     if x0 + hW + 14 + wxW < x0 + w - 4 then
-      ui.drawRectFilled(vec2(x0 + w - wxW - 6, y0 + 6), vec2(x0 + w - 6, y0 + 22), rgbm(0.02, 0.04, 0.06, 0.82), 2)
+      ui.drawRectFilled(vec2(x0 + w - wxW - 6, y0 + 6), vec2(x0 + w - 6, y0 + 22), rgbm(0.02, 0.03, 0.04, 0.88), 2)
       ui.setCursor(vec2(x0 + w - wxW - 2, y0 + 7)); ui.textColored(wxBadge, wxCol)
     end
     ENGINE.popFontStyle()
@@ -11124,7 +11164,7 @@ function UI.drawTacticalRadarCanvas(x0, y0, w, h, info, t)
 
   local windStr = string.format("WIND: %d km/h %s", info.windSpeed, info.windDir)
   local wW = ui.measureText(windStr).x + 8
-  ui.drawRectFilled(vec2(x0 + w - wW - 6, y0 + h - 20), vec2(x0 + w - 6, y0 + h - 4), rgbm(0.02, 0.04, 0.06, 0.82), 2)
+  ui.drawRectFilled(vec2(x0 + w - wW - 6, y0 + h - 20), vec2(x0 + w - 6, y0 + h - 4), rgbm(0.02, 0.03, 0.04, 0.88), 2)
   ui.setCursor(vec2(x0 + w - wW - 2, y0 + h - 19)); ui.textColored(windStr, t.textPrimary)
   ENGINE.popFontStyle()
   ui.popClipRect()
