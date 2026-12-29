@@ -10938,7 +10938,7 @@ function UI.drawTacticalRadarCanvas(x0, y0, w, h, info, t)
       return vec2(cx + lx * pxPerM, cy - lz * pxPerM)
     end
 
-    -- 1. Live Doppler Precipitation, Fog & Incoming Weather Front Cells
+    -- 1. Hybrid NEXRAD Gridded Squall Radar + Advancing Front & PPI Sweep
     local wCur = info.curWeather or 15
     local wNext = info.nextWeather or wCur
     local isBlending = (info.transition > 0.02 and wNext ~= wCur)
@@ -10948,35 +10948,76 @@ function UI.drawTacticalRadarCanvas(x0, y0, w, h, info, t)
     local wFromRad = math.rad(info.windDeg or 0) - hdgRad
     local wxDir, wyDir = -math.sin(wFromRad), math.cos(wFromRad)
     local wSpeedPx = math.max(14.0, (info.windSpeed or 0) * 1.45)
-    local tFlow = (STATE.timer or 0) * wSpeedPx
+    local nowT = STATE.timer or 0
+    local tFlow = nowT * wSpeedPx
+    local outerR = 300.0 * pxPerM
+    local sweepAng = (nowT * 1.55) % (math.pi * 2)
 
-    if isPrecip or info.wetPct >= 15 then
-      local intensity = math.max(info.rainIntensity, (info.wetPct / 100.0) * 0.45)
+    if isPrecip or nextPrecip or info.wetPct >= 15 then
       local isHeavy = (info.rainIntensity >= 0.45) or (wCur == 1 or wCur == 2 or wCur == 8 or wCur == 11 or wCur == 14)
-      local cellOuter = isHeavy and rgbm(0.14, 0.62, 0.96, math.min(0.24, 0.10 + intensity * 0.14))
-        or rgbm(0.16, 0.78, 0.56, math.min(0.22, 0.08 + intensity * 0.14))
-      local cellCore = isHeavy and rgbm(0.96, 0.56, 0.14, math.min(0.30, 0.12 + intensity * 0.18))
-        or rgbm(0.22, 0.78, 0.98, math.min(0.26, 0.10 + intensity * 0.16))
-      for c = 1, 5 do
-        local drift = (tFlow * 0.65 + c * 61) % math.max(80, math.min(w, h) * 1.15)
-        local offN = ((c - 3) * 34)
-        local px = cx - wyDir * offN + wxDir * (drift - math.min(w, h) * 0.55)
-        local py = cy + wxDir * offN + wyDir * (drift - math.min(w, h) * 0.55)
-        local cRad = (28 + (c % 3) * 14) * (0.75 + math.min(0.65, intensity))
-        ui.drawCircleFilled(vec2(px, py), cRad, cellOuter, 20)
-        ui.drawCircleFilled(vec2(px + 4, py - 3), cRad * 0.48, cellCore, 16)
+        or (nextPrecip and (wNext == 1 or wNext == 2 or wNext == 8 or wNext == 11 or wNext == 14))
+      local baseInt = isPrecip and math.max(0.25, math.min(1.0, math.max(info.rainIntensity, info.wetPct / 120.0)))
+        or (nextPrecip and (0.22 + math.min(0.75, info.transition) * 0.65) or math.min(0.45, info.wetPct / 160.0))
+      if isHeavy then baseInt = math.max(baseInt, 0.72) end
+
+      -- Front coverage sweeps smoothly from upwind edge (-1.0) across the entire scope (+1.0) as transition progresses
+      local frontReach = nextPrecip and math.max(0.05, math.min(1.0, info.transition)) or 1.0
+      local frontCutoff = 1.0 - (frontReach * 2.15)
+      local cellStep = math.max(7, math.floor(outerR / 11))
+      local cellPad = math.max(1, math.floor(cellStep * 0.16))
+      local driftU = (tFlow * 0.42) / cellStep
+      local maxSteps = math.ceil(outerR / cellStep)
+
+      for gx = -maxSteps, maxSteps do
+        local ox = gx * cellStep
+        for gy = -maxSteps, maxSteps do
+          local oy = gy * cellStep
+          local dist = math.sqrt(ox * ox + oy * oy)
+          if dist <= (outerR - cellStep * 0.35) then
+            -- Project cell onto upwind axis (-1 = upwind edge, +1 = downwind edge)
+            local alongNorm = (ox * wxDir + oy * wyDir) / math.max(1.0, outerR)
+            local crossNorm = (-ox * wyDir + oy * wxDir) / math.max(1.0, outerR)
+            -- Soft squall-line edge modulation so front advances organically like real cloud cover
+            local edgeWave = math.sin(crossNorm * 5.2 + nowT * 0.6) * 0.11 + math.cos(crossNorm * 11.0 - nowT * 0.4) * 0.05
+            if (not nextPrecip) or isPrecip or (alongNorm <= (frontCutoff + edgeWave)) then
+              local u = (ox * wxDir + oy * wyDir) / cellStep - driftU
+              local v = (-ox * wyDir + oy * wxDir) / cellStep
+              local n1 = math.sin(u * 0.55 + math.cos(v * 0.42) * 1.4)
+              local n2 = math.cos(v * 0.68 - u * 0.31)
+              local field = (n1 * 0.55 + n2 * 0.45 + 1.0) * 0.5
+              local cellVal = field * baseInt + (isHeavy and 0.14 or 0.0)
+              if cellVal >= 0.22 then
+                local cellAng = math.atan2(oy, ox)
+                local angDiff = (sweepAng - cellAng) % (math.pi * 2)
+                local pingBoost = (angDiff < 0.55) and ((1.0 - angDiff / 0.55) * 0.14) or 0.0
+                local alpha = math.min(0.46, 0.12 + cellVal * 0.24 + pingBoost)
+                local cCol
+                if cellVal >= 0.72 then
+                  cCol = rgbm(0.95, 0.24, 0.20, alpha)      -- Heavy Storm Core (Red)
+                elseif cellVal >= 0.54 then
+                  cCol = rgbm(0.98, 0.62, 0.14, alpha)      -- Heavy Rain Band (Amber)
+                elseif cellVal >= 0.38 then
+                  cCol = rgbm(0.18, 0.76, 0.98, alpha)      -- Moderate Rain (Cyan)
+                else
+                  cCol = rgbm(0.16, 0.80, 0.52, alpha * 0.85) -- Light Drizzle / Damp (Emerald)
+                end
+                local px0 = cx + ox - math.floor(cellStep * 0.5) + cellPad
+                local py0 = cy + oy - math.floor(cellStep * 0.5) + cellPad
+                local px1 = px0 + cellStep - cellPad * 2
+                local py1 = py0 + cellStep - cellPad * 2
+                ui.drawRectFilled(vec2(px0, py0), vec2(px1, py1), cCol, 1)
+              end
+            end
+          end
+        end
       end
     elseif isFog then
-      ui.drawCircleFilled(vec2(cx, cy), 260 * pxPerM, rgbm(0.68, 0.76, 0.84, 0.14), 28)
+      ui.drawCircleFilled(vec2(cx, cy), outerR * 0.86, rgbm(0.68, 0.76, 0.84, 0.14), 28)
     end
 
-    if nextPrecip then
-      local frontReach = math.max(0.12, math.min(1.0, info.transition))
-      local fDist = (1.0 - frontReach) * (maxRangeM * 1.1 * pxPerM)
-      local fx = cx - wxDir * fDist
-      local fy = cy - wyDir * fDist
-      ui.drawCircleFilled(vec2(fx, fy), 190 * pxPerM, rgbm(0.20, 0.68, 0.98, 0.16 + frontReach * 0.14), 24)
-    end
+    -- Subtle Rotating PPI Radar Sweep Beam
+    local beamEnd = vec2(cx + math.cos(sweepAng) * outerR, cy + math.sin(sweepAng) * outerR)
+    ui.drawLine(vec2(cx, cy), beamEnd, rgbm(t.accent.r, t.accent.g, t.accent.b, 0.28), 1.2)
 
     -- 2. Hybrid Spline Track Path Ribbon (-120m behind to +320m ahead)
     local sim = ac.getSim()
