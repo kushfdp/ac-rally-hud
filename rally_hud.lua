@@ -11637,37 +11637,45 @@ function UI.drawHelpQuickStartTab(ctx)
   local st = steps[curStep]
 
   local topY = ctx.curY + 2
-  local navH = math.max(22, math.min(28, ctx.rowH))
   ENGINE.pushFontStyle("small")
   ui.setCursor(vec2(sx + 2, topY)); ui.textColored(st.title, t.accent)
   local modeTag = "ACTIVE MODE: " .. activeMode
   ui.setCursor(vec2(sx + sw - ui.measureText(modeTag).x - 2, topY)); ui.textColored(modeTag, t.gainText)
-  local descY = topY + ctx.smallLineH + 4
-  ui.setCursor(vec2(sx + 2, descY)); ui.textColored(st.desc, t.titleText)
   ENGINE.popFontStyle()
 
-  local repY = descY + ctx.smallLineH + 8
+  local descY = topY + ctx.smallLineH + 4
+  ENGINE.pushFontStyle("main")
+  local descH = ui.measureText(st.desc, sw - 4).y
+  ui.setCursor(vec2(sx + 2, descY)); ui.textWrapped(st.desc, sx + sw - 2)
+  ENGINE.popFontStyle()
+
+  local repY = descY + math.ceil(descH) + 8
   local actualRepH = UI.drawHelpReplicaHud(sx, repY, sw, activeMode, curStep, t, ctx.smallLineH, barRad)
   if UI.isHovered(sx, repY, sw, actualRepH) and ui.mouseClicked(ui.MouseButton.Left) then
     UI.helpStep = (curStep % #steps) + 1
   end
 
-  local navY = math.max(repY + actualRepH + 8, ctx.bodyBot - navH - 2)
-  local segW = math.floor((sw - 4 * 5) / 6)
-  if UI.drawBtn(vec2(sx, navY), vec2(segW, navH), "< Prev", curStep > 1, "small") and curStep > 1 then
-    UI.helpStep = curStep - 1
-  end
+  -- Discreet Integrated Step Progress Bar + Compact Next/Restart Action
+  local barH = 18
+  local navY = repY + actualRepH + 8
+  local nextW = 74
+  local trackW = sw - nextW - 8
+  local segW = math.floor((trackW - (#steps - 1) * 4) / #steps)
   for i = 1, #steps do
-    local px = sx + i * (segW + 4)
-    if UI.drawBtn(vec2(px, navY), vec2(segW, navH), "0" .. tostring(i), i == curStep, "small") then
+    local px = sx + (i - 1) * (segW + 4)
+    local isCur = (i == curStep)
+    local isPast = (i < curStep)
+    local hov = UI.isHovered(px, navY, segW, barH)
+    ui.drawRectFilled(vec2(px, navY + 6), vec2(px + segW, navY + 12), isCur and t.accent or (isPast and t.gainText or (hov and t.btnHover or t.btnBg)), 2)
+    if hov and ui.mouseClicked(ui.MouseButton.Left) then
       UI.helpStep = i
     end
   end
-  if UI.drawBtn(vec2(sx + 5 * (segW + 4), navY), vec2(sw - 5 * (segW + 4), navH), (curStep < #steps) and "Next >" or "Restart", true, "small") then
+  if UI.drawBtn(vec2(sx + sw - nextW, navY), vec2(nextW, barH), (curStep < #steps) and "Next >" or "Restart", false, "small") then
     UI.helpStep = (curStep < #steps) and (curStep + 1) or 1
   end
 
-  ctx.curY = navY + navH + gap
+  ctx.curY = navY + barH + gap
 end
 function UI.drawHelpModesTab(ctx)
   local sx, sw, gap, t, barRad = ctx.sx, ctx.sw, ctx.gap, ctx.t, ctx.barRad
