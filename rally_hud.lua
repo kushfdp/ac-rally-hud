@@ -4848,7 +4848,7 @@ function NET.onChatHud(message, sender)
      or string.sub(clean, 1, 11) == "!dragsplit|" or string.sub(clean, 1, 9) == "!dragwin|"
      or string.sub(clean, 1, 3) == "!p|" or string.sub(clean, 1, 7) == "!batch|" or string.sub(clean, 1, 9) == "!socsync|" or string.sub(clean, 1, 8) == "!lbsync|" or string.sub(clean, 1, 10) == "!lbsearch|" or string.sub(clean, 1, 9) == "!carinfo|"
      or string.sub(clean, 1, 6) == "!fadd|" or string.sub(clean, 1, 6) == "!fdel|" or string.sub(clean, 1, 9) == "!psearch|"
-     or string.sub(clean, 1, 5) == "!sms|" or string.sub(clean, 1, 8) == "!finish|"
+     or string.sub(clean, 1, 5) == "!sms|" or string.sub(clean, 1, 8) == "!report|" or string.sub(clean, 1, 8) == "!finish|"
      or string.sub(clean, 1, 11) == "!routeinit|" or string.sub(clean, 1, 10) == "!routebox|"
      or string.sub(clean, 1, 11) == "!routeedit|" or string.sub(clean, 1, 9) == "!routecp|"
      or string.sub(clean, 1, 10) == "!routedel|" or string.sub(clean, 1, 10) == "!cutexp3d|" or string.sub(clean, 1, 9) == "!nocol3d|"
@@ -11735,86 +11735,215 @@ function UI.drawHelpModesTab(ctx)
   ctx.curY = rY + ruleRowH + gap
 end
 
-function UI.drawHelpHudTab(ctx)
-  local sx, sw, gap, t = ctx.sx, ctx.sw, ctx.gap, ctx.t
-  local hdrH = ctx.cardHdrH
-  local lineStep = math.ceil(ctx.smallLineH) + 5
-  local cards = {
-    {
-      title = "SPLIT BENCHMARK SWITCHING (RIGHT-CLICK TIMER STRIP)",
-      lines = {
-        "•  Personal Best (VS MY PB): Compares every split against your own fastest clean run in this car.",
-        "•  Car Record (VS CAR WR): Measures your live pace against the #1 server record for your exact car.",
-        "•  Overall #1 (VS OV #1): Benchmarks against the fastest time on the entire track across all classes."
-      }
-    },
-    {
-      title = "TELEMETRY INSPECTOR & SPECTATOR BROADCAST",
-      lines = {
-        "•  Click Any Leaderboard Row: Opens [RUN TELEMETRY] with Race Engineer debrief, sector bars & 2D G-force scope.",
-        "•  Technical Details Drawer: Click [+ Technical Details] inside the inspector for tire temps, fuel, WOT% & damage.",
-        "•  Auto Spectator HUD: Watching another car (Ctrl+1..3) morphs the HUD into a VBOX broadcast overlay."
-      }
-    }
-  }
-  local curY = ctx.curY
-  for _, c in ipairs(cards) do
-    local ch = hdrH + (lineStep * #c.lines) + 10
-    ctx.drawOptCard(sx, curY, sw, ch)
-    ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(sx + 10, curY + 5))
-    ui.textColored(c.title, t.accent)
-    for i, ln in ipairs(c.lines) do
-      ui.setCursor(vec2(sx + 10, curY + hdrH + 2 + (i - 1) * lineStep))
-      ui.textColored(ln, t.textPrimary)
-    end
-    ENGINE.popFontStyle()
-    curY = curY + ch + gap
-  end
-  ctx.curY = curY
-end
+function UI.drawHelpNetworkTab(ctx)
+  local sx, sw, gap, t, barRad = ctx.sx, ctx.sw, ctx.gap, ctx.t, ctx.barRad
+  local topY = ctx.curY + 2
+  ENGINE.pushFontStyle("title")
+  local titleStr = "UNIFIED [RACE] SERVER NETWORK"
+  local titleH = ui.measureText(titleStr).y
+  ui.setCursor(vec2(sx + 2, topY)); ui.textColored(titleStr, t.accent)
+  ENGINE.popFontStyle()
 
-function UI.drawHelpEcosystemTab(ctx)
-  local sx, sw, gap, t = ctx.sx, ctx.sw, ctx.gap, ctx.t
-  local hdrH = ctx.cardHdrH
-  local lineStep = math.ceil(ctx.smallLineH) + 4
+  ENGINE.pushFontStyle("main")
+  local myPid = pfpState.getMyPid()
+  local idTag = (myPid ~= "") and ("DRIVER ID: #" .. myPid) or "CROSS-SERVER SYNC"
+  local tagY = topY + math.max(0, math.floor((titleH - ui.measureText("Ag").y) * 0.5))
+  ui.setCursor(vec2(sx + sw - ui.measureText(idTag).x - 2, tagY)); ui.textColored(idTag, t.gainText)
+
+  local descY = topY + math.ceil(titleH) + 4
+  local descTxt = "Your Driver License, career stats, friends, and Mobile number follow you automatically across every connected [RACE] server."
+  local fixedDescH = math.ceil(ui.measureText("Ag").y * 2) + 4
+  ui.setCursor(vec2(sx + 2, descY)); ui.textWrapped(descTxt, sx + sw - 2)
+  ENGINE.popFontStyle()
+
+  local cardsY = descY + fixedDescH + 8
   local pillars = {
     {
-      title = "02 | SOCIAL & DRIVER LICENSE",
-      lines = {
-        "Tracks career runs, podiums, favorite car, and unlocks discipline cards across Stage, Circuit, Drag & Drift.",
-        "Click any driver in Live Paddock or Search to view their License, add Friends, or compare telemetry head-to-head."
-      }
+      tag = "CAREER",
+      title = "Driver License",
+      body = "Every stage run, circuit lap, drag win, and drift chain builds your permanent rank & driving signature."
     },
     {
-      title = "04 | TRACK INFO & NEXRAD WEATHER RADAR",
-      lines = {
-        "Live polar precipitation radar (300m-600m zoom slider), surface grip %, and 4-corner hydroplane risk.",
-        "Displays incoming WeatherFX fronts with real-time arrival countdowns and drying/wetting rates."
-      }
+      tag = "IDENTITY",
+      title = "Shared Profile",
+      body = "Hop between Stage, Circuit, Drag & Freeroam servers with one 4-char PID, friend list, and 7074-XXXXXX number."
     },
     {
-      title = "[RACE] MOBILE, FIRMWARE & SHORTCUTS",
-      lines = {
-        "Open Mobile from [RACE] MENU to text drivers (7074-XXXXXX) or relay SMS messages directly to Discord.",
-        "Shortcuts: Alt + L or !hud (Toggle HUD)  •  !lb (Sync Leaderboards)  •  Drag header to move, corner to resize."
-      }
+      tag = "INTEGRITY",
+      title = "26-Metric Audit",
+      body = "Every leaderboard record logs input method, assists, tire wear, and cut penalties for transparent competition."
     }
   }
-  local curY = ctx.curY
-  for _, p in ipairs(pillars) do
-    local ch = hdrH + (lineStep * #p.lines) + 8
-    ctx.drawOptCard(sx, curY, sw, ch)
+  local colW = math.floor((sw - gap * 2) / 3)
+  local navH = math.max(24, math.min(30, ctx.rowH))
+  local cardH = math.max(114, (ctx.bodyBot - cardsY - navH - gap - 4))
+  for idx, p in ipairs(pillars) do
+    local cx = sx + (idx - 1) * (colW + gap)
+    ui.drawRectFilled(vec2(cx, cardsY), vec2(cx + colW, cardsY + cardH), t.cardBg, barRad)
+    ui.drawRect(vec2(cx, cardsY), vec2(cx + colW, cardsY + cardH), t.btnBorder, barRad, 1.0)
+    ui.drawRectFilled(vec2(cx, cardsY), vec2(cx + colW, cardsY + 2.5), (idx == 1) and t.accent or t.btnBorder, 0)
+
     ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(sx + 10, curY + 4))
-    ui.textColored(p.title, t.accent)
-    for i, ln in ipairs(p.lines) do
-      ui.setCursor(vec2(sx + 10, curY + hdrH + 2 + (i - 1) * lineStep))
-      ui.textColored(ln, t.textPrimary)
-    end
+    ui.setCursor(vec2(cx + 9, cardsY + 7)); ui.textColored(p.tag, t.accent)
     ENGINE.popFontStyle()
-    curY = curY + ch + gap
+
+    ENGINE.pushFontStyle("title")
+    local ptY = cardsY + 10 + ctx.smallLineH
+    ui.setCursor(vec2(cx + 9, ptY)); ui.textColored(p.title, t.titleText)
+    local ptH = ui.measureText(p.title).y
+    ENGINE.popFontStyle()
+
+    ENGINE.pushFontStyle("small")
+    ui.setCursor(vec2(cx + 9, ptY + math.ceil(ptH) + 5))
+    ui.textWrapped(p.body, cx + colW - 9)
+    ENGINE.popFontStyle()
   end
+
+  local btnY = cardsY + cardH + gap
+  local halfW = math.floor((sw - gap) / 2)
+  if UI.drawBtn(vec2(sx, btnY), vec2(halfW, navH), "Open My Driver License (02 Social)", false, "small") then
+    UI.navigateToPage("social")
+  end
+  if UI.drawBtn(vec2(sx + halfW + gap, btnY), vec2(sw - halfW - gap, navH), "Explore Hardware Firmwares (05B)", false, "small") then
+    UI.navigateToPage("firmware")
+  end
+  ctx.curY = btnY + navH + gap
+end
+
+UI.reportState = UI.reportState or {
+  kind = "BUG",
+  tagIdx = 1,
+  targetIdx = 1,
+  note = "",
+  lastSentAt = -60,
+  statusMsg = nil,
+  statusOk = true
+}
+
+function UI.drawHelpReportTab(ctx)
+  local sx, sw, gap, t, barRad = ctx.sx, ctx.sw, ctx.gap, ctx.t, ctx.barRad
+  local rs = UI.reportState
+  local topY = ctx.curY + 2
+
+  ENGINE.pushFontStyle("title")
+  local titleStr = "TICKET & STEWARD DESK"
+  local titleH = ui.measureText(titleStr).y
+  ui.setCursor(vec2(sx + 2, topY)); ui.textColored(titleStr, t.accent)
+  ENGINE.popFontStyle()
+
+  ENGINE.pushFontStyle("main")
+  local routeTag = "DISPATCH -> DISCORD"
+  local tagY = topY + math.max(0, math.floor((titleH - ui.measureText("Ag").y) * 0.5))
+  ui.setCursor(vec2(sx + sw - ui.measureText(routeTag).x - 2, tagY)); ui.textColored(routeTag, t.textMuted)
+
+  local descY = topY + math.ceil(titleH) + 4
+  local descTxt = "Submit a track bug or steward report directly from your cockpit — track, route, mode, and car info are attached automatically."
+  local fixedDescH = math.ceil(ui.measureText("Ag").y * 2) + 4
+  ui.setCursor(vec2(sx + 2, descY)); ui.textWrapped(descTxt, sx + sw - 2)
+  ENGINE.popFontStyle()
+
+  local curY = descY + fixedDescH + 6
+  local pillH = math.max(22, math.min(28, ctx.rowH))
+  local halfW = math.floor((sw - gap) / 2)
+  if UI.drawBtn(vec2(sx, curY), vec2(halfW, pillH), "01  BUG / TRACK ISSUE", rs.kind == "BUG", "small") then
+    rs.kind = "BUG"; rs.tagIdx = 1
+  end
+  if UI.drawBtn(vec2(sx + halfW + gap, curY), vec2(sw - halfW - gap, pillH), "02  PLAYER / STEWARD REPORT", rs.kind == "PLY", "small") then
+    rs.kind = "PLY"; rs.tagIdx = 1
+  end
+  curY = curY + pillH + gap
+
+  local tagOpts = (rs.kind == "BUG")
+    and { { code = "GATE", lbl = "Gate / Split Bug" }, { code = "SYNC", lbl = "Leaderboard Sync" }, { code = "HUD", lbl = "UI / Theme Glitch" }, { code = "OTHER", lbl = "Other Issue" } }
+    or  { { code = "WRECK", lbl = "Intentional Wreck" }, { code = "BLOCK", lbl = "Track Blocking" }, { code = "CUT", lbl = "Cut / Glitch Abuse" }, { code = "CHAT", lbl = "Chat Abuse" } }
+  if rs.tagIdx < 1 or rs.tagIdx > #tagOpts then rs.tagIdx = 1 end
+  local tW = math.floor((sw - gap * (#tagOpts - 1)) / #tagOpts)
+  for idx, opt in ipairs(tagOpts) do
+    local tx = sx + (idx - 1) * (tW + gap)
+    if UI.drawBtn(vec2(tx, curY), vec2(tW, pillH), opt.lbl, rs.tagIdx == idx, "small") then
+      rs.tagIdx = idx
+    end
+  end
+  curY = curY + pillH + gap
+
+  -- Target Selector Row (Connected Paddock Driver for PLAYER report, or Auto-Attached Context for BUG)
+  local targetToken = tostring(STATE.routeId or "default")
+  local targetLabel = "ATTACHED: " .. string.upper(STATE.getTrackKeySafe()) .. " (" .. tostring(STATE.mode or "STAGE") .. " • " .. targetToken .. ")"
+  if rs.kind == "PLY" then
+    local sim = ac.getSim()
+    local drivers = {}
+    for i = 1, ((sim and sim.carsCount) or 1) - 1 do
+      local c = ac.getCar(i)
+      local dn = string.gsub((ac.getDriverName and ac.getDriverName(i)) or "", "^%s*(.-)%s*$", "%1")
+      if c and c.isConnected and dn ~= "" then
+        local pid = SOCIAL.getDriverPid(dn)
+        table.insert(drivers, { name = dn, tok = (pid ~= "" and pid ~= "0000") and (dn .. "#" .. pid) or dn })
+      end
+    end
+    if #drivers == 0 then
+      targetToken = "NONE"
+      targetLabel = "TARGET DRIVER: No other drivers currently connected"
+    else
+      if rs.targetIdx < 1 or rs.targetIdx > #drivers then rs.targetIdx = 1 end
+      local picked = drivers[rs.targetIdx]
+      targetToken = string.gsub(picked.tok, "[|;\r\n%c]", "")
+      targetLabel = string.format("TARGET DRIVER [%d/%d]: %s", rs.targetIdx, #drivers, picked.tok)
+      if #drivers > 1 then
+        local cycW = 108
+        if UI.drawBtn(vec2(sx + sw - cycW, curY), vec2(cycW, pillH), "Next Driver >", false, "small") then
+          rs.targetIdx = (rs.targetIdx % #drivers) + 1
+        end
+      end
+    end
+  end
+
+  ENGINE.pushFontStyle("small")
+  ui.setCursor(vec2(sx + 2, curY + math.max(2, math.floor((pillH - ctx.smallLineH) * 0.5))))
+  ui.textColored(targetLabel, (rs.kind == "PLY" and targetToken == "NONE") and t.gapText or t.textPrimary)
+  ENGINE.popFontStyle()
+  curY = curY + pillH + gap
+
+  -- Single-Line Description Input + Submit Button
+  local sendW = 136
+  local inpW = sw - sendW - gap
+  local inpH = math.max(24, pillH)
+  ENGINE.pushFontStyle("small")
+  ui.setCursor(vec2(sx, curY))
+  local typed = ui.inputText("##helpReportNote", rs.note or "", ui.InputTextFlags.None, vec2(inpW, inpH))
+  if typed ~= nil then
+    rs.note = string.sub(string.gsub(typed, "[|;\r\n%c]", ""), 1, 96)
+  end
+  if (rs.note or "") == "" then
+    ui.setCursor(vec2(sx + 8, curY + math.max(2, math.floor((inpH - ctx.smallLineH) * 0.5))))
+    ui.textColored(rs.kind == "BUG" and "Describe what happened (e.g. CP3 missed at apex)..." or "Describe incident (e.g. T1 divebomb / blocking)...", t.textMuted)
+  end
+
+  local nowT = STATE.timer or 0
+  local cdLeft = math.max(0, math.ceil(20.0 - (nowT - (rs.lastSentAt or -60))))
+  local canSend = (cdLeft == 0) and (#string.gsub(rs.note or "", "%s+", "") >= 4) and (rs.kind ~= "PLY" or targetToken ~= "NONE")
+  local sendLbl = (cdLeft > 0) and string.format("Sent (%ds)", cdLeft) or "Submit Ticket"
+  if UI.drawBtn(vec2(sx + inpW + gap, curY), vec2(sendW, inpH), sendLbl, canSend, "small") and canSend then
+    local cleanNote = string.gsub(string.gsub(rs.note or "", "^%s*(.-)%s*$", "%1"), "[|;\r\n%c]", "")
+    local cleanTgt = string.sub(string.gsub(targetToken, "[|;\r\n%c]", ""), 1, 28)
+    local pkt = string.format("!report|%s|%s|%s|%s", rs.kind, tagOpts[rs.tagIdx].code, cleanTgt, cleanNote)
+    if #pkt > 188 then pkt = string.sub(pkt, 1, 188) end
+    pfpState.queueCmd(pkt, true)
+    rs.lastSentAt = nowT
+    rs.note = ""
+    rs.statusMsg = "Ticket queued for Discord dispatch — thank you for helping improve [RACE]!"
+    rs.statusOk = true
+  end
+  ENGINE.popFontStyle()
+  curY = curY + inpH + 6
+
+  if rs.statusMsg then
+    ENGINE.pushFontStyle("small")
+    ui.setCursor(vec2(sx + 2, curY))
+    ui.textColored(rs.statusMsg, rs.statusOk and t.gainText or t.gapText)
+    ENGINE.popFontStyle()
+    curY = curY + ctx.smallLineH + 4
+  end
+
   ctx.curY = curY
 end
 
@@ -11827,10 +11956,10 @@ function UI.drawHelpPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap
   local footH = math.max(24, math.ceil(smallLineH) + 9)
 
   local tabs = {
-    { id = "start", lbl = "01  QUICK START" },
-    { id = "modes", lbl = "02  MODES" },
-    { id = "hud",   lbl = "03  HUD & SPLITS" },
-    { id = "eco",   lbl = "04  ECOSYSTEM" }
+    { id = "start",  lbl = "01  QUICK START" },
+    { id = "modes",  lbl = "02  MODES" },
+    { id = "net",    lbl = "03  NETWORK" },
+    { id = "report", lbl = "04  REPORT" }
   }
   local tabW = math.floor((sw - gap * (#tabs - 1)) / #tabs)
   for idx, tb in ipairs(tabs) do
@@ -11876,10 +12005,10 @@ function UI.drawHelpPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap
 
   if UI.helpTab == "modes" then
     UI.drawHelpModesTab(ctx)
-  elseif UI.helpTab == "hud" then
-    UI.drawHelpHudTab(ctx)
-  elseif UI.helpTab == "eco" then
-    UI.drawHelpEcosystemTab(ctx)
+  elseif UI.helpTab == "net" then
+    UI.drawHelpNetworkTab(ctx)
+  elseif UI.helpTab == "report" then
+    UI.drawHelpReportTab(ctx)
   else
     UI.drawHelpQuickStartTab(ctx)
   end
