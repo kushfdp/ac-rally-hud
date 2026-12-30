@@ -11521,7 +11521,7 @@ function UI.drawHelpReplicaHud(x0, y0, w, modeId, focusStep, t, smallLineH, barR
   local ix, iw = x0 + 8, w - 16
   local rowH = math.max(20, math.ceil(smallLineH) + 5)
   local secH = math.max(24, math.ceil(smallLineH * 2) + 5)
-  local stripH = (m == "DRAG" or m == "DRIFT") and 44 or (26 + secH)
+  local stripH = (m == "DRAG" or m == "DRIFT") and 46 or (30 + secH)
   local lbRowH = math.max(24, math.ceil(smallLineH * 2) + 4)
   local totalH = 16 + rowH + 5 + stripH + 5 + (lbRowH * 2) + 3
 
@@ -11566,7 +11566,7 @@ function UI.drawHelpReplicaHud(x0, y0, w, modeId, focusStep, t, smallLineH, barR
     ui.setCursor(vec2(ix + tW + 16, z2Y + 7)); ui.textColored("-0.34s (VS MY PB)", t.gainText)
     ui.setCursor(vec2(ix + iw - ui.measureText("[LIVE]").x - 8, z2Y + 7)); ui.textColored("[LIVE]", t.accent)
 
-    local sY = z2Y + 23
+    local sY = z2Y + 27
     local cellW = math.floor((iw - 28) / 5)
     for idx, sp in ipairs({
       { lbl = "CP1", val = "-0.15", hit = true,  fast = true },
@@ -11605,8 +11605,8 @@ function UI.drawHelpReplicaHud(x0, y0, w, modeId, focusStep, t, smallLineH, barR
   if focusStep and focusStep >= 1 and focusStep <= 4 then
     local fz = ({
       { y = z1Y,      h = rowH },
-      { y = z2Y,      h = 21 },
-      { y = z2Y + 23, h = stripH - 23 },
+      { y = z2Y,      h = 24 },
+      { y = z2Y + 26, h = stripH - 26 },
       { y = z4Y,      h = (lbRowH * 2) + 3 }
     })[focusStep]
     if fz.y > y0 + 2 then
@@ -11637,19 +11637,20 @@ function UI.drawHelpQuickStartTab(ctx)
   local st = steps[curStep]
 
   local topY = ctx.curY + 2
-  ENGINE.pushFontStyle("small")
+  ENGINE.pushFontStyle("main")
+  local titleH = ui.measureText(st.title).y
   ui.setCursor(vec2(sx + 2, topY)); ui.textColored(st.title, t.accent)
   local modeTag = "ACTIVE MODE: " .. activeMode
   ui.setCursor(vec2(sx + sw - ui.measureText(modeTag).x - 2, topY)); ui.textColored(modeTag, t.gainText)
   ENGINE.popFontStyle()
 
-  local descY = topY + ctx.smallLineH + 4
-  ENGINE.pushFontStyle("main")
-  local descH = ui.measureText(st.desc, sw - 4).y
+  local descY = topY + math.ceil(titleH) + 5
+  ENGINE.pushFontStyle("title")
+  local fixedDescH = math.ceil(ui.measureText("Ag").y * 2) + 4
   ui.setCursor(vec2(sx + 2, descY)); ui.textWrapped(st.desc, sx + sw - 2)
   ENGINE.popFontStyle()
 
-  local repY = descY + math.ceil(descH) + 8
+  local repY = descY + fixedDescH + 6
   local actualRepH = UI.drawHelpReplicaHud(sx, repY, sw, activeMode, curStep, t, ctx.smallLineH, barRad)
   if UI.isHovered(sx, repY, sw, actualRepH) and ui.mouseClicked(ui.MouseButton.Left) then
     UI.helpStep = (curStep % #steps) + 1
@@ -11822,7 +11823,7 @@ function UI.drawHelpPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap
   local sx, sy, sw = STATE.winPos.x + 12, viewTop + 2, STATE.winWidth - 24
   local barRad = math.max(0, t.radius - 2)
   local tabH = math.max(22, math.min(30, math.floor(viewH * 0.068)))
-  local footH = math.max(20, math.ceil(smallLineH) + 5)
+  local footH = math.max(24, math.ceil(smallLineH) + 9)
 
   local tabs = {
     { id = "start", lbl = "01  QUICK START" },
@@ -11889,8 +11890,9 @@ function UI.drawHelpPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap
   local footY = viewBot - footH
   ui.drawRectFilled(vec2(sx, footY), vec2(sx + sw, footY + footH), t.cardBg, barRad)
   ui.drawRectFilled(vec2(sx, footY + 3), vec2(sx + 3, footY + footH - 3), t.accent, 0)
-  ENGINE.pushFontStyle("small")
-  ui.setCursor(vec2(sx + 10, footY + math.max(2, math.floor((footH - smallLineH) * 0.5))))
+  ENGINE.pushFontStyle("main")
+  local footLineH = ui.measureText("Ag").y
+  ui.setCursor(vec2(sx + 10, footY + math.max(2, math.floor((footH - footLineH) * 0.5))))
   ui.textColored(ctx.hoverHint or ("Powered by [RACE] Engine " .. HUD_VERSION .. "  •  Click Next > or tap the HUD preview to step through."), ctx.hoverHint and t.titleText or t.textMuted)
   ENGINE.popFontStyle()
 
