@@ -11464,322 +11464,247 @@ function UI.drawTrackInfoPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH
 end
 
 UI.helpTab = UI.helpTab or "start"
+UI.helpStep = UI.helpStep or 1
 UI.helpModeInspect = UI.helpModeInspect or nil
 
-ENGINE.HELP_ACTIVITY_CARDS = {
+ENGINE.HELP_MODE_DEMOS = {
   STAGE = {
-    card1 = {
-      art = "timing", tag = "TIME TRIAL", title = "Timed Stage Runs",
-      b1 = "Rolling Start: Cross Start Gate at speed",
-      b2 = "Launch Start: Hold Handbrake 1.5s in Box"
-    },
-    card2 = {
-      art = "telemetry", tag = "LIVE PACE", title = "Splits & Telemetry",
-      b1 = "Live Deltas: Green ahead, red behind PB",
-      b2 = "Run Inspector: Click any row for 26 metrics"
-    }
+    step1 = "Drive through the Start Gate for a rolling run, or hold Handbrake 1.5s in the Start Box until ARMED.",
+    barText = "ARMED — Go!  (1.5s Handbrake Launch Locked)",
+    barCol = "armed",
+    rule1 = "Start: Rolling or 1.5s HB",
+    rule2 = "Cuts: +0.35s/m Penalty",
+    rule3 = "AFK: 12s Idle Pit-Return",
+    note = "Point-to-point timed stage. Missing checkpoints or cutting corners adds penalty seconds (+XX.XXs)."
   },
   CIRCUIT = {
-    card1 = {
-      art = "timing", tag = "TIME TRIAL", title = "Solo Hotlaps",
-      b1 = "Flying Lap: Cross Start/Finish at speed",
-      b2 = "Standing Lap: Hold Handbrake 1.5s in Box"
-    },
-    card2 = {
-      art = "grid", tag = "MULTIPLAYER", title = "8-Player Quick Race",
-      b1 = "Pit Lobby: Drive into glowing Lobby Zone",
-      b2 = "Grid Start: Up to 8 cars, ghosted countdown"
-    }
+    step1 = "Cross Start/Finish at speed for flying laps, or hold Handbrake 1.5s in Start Box for a standing lap.",
+    barText = "START BOX: Ready (Hold Handbrake 1.5s for Standing)",
+    barCol = "ready",
+    rule1 = "Start: Flying or Standing",
+    rule2 = "Limits: Checkpoint Order",
+    rule3 = "Lobby: Pit Zone Quick-Race",
+    note = "Closed-circuit hotlaps with seamless flying lap wraps, plus 8-player pit lobby races."
   },
   DRAG = {
-    card1 = {
-      art = "tree", tag = "OFFICIAL STRIP", title = "Christmas Tree Runs",
-      b1 = "Stage Box: Hold Handbrake 1.5s to arm tree",
-      b2 = "Metrics: Logs RT, 0-100 km/h & 400m ET"
-    },
-    card2 = {
-      art = "callout", tag = "STREET DUEL", title = "Headlight Callouts",
-      b1 = "Challenge: Pull within 25m of any rival",
-      b2 = "Trigger: Flash headlights 2x to race 400m"
-    }
+    step1 = "Hold Handbrake 1.5s in the Start Box to stage the tree, or flash headlights 2x within 25m of a rival.",
+    barText = "DRAG TREE: Hold Brake — Green Light Launches Clock",
+    barCol = "armed",
+    rule1 = "Start: Staged Tree / 2x Flash",
+    rule2 = "Foul: Rolling Early = DQ",
+    rule3 = "Metrics: RT, 0-100 & 400m ET",
+    note = "Official 400m strip staging or impromptu 2x headlight-flash street duels anywhere on track."
   },
   DRIFT = {
-    card1 = {
-      art = "drift", tag = "DRIFT SCORE", title = "Chain & Clip Combos",
-      b1 = "Drift Entry: Slip >12 deg above 25 km/h",
-      b2 = "Multipliers: Up to 5x +500 clipping zones"
-    },
-    card2 = {
-      art = "timing", tag = "LEADERBOARD", title = "High-Score Standings",
-      b1 = "Bank Points: Straighten out for 2.5s safely",
-      b2 = "Clean Runs: Spins or wall hits drop chain"
-    }
+    step1 = "Slide above 12 deg slip angle over 25 km/h to chain points up to 5x, then straighten 2.5s to bank.",
+    barText = "DRIFT ACTIVE: >12 deg Slip  •  Hit Clipping Zones (+500)",
+    barCol = "ready",
+    rule1 = "Entry: Auto (>12 deg / 25km/h)",
+    rule2 = "Combo: Up to 5x + Clip Bonus",
+    rule3 = "Risk: Spin/Wall Drops Chain",
+    note = "Chain smooth angles and clip apex gates to build multipliers; straighten out for 2.5s to bank points."
   },
   FREEROAM = {
-    card1 = {
-      art = "route", tag = "OPEN WORLD", title = "3D Route Challenges",
-      b1 = "Free Cruise: Explore with zero AFK timers",
-      b2 = "Timed Routes: Enter any glowing 3D Start Box"
-    },
-    card2 = {
-      art = "callout", tag = "STREET DUEL", title = "Headlight Callouts",
-      b1 = "Challenge: Pull within 25m of any driver",
-      b2 = "Trigger: Flash headlights 2x for 400m sprint"
-    }
+    step1 = "Cruise freely with zero AFK timers, or drive into any glowing 3D Start Box to launch a timed route.",
+    barText = "FREEROAM: Drive into any 3D Route Start Box to Begin",
+    barCol = "ready",
+    rule1 = "Routes: 3D Start Box Trigger",
+    rule2 = "Duels: Flash Headlights 2x",
+    rule3 = "Cruising: No AFK Pit-Return",
+    note = "Open-world cruising with on-demand 3D point-to-point routes and 2x headlight street challenges."
   }
 }
 
-function UI.buildHelpRuleCards(modeId)
+function UI.drawHelpReplicaHud(x0, y0, w, modeId, focusStep, t, smallLineH, barRad)
   local m = string.upper(tostring(modeId or STATE.mode or "STAGE"))
-  local sr = string.upper(tostring(STATE.startRule or "ROLLING_OR_ARM"))
-  local cp = string.upper(tostring(STATE.cutPolicy or "PENALTY_METER"))
+  local info = ENGINE.HELP_MODE_DEMOS[m] or ENGINE.HELP_MODE_DEMOS.STAGE
+  local pad = 8
+  local innerW = w - pad * 2
+  local rowH = math.max(20, math.ceil(smallLineH) + 5)
+  local secH = math.max(24, math.ceil(smallLineH * 2) + 5)
+  local stripH = (m == "DRAG" or m == "DRIFT") and 44 or (26 + secH)
+  local lbRowH = math.max(24, math.ceil(smallLineH * 2) + 4)
+  local totalH = pad + rowH + 5 + stripH + 5 + (lbRowH * 2) + 3 + pad
 
-  local r1 = { icon = "start", label = "START RULE", title = "Rolling or Launch", desc = "Cross at speed, or 1.5s Handbrake" }
-  if m == "DRAG" or sr == "ARM_ONLY" then
-    r1.title, r1.desc = "Staged Launch Only", "Hold Handbrake 1.5s in Start Box"
-  elseif m == "DRIFT" then
-    r1.title, r1.desc = "Auto Drift Entry", "Engages >12 deg slip & 25 km/h"
-  elseif m == "FREEROAM" then
-    r1.title, r1.desc = "3D Box Trigger", "Drive into any route Start Box"
-  end
+  ui.drawRectFilled(vec2(x0, y0), vec2(x0 + w, y0 + totalH), t.winBg, t.radius)
+  ui.drawRect(vec2(x0, y0), vec2(x0 + w, y0 + totalH), t.winBorder, t.radius, 1.1)
 
-  local r2 = { icon = "limits", label = "TRACK LIMITS", title = "Checkpoint Order", desc = "Pass route gates in sequence" }
-  if m == "STAGE" and cp ~= "NONE" then
-    r2.title, r2.desc = "Cut Time Penalty", "Corner cuts add +XX.XXs penalty"
-  elseif m == "DRAG" then
-    r2.title, r2.desc = "Red-Light Foul", "Rolling before green disqualifies"
-  elseif m == "DRIFT" then
-    r2.title, r2.desc = "Clean Slide Control", "Spins & walls drop active chain"
-  end
-
-  local r3 = { icon = "etiquette", label = "FAIR PLAY", title = "12s Idle Pit-Return", desc = "Idle cars outside pits return" }
-  if m == "FREEROAM" or m == "DRIFT" then
-    r3.title, r3.desc = "Free Cruising", "No idle pit-return timers active"
-  elseif m == "DRAG" then
-    r3.title, r3.desc = "Staging Protection", "Early jumps abort the pass"
-  end
-
-  return { r1, r2, r3 }
-end
-
-function UI.drawHelpActivityArt(x, y, w, h, kind, t)
-  local barRad = math.max(1, (t.radius or 4) - 2)
-  ui.drawRectFilled(vec2(x, y), vec2(x + w, y + h), rgbm(0.03, 0.04, 0.06, 0.92), barRad)
-  ui.drawRect(vec2(x, y), vec2(x + w, y + h), t.btnBorder, barRad, 1.0)
-  local cx, cy = x + math.floor(w * 0.5), y + math.floor(h * 0.5)
-
-  if kind == "grid" then
-    -- 5-Lamp Start Gantry + 4 Colored Grid Slots
-    local gY = y + 9
-    ui.drawLine(vec2(x + 8, gY), vec2(x + w - 8, gY), t.btnBorder, 1.5)
-    local lampCols = { t.gapText, t.gapText, t.gold, t.gainText }
-    for i = 1, 4 do
-      local lx = x + 12 + (i - 1) * math.floor((w - 24) / 3)
-      ui.drawCircleFilled(vec2(lx, gY), 3.0, lampCols[i], 10)
-    end
-    local slotW, slotH = 14, 10
-    for row = 0, 1 do
-      for col = 0, 1 do
-        local sx = cx - 18 + col * 22
-        local sy = y + 20 + row * 15
-        local isP1 = (row == 0 and col == 0)
-        ui.drawRect(vec2(sx, sy), vec2(sx + slotW, sy + slotH), isP1 and t.accent or t.btnBorder, 1, 1.1)
-        ui.drawRectFilled(vec2(sx + 2, sy + 2), vec2(sx + slotW - 2, sy + slotH - 2), isP1 and t.accent or t.gainText, 1)
-      end
-    end
-  elseif kind == "tree" then
-    -- Vertical Drag Christmas Tree + Dual Lanes
-    ui.drawRectFilled(vec2(cx - 5, y + 6), vec2(cx + 5, y + h - 6), t.btnBg, 2)
-    local lights = { t.accent, t.gold, t.gold, t.gainText }
-    for i, col in ipairs(lights) do
-      ui.drawCircleFilled(vec2(cx, y + 10 + (i - 1) * 9), 3.0, col, 10)
-    end
-    ui.drawLine(vec2(x + 12, y + 8), vec2(x + 12, y + h - 8), t.btnBorder, 1.2)
-    ui.drawLine(vec2(x + w - 12, y + 8), vec2(x + w - 12, y + h - 8), t.btnBorder, 1.2)
-  elseif kind == "callout" then
-    -- Two Cars + Headlight Beam Cones
-    for i = 0, 1 do
-      local cyCar = y + 16 + i * 20
-      ui.drawRectFilled(vec2(x + 10, cyCar - 4), vec2(x + 28, cyCar + 4), (i == 0) and t.accent or t.gainText, 2)
-      ui.pathClear()
-      ui.pathLineTo(vec2(x + 28, cyCar - 2)); ui.pathLineTo(vec2(x + w - 8, cyCar - 7)); ui.pathLineTo(vec2(x + w - 8, cyCar + 7)); ui.pathLineTo(vec2(x + 28, cyCar + 2))
-      ui.pathFillConvex(rgbm(1.0, 0.92, 0.45, 0.28))
-    end
-  elseif kind == "drift" then
-    -- Curved Sweeping Drift Arc + Clipping Zone Marker
-    ui.drawCircleFilled(vec2(x + w - 14, y + 14), 4.0, t.gold, 12)
-    ui.drawCircle(vec2(x + w - 14, y + 14), 7.5, rgbm(t.gold.r, t.gold.g, t.gold.b, 0.45), 14, 1.1)
-    ui.drawLine(vec2(x + 10, y + h - 10), vec2(cx, cy), t.accent, 2.2)
-    ui.drawLine(vec2(cx, cy), vec2(x + w - 14, y + 18), t.gainText, 2.2)
-  elseif kind == "route" then
-    -- 3D Glowing Start Box + Waypoint Path
-    ui.drawRect(vec2(x + 10, y + h - 22), vec2(x + 28, y + h - 8), t.accent, 1, 1.5)
-    ui.drawLine(vec2(x + 28, y + h - 15), vec2(cx + 4, cy), t.gainText, 1.6)
-    ui.drawLine(vec2(cx + 4, cy), vec2(x + w - 12, y + 12), t.gainText, 1.6)
-    ui.drawCircleFilled(vec2(x + w - 12, y + 12), 3.5, t.gapText, 10)
-  else
-    -- Timing & Sector Delta Bars Graphic
-    ui.drawLine(vec2(x + 10, y + 12), vec2(x + w - 10, y + 12), t.gainText, 2.0)
-    local bars = {
-      { frac = 0.72, col = t.gainText },
-      { frac = 0.88, col = t.gainText },
-      { frac = 0.54, col = t.gapText },
-      { frac = 0.94, col = t.accent }
-    }
-    for i, b in ipairs(bars) do
-      local by = y + 18 + (i - 1) * 7
-      ui.drawRectFilled(vec2(x + 10, by), vec2(x + w - 10, by + 4), t.btnBg, 1)
-      ui.drawRectFilled(vec2(x + 10, by), vec2(x + 10 + math.floor((w - 20) * b.frac), by + 4), b.col, 1)
-    end
-  end
-end
-
-function UI.drawHelpRuleGlyph(x, y, sz, kind, col, t)
-  local cx, cy = x + math.floor(sz * 0.5), y + math.floor(sz * 0.5)
-  local r = math.floor(sz * 0.42)
-  ui.drawRectFilled(vec2(x, y), vec2(x + sz, y + sz), t.btnBg, 2)
-  if kind == "start" then
-    ui.drawLine(vec2(cx - r, cy + r), vec2(cx - r, cy - r), col, 1.5)
-    ui.drawLine(vec2(cx - r, cy - r), vec2(cx + r, cy - r), col, 1.5)
-    ui.drawLine(vec2(cx + r, cy - r), vec2(cx + r, cy + r), col, 1.5)
-  elseif kind == "limits" then
-    ui.drawCircle(vec2(cx, cy), r, col, 14, 1.5)
-    ui.drawLine(vec2(cx - 3, cy), vec2(cx - 1, cy + 3), t.gainText, 1.5)
-    ui.drawLine(vec2(cx - 1, cy + 3), vec2(cx + 4, cy - 3), t.gainText, 1.5)
-  else
-    ui.drawLine(vec2(cx + r, cy), vec2(cx - r + 2, cy), col, 1.5)
-    ui.drawLine(vec2(cx - r + 2, cy), vec2(cx - 1, cy - 3), col, 1.5)
-    ui.drawLine(vec2(cx - r + 2, cy), vec2(cx - 1, cy + 3), col, 1.5)
-  end
-end
-
-function UI.drawHelpSectionHeader(sx, y, sw, leftTitle, rightBadge, t, smallLineH)
+  local z1Y = y0 + pad
+  local barBg = (info.barCol == "armed") and t.armedBg or t.cardBg
+  local barTx = (info.barCol == "armed") and rgbm(0.95, 1, 0.96, 1) or t.accent
+  ui.drawRectFilled(vec2(x0 + pad, z1Y), vec2(x0 + pad + innerW, z1Y + rowH), barBg, barRad)
+  ui.drawRectFilled(vec2(x0 + pad, z1Y), vec2(x0 + pad + 3, z1Y + rowH), t.accent, 0)
   ENGINE.pushFontStyle("small")
-  ui.setCursor(vec2(sx + 2, y))
-  ui.textColored(leftTitle, t.accent)
-  if rightBadge and rightBadge ~= "" then
-    local bw = ui.measureText(rightBadge).x
-    ui.setCursor(vec2(sx + sw - bw - 2, y))
-    ui.textColored(rightBadge, t.gainText)
+  ui.setCursor(vec2(x0 + pad + 9, z1Y + math.max(2, math.floor((rowH - smallLineH) * 0.5))))
+  ui.textColored(info.barText, barTx)
+  ENGINE.popFontStyle()
+
+  local z2Y = z1Y + rowH + 5
+  ui.drawRectFilled(vec2(x0 + pad, z2Y), vec2(x0 + pad + innerW, z2Y + stripH), t.cardBg, barRad)
+  ui.drawRect(vec2(x0 + pad, z2Y), vec2(x0 + pad + innerW, z2Y + stripH), t.btnBorder, barRad, 1.0)
+
+  if m == "DRAG" then
+    local cols = { rgbm(0.96, 0.20, 0.20, 1.0), rgbm(1.00, 0.68, 0.12, 1.0), rgbm(0.20, 0.94, 0.42, 1.0) }
+    for i, c in ipairs(cols) do
+      ui.drawCircleFilled(vec2(x0 + pad + 18 + (i - 1) * 22, z2Y + 15), 6.5, c, 14)
+    end
+    ENGINE.pushFontStyle("small")
+    ui.setCursor(vec2(x0 + pad + 12, z2Y + 27))
+    ui.textColored("GREEN — GO!", t.gainText)
+    ui.setCursor(vec2(x0 + pad + 104, z2Y + 7))
+    ui.textColored("RT: 142ms   |   0-100: 3.48s   |   400m: 11.24s @ 198 km/h", t.titleText)
+    ui.setCursor(vec2(x0 + pad + 104, z2Y + 25))
+    ui.textColored("VS RIVAL: -0.184s AHEAD", t.gainText)
+    ENGINE.popFontStyle()
+  elseif m == "DRIFT" then
+    ENGINE.pushFontStyle("title")
+    ui.setCursor(vec2(x0 + pad + 10, z2Y + 4))
+    ui.textColored("18,450 PTS", t.gold)
+    ENGINE.popFontStyle()
+    ENGINE.pushFontStyle("small")
+    ui.setCursor(vec2(x0 + pad + 122, z2Y + 8))
+    ui.textColored("+4,200  (4x CHAIN)   •   CLIPPING ZONE +500!", t.accent)
+    ui.setCursor(vec2(x0 + pad + 10, z2Y + 26))
+    ui.textColored("ANGLE: 34 deg   |   SPEED: 88 km/h   |   BANK IN: 2.5s", t.textPrimary)
+    ENGINE.popFontStyle()
+  else
+    ENGINE.pushFontStyle("title")
+    ui.setCursor(vec2(x0 + pad + 8, z2Y + 3))
+    ui.textColored("01:18.4", t.gainText)
+    local tW = ui.measureText("01:18.4").x
+    ENGINE.popFontStyle()
+    ENGINE.pushFontStyle("small")
+    ui.setCursor(vec2(x0 + pad + tW + 16, z2Y + 7))
+    ui.textColored("-0.34s (VS MY PB)", t.gainText)
+    local stTxt = "[LIVE]"
+    ui.setCursor(vec2(x0 + pad + innerW - ui.measureText(stTxt).x - 8, z2Y + 7))
+    ui.textColored(stTxt, t.accent)
+
+    local sY = z2Y + 23
+    local cellGap = 4
+    local cellW = math.floor((innerW - 12 - cellGap * 4) / 5)
+    local splits = {
+      { lbl = "CP1", val = "-0.15", hit = true,  fast = true },
+      { lbl = "CP2", val = "-0.26", hit = true,  fast = true },
+      { lbl = "CP3", val = "+0.07", hit = true,  fast = false },
+      { lbl = "CP4", val = "--",    hit = false, fast = true },
+      { lbl = "CP5", val = "--",    hit = false, fast = true }
+    }
+    for idx, sp in ipairs(splits) do
+      local cx = x0 + pad + 6 + (idx - 1) * (cellW + cellGap)
+      ui.drawRectFilled(vec2(cx, sY), vec2(cx + cellW, sY + secH), not sp.hit and t.secIdleBg or (sp.fast and t.secFastBg or t.secSlowBg), barRad)
+      ui.drawRect(vec2(cx, sY), vec2(cx + cellW, sY + secH), sp.hit and t.accent or t.btnBorder, barRad, 1.0)
+      ui.setCursor(vec2(cx + 4, sY + 1))
+      ui.textColored(sp.lbl, sp.hit and t.accent or t.textMuted)
+      ui.setCursor(vec2(cx + 4, sY + 1 + smallLineH))
+      ui.textColored(sp.val, not sp.hit and t.secIdleTx or (sp.fast and t.secFastTx or t.secSlowTx))
+    end
+    ENGINE.popFontStyle()
+  end
+
+  local z4Y = z2Y + stripH + 5
+  local sampleRows = {
+    { rk = "01", drv = "YOU (PERSONAL BEST)", pen = "CLEAN",  penCol = t.textMuted, tm = "01:18.412", tmCol = t.gold,   bg = t.accentSoft },
+    { rk = "02", drv = "RIVAL DRIVER",        pen = "+1.50s", penCol = t.gapText,   tm = "01:20.190", tmCol = t.silver, bg = t.cardBg }
+  }
+  ENGINE.pushFontStyle("small")
+  for idx, r in ipairs(sampleRows) do
+    local ry = z4Y + (idx - 1) * (lbRowH + 3)
+    ui.drawRectFilled(vec2(x0 + pad, ry), vec2(x0 + pad + innerW, ry + lbRowH), r.bg, barRad)
+    ui.drawRectFilled(vec2(x0 + pad, ry + 2), vec2(x0 + pad + 3, ry + lbRowH - 2), (idx == 1) and t.accent or t.silver, 0)
+    local ty = ry + math.max(2, math.floor((lbRowH - smallLineH) * 0.5))
+    ui.setCursor(vec2(x0 + pad + 10, ty))
+    ui.textColored(r.rk .. "   " .. r.drv, t.titleText)
+    local tmW = ui.measureText(r.tm).x
+    ui.setCursor(vec2(x0 + pad + innerW - tmW - 8, ty))
+    ui.textColored(r.tm, r.tmCol)
+    local penW = ui.measureText(r.pen).x
+    ui.setCursor(vec2(x0 + pad + innerW - tmW - penW - 22, ty))
+    ui.textColored(r.pen, r.penCol)
   end
   ENGINE.popFontStyle()
-  local lineY = y + math.ceil(smallLineH) + 3
-  ui.drawLine(vec2(sx + 2, lineY), vec2(sx + sw - 2, lineY), t.btnBorder, 1.0)
-  return math.ceil(smallLineH) + 8
-end
 
-function UI.drawHelpActivityDeck(ctx, modeId, showLiveBadge)
-  local sx, sw, gap, t, barRad = ctx.sx, ctx.sw, ctx.gap, ctx.t, ctx.barRad
-  local m = string.upper(tostring(modeId or STATE.mode or "STAGE"))
-  local deck = ENGINE.HELP_ACTIVITY_CARDS[m] or ENGINE.HELP_ACTIVITY_CARDS.STAGE
-  local rules = UI.buildHelpRuleCards(m)
-
-  local curY = ctx.curY
-  curY = curY + UI.drawHelpSectionHeader(sx, curY, sw, "WHAT YOU CAN DO", showLiveBadge and ("ACTIVE MODE: " .. m) or ("MODE: " .. m), t, ctx.smallLineH)
-
-  -- Primary Focus: 2 Illustrated Activity Cards (Zero-Wrap Fixed Single Lines)
-  local colW2 = math.floor((sw - gap) / 2)
-  local actH = math.max(96, math.min(126, math.floor((ctx.bodyBot - curY) * 0.50)))
-  local artW = math.max(58, math.min(76, math.floor(colW2 * 0.26)))
-  local artH = actH - 16
-
-  for idx, card in ipairs({ deck.card1, deck.card2 }) do
-    local cx = sx + (idx - 1) * (colW2 + gap)
-    ctx.drawOptCard(cx, curY, colW2, actH)
-    if UI.isHovered(cx, curY, colW2, actH) then ctx.hoverHint = card.title .. " — " .. card.b1 .. " | " .. card.b2 end
-
-    UI.drawHelpActivityArt(cx + 8, curY + 8, artW, artH, card.art, t)
-
-    local tx = cx + artW + 16
-    local maxTxtW = (cx + colW2 - 8) - tx
-
-    ENGINE.pushFontStyle("small")
-    local tagW = ui.measureText(card.tag).x + 10
-    ui.drawRectFilled(vec2(tx, curY + 8), vec2(tx + tagW, curY + 8 + ctx.smallLineH + 3), t.accentSoft, barRad)
-    ui.setCursor(vec2(tx + 5, curY + 9))
-    ui.textColored(card.tag, t.accent)
-    ENGINE.popFontStyle()
-
-    local titleY = curY + 12 + ctx.smallLineH + 5
-    ENGINE.pushFontStyle("title")
-    ui.setCursor(vec2(tx, titleY))
-    ui.textColored(card.title, t.titleText)
-    local tH = ui.measureText(card.title).y
-    ENGINE.popFontStyle()
-
-    ENGINE.pushFontStyle("small")
-    local b1Y = titleY + math.ceil(tH) + 6
-    local b1Disp = "• " .. card.b1
-    while #b1Disp > 8 and ui.measureText(b1Disp).x > maxTxtW do
-      b1Disp = string.sub(b1Disp, 1, #b1Disp - 4) .. ".."
+  if focusStep and focusStep >= 1 and focusStep <= 4 then
+    local zones = {
+      { y = z1Y,      h = rowH },
+      { y = z2Y,      h = 22 },
+      { y = z2Y + 21, h = stripH - 21 },
+      { y = z4Y,      h = (lbRowH * 2) + 3 }
+    }
+    local fz = zones[focusStep]
+    local dimCol = rgbm(0.01, 0.015, 0.025, 0.56)
+    if fz.y > y0 + 2 then
+      ui.drawRectFilled(vec2(x0 + 2, y0 + 2), vec2(x0 + w - 2, fz.y - 2), dimCol, 0)
     end
-    ui.setCursor(vec2(tx, b1Y))
-    ui.textColored(b1Disp, t.textPrimary)
-
-    local b2Disp = "• " .. card.b2
-    while #b2Disp > 8 and ui.measureText(b2Disp).x > maxTxtW do
-      b2Disp = string.sub(b2Disp, 1, #b2Disp - 4) .. ".."
+    if fz.y + fz.h < y0 + totalH - 2 then
+      ui.drawRectFilled(vec2(x0 + 2, fz.y + fz.h + 2), vec2(x0 + w - 2, y0 + totalH - 2), dimCol, 0)
     end
-    ui.setCursor(vec2(tx, b1Y + ctx.smallLineH + 4))
-    ui.textColored(b2Disp, t.textMuted)
-    ENGINE.popFontStyle()
+    ui.drawRect(vec2(x0 + pad - 3, fz.y - 2), vec2(x0 + pad + innerW + 3, fz.y + fz.h + 2), t.accent, barRad, 1.8)
   end
 
-  curY = curY + actH + gap + 2
-  curY = curY + UI.drawHelpSectionHeader(sx, curY, sw, showLiveBadge and "ACTIVE SERVER RULES" or (m .. " DISCIPLINE RULES"), nil, t, ctx.smallLineH)
-
-  local colW3 = math.floor((sw - gap * 2) / 3)
-  local ruleH = math.max(66, math.min(82, ctx.smallLineH * 2 + 34))
-  local glyphSz = 20
-
-  for idx, r in ipairs(rules) do
-    local rx = sx + (idx - 1) * (colW3 + gap)
-    ctx.drawOptCard(rx, curY, colW3, ruleH)
-    if UI.isHovered(rx, curY, colW3, ruleH) then
-      ctx.hoverHint = r.label .. ": " .. r.title .. " — " .. r.desc
-    end
-
-    UI.drawHelpRuleGlyph(rx + 8, curY + 7, glyphSz, r.icon, t.accent, t)
-
-    ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(rx + 12 + glyphSz, curY + 9))
-    ui.textColored(r.label, t.textMuted)
-    ENGINE.popFontStyle()
-
-    local rTitleY = curY + 11 + glyphSz
-    ENGINE.pushFontStyle("main")
-    ui.setCursor(vec2(rx + 8, rTitleY))
-    ui.textColored(r.title, t.accent)
-    local rtH = ui.measureText(r.title).y
-    ENGINE.popFontStyle()
-
-    ENGINE.pushFontStyle("small")
-    local dDisp = r.desc
-    local maxRuleW = colW3 - 16
-    while #dDisp > 8 and ui.measureText(dDisp).x > maxRuleW do
-      dDisp = string.sub(dDisp, 1, #dDisp - 4) .. ".."
-    end
-    ui.setCursor(vec2(rx + 8, rTitleY + math.ceil(rtH) + 3))
-    ui.textColored(dDisp, t.textPrimary)
-    ENGINE.popFontStyle()
-  end
-
-  ctx.curY = curY + ruleH + gap
+  return totalH
 end
 
 function UI.drawHelpQuickStartTab(ctx)
-  UI.drawHelpActivityDeck(ctx, STATE.mode or "STAGE", true)
-end
+  local sx, sw, gap, t, barRad = ctx.sx, ctx.sw, ctx.gap, ctx.t, ctx.barRad
+  local activeMode = string.upper(tostring(STATE.mode or "STAGE"))
+  local info = ENGINE.HELP_MODE_DEMOS[activeMode] or ENGINE.HELP_MODE_DEMOS.STAGE
 
+  local steps = {
+    { title = "STEP 1 OF 4  —  HOW TO START YOUR RUN",        desc = info.step1 },
+    { title = "STEP 2 OF 4  —  LIVE TIMER & PACE BENCHMARK",  desc = "The top bar shows your live clock and real-time gap (green = faster, red = slower) against your target." },
+    { title = "STEP 3 OF 4  —  CHECKPOINT & SECTOR SPLITS",   desc = "Each block tracks a split segment. Right-click the timer strip anytime to switch Personal Best, Car WR, or Overall #1." },
+    { title = "STEP 4 OF 4  —  LEADERBOARDS, PENALTIES & TELEMETRY", desc = "PEN shows CLEAN or corner-cut penalty seconds (+1.50s). Click any driver row to open full 26-metric telemetry." }
+  }
+  local curStep = math.max(1, math.min(#steps, UI.helpStep or 1))
+  UI.helpStep = curStep
+  local st = steps[curStep]
 
-function UI.drawHelpModesTab(ctx)
-  local sx, sw, gap, t = ctx.sx, ctx.sw, ctx.gap, ctx.t
+  local cardY = ctx.curY
   local hdrH = ctx.cardHdrH
+  local navH = math.max(24, ctx.rowH)
+  local repH = 148
+  local cardH = hdrH + ctx.smallLineH + repH + navH + 22
+  ctx.drawOptCard(sx, cardY, sw, cardH)
+  local ix, iw = sx + 10, sw - 20
+  ENGINE.pushFontStyle("small")
+  ui.setCursor(vec2(ix, cardY + 5))
+  ui.textColored(st.title, t.accent)
+  local modeTag = "ACTIVE MODE: " .. activeMode
+  ui.setCursor(vec2(ix + iw - ui.measureText(modeTag).x, cardY + 5))
+  ui.textColored(modeTag, t.gainText)
+  ui.setCursor(vec2(ix, cardY + hdrH + 2))
+  ui.textColored(st.desc, t.titleText)
+  ENGINE.popFontStyle()
+  local repY = cardY + hdrH + ctx.smallLineH + 8
+  local actualRepH = UI.drawHelpReplicaHud(ix, repY, iw, activeMode, curStep, t, ctx.smallLineH, barRad)
+  if UI.isHovered(ix, repY, iw, actualRepH) and ui.mouseClicked(ui.MouseButton.Left) then
+    UI.helpStep = (curStep % #steps) + 1
+  end
+  local navY = repY + actualRepH + 8
+  if UI.drawBtn(vec2(ix, navY), vec2(84, navH), "< Prev", curStep > 1, "small") and curStep > 1 then
+    UI.helpStep = curStep - 1
+  end
+  if UI.drawBtn(vec2(ix + iw - 84, navY), vec2(84, navH), (curStep < #steps) and "Next >" or "Restart", true, "small") then
+    UI.helpStep = (curStep < #steps) and (curStep + 1) or 1
+  end
+  local pillW = 28
+  local totalPillsW = (#steps * pillW) + ((#steps - 1) * 6)
+  local px0 = ix + math.floor((iw - totalPillsW) * 0.5)
+  for i = 1, #steps do
+    local px = px0 + (i - 1) * (pillW + 6)
+    if UI.drawBtn(vec2(px, navY), vec2(pillW, navH), tostring(i), i == curStep, "small") then
+      UI.helpStep = i
+    end
+  end
+  ctx.curY = cardY + (navY + navH + 8 - cardY) + gap
+end
+function UI.drawHelpModesTab(ctx)
+  local sx, sw, gap, t, barRad = ctx.sx, ctx.sw, ctx.gap, ctx.t, ctx.barRad
   local activeMode = string.upper(tostring(STATE.mode or "STAGE"))
   local selMode = UI.helpModeInspect or activeMode
-  if not ENGINE.HELP_MODES[selMode] then selMode = "STAGE" end
+  if not ENGINE.HELP_MODE_DEMOS[selMode] then selMode = "STAGE" end
 
-  -- Mode Selector Pills
   local modeList = { "STAGE", "CIRCUIT", "DRAG", "DRIFT", "FREEROAM" }
   local pW = math.floor((sw - gap * (#modeList - 1)) / #modeList)
   local py = ctx.curY
@@ -11792,107 +11717,81 @@ function UI.drawHelpModesTab(ctx)
     end
   end
 
-  local info = ENGINE.HELP_MODES[selMode]
-  local y1 = py + ctx.rowH + gap
-  local wrapW = sw - 20
-  ENGINE.pushFontStyle("small")
-  local hGoal  = ui.measureText(info.goal, wrapW).y
-  local hStart = ui.measureText(info.start, wrapW).y
-  local hScore = ui.measureText(info.score, wrapW).y
-  local hExtra = ui.measureText(info.extra, wrapW).y
-  ENGINE.popFontStyle()
+  local info = ENGINE.HELP_MODE_DEMOS[selMode]
+  local cardY = py + ctx.rowH + gap
+  local hdrH = ctx.cardHdrH
+  local ix, iw = sx + 10, sw - 20
+  local repH = 148
+  local ruleRowH = math.max(24, ctx.smallLineH + 10)
+  local cardH = hdrH + ctx.smallLineH + repH + ruleRowH + 22
+  ctx.drawOptCard(sx, cardY, sw, cardH)
 
-  local c1H = hdrH + hGoal + 12
-  ctx.drawOptCard(sx, y1, sw, c1H)
   ENGINE.pushFontStyle("small")
-  ui.setCursor(vec2(sx + 10, y1 + 4)); ui.textColored(info.title, t.cardTitle)
+  ui.setCursor(vec2(ix, cardY + 5))
+  ui.textColored(selMode .. " DISCIPLINE PREVIEW", t.accent)
   if selMode == activeMode then
-    local liveBadge = "[ACTIVE ON SERVER]"
-    ui.setCursor(vec2(sx + sw - ui.measureText(liveBadge).x - 10, y1 + 4)); ui.textColored(liveBadge, t.gainText)
+    local liveTag = "[ACTIVE ON SERVER]"
+    ui.setCursor(vec2(ix + iw - ui.measureText(liveTag).x, cardY + 5))
+    ui.textColored(liveTag, t.gainText)
   end
-  ui.setCursor(vec2(sx + 10, y1 + hdrH + 2)); ui.textWrapped(info.goal, sx + sw - 10)
+  ui.setCursor(vec2(ix, cardY + hdrH + 2))
+  ui.textColored(info.note, t.titleText)
   ENGINE.popFontStyle()
 
-  local y2 = y1 + c1H + gap
-  local rows = {
-    { k = "HOW TO START",    v = info.start, h = hStart, col = t.accent },
-    { k = "SCORING & PACE",  v = info.score, h = hScore, col = t.gainText },
-    { k = "RULES & DETAILS", v = info.extra, h = hExtra, col = t.titleText }
+  local repY = cardY + hdrH + ctx.smallLineH + 8
+  local actualRepH = UI.drawHelpReplicaHud(ix, repY, iw, selMode, nil, t, ctx.smallLineH, barRad)
+
+  local rY = repY + actualRepH + 8
+  local rColW = math.floor((iw - gap * 2) / 3)
+  ENGINE.pushFontStyle("small")
+  for idx, rTxt in ipairs({ info.rule1, info.rule2, info.rule3 }) do
+    local rx = ix + (idx - 1) * (rColW + gap)
+    ui.drawRectFilled(vec2(rx, rY), vec2(rx + rColW, rY + ruleRowH), t.btnBg, barRad)
+    ui.drawRect(vec2(rx, rY), vec2(rx + rColW, rY + ruleRowH), t.btnBorder, barRad, 1.0)
+    ui.setCursor(vec2(rx + 8, rY + math.max(2, math.floor((ruleRowH - ctx.smallLineH) * 0.5))))
+    ui.textColored(rTxt, t.textPrimary)
+  end
+  ENGINE.popFontStyle()
+  ctx.curY = cardY + (rY + ruleRowH + 8 - cardY) + gap
+end
+
+function UI.drawHelpHudTab(ctx)
+  local sx, sw, gap, t = ctx.sx, ctx.sw, ctx.gap, ctx.t
+  local hdrH = ctx.cardHdrH
+  local lineStep = math.ceil(ctx.smallLineH) + 5
+  local cards = {
+    {
+      title = "SPLIT BENCHMARK SWITCHING (RIGHT-CLICK TIMER STRIP)",
+      lines = {
+        "•  Personal Best (VS MY PB): Compares every split against your own fastest clean run in this car.",
+        "•  Car Record (VS CAR WR): Measures your live pace against the #1 server record for your exact car.",
+        "•  Overall #1 (VS OV #1): Benchmarks against the fastest time on the entire track across all classes."
+      }
+    },
+    {
+      title = "TELEMETRY INSPECTOR & SPECTATOR BROADCAST",
+      lines = {
+        "•  Click Any Leaderboard Row: Opens [RUN TELEMETRY] with Race Engineer debrief, sector bars & 2D G-force scope.",
+        "•  Technical Details Drawer: Click [+ Technical Details] inside the inspector for tire temps, fuel, WOT% & damage.",
+        "•  Auto Spectator HUD: Watching another car (Ctrl+1..3) morphs the HUD into a VBOX broadcast overlay."
+      }
+    }
   }
-  local curY = y2
-  for _, r in ipairs(rows) do
-    local ch = hdrH + r.h + 10
+  local curY = ctx.curY
+  for _, c in ipairs(cards) do
+    local ch = hdrH + (lineStep * #c.lines) + 10
     ctx.drawOptCard(sx, curY, sw, ch)
     ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(sx + 10, curY + 4)); ui.textColored(r.k, r.col)
-    ui.setCursor(vec2(sx + 10, curY + hdrH + 2)); ui.textWrapped(r.v, sx + sw - 10)
+    ui.setCursor(vec2(sx + 10, curY + 5))
+    ui.textColored(c.title, t.accent)
+    for i, ln in ipairs(c.lines) do
+      ui.setCursor(vec2(sx + 10, curY + hdrH + 2 + (i - 1) * lineStep))
+      ui.textColored(ln, t.textPrimary)
+    end
     ENGINE.popFontStyle()
     curY = curY + ch + gap
   end
   ctx.curY = curY
-end
-function UI.drawHelpHudTab(ctx)
-  local sx, sw, gap, t, barRad = ctx.sx, ctx.sw, ctx.gap, ctx.t, ctx.barRad
-  local hdrH = ctx.cardHdrH
-  local ix, iw = sx + 10, sw - 20
-
-  -- 1. Annotated Timer & Splits Anatomy Card
-  local y1 = ctx.curY
-  local secH = math.max(24, math.ceil(ctx.smallLineH * 2) + 6)
-  local c1H = hdrH + 26 + secH + ctx.smallLineH + 18
-  ctx.drawOptCard(sx, y1, sw, c1H)
-  ENGINE.pushFontStyle("small")
-  ui.setCursor(vec2(ix, y1 + 4)); ui.textColored("ANATOMY OF THE TIMING & SPLIT STRIP", t.cardTitle)
-  ENGINE.popFontStyle()
-
-  local tY = y1 + hdrH + 2
-  ENGINE.pushFontStyle("title")
-  ui.setCursor(vec2(ix, tY)); ui.textColored("01:18.4", t.gainText)
-  local tW = ui.measureText("01:18.4").x
-  ENGINE.popFontStyle()
-
-  ENGINE.pushFontStyle("small")
-  ui.setCursor(vec2(ix + tW + 10, tY + 4)); ui.textColored("-0.34s (VS MY PB)", t.gainText)
-  local rBadge = "[LIVE]"
-  ui.setCursor(vec2(ix + iw - ui.measureText(rBadge).x, tY + 4)); ui.textColored(rBadge, t.accent)
-
-  local sY = tY + 24
-  local cellGap = 4
-  local cellW = math.floor((iw - cellGap * 4) / 5)
-  local samples = {
-    { lbl = "CP1", val = "-0.15", hit = true,  fast = true },
-    { lbl = "CP2", val = "-0.26", hit = true,  fast = true },
-    { lbl = "CP3", val = "+0.07", hit = true,  fast = false },
-    { lbl = "CP4", val = "--",    hit = false, fast = true },
-    { lbl = "CP5", val = "--",    hit = false, fast = true }
-  }
-  for idx, sp in ipairs(samples) do
-    local cx = ix + (idx - 1) * (cellW + cellGap)
-    ui.drawRectFilled(vec2(cx, sY), vec2(cx + cellW, sY + secH), not sp.hit and t.secIdleBg or (sp.fast and t.secFastBg or t.secSlowBg), barRad)
-    ui.drawRect(vec2(cx, sY), vec2(cx + cellW, sY + secH), sp.hit and t.accent or t.btnBorder, barRad, 1.0)
-    ui.setCursor(vec2(cx + 4, sY + 2)); ui.textColored(sp.lbl, sp.hit and t.accent or t.textMuted)
-    ui.setCursor(vec2(cx + 4, sY + 2 + ctx.smallLineH)); ui.textColored(sp.val, not sp.hit and t.secIdleTx or (sp.fast and t.secFastTx or t.secSlowTx))
-  end
-
-  ui.setCursor(vec2(ix, sY + secH + 5))
-  ui.textColored("Green = ahead of benchmark   |   Red = behind   |   Right-click strip to switch PB / Car WR / OV #1", t.textPrimary)
-  ENGINE.popFontStyle()
-
-  -- 2. Leaderboard Columns & Spectator Mode Card
-  local y2 = y1 + c1H + gap
-  local lineStep = math.ceil(ctx.smallLineH) + 5
-  local c2H = hdrH + (lineStep * 3) + 10
-  ctx.drawOptCard(sx, y2, sw, c2H)
-  ENGINE.pushFontStyle("small")
-  ui.setCursor(vec2(ix, y2 + 4)); ui.textColored("LEADERBOARD & SPECTATOR OVERLAY", t.cardTitle)
-  ui.setCursor(vec2(ix, y2 + hdrH + 2))
-  ui.textColored("•  PEN Column: Shows CLEAN or exact corner-cut penalty seconds (+1.50s) added to your run.", t.textPrimary)
-  ui.setCursor(vec2(ix, y2 + hdrH + 2 + lineStep))
-  ui.textColored("•  Click Any Row: Opens [RUN TELEMETRY] with Race Engineer debrief, sector bars & G-force scope.", t.textPrimary)
-  ui.setCursor(vec2(ix, y2 + hdrH + 2 + lineStep * 2))
-  ui.textColored("•  Auto Spectator HUD: Watching another car (Ctrl+1..3) morphs the HUD into a VBOX broadcast overlay.", t.accent)
-  ENGINE.popFontStyle()
-  ctx.curY = y2 + c2H + gap
 end
 
 function UI.drawHelpEcosystemTab(ctx)
@@ -11903,7 +11802,7 @@ function UI.drawHelpEcosystemTab(ctx)
     {
       title = "02 | SOCIAL & DRIVER LICENSE",
       lines = {
-        "Tracks lifetime runs, podiums, favorite car, and unlocks discipline cards (Stage, Circuit, Drag, Drift).",
+        "Tracks career runs, podiums, favorite car, and unlocks discipline cards across Stage, Circuit, Drag & Drift.",
         "Click any driver in Live Paddock or Search to view their License, add Friends, or compare telemetry head-to-head."
       }
     },
@@ -11915,10 +11814,10 @@ function UI.drawHelpEcosystemTab(ctx)
       }
     },
     {
-      title = "[RACE] MOBILE & 05B | FIRMWARE",
+      title = "[RACE] MOBILE, FIRMWARE & SHORTCUTS",
       lines = {
         "Open Mobile from [RACE] MENU to text drivers (7074-XXXXXX) or relay SMS messages directly to Discord.",
-        "Flash 8 authentic motorsport hardware firmwares (ALPINE, MoTeC, HKS, Defi, APEXi, STACK, PS2 BIOS)."
+        "Shortcuts: Alt + L or !hud (Toggle HUD)  •  !lb (Sync Leaderboards)  •  Drag header to move, corner to resize."
       }
     }
   }
@@ -11927,7 +11826,8 @@ function UI.drawHelpEcosystemTab(ctx)
     local ch = hdrH + (lineStep * #p.lines) + 8
     ctx.drawOptCard(sx, curY, sw, ch)
     ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(sx + 10, curY + 4)); ui.textColored(p.title, t.cardTitle)
+    ui.setCursor(vec2(sx + 10, curY + 4))
+    ui.textColored(p.title, t.accent)
     for i, ln in ipairs(p.lines) do
       ui.setCursor(vec2(sx + 10, curY + hdrH + 2 + (i - 1) * lineStep))
       ui.textColored(ln, t.textPrimary)
@@ -11972,7 +11872,9 @@ function UI.drawHelpPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap
   if inHelpView and STATE.maxScrollY > 0 and ui.mouseWheel then
     local mw = ui.mouseWheel()
     local wy = (type(mw) == "number") and mw or (mw and mw.y or 0)
-    if wy ~= 0 then STATE.scrollY = math.max(0, math.min(STATE.maxScrollY, STATE.scrollY - wy * 28)) end
+    if wy ~= 0 then
+      STATE.scrollY = math.max(0, math.min(STATE.maxScrollY, STATE.scrollY - wy * 28))
+    end
   end
   STATE.scrollY = math.max(0, math.min(STATE.maxScrollY, STATE.scrollY))
   local sbPad = (STATE.maxScrollY > 0) and 8 or 0
@@ -11985,13 +11887,22 @@ function UI.drawHelpPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap
   ctx.t, ctx.barRad, ctx.hoverHint = t, barRad, nil
   ctx.cardHdrH = math.ceil(smallLineH) + 6
   ctx.drawOptCard = function(cx, cy, cw, ch)
-    if fxActive and tr.optionsCard then tr.optionsCard(cx, cy, cw, ch, t) else UI.drawAccentCard(cx, cy, cw, ch, t) end
+    if fxActive and tr.optionsCard then
+      tr.optionsCard(cx, cy, cw, ch, t)
+    else
+      UI.drawAccentCard(cx, cy, cw, ch, t)
+    end
   end
 
-  if UI.helpTab == "modes" then UI.drawHelpModesTab(ctx)
-  elseif UI.helpTab == "hud" then UI.drawHelpHudTab(ctx)
-  elseif UI.helpTab == "eco" then UI.drawHelpEcosystemTab(ctx)
-  else UI.drawHelpQuickStartTab(ctx) end
+  if UI.helpTab == "modes" then
+    UI.drawHelpModesTab(ctx)
+  elseif UI.helpTab == "hud" then
+    UI.drawHelpHudTab(ctx)
+  elseif UI.helpTab == "eco" then
+    UI.drawHelpEcosystemTab(ctx)
+  else
+    UI.drawHelpQuickStartTab(ctx)
+  end
 
   local totalHelpH = (ctx.curY + STATE.scrollY) - bodyTop
   STATE.maxScrollY = math.max(0, totalHelpH - bodyH)
@@ -12002,12 +11913,11 @@ function UI.drawHelpPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap
   ui.drawRectFilled(vec2(sx, footY + 3), vec2(sx + 3, footY + footH - 3), t.accent, 0)
   ENGINE.pushFontStyle("small")
   ui.setCursor(vec2(sx + 10, footY + math.max(2, math.floor((footH - smallLineH) * 0.5))))
-  ui.textColored(ctx.hoverHint or ("Powered by [RACE] Engine " .. HUD_VERSION .. "  •  Select a tab above to explore features."), ctx.hoverHint and t.titleText or t.textMuted)
+  ui.textColored(ctx.hoverHint or ("Powered by [RACE] Engine " .. HUD_VERSION .. "  •  Click Next > or tap the HUD preview to step through."), ctx.hoverHint and t.titleText or t.textMuted)
   ENGINE.popFontStyle()
 
   STATE.scrollY = animState.drawScrollbar("main", STATE.winPos.x + winSize.x - 7, bodyTop, bodyBot, STATE.scrollY, STATE.maxScrollY, totalHelpH, t)
   UI.drawPageChrome(winSize, t)
-end
 
 
 function APPS.drawExternalAppletPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, frameDt, t)
