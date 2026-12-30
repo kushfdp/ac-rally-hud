@@ -11605,8 +11605,8 @@ function UI.drawHelpReplicaHud(x0, y0, w, modeId, focusStep, t, smallLineH, barR
   if focusStep and focusStep >= 1 and focusStep <= 4 then
     local fz = ({
       { y = z1Y,      h = rowH },
-      { y = z2Y,      h = 22 },
-      { y = z2Y + 21, h = stripH - 21 },
+      { y = z2Y,      h = 21 },
+      { y = z2Y + 23, h = stripH - 23 },
       { y = z4Y,      h = (lbRowH * 2) + 3 }
     })[focusStep]
     if fz.y > y0 + 2 then
@@ -11627,53 +11627,47 @@ function UI.drawHelpQuickStartTab(ctx)
   local info = ENGINE.HELP_MODE_DEMOS[activeMode] or ENGINE.HELP_MODE_DEMOS.STAGE
 
   local steps = {
-    { title = "STEP 1 OF 4  —  HOW TO START YOUR RUN",        desc = info.step1 },
-    { title = "STEP 2 OF 4  —  LIVE TIMER & PACE BENCHMARK",  desc = "The top bar shows your live clock and real-time gap (green = faster, red = slower) against your target." },
-    { title = "STEP 3 OF 4  —  CHECKPOINT & SECTOR SPLITS",   desc = "Each block tracks a split segment. Right-click the timer strip anytime to switch Personal Best, Car WR, or Overall #1." },
+    { title = "STEP 1 OF 4  —  HOW TO START YOUR RUN",               desc = info.step1 },
+    { title = "STEP 2 OF 4  —  LIVE TIMER & PACE BENCHMARK",         desc = "The top bar shows your live clock and real-time gap (green = faster, red = slower) against your target." },
+    { title = "STEP 3 OF 4  —  CHECKPOINT & SECTOR SPLITS",          desc = "Each block tracks a split segment. Right-click the timer strip anytime to switch Personal Best, Car WR, or Overall #1." },
     { title = "STEP 4 OF 4  —  LEADERBOARDS, PENALTIES & TELEMETRY", desc = "PEN shows CLEAN or corner-cut penalty seconds (+1.50s). Click any driver row to open full 26-metric telemetry." }
   }
   local curStep = math.max(1, math.min(#steps, UI.helpStep or 1))
   UI.helpStep = curStep
   local st = steps[curStep]
 
-  local cardY = ctx.curY
-  local hdrH = ctx.cardHdrH
-  local navH = math.max(24, ctx.rowH)
-  local repH = 148
-  local cardH = hdrH + ctx.smallLineH + repH + navH + 22
-  ctx.drawOptCard(sx, cardY, sw, cardH)
-  local ix, iw = sx + 10, sw - 20
+  local topY = ctx.curY + 2
+  local navH = math.max(22, math.min(28, ctx.rowH))
   ENGINE.pushFontStyle("small")
-  ui.setCursor(vec2(ix, cardY + 5))
-  ui.textColored(st.title, t.accent)
+  ui.setCursor(vec2(sx + 2, topY)); ui.textColored(st.title, t.accent)
   local modeTag = "ACTIVE MODE: " .. activeMode
-  ui.setCursor(vec2(ix + iw - ui.measureText(modeTag).x, cardY + 5))
-  ui.textColored(modeTag, t.gainText)
-  ui.setCursor(vec2(ix, cardY + hdrH + 2))
-  ui.textColored(st.desc, t.titleText)
+  ui.setCursor(vec2(sx + sw - ui.measureText(modeTag).x - 2, topY)); ui.textColored(modeTag, t.gainText)
+  local descY = topY + ctx.smallLineH + 4
+  ui.setCursor(vec2(sx + 2, descY)); ui.textColored(st.desc, t.titleText)
   ENGINE.popFontStyle()
-  local repY = cardY + hdrH + ctx.smallLineH + 8
-  local actualRepH = UI.drawHelpReplicaHud(ix, repY, iw, activeMode, curStep, t, ctx.smallLineH, barRad)
-  if UI.isHovered(ix, repY, iw, actualRepH) and ui.mouseClicked(ui.MouseButton.Left) then
+
+  local repY = descY + ctx.smallLineH + 8
+  local actualRepH = UI.drawHelpReplicaHud(sx, repY, sw, activeMode, curStep, t, ctx.smallLineH, barRad)
+  if UI.isHovered(sx, repY, sw, actualRepH) and ui.mouseClicked(ui.MouseButton.Left) then
     UI.helpStep = (curStep % #steps) + 1
   end
-  local navY = repY + actualRepH + 8
-  if UI.drawBtn(vec2(ix, navY), vec2(84, navH), "< Prev", curStep > 1, "small") and curStep > 1 then
+
+  local navY = math.max(repY + actualRepH + 8, ctx.bodyBot - navH - 2)
+  local segW = math.floor((sw - 4 * 5) / 6)
+  if UI.drawBtn(vec2(sx, navY), vec2(segW, navH), "< Prev", curStep > 1, "small") and curStep > 1 then
     UI.helpStep = curStep - 1
   end
-  if UI.drawBtn(vec2(ix + iw - 84, navY), vec2(84, navH), (curStep < #steps) and "Next >" or "Restart", true, "small") then
-    UI.helpStep = (curStep < #steps) and (curStep + 1) or 1
-  end
-  local pillW = 28
-  local totalPillsW = (#steps * pillW) + ((#steps - 1) * 6)
-  local px0 = ix + math.floor((iw - totalPillsW) * 0.5)
   for i = 1, #steps do
-    local px = px0 + (i - 1) * (pillW + 6)
-    if UI.drawBtn(vec2(px, navY), vec2(pillW, navH), tostring(i), i == curStep, "small") then
+    local px = sx + i * (segW + 4)
+    if UI.drawBtn(vec2(px, navY), vec2(segW, navH), "0" .. tostring(i), i == curStep, "small") then
       UI.helpStep = i
     end
   end
-  ctx.curY = cardY + (navY + navH + 8 - cardY) + gap
+  if UI.drawBtn(vec2(sx + 5 * (segW + 4), navY), vec2(sw - 5 * (segW + 4), navH), (curStep < #steps) and "Next >" or "Restart", true, "small") then
+    UI.helpStep = (curStep < #steps) and (curStep + 1) or 1
+  end
+
+  ctx.curY = navY + navH + gap
 end
 function UI.drawHelpModesTab(ctx)
   local sx, sw, gap, t, barRad = ctx.sx, ctx.sw, ctx.gap, ctx.t, ctx.barRad
