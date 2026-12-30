@@ -11466,145 +11466,167 @@ end
 UI.helpTab = UI.helpTab or "start"
 UI.helpModeInspect = UI.helpModeInspect or nil
 
-ENGINE.HELP_MODES = {
+ENGINE.HELP_ACTIVITY_CARDS = {
   STAGE = {
-    title = "STAGE (POINT-TO-POINT)",
-    goal  = "Set the fastest clean time from the Start Gate to the Finish Line.",
-    start = "Drive straight through for a Rolling Start, or stop in the Start Box and hold Handbrake 1.5s until ARMED for a Launch Start.",
-    score = "Lowest total time wins. Missing checkpoints or cutting corners adds automatic time penalties (+XX.XXs).",
-    extra = "Passing Start twice without finishing invalidates the run — return to pits to reset."
+    card1 = { tag = "TIME TRIAL",   title = "Timed Stage Runs",      body = "Cross the Start Gate at speed for a rolling run, or hold Handbrake 1.5s in the Start Box for a Launch Start." },
+    card2 = { tag = "LIVE PACE",    title = "Split & Telemetry Lab", body = "Track live sector deltas against your PB or Car WR, then click any leaderboard row for full telemetry." }
   },
   CIRCUIT = {
-    title = "CIRCUIT (LOOP LAPS)",
-    goal  = "Chain fast, valid laps around a closed circuit with seamless flying-lap timing.",
-    start = "Cross the Start/Finish line at speed for a Flying Lap, or hold Handbrake 1.5s in the Start Box for a Standing Lap.",
-    score = "Fastest single valid lap wins. Every crossing automatically logs your lap and begins the next.",
-    extra = "All route checkpoints must be crossed in order; driving backwards triggers a pit-reset."
+    card1 = { tag = "TIME TRIAL",   title = "Solo Hotlaps",          body = "Cross the Start/Finish line at speed for flying laps, or hold Handbrake 1.5s in the Start Box for a standing lap." },
+    card2 = { tag = "MULTIPLAYER",  title = "8-Player Quick Race",   body = "Drive onto the glowing Lobby Zone in the pits to ready up with up to 8 drivers for a grid-start race." }
   },
   DRAG = {
-    title = "DRAG (400M SPRINT & STREET CALLOUTS)",
-    goal  = "React to the 5-lamp Christmas Tree and win the 400m sprint without jumping the light.",
-    start = "Pull into the Start Box and hold Handbrake 1.5s to stage. Or pull within 25m of any rival and flash headlights 2x!",
-    score = "Tracks Reaction Time (ms), 0-100 km/h sprint, 200m split, and 400m Elapsed Time + Trap Speed.",
-    extra = "Releasing the brake or rolling before the green light triggers a RED LIGHT FOUL."
+    card1 = { tag = "OFFICIAL STRIP", title = "Christmas Tree Runs", body = "Stage inside the Start Box and hold Handbrake 1.5s to arm the 5-lamp tree and log Reaction, 0-100 & 400m ET." },
+    card2 = { tag = "STREET DUEL",    title = "Headlight Callouts",  body = "Pull within 25m of any driver on track and flash your headlights twice to start an impromptu 400m sprint." }
   },
   DRIFT = {
-    title = "DRIFT (SCORE & CLIPPING ZONES)",
-    goal  = "Chain high-angle slides and clip apex markers to build the highest drift score.",
-    start = "Drive onto the drift route — scoring engages automatically whenever slip angle exceeds 12 deg above 25 km/h.",
-    score = "Holding slides builds up to a 5x multiplier; hitting checkpoint clipping zones awards +500 x multiplier bonus points.",
-    extra = "Straightening out for 2.5s banks your active chain; spinning out or hitting a wall drops unbanked points."
+    card1 = { tag = "DRIFT SCORE",  title = "Chain & Clip Combos",   body = "Hold slip angles above 12 deg over 25 km/h to build up to a 5x multiplier and hit clipping zones for +500 bonus." },
+    card2 = { tag = "LEADERBOARD",  title = "High-Score Standings",  body = "Straighten out for 2.5s to bank your active chain safely and climb the server drift points leaderboard." }
   },
   FREEROAM = {
-    title = "FREEROAM (OPEN-WORLD CRUISING & ROUTES)",
-    goal  = "Cruise freely with zero AFK penalties, or enter any 3D Start Box to launch a timed route.",
-    start = "Drive into any glowing 3D Start Box on the map to switch into that route's discipline automatically.",
-    score = "Each open-world route tracks its own independent leaderboard, checkpoints, and split deltas.",
-    extra = "Flash headlights 2x near any driver to challenge them to an instant impromptu street drag race."
+    card1 = { tag = "OPEN WORLD",   title = "3D Route Challenges",   body = "Cruise anywhere on the map or drive into any glowing 3D Start Box to launch a timed point-to-point route." },
+    card2 = { tag = "STREET DUEL",  title = "Headlight Callouts",    body = "Pull within 25m of any rival and flash your headlights twice to challenge them to an instant 400m drag race." }
   }
 }
 
-function UI.drawHelpStepIcon(cx, cy, r, stepIdx, t)
-  if stepIdx == 1 then
-    ui.drawLine(vec2(cx - r, cy - r * 0.7), vec2(cx - r, cy + r * 0.7), t.accent, 1.8)
-    ui.drawLine(vec2(cx + r, cy - r * 0.7), vec2(cx + r, cy + r * 0.7), t.accent, 1.8)
-    ui.drawLine(vec2(cx - r, cy - r * 0.7), vec2(cx + r, cy - r * 0.7), t.gainText, 2.0)
-    ui.pathClear()
-    ui.pathLineTo(vec2(cx - 4, cy + 2)); ui.pathLineTo(vec2(cx + 5, cy + 2)); ui.pathLineTo(vec2(cx, cy - 5))
-    ui.pathFillConvex(t.titleText)
-  elseif stepIdx == 2 then
-    ui.drawCircle(vec2(cx, cy), r * 0.78, t.accent, 20, 1.6)
-    ui.drawLine(vec2(cx - 4, cy), vec2(cx - 1, cy + 4), t.gainText, 2.0)
-    ui.drawLine(vec2(cx - 1, cy + 4), vec2(cx + 5, cy - 4), t.gainText, 2.0)
-  else
-    local sq = math.max(3, math.floor(r * 0.36))
-    for gx = -1, 1 do
-      for gy = -1, 1 do
-        local isBlk = ((gx + gy) % 2 == 0)
-        ui.drawRectFilled(vec2(cx + gx * sq - sq * 0.5, cy + gy * sq - sq * 0.5), vec2(cx + gx * sq + sq * 0.5, cy + gy * sq + sq * 0.5), isBlk and t.titleText or t.accent, 0)
-      end
-    end
+function UI.buildHelpRuleCards(modeId)
+  local m = string.upper(tostring(modeId or STATE.mode or "STAGE"))
+  local sr = string.upper(tostring(STATE.startRule or "ROLLING_OR_ARM"))
+  local cp = string.upper(tostring(STATE.cutPolicy or "PENALTY_METER"))
+
+  local r1Title, r1Desc = "Rolling or Launch", "Cross at speed, or hold Handbrake 1.5s in Start Box."
+  if m == "DRAG" or sr == "ARM_ONLY" then
+    r1Title, r1Desc = "Staged Launch Only", "Must hold Handbrake 1.5s in Start Box before launching."
+  elseif m == "DRIFT" then
+    r1Title, r1Desc = "Automatic Entry", "Scoring starts automatically above 12 deg slip & 25 km/h."
+  elseif m == "FREEROAM" then
+    r1Title, r1Desc = "Route Box Trigger", "Drive into any 3D Start Box to begin a timed run."
   end
+
+  local r2Title, r2Desc = "Checkpoint Order", "Pass all route gates in sequence to validate your run."
+  if m == "STAGE" and cp ~= "NONE" then
+    r2Title, r2Desc = "Cut Time Penalty", "Cutting corners adds automatic penalty seconds to your time."
+  elseif m == "DRAG" then
+    r2Title, r2Desc = "Red-Light Foul", "Rolling before the green light immediately disqualifies the pass."
+  elseif m == "DRIFT" then
+    r2Title, r2Desc = "Clean Slide Control", "Spinning out or hitting walls drops your unbanked chain."
+  end
+
+  local r3Title, r3Desc = "12s Idle Pit-Return", "Stopping on track outside the start box returns you to pits."
+  if m == "FREEROAM" or m == "DRIFT" then
+    r3Title, r3Desc = "Free Cruising", "No idle pit-return; park or cruise freely anywhere."
+  elseif m == "DRAG" then
+    r3Title, r3Desc = "Staging Protection", "Wrong-way driving or early jumps abort the pass."
+  end
+
+  return {
+    { label = "START RULE",      title = r1Title, desc = r1Desc },
+    { label = "TRACK LIMITS",    title = r2Title, desc = r2Desc },
+    { label = "TRACK ETIQUETTE", title = r3Title, desc = r3Desc }
+  }
+end
+
+function UI.drawHelpSectionHeader(sx, y, sw, leftTitle, rightBadge, t, smallLineH)
+  ENGINE.pushFontStyle("small")
+  ui.setCursor(vec2(sx + 2, y))
+  ui.textColored(leftTitle, t.accent)
+  if rightBadge and rightBadge ~= "" then
+    local bw = ui.measureText(rightBadge).x
+    ui.setCursor(vec2(sx + sw - bw - 2, y))
+    ui.textColored(rightBadge, t.textMuted)
+  end
+  ENGINE.popFontStyle()
+  local lineY = y + math.ceil(smallLineH) + 3
+  ui.drawLine(vec2(sx + 2, lineY), vec2(sx + sw - 2, lineY), t.btnBorder, 1.0)
+  return math.ceil(smallLineH) + 8
+end
+
+function UI.drawHelpActivityDeck(ctx, modeId, showLiveBadge)
+  local sx, sw, gap, t, barRad = ctx.sx, ctx.sw, ctx.gap, ctx.t, ctx.barRad
+  local m = string.upper(tostring(modeId or STATE.mode or "STAGE"))
+  local deck = ENGINE.HELP_ACTIVITY_CARDS[m] or ENGINE.HELP_ACTIVITY_CARDS.STAGE
+  local rules = UI.buildHelpRuleCards(m)
+
+  local curY = ctx.curY
+  curY = curY + UI.drawHelpSectionHeader(sx, curY, sw, "WHAT YOU CAN DO", showLiveBadge and ("ACTIVE MODE: " .. m) or ("MODE: " .. m), t, ctx.smallLineH)
+
+  -- Primary Focus: 2 Big Activity Cards
+  local colW2 = math.floor((sw - gap) / 2)
+  local innerW2 = colW2 - 20
+  ENGINE.pushFontStyle("main")
+  local h1 = ui.measureText(deck.card1.body, innerW2).y
+  local h2 = ui.measureText(deck.card2.body, innerW2).y
+  ENGINE.popFontStyle()
+  local actH = math.max(94, ctx.smallLineH + 26 + math.max(h1, h2) + 18)
+
+  for idx, card in ipairs({ deck.card1, deck.card2 }) do
+    local cx = sx + (idx - 1) * (colW2 + gap)
+    ctx.drawOptCard(cx, curY, colW2, actH)
+    if UI.isHovered(cx, curY, colW2, actH) then ctx.hoverHint = card.title .. ": " .. card.body end
+
+    ENGINE.pushFontStyle("small")
+    local tagW = ui.measureText(card.tag).x + 10
+    ui.drawRectFilled(vec2(cx + 10, curY + 7), vec2(cx + 10 + tagW, curY + 7 + ctx.smallLineH + 4), t.accentSoft, barRad)
+    ui.setCursor(vec2(cx + 15, curY + 9))
+    ui.textColored(card.tag, t.accent)
+    ENGINE.popFontStyle()
+
+    local titleY = curY + 11 + ctx.smallLineH + 6
+    ENGINE.pushFontStyle("title")
+    ui.setCursor(vec2(cx + 10, titleY))
+    ui.textColored(card.title, t.titleText)
+    local tH = ui.measureText(card.title).y
+    ENGINE.popFontStyle()
+
+    ENGINE.pushFontStyle("main")
+    ui.setCursor(vec2(cx + 10, titleY + math.ceil(tH) + 5))
+    ui.textWrapped(card.body, cx + colW2 - 10)
+    ENGINE.popFontStyle()
+  end
+
+  curY = curY + actH + gap + 2
+  curY = curY + UI.drawHelpSectionHeader(sx, curY, sw, showLiveBadge and "ACTIVE SERVER RULES" or (m .. " DISCIPLINE RULES"), nil, t, ctx.smallLineH)
+
+  -- Secondary Focus: 3 Individual Rule Cards
+  local colW3 = math.floor((sw - gap * 2) / 3)
+  local innerW3 = colW3 - 18
+  local maxRuleBodyH = 0
+  ENGINE.pushFontStyle("small")
+  for _, r in ipairs(rules) do
+    local bh = ui.measureText(r.desc, innerW3).y
+    if bh > maxRuleBodyH then maxRuleBodyH = bh end
+  end
+  ENGINE.popFontStyle()
+  local ruleH = math.max(72, ctx.smallLineH + 22 + maxRuleBodyH + 14)
+
+  for idx, r in ipairs(rules) do
+    local rx = sx + (idx - 1) * (colW3 + gap)
+    ctx.drawOptCard(rx, curY, colW3, ruleH)
+    if UI.isHovered(rx, curY, colW3, ruleH) then ctx.hoverHint = r.label .. " (" .. r.title .. "): " .. r.desc end
+
+    ENGINE.pushFontStyle("small")
+    ui.setCursor(vec2(rx + 9, curY + 6))
+    ui.textColored(r.label, t.textMuted)
+    ENGINE.popFontStyle()
+
+    ENGINE.pushFontStyle("main")
+    local rTitleY = curY + 8 + ctx.smallLineH
+    ui.setCursor(vec2(rx + 9, rTitleY))
+    ui.textColored(r.title, t.accent)
+    local rtH = ui.measureText(r.title).y
+    ENGINE.popFontStyle()
+
+    ENGINE.pushFontStyle("small")
+    ui.setCursor(vec2(rx + 9, rTitleY + math.ceil(rtH) + 4))
+    ui.textWrapped(r.desc, rx + colW3 - 9)
+    ENGINE.popFontStyle()
+  end
+
+  ctx.curY = curY + ruleH + gap
 end
 
 function UI.drawHelpQuickStartTab(ctx)
-  local sx, sw, gap, t, barRad = ctx.sx, ctx.sw, ctx.gap, ctx.t, ctx.barRad
-  local hdrH = ctx.cardHdrH
-  local activeMode = string.upper(tostring(STATE.mode or "STAGE"))
-  local mData = ENGINE.HELP_MODES[activeMode] or ENGINE.HELP_MODES.STAGE
-
-  -- 1. Active Discipline Hero Strip
-  local y1 = ctx.curY
-  local c1H = hdrH + ctx.smallLineH + 12
-  ctx.drawOptCard(sx, y1, sw, c1H)
-  ENGINE.pushFontStyle("small")
-  ui.setCursor(vec2(sx + 10, y1 + 4)); ui.textColored("ACTIVE SERVER MODE  //  " .. activeMode, t.accent)
-  local tag = "[NO SETUP NEEDED]"
-  ui.setCursor(vec2(sx + sw - ui.measureText(tag).x - 10, y1 + 4)); ui.textColored(tag, t.gainText)
-  ui.setCursor(vec2(sx + 10, y1 + hdrH + 2)); ui.textColored(mData.goal, t.titleText)
-  ENGINE.popFontStyle()
-
-  -- 2. 3-Step Visual Flow Cards (START -> DRIVE -> FINISH)
-  local y2 = y1 + c1H + gap
-  local steps = {
-    { num = "STEP 01", title = "START",  line1 = "Drive through Start Gate", line2 = "Or hold Handbrake 1.5s in Box" },
-    { num = "STEP 02", title = "DRIVE",  line1 = "Stay inside route gates",  line2 = "Green splits = faster than PB" },
-    { num = "STEP 03", title = "FINISH", line1 = "Cross Finish to log time", line2 = "Click any row for telemetry" }
-  }
-  local colW = math.floor((sw - gap * 2) / 3)
-  local cardH = math.max(108, math.min(144, math.floor((ctx.bodyBot - y2) * 0.62)))
-  for idx, st in ipairs(steps) do
-    local cx = sx + (idx - 1) * (colW + gap)
-    ctx.drawOptCard(cx, y2, colW, cardH)
-    if UI.isHovered(cx, y2, colW, cardH) then ctx.hoverHint = st.num .. " (" .. st.title .. "): " .. st.line1 .. " — " .. st.line2 end
-    ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(cx + 8, y2 + 4)); ui.textColored(st.num, t.cardTitle)
-    ENGINE.popFontStyle()
-
-    UI.drawHelpStepIcon(cx + math.floor(colW * 0.5), y2 + hdrH + 14, 13, idx, t)
-
-    ENGINE.pushFontStyle("title")
-    local tW = ui.measureText(st.title).x
-    ui.setCursor(vec2(cx + math.max(4, math.floor((colW - tW) * 0.5)), y2 + hdrH + 32))
-    ui.textColored(st.title, t.titleText)
-    ENGINE.popFontStyle()
-
-    ENGINE.pushFontStyle("small")
-    local l1W = ui.measureText(st.line1).x
-    ui.setCursor(vec2(cx + math.max(4, math.floor((colW - l1W) * 0.5)), y2 + cardH - (ctx.smallLineH * 2) - 10))
-    ui.textColored(st.line1, t.textPrimary)
-    local l2W = ui.measureText(st.line2).x
-    ui.setCursor(vec2(cx + math.max(4, math.floor((colW - l2W) * 0.5)), y2 + cardH - ctx.smallLineH - 6))
-    ui.textColored(st.line2, t.textMuted)
-    ENGINE.popFontStyle()
-  end
-
-  -- 3. Essential Keycap Controls Strip
-  local y3 = y2 + cardH + gap
-  local c3H = hdrH + ctx.rowH + 10
-  ctx.drawOptCard(sx, y3, sw, c3H)
-  ENGINE.pushFontStyle("small")
-  ui.setCursor(vec2(sx + 10, y3 + 4)); ui.textColored("ESSENTIAL CONTROLS", t.cardTitle)
-  local keys = {
-    { key = "ALT + L",       desc = "Show / Hide HUD" },
-    { key = "RIGHT-CLICK",   desc = "Switch Split Target" },
-    { key = "CLICK ROW",     desc = "Inspect Telemetry" }
-  }
-  local kW = math.floor((sw - 20 - gap * 2) / 3)
-  local ky = y3 + hdrH
-  for idx, k in ipairs(keys) do
-    local kx = sx + 10 + (idx - 1) * (kW + gap)
-    ui.drawRectFilled(vec2(kx, ky), vec2(kx + kW, ky + ctx.rowH), t.btnBg, barRad)
-    ui.drawRect(vec2(kx, ky), vec2(kx + kW, ky + ctx.rowH), t.btnBorder, barRad, 1.0)
-    local ty = ky + math.max(2, math.floor((ctx.rowH - ctx.smallLineH) * 0.5))
-    ui.setCursor(vec2(kx + 6, ty)); ui.textColored(k.key, t.accent)
-    local kw = ui.measureText(k.key).x
-    if kW > kw + ui.measureText(k.desc).x + 14 then
-      ui.setCursor(vec2(kx + kW - ui.measureText(k.desc).x - 6, ty)); ui.textColored(k.desc, t.textPrimary)
-    end
-  end
-  ENGINE.popFontStyle()
-  ctx.curY = y3 + c3H + gap
+  UI.drawHelpActivityDeck(ctx, STATE.mode or "STAGE", true)
 end
 
 function UI.drawHelpModesTab(ctx)
