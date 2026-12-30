@@ -11518,128 +11518,104 @@ ENGINE.HELP_MODE_DEMOS = {
 function UI.drawHelpReplicaHud(x0, y0, w, modeId, focusStep, t, smallLineH, barRad)
   local m = string.upper(tostring(modeId or STATE.mode or "STAGE"))
   local info = ENGINE.HELP_MODE_DEMOS[m] or ENGINE.HELP_MODE_DEMOS.STAGE
-  local pad = 8
-  local innerW = w - pad * 2
+  local ix, iw = x0 + 8, w - 16
   local rowH = math.max(20, math.ceil(smallLineH) + 5)
   local secH = math.max(24, math.ceil(smallLineH * 2) + 5)
   local stripH = (m == "DRAG" or m == "DRIFT") and 44 or (26 + secH)
   local lbRowH = math.max(24, math.ceil(smallLineH * 2) + 4)
-  local totalH = pad + rowH + 5 + stripH + 5 + (lbRowH * 2) + 3 + pad
+  local totalH = 16 + rowH + 5 + stripH + 5 + (lbRowH * 2) + 3
 
   ui.drawRectFilled(vec2(x0, y0), vec2(x0 + w, y0 + totalH), t.winBg, t.radius)
   ui.drawRect(vec2(x0, y0), vec2(x0 + w, y0 + totalH), t.winBorder, t.radius, 1.1)
 
-  local z1Y = y0 + pad
-  local barBg = (info.barCol == "armed") and t.armedBg or t.cardBg
-  local barTx = (info.barCol == "armed") and rgbm(0.95, 1, 0.96, 1) or t.accent
-  ui.drawRectFilled(vec2(x0 + pad, z1Y), vec2(x0 + pad + innerW, z1Y + rowH), barBg, barRad)
-  ui.drawRectFilled(vec2(x0 + pad, z1Y), vec2(x0 + pad + 3, z1Y + rowH), t.accent, 0)
+  local z1Y = y0 + 8
+  ui.drawRectFilled(vec2(ix, z1Y), vec2(ix + iw, z1Y + rowH), (info.barCol == "armed") and t.armedBg or t.cardBg, barRad)
+  ui.drawRectFilled(vec2(ix, z1Y), vec2(ix + 3, z1Y + rowH), t.accent, 0)
   ENGINE.pushFontStyle("small")
-  ui.setCursor(vec2(x0 + pad + 9, z1Y + math.max(2, math.floor((rowH - smallLineH) * 0.5))))
-  ui.textColored(info.barText, barTx)
+  ui.setCursor(vec2(ix + 9, z1Y + math.max(2, math.floor((rowH - smallLineH) * 0.5))))
+  ui.textColored(info.barText, (info.barCol == "armed") and rgbm(0.95, 1, 0.96, 1) or t.accent)
   ENGINE.popFontStyle()
 
   local z2Y = z1Y + rowH + 5
-  ui.drawRectFilled(vec2(x0 + pad, z2Y), vec2(x0 + pad + innerW, z2Y + stripH), t.cardBg, barRad)
-  ui.drawRect(vec2(x0 + pad, z2Y), vec2(x0 + pad + innerW, z2Y + stripH), t.btnBorder, barRad, 1.0)
+  ui.drawRectFilled(vec2(ix, z2Y), vec2(ix + iw, z2Y + stripH), t.cardBg, barRad)
+  ui.drawRect(vec2(ix, z2Y), vec2(ix + iw, z2Y + stripH), t.btnBorder, barRad, 1.0)
 
   if m == "DRAG" then
-    local cols = { rgbm(0.96, 0.20, 0.20, 1.0), rgbm(1.00, 0.68, 0.12, 1.0), rgbm(0.20, 0.94, 0.42, 1.0) }
-    for i, c in ipairs(cols) do
-      ui.drawCircleFilled(vec2(x0 + pad + 18 + (i - 1) * 22, z2Y + 15), 6.5, c, 14)
+    for i, c in ipairs({ rgbm(0.96, 0.20, 0.20, 1.0), rgbm(1.00, 0.68, 0.12, 1.0), rgbm(0.20, 0.94, 0.42, 1.0) }) do
+      ui.drawCircleFilled(vec2(ix + 18 + (i - 1) * 22, z2Y + 15), 6.5, c, 14)
     end
     ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(x0 + pad + 12, z2Y + 27))
-    ui.textColored("GREEN — GO!", t.gainText)
-    ui.setCursor(vec2(x0 + pad + 104, z2Y + 7))
-    ui.textColored("RT: 142ms   |   0-100: 3.48s   |   400m: 11.24s @ 198 km/h", t.titleText)
-    ui.setCursor(vec2(x0 + pad + 104, z2Y + 25))
-    ui.textColored("VS RIVAL: -0.184s AHEAD", t.gainText)
+    ui.setCursor(vec2(ix + 12, z2Y + 27)); ui.textColored("GREEN — GO!", t.gainText)
+    ui.setCursor(vec2(ix + 104, z2Y + 7)); ui.textColored("RT: 142ms   |   0-100: 3.48s   |   400m: 11.24s @ 198 km/h", t.titleText)
+    ui.setCursor(vec2(ix + 104, z2Y + 25)); ui.textColored("VS RIVAL: -0.184s AHEAD", t.gainText)
     ENGINE.popFontStyle()
   elseif m == "DRIFT" then
     ENGINE.pushFontStyle("title")
-    ui.setCursor(vec2(x0 + pad + 10, z2Y + 4))
-    ui.textColored("18,450 PTS", t.gold)
+    ui.setCursor(vec2(ix + 10, z2Y + 4)); ui.textColored("18,450 PTS", t.gold)
     ENGINE.popFontStyle()
     ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(x0 + pad + 122, z2Y + 8))
-    ui.textColored("+4,200  (4x CHAIN)   •   CLIPPING ZONE +500!", t.accent)
-    ui.setCursor(vec2(x0 + pad + 10, z2Y + 26))
-    ui.textColored("ANGLE: 34 deg   |   SPEED: 88 km/h   |   BANK IN: 2.5s", t.textPrimary)
+    ui.setCursor(vec2(ix + 122, z2Y + 8)); ui.textColored("+4,200  (4x CHAIN)   •   CLIPPING ZONE +500!", t.accent)
+    ui.setCursor(vec2(ix + 10, z2Y + 26)); ui.textColored("ANGLE: 34 deg   |   SPEED: 88 km/h   |   BANK IN: 2.5s", t.textPrimary)
     ENGINE.popFontStyle()
   else
     ENGINE.pushFontStyle("title")
-    ui.setCursor(vec2(x0 + pad + 8, z2Y + 3))
-    ui.textColored("01:18.4", t.gainText)
+    ui.setCursor(vec2(ix + 8, z2Y + 3)); ui.textColored("01:18.4", t.gainText)
     local tW = ui.measureText("01:18.4").x
     ENGINE.popFontStyle()
     ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(x0 + pad + tW + 16, z2Y + 7))
-    ui.textColored("-0.34s (VS MY PB)", t.gainText)
-    local stTxt = "[LIVE]"
-    ui.setCursor(vec2(x0 + pad + innerW - ui.measureText(stTxt).x - 8, z2Y + 7))
-    ui.textColored(stTxt, t.accent)
+    ui.setCursor(vec2(ix + tW + 16, z2Y + 7)); ui.textColored("-0.34s (VS MY PB)", t.gainText)
+    ui.setCursor(vec2(ix + iw - ui.measureText("[LIVE]").x - 8, z2Y + 7)); ui.textColored("[LIVE]", t.accent)
 
     local sY = z2Y + 23
-    local cellGap = 4
-    local cellW = math.floor((innerW - 12 - cellGap * 4) / 5)
-    local splits = {
+    local cellW = math.floor((iw - 28) / 5)
+    for idx, sp in ipairs({
       { lbl = "CP1", val = "-0.15", hit = true,  fast = true },
       { lbl = "CP2", val = "-0.26", hit = true,  fast = true },
       { lbl = "CP3", val = "+0.07", hit = true,  fast = false },
       { lbl = "CP4", val = "--",    hit = false, fast = true },
       { lbl = "CP5", val = "--",    hit = false, fast = true }
-    }
-    for idx, sp in ipairs(splits) do
-      local cx = x0 + pad + 6 + (idx - 1) * (cellW + cellGap)
+    }) do
+      local cx = ix + 6 + (idx - 1) * (cellW + 4)
       ui.drawRectFilled(vec2(cx, sY), vec2(cx + cellW, sY + secH), not sp.hit and t.secIdleBg or (sp.fast and t.secFastBg or t.secSlowBg), barRad)
       ui.drawRect(vec2(cx, sY), vec2(cx + cellW, sY + secH), sp.hit and t.accent or t.btnBorder, barRad, 1.0)
-      ui.setCursor(vec2(cx + 4, sY + 1))
-      ui.textColored(sp.lbl, sp.hit and t.accent or t.textMuted)
-      ui.setCursor(vec2(cx + 4, sY + 1 + smallLineH))
-      ui.textColored(sp.val, not sp.hit and t.secIdleTx or (sp.fast and t.secFastTx or t.secSlowTx))
+      ui.setCursor(vec2(cx + 4, sY + 1)); ui.textColored(sp.lbl, sp.hit and t.accent or t.textMuted)
+      ui.setCursor(vec2(cx + 4, sY + 1 + smallLineH)); ui.textColored(sp.val, not sp.hit and t.secIdleTx or (sp.fast and t.secFastTx or t.secSlowTx))
     end
     ENGINE.popFontStyle()
   end
 
   local z4Y = z2Y + stripH + 5
-  local sampleRows = {
+  ENGINE.pushFontStyle("small")
+  for idx, r in ipairs({
     { rk = "01", drv = "YOU (PERSONAL BEST)", pen = "CLEAN",  penCol = t.textMuted, tm = "01:18.412", tmCol = t.gold,   bg = t.accentSoft },
     { rk = "02", drv = "RIVAL DRIVER",        pen = "+1.50s", penCol = t.gapText,   tm = "01:20.190", tmCol = t.silver, bg = t.cardBg }
-  }
-  ENGINE.pushFontStyle("small")
-  for idx, r in ipairs(sampleRows) do
+  }) do
     local ry = z4Y + (idx - 1) * (lbRowH + 3)
-    ui.drawRectFilled(vec2(x0 + pad, ry), vec2(x0 + pad + innerW, ry + lbRowH), r.bg, barRad)
-    ui.drawRectFilled(vec2(x0 + pad, ry + 2), vec2(x0 + pad + 3, ry + lbRowH - 2), (idx == 1) and t.accent or t.silver, 0)
+    ui.drawRectFilled(vec2(ix, ry), vec2(ix + iw, ry + lbRowH), r.bg, barRad)
+    ui.drawRectFilled(vec2(ix, ry + 2), vec2(ix + 3, ry + lbRowH - 2), (idx == 1) and t.accent or t.silver, 0)
     local ty = ry + math.max(2, math.floor((lbRowH - smallLineH) * 0.5))
-    ui.setCursor(vec2(x0 + pad + 10, ty))
-    ui.textColored(r.rk .. "   " .. r.drv, t.titleText)
+    ui.setCursor(vec2(ix + 10, ty)); ui.textColored(r.rk .. "   " .. r.drv, t.titleText)
     local tmW = ui.measureText(r.tm).x
-    ui.setCursor(vec2(x0 + pad + innerW - tmW - 8, ty))
-    ui.textColored(r.tm, r.tmCol)
+    ui.setCursor(vec2(ix + iw - tmW - 8, ty)); ui.textColored(r.tm, r.tmCol)
     local penW = ui.measureText(r.pen).x
-    ui.setCursor(vec2(x0 + pad + innerW - tmW - penW - 22, ty))
-    ui.textColored(r.pen, r.penCol)
+    ui.setCursor(vec2(ix + iw - tmW - penW - 22, ty)); ui.textColored(r.pen, r.penCol)
   end
   ENGINE.popFontStyle()
 
   if focusStep and focusStep >= 1 and focusStep <= 4 then
-    local zones = {
+    local fz = ({
       { y = z1Y,      h = rowH },
       { y = z2Y,      h = 22 },
       { y = z2Y + 21, h = stripH - 21 },
       { y = z4Y,      h = (lbRowH * 2) + 3 }
-    }
-    local fz = zones[focusStep]
-    local dimCol = rgbm(0.01, 0.015, 0.025, 0.56)
+    })[focusStep]
     if fz.y > y0 + 2 then
-      ui.drawRectFilled(vec2(x0 + 2, y0 + 2), vec2(x0 + w - 2, fz.y - 2), dimCol, 0)
+      ui.drawRectFilled(vec2(x0 + 2, y0 + 2), vec2(x0 + w - 2, fz.y - 2), rgbm(0.01, 0.015, 0.025, 0.56), 0)
     end
     if fz.y + fz.h < y0 + totalH - 2 then
-      ui.drawRectFilled(vec2(x0 + 2, fz.y + fz.h + 2), vec2(x0 + w - 2, y0 + totalH - 2), dimCol, 0)
+      ui.drawRectFilled(vec2(x0 + 2, fz.y + fz.h + 2), vec2(x0 + w - 2, y0 + totalH - 2), rgbm(0.01, 0.015, 0.025, 0.56), 0)
     end
-    ui.drawRect(vec2(x0 + pad - 3, fz.y - 2), vec2(x0 + pad + innerW + 3, fz.y + fz.h + 2), t.accent, barRad, 1.8)
+    ui.drawRect(vec2(ix - 3, fz.y - 2), vec2(ix + iw + 3, fz.y + fz.h + 2), t.accent, barRad, 1.8)
   end
 
   return totalH
