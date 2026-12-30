@@ -11637,15 +11637,16 @@ function UI.drawHelpQuickStartTab(ctx)
   local st = steps[curStep]
 
   local topY = ctx.curY + 2
-  ENGINE.pushFontStyle("main")
+  ENGINE.pushFontStyle("title")
   local titleH = ui.measureText(st.title).y
   ui.setCursor(vec2(sx + 2, topY)); ui.textColored(st.title, t.accent)
-  local modeTag = "ACTIVE MODE: " .. activeMode
-  ui.setCursor(vec2(sx + sw - ui.measureText(modeTag).x - 2, topY)); ui.textColored(modeTag, t.gainText)
   ENGINE.popFontStyle()
+  ENGINE.pushFontStyle("main")
+  local modeTag = "ACTIVE MODE: " .. activeMode
+  local modeTagY = topY + math.max(0, math.floor((titleH - ui.measureText("Ag").y) * 0.5))
+  ui.setCursor(vec2(sx + sw - ui.measureText(modeTag).x - 2, modeTagY)); ui.textColored(modeTag, t.gainText)
 
-  local descY = topY + math.ceil(titleH) + 5
-  ENGINE.pushFontStyle("title")
+  local descY = topY + math.ceil(titleH) + 4
   local fixedDescH = math.ceil(ui.measureText("Ag").y * 2) + 4
   ui.setCursor(vec2(sx + 2, descY)); ui.textWrapped(st.desc, sx + sw - 2)
   ENGINE.popFontStyle()
