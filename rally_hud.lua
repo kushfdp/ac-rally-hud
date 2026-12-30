@@ -68,6 +68,7 @@ function STATE.getDriverName()
 end
 
 function STATE.isSpectating()
+  if uiStore and uiStore.autoSpectator == false then return false end
   return (STATE.focusCarIdx or 0) ~= (STATE.myCarIdx or 0)
 end
 
@@ -528,6 +529,7 @@ local uiStore = ac.storage({
   uiScale = 1.0,
   autoScale = false,
   timerSize = "medium",
+  autoSpectator = true,
   animBoot = true,
   bootOnReopen = true,
   bootStyle = "modern",
@@ -11816,11 +11818,17 @@ function UI.drawFirmwarePage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, 
 
   ui.pushClipRect(vec2(STATE.winPos.x + 2, viewTop), vec2(STATE.winPos.x + winSize.x - 2, viewBot), true)
   local curY = sy - STATE.scrollY
+  local hasCachedRoms = (string.match(uiStore.finishSpMap or "", "_fwDl=([^;]*)") or "") ~= ""
   ENGINE.pushFontStyle("small")
-  ui.setCursor(vec2(sx + 2, curY))
-  ui.textColored("ECU & HEAD-UNIT FIRMWARE REPOSITORY — SELECT ROM TO DOWNLOAD OR FLASH", t.accent)
+  local purgeLbl = hasCachedRoms and "Purge Cached ROMs" or "ROM Cache Clean"
+  local purgeW = math.max(114, math.ceil(ui.measureText(purgeLbl).x) + 16)
+  ui.setCursor(vec2(sx + 2, curY + 3))
+  ui.textColored("FIRMWARE REPOSITORY — SELECT ROM TO DOWNLOAD OR FLASH", t.accent)
+  if UI.drawBtn(vec2(sx + cw - purgeW, curY), vec2(purgeW, math.ceil(smallLineH) + 6), purgeLbl, false, "small") and hasCachedRoms then
+    ENGINE.clearDownloadedFirmwares()
+  end
   ENGINE.popFontStyle()
-  curY = curY + math.ceil(smallLineH) + 6
+  curY = curY + math.ceil(smallLineH) + 10
 
   local cardH = 54
   for _, tid in ipairs(ENGINE.THEME_ORDER) do
@@ -11882,245 +11890,349 @@ function UI.drawFirmwarePage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, 
   UI.drawPageChrome(winSize, t)
 end
 
-function UI.drawOptionsStepper(pos, sz, label, onPrev, onNext, smallBtnH, smallLineH, barRad, t, locked)
-  local fH = math.max(sz.y, smallBtnH)
-  local bW = fH
-  ui.drawRectFilled(pos, pos + vec2(sz.x, fH), t.btnBg, barRad)
-  ui.drawRect(pos, pos + vec2(sz.x, fH), t.btnBorder, barRad, 1)
-  if UI.drawBtn(pos, vec2(bW, fH), "<", false, "small") and not locked then onPrev() end
-  if UI.drawBtn(vec2(pos.x + sz.x - bW, pos.y), vec2(bW, fH), ">", false, "small") and not locked then onNext() end
-  ui.setCursor(vec2(pos.x + bW + 6, pos.y + math.max(2, math.floor((fH - smallLineH) * 0.5))))
+UI.optionsTab = UI.optionsTab or "display"
+
+function UI.drawOptionPillRow(x, y, w, h, label, items, activeVal, onSelect, hintText, ctx)
+  local t = ctx.t
+  if UI.isHovered(x, y, w, h) then ctx.hoverHint = hintText end
+  local lblW = math.max(118, math.floor(w * 0.34))
   ENGINE.pushFontStyle("small")
+  ui.setCursor(vec2(x, y + math.max(2, math.floor((h - ctx.smallLineH) * 0.5))))
   ui.textColored(label, t.textPrimary)
+  local segX0 = x + lblW
+  local segW = w - lblW
+  local count = #items
+  local pillGap = 4
+  local pillW = math.floor((segW - pillGap * (count - 1)) / count)
+  for idx, it in ipairs(items) do
+    local px = segX0 + (idx - 1) * (pillW + pillGap)
+    local isSel = (type(activeVal) == "number" and type(it.val) == "number")
+      and (math.abs(activeVal - it.val) < 0.03) or (activeVal == it.val)
+    if UI.drawBtn(vec2(px, y), vec2(pillW, h), it.lbl, isSel, "small") then
+      onSelect(it.val)
+    end
+  end
   ENGINE.popFontStyle()
 end
 
-function UI.drawOptionsThemeCard(ctx)
-  local sx, sy, sw, smallBtnH, smallLineH, gap, t, barRad = ctx.sx, ctx.sy, ctx.sw, ctx.smallBtnH, ctx.smallLineH, ctx.gap, ctx.t, ctx.barRad
-  local anyOptDrop, cardHdrH = ctx.anyOptDrop, ctx.cardHdrH
-  local themeCardH = cardHdrH + (smallBtnH * 3) + (gap * 3) + 4
-  ctx.drawOptCard(sx, sy, sw, themeCardH)
-
-  local tx, tw = sx + 10, sw - 18
-  local tHalf = math.floor((tw - 6) / 2)
-  ctx.tx, ctx.tw, ctx.tHalf = tx, tw, tHalf
-
-  ui.setCursor(vec2(tx, sy + 4))
+function UI.drawOptionToggleRow(x, y, w, h, label, desc, isOn, onToggle, hintText, ctx)
+  local t = ctx.t
+  if UI.isHovered(x, y, w, h) then ctx.hoverHint = hintText end
+  local swW = 74
   ENGINE.pushFontStyle("small")
-  ui.textColored("THEME & APPEARANCE", t.cardTitle)
+  local ty = y + math.max(2, math.floor((h - ctx.smallLineH) * 0.5))
+  ui.setCursor(vec2(x, ty))
+  ui.textColored(label, t.textPrimary)
+  local lw = ui.measureText(label).x
+  if desc and desc ~= "" and (x + lw + 14 + ui.measureText(desc).x) < (x + w - swW - 8) then
+    ui.setCursor(vec2(x + lw + 12, ty))
+    ui.textColored(desc, t.textMuted)
+  end
+  if UI.drawBtn(vec2(x + w - swW, y), vec2(swW, h), isOn and "[ ON ]" or "[ OFF ]", isOn, "small") then
+    onToggle()
+  end
+  ENGINE.popFontStyle()
+end
+
+function UI.drawOptionsDisplayTab(ctx)
+  local sx, sw, rowH, gap, t = ctx.sx, ctx.sw, ctx.rowH, ctx.gap, ctx.t
+  local hdrH = ctx.cardHdrH
+  local y1 = ctx.curY
+  local c1H = hdrH + (rowH * 4) + (gap * 3) + 10
+  ctx.drawOptCard(sx, y1, sw, c1H)
+  ENGINE.pushFontStyle("small")
+  ui.setCursor(vec2(sx + 10, y1 + 5)); ui.textColored("HUD & TIMING LAYOUT", t.cardTitle)
   ENGINE.popFontStyle()
 
-  local bW, r1Y = smallBtnH, sy + cardHdrH
+  local ix, iw, ry = sx + 10, sw - 20, y1 + hdrH
+  UI.drawOptionPillRow(ix, ry, iw, rowH, "UI Scale", {
+    { lbl = "85%", val = 0.85 }, { lbl = "100%", val = 1.0 }, { lbl = "115%", val = 1.15 }, { lbl = "130%", val = 1.30 }
+  }, uiStore.uiScale or 1.0, function(v) uiStore.uiScale = v end, "Scale all HUD typography, buttons, and panels (85% to 130%).", ctx)
+
+  ry = ry + rowH + gap
+  UI.drawOptionPillRow(ix, ry, iw, rowH, "Timer Digits", {
+    { lbl = "Compact", val = "compact" }, { lbl = "Medium", val = "medium" }, { lbl = "Large", val = "large" }
+  }, uiStore.timerSize or "medium", function(v) uiStore.timerSize = v end, "Adjust primary live clock and split-strip readout height.", ctx)
+
+  ry = ry + rowH + gap
+  UI.drawOptionPillRow(ix, ry, iw, rowH, "Split Benchmark", {
+    { lbl = "Personal Best", val = "pb" }, { lbl = "Car Record", val = "car" }, { lbl = "Overall #1", val = "overall" }
+  }, STATE.getSplitRefMode(), function(v) STATE.setSplitRefMode(v, false) end, "Default target benchmark for live split deltas (also right-clickable on timer).", ctx)
+
+  ry = ry + rowH + gap
+  UI.drawOptionToggleRow(ix, ry, iw, rowH, "Live Timer & Splits Strip", "Show timing & split bar in HUD", uiStore.showLiveStrip == true, function()
+    uiStore.showLiveStrip = not uiStore.showLiveStrip
+  end, "Toggle the live stage/lap timer and sector delta strip on the main HUD.", ctx)
+
+  local y2 = y1 + c1H + gap
+  local c2H = hdrH + (rowH * 2) + gap + 10
+  ctx.drawOptCard(sx, y2, sw, c2H)
+  ENGINE.pushFontStyle("small")
+  ui.setCursor(vec2(sx + 10, y2 + 5)); ui.textColored("SPECTATOR & 3D TRACK OVERLAYS", t.cardTitle)
+  ENGINE.popFontStyle()
+
+  local r2 = y2 + hdrH
+  UI.drawOptionToggleRow(ix, r2, iw, rowH, "Auto Spectator HUD", "Morph into VBOX overlay when spectating", uiStore.autoSpectator ~= false, function()
+    uiStore.autoSpectator = (uiStore.autoSpectator == false)
+  end, "Automatically switch to [RACE] SPECTATOR broadcast overlay when watching another car.", ctx)
+
+  r2 = r2 + rowH + gap
+  UI.drawOptionToggleRow(ix, r2, iw, rowH, "3D Gate & Zone Markers", "Render start/finish boxes & checkpoints", STATE.gates.debugDraw == true, function()
+    STATE.gates.debugDraw = not STATE.gates.debugDraw
+  end, "Project translucent 3D trigger planes for start boxes, checkpoints, and no-collision zones.", ctx)
+  ctx.curY = y2 + c2H + gap
+end
+function UI.drawOptionsThemeTab(ctx)
+  local sx, sw, rowH, gap, t, barRad = ctx.sx, ctx.sw, ctx.rowH, ctx.gap, ctx.t, ctx.barRad
+  local hdrH = ctx.cardHdrH
+  local y1 = ctx.curY
+  local c1H = hdrH + (rowH * 2) + gap + 10
+  ctx.drawOptCard(sx, y1, sw, c1H)
+  ENGINE.pushFontStyle("small")
+  ui.setCursor(vec2(sx + 10, y1 + 5)); ui.textColored("OEM FIRMWARE & SKIN ENGINE", t.cardTitle)
+  ENGINE.popFontStyle()
+
+  local ix, iw, ry = sx + 10, sw - 20, y1 + hdrH
   local curThemeId = uiStore.themeId or "flagship"
   local thName = (ENGINE.THEMES[curThemeId] and ENGINE.THEMES[curThemeId].name) or "[RACE] 2.0"
-  local hasCachedRoms = (string.match(uiStore.finishSpMap or "", "_fwDl=([^;]*)") or "") ~= ""
-  local purgeLbl = hasCachedRoms and "Purge ROMs" or "ROMs Clean"
-  ENGINE.pushFontStyle("small")
-  local purgeW = math.max(92, math.ceil(ui.measureText(purgeLbl).x) + 18)
-  ENGINE.popFontStyle()
-  local fwBtnW = math.max(120, tw - purgeW - 6)
-  if UI.drawBtn(vec2(tx, r1Y), vec2(fwBtnW, smallBtnH), "Change Firmware... [" .. thName .. "]", true, "small") and not anyOptDrop then
+  if UI.isHovered(ix, ry, iw, rowH) then ctx.hoverHint = "Browse & flash all 8 authentic motorsport hardware firmwares." end
+  if UI.drawBtn(vec2(ix, ry), vec2(iw, rowH), "Open Firmware Repository...   [Active: " .. thName .. "]", true, "small") then
     UI.navigateToPage("firmware")
   end
-  if UI.drawBtn(vec2(tx + tw - purgeW, r1Y), vec2(purgeW, smallBtnH), purgeLbl, false, "small") and not anyOptDrop then
-    ENGINE.clearDownloadedFirmwares()
-  end
 
-  local r2Y, curFontId = r1Y + smallBtnH + gap, uiStore.fontId or "sans"
-  local fnPos, fnSz = vec2(tx, r2Y), vec2(tHalf, smallBtnH)
-  ctx.fnPos, ctx.fnSz, ctx.curFontId = fnPos, fnSz, curFontId
-  local fLabel = "Font: " .. ((ENGINE.FONTS[curFontId] and ENGINE.FONTS[curFontId].name) or "Modern Sans") .. (STATE.fontDropdownOpen and " [v]" or " [>]")
-  if UI.drawBtn(fnPos, vec2(bW, fnSz.y), "<", false, "small") and not anyOptDrop then
-    for i, fid in ipairs(ENGINE.FONT_ORDER) do
-      if fid == curFontId then uiStore.fontId = ENGINE.FONT_ORDER[((i - 2) % #ENGINE.FONT_ORDER) + 1] break end
-    end
-  end
-  if UI.drawBtn(vec2(fnPos.x + bW + 2, fnPos.y), vec2(fnSz.x - (bW * 2) - 4, fnSz.y), fLabel, STATE.fontDropdownOpen, "small") and (not STATE.themeDropdownOpen and not STATE.bootDropdownOpen) then
-    STATE.fontDropdownOpen = not STATE.fontDropdownOpen
-  end
-  if UI.drawBtn(vec2(fnPos.x + fnSz.x - bW, fnPos.y), vec2(bW, fnSz.y), ">", false, "small") and not anyOptDrop then
-    for i, fid in ipairs(ENGINE.FONT_ORDER) do
-      if fid == curFontId then uiStore.fontId = ENGINE.FONT_ORDER[(i % #ENGINE.FONT_ORDER) + 1] break end
-    end
-  end
+  ry = ry + rowH + gap
+  local fxOn = ENGINE.isThemeFxEnabled()
+  UI.drawOptionToggleRow(ix, ry, iw, rowH, "Dynamic Brand Skins", "Per-brand layouts, bezels & widgets", fxOn, function()
+    ENGINE.setThemeFxEnabled(not fxOn)
+  end, "Enable custom hardware layouts per firmware (or use clean unified cards).", ctx)
 
-  local rSteps, radOverride = { -1, 0, 4, 8 }, uiStore.cornerRadius or -1
-  local radLabel = (radOverride < 0) and ("Corners: Theme (" .. t.radius .. "px)") or ((radOverride == 0) and "Corners: Sharp (0px)" or ("Corners: " .. radOverride .. "px"))
-  UI.drawOptionsStepper(vec2(tx + tHalf + 6, r2Y), vec2(tHalf, smallBtnH), radLabel, function()
-    for i, v in ipairs(rSteps) do if radOverride == v then uiStore.cornerRadius = rSteps[((i - 2) % #rSteps) + 1] break end end
-  end, function()
-    for i, v in ipairs(rSteps) do if radOverride == v then uiStore.cornerRadius = rSteps[(i % #rSteps) + 1] break end end
-  end, smallBtnH, smallLineH, barRad, t, anyOptDrop)
+  local y2 = y1 + c1H + gap
+  local c2H = hdrH + (rowH * 4) + (gap * 3) + 10
+  ctx.drawOptCard(sx, y2, sw, c2H)
+  ENGINE.pushFontStyle("small")
+  ui.setCursor(vec2(sx + 10, y2 + 5)); ui.textColored("TYPOGRAPHY, COLOR & CHROME", t.cardTitle)
+  ENGINE.popFontStyle()
 
-  local r3Y, accIdx = r2Y + smallBtnH + gap, uiStore.accentIdx or 0
+  local r2 = y2 + hdrH
+  local fontItems = {}
+  for _, fid in ipairs(ENGINE.FONT_ORDER) do
+    local shortN = string.gsub((ENGINE.FONTS[fid] and ENGINE.FONTS[fid].name) or fid, "^%S+%s+", "")
+    table.insert(fontItems, { lbl = shortN, val = fid })
+  end
+  UI.drawOptionPillRow(ix, r2, iw, rowH, "Typography", fontItems, uiStore.fontId or "sans", function(v)
+    uiStore.fontId = v
+  end, "Switch global HUD typeface between Sans, Monospace, Bold, Compact, or Italic.", ctx)
+
+  r2 = r2 + rowH + gap
+  UI.drawOptionPillRow(ix, r2, iw, rowH, "Corner Style", {
+    { lbl = "Theme (" .. t.radius .. "px)", val = -1 }, { lbl = "Sharp (0px)", val = 0 }, { lbl = "4px", val = 4 }, { lbl = "8px", val = 8 }
+  }, uiStore.cornerRadius or -1, function(v) uiStore.cornerRadius = v end, "Override window and card corner rounding.", ctx)
+
+  r2 = r2 + rowH + gap
+  local accIdx = uiStore.accentIdx or 0
   local accName = (ENGINE.ACCENT_SWATCHES[accIdx + 1] and ENGINE.ACCENT_SWATCHES[accIdx + 1].name) or "Theme Default"
-  UI.drawOptionsStepper(vec2(tx, r3Y), vec2(tHalf, smallBtnH), "Accent: " .. accName, function()
-    uiStore.accentIdx = (accIdx - 1) % #ENGINE.ACCENT_SWATCHES
-  end, function()
-    uiStore.accentIdx = (accIdx + 1) % #ENGINE.ACCENT_SWATCHES
-  end, smallBtnH, smallLineH, barRad, t, anyOptDrop)
+  if UI.isHovered(ix, r2, iw, rowH) then ctx.hoverHint = "Click a color swatch to override the active theme's primary highlight." end
+  ENGINE.pushFontStyle("small")
+  ui.setCursor(vec2(ix, r2 + math.max(2, math.floor((rowH - ctx.smallLineH) * 0.5))))
+  ui.textColored("Accent (" .. accName .. ")", t.textPrimary)
+  local swAreaX = ix + math.max(140, math.floor(iw * 0.36))
+  local swCount = #ENGINE.ACCENT_SWATCHES
+  local swGap = 5
+  local swW = math.floor((iw - (swAreaX - ix) - swGap * (swCount - 1)) / swCount)
+  for idx, sw in ipairs(ENGINE.ACCENT_SWATCHES) do
+    local bx = swAreaX + (idx - 1) * (swW + swGap)
+    local isSel = (accIdx == idx - 1)
+    local swatchCol = sw.col or (ENGINE.THEMES[curThemeId] and ENGINE.THEMES[curThemeId].accent) or t.accent
+    ui.drawRectFilled(vec2(bx, r2 + 2), vec2(bx + swW, r2 + rowH - 2), swatchCol, barRad)
+    ui.drawRect(vec2(bx, r2 + 2), vec2(bx + swW, r2 + rowH - 2), isSel and t.titleText or t.btnBorder, barRad, isSel and 1.8 or 1.0)
+    if UI.isClicked(bx, r2, swW, rowH) then uiStore.accentIdx = idx - 1 end
+  end
+  ENGINE.popFontStyle()
 
-  local slPos, slSz = vec2(tx + tHalf + 6, r3Y), vec2(tHalf, smallBtnH)
+  r2 = r2 + rowH + gap
+  if UI.isHovered(ix, r2, iw, rowH) then ctx.hoverHint = "Drag to adjust background glass opacity (10% to 100%)." end
+  local lblW = math.max(118, math.floor(iw * 0.34))
   local opVal = math.max(0.10, math.min(1.0, uiStore.bgAlpha ~= nil and uiStore.bgAlpha or 0.88))
   local opNorm = (opVal - 0.10) / 0.90
-  local slHov = (not anyOptDrop) and UI.isHovered(slPos.x, slPos.y, slSz.x, slSz.y)
-  ui.drawRectFilled(slPos, slPos + slSz, t.btnBg, barRad)
-  ui.drawRectFilled(slPos + vec2(1, 1), vec2(slPos.x + 1 + (slSz.x - 2) * opNorm, slPos.y + slSz.y - 1), t.accentSoft, barRad)
-  ui.drawRectFilled(vec2(slPos.x + (slSz.x - 4) * opNorm, slPos.y + 2), vec2(slPos.x + (slSz.x - 4) * opNorm + 3, slPos.y + slSz.y - 2), t.accent, 1)
-  ui.drawRect(slPos, slPos + slSz, slHov and t.btnHoverBorder or t.btnBorder, barRad, 1)
-  ui.setCursor(slPos + vec2(8, math.max(2, math.floor((slSz.y - smallLineH) * 0.5))))
   ENGINE.pushFontStyle("small")
-  ui.textColored(string.format("Opacity: %d%%", math.floor(opVal * 100 + 0.5)), t.textPrimary)
+  ui.setCursor(vec2(ix, r2 + math.max(2, math.floor((rowH - ctx.smallLineH) * 0.5))))
+  ui.textColored(string.format("Window Opacity (%d%%)", math.floor(opVal * 100 + 0.5)), t.textPrimary)
   ENGINE.popFontStyle()
+  local slX, slW = ix + lblW, iw - lblW
+  local slHov = UI.isHovered(slX, r2, slW, rowH)
+  ui.drawRectFilled(vec2(slX, r2 + 3), vec2(slX + slW, r2 + rowH - 3), t.btnBg, barRad)
+  ui.drawRectFilled(vec2(slX + 1, r2 + 4), vec2(slX + 1 + (slW - 2) * opNorm, r2 + rowH - 4), t.accentSoft, barRad)
+  ui.drawRectFilled(vec2(slX + (slW - 5) * opNorm, r2 + 2), vec2(slX + (slW - 5) * opNorm + 4, r2 + rowH - 2), t.accent, 1)
+  ui.drawRect(vec2(slX, r2 + 3), vec2(slX + slW, r2 + rowH - 3), slHov and t.btnHoverBorder or t.btnBorder, barRad, 1)
   if slHov and ui.mouseDown(ui.MouseButton.Left) then
-    uiStore.bgAlpha = 0.10 + math.max(0, math.min(1, (ctx.mp.x - slPos.x) / slSz.x)) * 0.90
+    uiStore.bgAlpha = 0.10 + math.max(0, math.min(1, (ctx.mp.x - slX) / slW)) * 0.90
   end
-  ctx.optY = sy + themeCardH + gap
+  ctx.curY = y2 + c2H + gap
 end
-
-function UI.drawOptionsAnimCard(ctx)
-  local sx, sw, tx, tw, tHalf = ctx.sx, ctx.sw, ctx.tx, ctx.tw, ctx.tHalf
-  local smallBtnH, gap, t, anyOptDrop, cardHdrH = ctx.smallBtnH, ctx.gap, ctx.t, ctx.anyOptDrop, ctx.cardHdrH
-  local optY = ctx.optY
-  local animCardH = cardHdrH + (smallBtnH * 3) + (gap * 3) + 4
-  ctx.drawOptCard(sx, optY, sw, animCardH)
-  ui.setCursor(vec2(tx, optY + 4))
+function UI.drawOptionsMotionTab(ctx)
+  local sx, sw, rowH, gap, t = ctx.sx, ctx.sw, ctx.rowH, ctx.gap, ctx.t
+  local hdrH = ctx.cardHdrH
+  local y1 = ctx.curY
+  local c1H = hdrH + (rowH * 3) + (gap * 2) + 10
+  ctx.drawOptCard(sx, y1, sw, c1H)
   ENGINE.pushFontStyle("small")
-  ui.textColored("ANIMATIONS", t.cardTitle)
+  ui.setCursor(vec2(sx + 10, y1 + 5)); ui.textColored("INTERFACE MOTION", t.cardTitle)
   ENGINE.popFontStyle()
 
-  local aR1 = optY + cardHdrH
-  if UI.drawBtn(vec2(tx, aR1), vec2(tHalf, smallBtnH), uiStore.animButtons and "[x] Buttons" or "[ ] Buttons", uiStore.animButtons, "small") and not anyOptDrop then
+  local ix, iw, ry = sx + 10, sw - 20, y1 + hdrH
+  UI.drawOptionToggleRow(ix, ry, iw, rowH, "Button Hover Highlights", "Smooth accent sweep on interactive controls", uiStore.animButtons == true, function()
     uiStore.animButtons = not uiStore.animButtons
-  end
-  if UI.drawBtn(vec2(tx + tHalf + 6, aR1), vec2(tHalf, smallBtnH), uiStore.animLb and "[x] Leaderboards" or "[ ] Leaderboards", uiStore.animLb, "small") and not anyOptDrop then
+  end, "Animate button hover sweeps and menu icon transitions.", ctx)
+
+  ry = ry + rowH + gap
+  UI.drawOptionToggleRow(ix, ry, iw, rowH, "Leaderboard Cascade", "Staggered row reveal on filter/tab change", uiStore.animLb == true, function()
     uiStore.animLb = not uiStore.animLb
     if uiStore.animLb then animState.lbReveal = 0 end
-  end
+  end, "Stagger leaderboard row entrance animations when switching buckets.", ctx)
 
-  local aR2 = aR1 + smallBtnH + gap
-  if UI.drawBtn(vec2(tx, aR2), vec2(tHalf, smallBtnH), uiStore.animTel and "[x] Telemetry" or "[ ] Telemetry", uiStore.animTel, "small") and not anyOptDrop then
+  ry = ry + rowH + gap
+  UI.drawOptionToggleRow(ix, ry, iw, rowH, "Telemetry Drawer Glide", "Smooth expand/collapse for technical details", uiStore.animTel == true, function()
     uiStore.animTel = not uiStore.animTel
-  end
-  local bootW = math.floor(tHalf * 0.64)
-  if UI.drawBtn(vec2(tx + tHalf + 6, aR2), vec2(bootW, smallBtnH), uiStore.animBoot and "[x] Boot" or "[ ] Boot", uiStore.animBoot, "small") and not anyOptDrop then
+  end, "Animate [RUN TELEMETRY] window height expansion.", ctx)
+
+  local y2 = y1 + c1H + gap
+  local c2H = hdrH + (rowH * 2) + gap + 10
+  ctx.drawOptCard(sx, y2, sw, c2H)
+  ENGINE.pushFontStyle("small")
+  ui.setCursor(vec2(sx + 10, y2 + 5)); ui.textColored("STARTUP BOOT SEQUENCE", t.cardTitle)
+  ENGINE.popFontStyle()
+
+  local r2 = y2 + hdrH
+  local testW = 94
+  UI.drawOptionToggleRow(ix, r2, iw - testW - 6, rowH, "Firmware Boot Sequence", "Play OEM splash on load", uiStore.animBoot == true, function()
     uiStore.animBoot = not uiStore.animBoot
-  end
-  if UI.drawBtn(vec2(tx + tHalf + 10 + bootW, aR2), vec2(tHalf - bootW - 4, smallBtnH), "Play", false, "small") and not anyOptDrop then
+  end, "Play the active firmware's startup animation when initializing the HUD.", ctx)
+  if UI.isHovered(ix + iw - testW, r2, testW, rowH) then ctx.hoverHint = "Preview the active firmware's startup animation immediately." end
+  if UI.drawBtn(vec2(ix + iw - testW, r2), vec2(testW, rowH), "Preview Boot", false, "small") then
     animState.previewBootStyle, animState.bootReturnPage, animState.bootTimer, animState.bootDur = nil, "options", 0, ENGINE.nextBootDuration()
   end
 
-  local aR3 = aR2 + smallBtnH + gap
-  if UI.drawBtn(vec2(tx, aR3), vec2(tw, smallBtnH), uiStore.bootOnReopen and "[x] Replay Firmware Boot on Re-open" or "[ ] Replay Firmware Boot on Re-open", uiStore.bootOnReopen, "small") and not anyOptDrop then
+  r2 = r2 + rowH + gap
+  UI.drawOptionToggleRow(ix, r2, iw, rowH, "Replay Boot on Re-Open", "Trigger startup sequence on Alt+L / !hud", uiStore.bootOnReopen == true, function()
     uiStore.bootOnReopen = not uiStore.bootOnReopen
-  end
-  ctx.optY = optY + animCardH + gap
+  end, "Replay the firmware boot animation whenever toggling the HUD back on.", ctx)
+  ctx.curY = y2 + c2H + gap
 end
 
-function UI.drawOptionsDropdowns(ctx)
-  if not STATE.fontDropdownOpen then return end
-  local fnPos, fnSz, smallBtnH, barRad, t = ctx.fnPos, ctx.fnSz, ctx.smallBtnH, ctx.barRad, ctx.t
-  local mPos, mSize = vec2(fnPos.x, fnPos.y + fnSz.y + 2), vec2(fnSz.x, #ENGINE.FONT_ORDER * smallBtnH + 4)
-  ui.drawRectFilled(mPos, mPos + mSize, t.dropBg, barRad)
-  ui.drawRect(mPos, mPos + mSize, t.dropBorder, barRad, 1.2)
-  for idx, fid in ipairs(ENGINE.FONT_ORDER) do
-    if UI.drawBtn(vec2(mPos.x + 2, mPos.y + 2 + (idx - 1) * smallBtnH), vec2(mSize.x - 4, smallBtnH - 2), ENGINE.FONTS[fid].name, ctx.curFontId == fid, "small") then
-      uiStore.fontId = fid
-      STATE.fontDropdownOpen = false
-    end
+function UI.drawOptionsSystemTab(ctx)
+  local sx, sw, rowH, gap, t = ctx.sx, ctx.sw, ctx.rowH, ctx.gap, ctx.t
+  local hdrH = ctx.cardHdrH
+  local y1 = ctx.curY
+  local c1H = hdrH + (rowH * 2) + gap + 10
+  ctx.drawOptCard(sx, y1, sw, c1H)
+  ENGINE.pushFontStyle("small")
+  ui.setCursor(vec2(sx + 10, y1 + 5)); ui.textColored("WINDOW & DATA CONTROLS", t.cardTitle)
+  ENGINE.popFontStyle()
+
+  local ix, iw, ry = sx + 10, sw - 20, y1 + hdrH
+  local halfW = math.floor((iw - 6) / 2)
+  if UI.isHovered(ix, ry, halfW, rowH) then ctx.hoverHint = "Snap HUD and Telemetry windows back to default coordinates and size." end
+  if UI.drawBtn(vec2(ix, ry), vec2(halfW, rowH), "Reset Window Positions", false, "small") then
+    STATE.winPos, STATE.winWidth, STATE.customWinH, TEL.winPos = vec2(30, 180), 520, 0, vec2(564, 180)
+    uiStore.winX, uiStore.winY, uiStore.winW, uiStore.winH, uiStore.extraH = 30, 180, 520, 0, 0
+    uiStore.telX, uiStore.telY = 564, 180
   end
-  if ui.mouseClicked(ui.MouseButton.Left) and not UI.isHovered(fnPos.x, fnPos.y, fnSz.x, fnSz.y) and not UI.isHovered(mPos.x, mPos.y, mSize.x, mSize.y) then
-    STATE.fontDropdownOpen = false
+
+  if UI.isHovered(ix + halfW + 6, ry, iw - halfW - 6, rowH) then ctx.hoverHint = "Request fresh leaderboard rankings and active route data from the server." end
+  if UI.drawBtn(vec2(ix + halfW + 6, ry), vec2(iw - halfW - 6, rowH), "Resync Server Data (!lb)", false, "small") then
+    NET.sendCmd("LB")
   end
+
+  ry = ry + rowH + gap
+  if UI.isHovered(ix, ry, iw, rowH) then ctx.hoverHint = "Restore default [RACE] 2.0 theme, 100% scale, fonts, and animation toggles." end
+  if UI.drawBtn(vec2(ix, ry), vec2(iw, rowH), "Restore Default Visual & HUD Settings", false, "small") then
+    uiStore.themeId, uiStore.fontId, uiStore.accentIdx = "flagship", "sans", 0
+    uiStore.bgAlpha, uiStore.cornerRadius = 0.88, -1
+    uiStore.uiScale, uiStore.timerSize = 1.0, "medium"
+    uiStore.showLiveStrip, uiStore.autoSpectator = true, true
+    uiStore.animBoot, uiStore.bootOnReopen = true, true
+    uiStore.animButtons, uiStore.animLb, uiStore.animTel = true, true, true
+    ENGINE.setThemeFxEnabled(true)
+  end
+
+  local y2 = y1 + c1H + gap
+  local c2H = hdrH + (ctx.smallLineH * 2) + 16
+  ctx.drawOptCard(sx, y2, sw, c2H)
+  ENGINE.pushFontStyle("small")
+  ui.setCursor(vec2(sx + 10, y2 + 5)); ui.textColored("ENGINE STATUS & SHORTCUTS", t.cardTitle)
+  ui.setCursor(vec2(sx + 10, y2 + hdrH + 2))
+  ui.textColored(string.format("Build: %s   |   Active Discipline: %s   |   Route: %s", HUD_VERSION, tostring(STATE.mode or "STAGE"), tostring(STATE.routeId or "default")), t.textPrimary)
+  ui.setCursor(vec2(sx + 10, y2 + hdrH + ctx.smallLineH + 6))
+  ui.textColored("Toggle HUD: Alt + L  or  !hud   |   Switch Split Benchmark: Right-Click Timer Strip", t.textMuted)
+  ENGINE.popFontStyle()
+  ctx.curY = y2 + c2H + gap
 end
 
 function UI.drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, smallLineH, gap, t)
   local tr = ENGINE.getActiveThemeRenderer()
   local fxActive = ENGINE.isThemeFxEnabled() and (tr ~= nil)
-  local padX, barRad, mp = STATE.winPos.x + 12, math.max(0, t.radius - 2), ui.mousePos()
-  local anyOptDrop = STATE.themeDropdownOpen or STATE.fontDropdownOpen or STATE.bootDropdownOpen
-  local inOptView = UI.isHovered(STATE.winPos.x, viewTop, winSize.x, viewH)
-  if (not anyOptDrop) and inOptView and STATE.maxScrollY > 0 and ui.mouseWheel then
+  local sx, sy, sw = STATE.winPos.x + 12, viewTop + 2, STATE.winWidth - 24
+  local barRad = math.max(0, t.radius - 2)
+  local tabH = math.max(24, math.ceil(smallLineH) + 8)
+  local footH = math.max(22, math.ceil(smallLineH) + 6)
+  local rowH = math.max(24, smallBtnH)
+
+  local tabs = {
+    { id = "display", lbl = "01  DISPLAY" },
+    { id = "theme",   lbl = "02  THEME" },
+    { id = "motion",  lbl = "03  MOTION" },
+    { id = "system",  lbl = "04  SYSTEM" }
+  }
+  local tabW = math.floor((sw - gap * (#tabs - 1)) / #tabs)
+  for idx, tb in ipairs(tabs) do
+    local tx = sx + (idx - 1) * (tabW + gap)
+    if UI.drawBtn(vec2(tx, sy), vec2(tabW, tabH), tb.lbl, UI.optionsTab == tb.id, "small") then
+      UI.optionsTab = tb.id
+      STATE.scrollY = 0
+    end
+  end
+
+  local bodyTop = sy + tabH + gap
+  local bodyBot = viewBot - footH - 4
+  local bodyH = math.max(60, bodyBot - bodyTop)
+  local inOptView = UI.isHovered(STATE.winPos.x, bodyTop, winSize.x, bodyH)
+  if inOptView and STATE.maxScrollY > 0 and ui.mouseWheel then
     local mw = ui.mouseWheel()
     local wy = (type(mw) == "number") and mw or (mw and mw.y or 0)
     if wy ~= 0 then STATE.scrollY = math.max(0, math.min(STATE.maxScrollY, STATE.scrollY - wy * 28)) end
   end
-  UI.drawPageChrome(winSize, t)
   STATE.scrollY = math.max(0, math.min(STATE.maxScrollY, STATE.scrollY))
   local sbPad = (STATE.maxScrollY > 0) and 8 or 0
 
-  ui.pushClipRect(vec2(STATE.winPos.x + 2, viewTop), vec2(STATE.winPos.x + winSize.x - 2, viewBot), true)
-  local customBounds = (fxActive and tr.optionsBounds) and tr.optionsBounds(STATE.winPos, winSize, viewTop, viewBot, viewH, t) or nil
-  local sx = (customBounds and customBounds.x) or padX
-  local sy = ((customBounds and customBounds.y) or (viewTop + 2)) - STATE.scrollY
-  local sw = ((customBounds and customBounds.w) or (STATE.winWidth - 24)) - sbPad
-
+  ui.pushClipRect(vec2(STATE.winPos.x + 2, bodyTop), vec2(STATE.winPos.x + winSize.x - 2, bodyBot), true)
   local ctx = UI._ctx
-  ctx.sx, ctx.sy, ctx.sw, ctx.mp = sx, sy, sw, mp
-  ctx.btnH, ctx.smallBtnH, ctx.smallLineH, ctx.gap = btnH, smallBtnH, smallLineH, gap
-  ctx.t, ctx.barRad, ctx.anyOptDrop = t, barRad, anyOptDrop
+  ctx.sx, ctx.sw, ctx.curY, ctx.mp = sx, sw - sbPad, bodyTop - STATE.scrollY, ui.mousePos()
+  ctx.rowH, ctx.smallBtnH, ctx.smallLineH, ctx.gap = rowH, smallBtnH, smallLineH, gap
+  ctx.t, ctx.barRad, ctx.hoverHint = t, barRad, nil
   ctx.cardHdrH = math.ceil(smallLineH) + 8
   ctx.drawOptCard = function(cx, cy, cw, ch)
     if fxActive and tr.optionsCard then tr.optionsCard(cx, cy, cw, ch, t) else UI.drawAccentCard(cx, cy, cw, ch, t) end
   end
 
-  UI.drawOptionsThemeCard(ctx)
+  if UI.optionsTab == "theme" then UI.drawOptionsThemeTab(ctx)
+  elseif UI.optionsTab == "motion" then UI.drawOptionsMotionTab(ctx)
+  elseif UI.optionsTab == "system" then UI.drawOptionsSystemTab(ctx)
+  else UI.drawOptionsDisplayTab(ctx) end
 
-  local optY, halfW = ctx.optY, math.floor((sw - 6) / 2)
-  local scSteps, curSc = { 0.85, 1.0, 1.15, 1.30 }, uiStore.uiScale or 1.0
-  UI.drawOptionsStepper(vec2(sx, optY), vec2(halfW, smallBtnH), string.format("UI Scale: %d%%", math.floor(curSc * 100 + 0.5)), function()
-    for i, v in ipairs(scSteps) do if math.abs(curSc - v) < 0.04 then uiStore.uiScale = scSteps[((i - 2) % #scSteps) + 1] break end end
-  end, function()
-    for i, v in ipairs(scSteps) do if math.abs(curSc - v) < 0.04 then uiStore.uiScale = scSteps[(i % #scSteps) + 1] break end end
-  end, smallBtnH, smallLineH, barRad, t, anyOptDrop)
-
-  local tmModes, tmNames = { "compact", "medium", "large" }, { compact = "Compact", medium = "Medium", large = "Large" }
-  local curTm = uiStore.timerSize or "medium"
-  UI.drawOptionsStepper(vec2(sx + halfW + 6, optY), vec2(halfW, smallBtnH), "Timer: " .. (tmNames[curTm] or "Medium"), function()
-    for i, m in ipairs(tmModes) do if m == curTm then uiStore.timerSize = tmModes[((i - 2) % #tmModes) + 1] break end end
-  end, function()
-    for i, m in ipairs(tmModes) do if m == curTm then uiStore.timerSize = tmModes[(i % #tmModes) + 1] break end end
-  end, smallBtnH, smallLineH, barRad, t, anyOptDrop)
-
-  ctx.optY = optY + smallBtnH + gap
-  UI.drawOptionsAnimCard(ctx)
-  optY = ctx.optY
-
-  local fxOn, lsW = ENGINE.isThemeFxEnabled(), math.floor(sw * 0.58)
-  if UI.drawBtn(vec2(sx, optY), vec2(lsW, smallBtnH), uiStore.showLiveStrip and "[x] Live Time & Sectors" or "[ ] Live Time & Sectors", uiStore.showLiveStrip, "small") and not anyOptDrop then
-    uiStore.showLiveStrip = not uiStore.showLiveStrip
-  end
-  if UI.drawBtn(vec2(sx + lsW + 6, optY), vec2(sw - lsW - 6, smallBtnH), fxOn and "[x] Dynamic Skins" or "[ ] Dynamic Skins", fxOn, "small") and not anyOptDrop then
-    ENGINE.setThemeFxEnabled(not fxOn)
-  end
-
-  optY = optY + smallBtnH + 4
-  ui.setCursor(vec2(sx + 2, optY))
-  ENGINE.pushFontStyle("small")
-  ui.textColored(string.format("Shortcuts: !hud or Alt+L  |  Stage Span: %.4f -> %.4f", STATE.targetStartSp or 0, STATE.learnedFinishSp or 1), t.textMuted)
-  ENGINE.popFontStyle()
-  optY = optY + math.ceil(smallLineH) + 6
-  if UI.drawBtn(vec2(sx, optY), vec2(halfW, smallBtnH), "Refresh Times (!lb)", false, "small") and not anyOptDrop then NET.sendCmd("LB") end
-  if UI.drawBtn(vec2(sx + halfW + 6, optY), vec2(halfW, smallBtnH), "Reset Layout & Cache", false, "small") and not anyOptDrop then
-    STATE.winPos, STATE.winWidth, STATE.customWinH, TEL.winPos = vec2(30, 180), 520, 0, vec2(564, 180)
-    uiStore.winX, uiStore.winY, uiStore.winW, uiStore.winH, uiStore.extraH = 30, 180, 520, 0, 0
-    uiStore.telX, uiStore.telY = 564, 180
-    uiStore.themeId, uiStore.fontId, uiStore.accentIdx = "flagship", "sans", 0
-    uiStore.bgAlpha, uiStore.cornerRadius = 0.88, -1
-    uiStore.uiScale, uiStore.timerSize = 1.0, "medium"
-    pfpState.setStoreKey("_ccache", nil)
-    pfpState.setStoreKey("_lbcache", nil)
-    pfpState.setStoreKey("_pcache", nil)
-    STATE.activeCarOrder, animState.cachedGrpOrder = {}, nil
-    NET.sendCmd("LB")
-  end
-
-  local totalOptH = (optY + btnH + 8 + STATE.scrollY) - viewTop
-  STATE.maxScrollY = math.max(0, totalOptH - viewH)
+  local totalOptH = (ctx.curY + STATE.scrollY) - bodyTop
+  STATE.maxScrollY = math.max(0, totalOptH - bodyH)
   ui.popClipRect()
 
-  UI.drawOptionsDropdowns(ctx)
-  STATE.scrollY = animState.drawScrollbar("main", STATE.winPos.x + winSize.x - 7, viewTop, viewBot, STATE.scrollY, STATE.maxScrollY, totalOptH, t)
+  local footY = viewBot - footH
+  ui.drawRectFilled(vec2(sx, footY), vec2(sx + sw, footY + footH), t.cardBg, barRad)
+  ui.drawRectFilled(vec2(sx, footY + 3), vec2(sx + 3, footY + footH - 3), t.accent, 0)
+  ENGINE.pushFontStyle("small")
+  ui.setCursor(vec2(sx + 10, footY + math.max(2, math.floor((footH - smallLineH) * 0.5))))
+  ui.textColored(ctx.hoverHint or "Hover any setting above for parameter details.", ctx.hoverHint and t.titleText or t.textMuted)
+  ENGINE.popFontStyle()
+
+  STATE.scrollY = animState.drawScrollbar("main", STATE.winPos.x + winSize.x - 7, bodyTop, bodyBot, STATE.scrollY, STATE.maxScrollY, totalOptH, t)
+  UI.drawPageChrome(winSize, t)
 end
 
 UI._ctx = {}
