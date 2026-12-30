@@ -11687,52 +11687,52 @@ function UI.drawHelpModesTab(ctx)
 
   local modeList = { "STAGE", "CIRCUIT", "DRAG", "DRIFT", "FREEROAM" }
   local pW = math.floor((sw - gap * (#modeList - 1)) / #modeList)
-  local py = ctx.curY
+  local py = ctx.curY + 2
+  local pillH = math.max(22, math.min(28, ctx.rowH))
   for idx, mId in ipairs(modeList) do
     local px = sx + (idx - 1) * (pW + gap)
     local lbl = (mId == activeMode) and (mId .. " *") or mId
-    if UI.drawBtn(vec2(px, py), vec2(pW, ctx.rowH), lbl, selMode == mId, "small") then
+    if UI.drawBtn(vec2(px, py), vec2(pW, pillH), lbl, selMode == mId, "small") then
       UI.helpModeInspect = mId
       selMode = mId
     end
   end
 
   local info = ENGINE.HELP_MODE_DEMOS[selMode]
-  local cardY = py + ctx.rowH + gap
-  local hdrH = ctx.cardHdrH
-  local ix, iw = sx + 10, sw - 20
-  local repH = 148
-  local ruleRowH = math.max(24, ctx.smallLineH + 10)
-  local cardH = hdrH + ctx.smallLineH + repH + ruleRowH + 22
-  ctx.drawOptCard(sx, cardY, sw, cardH)
-
-  ENGINE.pushFontStyle("small")
-  ui.setCursor(vec2(ix, cardY + 5))
-  ui.textColored(selMode .. " DISCIPLINE PREVIEW", t.accent)
-  if selMode == activeMode then
-    local liveTag = "[ACTIVE ON SERVER]"
-    ui.setCursor(vec2(ix + iw - ui.measureText(liveTag).x, cardY + 5))
-    ui.textColored(liveTag, t.gainText)
-  end
-  ui.setCursor(vec2(ix, cardY + hdrH + 2))
-  ui.textColored(info.note, t.titleText)
+  local topY = py + pillH + 8
+  ENGINE.pushFontStyle("title")
+  local titleStr = selMode .. " DISCIPLINE"
+  local titleH = ui.measureText(titleStr).y
+  ui.setCursor(vec2(sx + 2, topY)); ui.textColored(titleStr, t.accent)
   ENGINE.popFontStyle()
 
-  local repY = cardY + hdrH + ctx.smallLineH + 8
-  local actualRepH = UI.drawHelpReplicaHud(ix, repY, iw, selMode, nil, t, ctx.smallLineH, barRad)
+  ENGINE.pushFontStyle("main")
+  if selMode == activeMode then
+    local liveTag = "ACTIVE ON SERVER"
+    local tagY = topY + math.max(0, math.floor((titleH - ui.measureText("Ag").y) * 0.5))
+    ui.setCursor(vec2(sx + sw - ui.measureText(liveTag).x - 2, tagY)); ui.textColored(liveTag, t.gainText)
+  end
+  local descY = topY + math.ceil(titleH) + 4
+  local fixedNoteH = math.ceil(ui.measureText("Ag").y * 2) + 4
+  ui.setCursor(vec2(sx + 2, descY)); ui.textWrapped(info.note, sx + sw - 2)
+  ENGINE.popFontStyle()
 
+  local repY = descY + fixedNoteH + 6
+  local actualRepH = UI.drawHelpReplicaHud(sx, repY, sw, selMode, nil, t, ctx.smallLineH, barRad)
+
+  local ruleRowH = math.max(24, ctx.smallLineH + 10)
   local rY = repY + actualRepH + 8
-  local rColW = math.floor((iw - gap * 2) / 3)
+  local rColW = math.floor((sw - gap * 2) / 3)
   ENGINE.pushFontStyle("small")
   for idx, rTxt in ipairs({ info.rule1, info.rule2, info.rule3 }) do
-    local rx = ix + (idx - 1) * (rColW + gap)
-    ui.drawRectFilled(vec2(rx, rY), vec2(rx + rColW, rY + ruleRowH), t.btnBg, barRad)
+    local rx = sx + (idx - 1) * (rColW + gap)
+    ui.drawRectFilled(vec2(rx, rY), vec2(rx + rColW, rY + ruleRowH), t.cardBg, barRad)
     ui.drawRect(vec2(rx, rY), vec2(rx + rColW, rY + ruleRowH), t.btnBorder, barRad, 1.0)
     ui.setCursor(vec2(rx + 8, rY + math.max(2, math.floor((ruleRowH - ctx.smallLineH) * 0.5))))
     ui.textColored(rTxt, t.textPrimary)
   end
   ENGINE.popFontStyle()
-  ctx.curY = cardY + (rY + ruleRowH + 8 - cardY) + gap
+  ctx.curY = rY + ruleRowH + gap
 end
 
 function UI.drawHelpHudTab(ctx)
