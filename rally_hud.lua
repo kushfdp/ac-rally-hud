@@ -11735,13 +11735,110 @@ function UI.drawHelpModesTab(ctx)
   ctx.curY = rY + ruleRowH + gap
 end
 
-function UI.drawHelpNetworkTab(ctx)
+UI.helpSocialStep = UI.helpSocialStep or 1
+
+function UI.drawHelpSocialReplica(x0, y0, w, focusStep, t, smallLineH, barRad)
+  local ix, iw = x0 + 8, w - 16
+  local z1H = math.max(24, math.ceil(smallLineH) + 8)
+  local z2H = math.max(30, math.ceil(smallLineH * 2) + 8)
+  local z3H = math.max(28, math.ceil(smallLineH * 2) + 6)
+  local z4H = math.max(26, math.ceil(smallLineH) + 10)
+  local totalH = 16 + z1H + 5 + z2H + 5 + z3H + 5 + z4H
+
+  ui.drawRectFilled(vec2(x0, y0), vec2(x0 + w, y0 + totalH), t.winBg, t.radius)
+  ui.drawRect(vec2(x0, y0), vec2(x0 + w, y0 + totalH), t.winBorder, t.radius, 1.1)
+
+  -- Zone 1: Driver License Header & Custom Quote
+  local z1Y = y0 + 8
+  ui.drawRectFilled(vec2(ix, z1Y), vec2(ix + iw, z1Y + z1H), t.cardBg, barRad)
+  ui.drawRectFilled(vec2(ix, z1Y), vec2(ix + 3, z1Y + z1H), t.accent, 0)
+  ENGINE.pushFontStyle("small")
+  local ty1 = z1Y + math.max(2, math.floor((z1H - smallLineH) * 0.5))
+  local myN = ac.getDriverName(0) or "DRIVER"
+  local myPid = pfpState.getMyPid()
+  ui.setCursor(vec2(ix + 9, ty1)); ui.textColored(string.upper(myN) .. "  [A  PRO]", t.titleText)
+  local pidTag = (myPid ~= "") and ("ID #" .. myPid .. "  •  \"Flat out through crest\"") or "ID #A7F2  •  \"Flat out through crest\""
+  ui.setCursor(vec2(ix + iw - ui.measureText(pidTag).x - 8, ty1)); ui.textColored(pidTag, t.accent)
+
+  -- Zone 2: Multi-Discipline Career Vault Tiles
+  local z2Y = z1Y + z1H + 5
+  local tileW = math.floor((iw - 15) / 4)
+  for idx, k in ipairs({
+    { lbl = "STAGE",   val = "42 RUNS",  col = t.accent },
+    { lbl = "CIRCUIT", val = "18 LAPS",  col = t.gainText },
+    { lbl = "DRAG",    val = "07 WINS",  col = t.gold },
+    { lbl = "DRIFT",   val = "24.5K PT", col = t.titleText }
+  }) do
+    local tx = ix + (idx - 1) * (tileW + 5)
+    ui.drawRectFilled(vec2(tx, z2Y), vec2(tx + tileW, z2Y + z2H), t.cardBg, barRad)
+    ui.drawRectFilled(vec2(tx, z2Y), vec2(tx + tileW, z2Y + 2), k.col, 0)
+    ui.setCursor(vec2(tx + 6, z2Y + 4)); ui.textColored(k.lbl, t.textMuted)
+    ui.setCursor(vec2(tx + 6, z2Y + 4 + smallLineH)); ui.textColored(k.val, k.col)
+  end
+
+  -- Zone 3: Driving Signature & WOT/Brake Telemetry Bar
+  local z3Y = z2Y + z2H + 5
+  ui.drawRectFilled(vec2(ix, z3Y), vec2(ix + iw, z3Y + z3H), t.cardBg, barRad)
+  ui.setCursor(vec2(ix + 8, z3Y + 3)); ui.textColored("SIGNATURE: APEX HUNTER", t.accent)
+  local wotTxt = "WOT 74%  |  BRAKE 16%"
+  ui.setCursor(vec2(ix + iw - ui.measureText(wotTxt).x - 8, z3Y + 3)); ui.textColored(wotTxt, t.gainText)
+  local barY = z3Y + z3H - 8
+  ui.drawRectFilled(vec2(ix + 8, barY), vec2(ix + iw - 8, barY + 4), t.btnBg, 1)
+  ui.drawRectFilled(vec2(ix + 8, barY), vec2(ix + 8 + math.floor((iw - 16) * 0.74), barY + 4), t.gainText, 1)
+  ui.drawRectFilled(vec2(ix + iw - 8 - math.floor((iw - 16) * 0.16), barY), vec2(ix + iw - 8, barY + 4), t.gapText, 1)
+
+  -- Zone 4: Live Paddock Friends & Rival Compare Strip
+  local z4Y = z3Y + z3H + 5
+  local pW = math.floor((iw - 10) / 3)
+  for idx, drv in ipairs({
+    { n = "RIVAL_01", st = "ON STAGE", col = t.gainText, badge = "[M]" },
+    { n = "RIVAL_02", st = "IN PITS",  col = t.accent,   badge = "[*]" },
+    { n = "NEW_JOIN", st = "CLICK +",  col = t.textMuted,badge = "[+]" }
+  }) do
+    local px = ix + (idx - 1) * (pW + 5)
+    ui.drawRectFilled(vec2(px, z4Y), vec2(px + pW, z4Y + z4H), t.cardBg, barRad)
+    ui.drawRect(vec2(px, z4Y), vec2(px + pW, z4Y + z4H), t.btnBorder, barRad, 1.0)
+    local ty4 = z4Y + math.max(2, math.floor((z4H - smallLineH) * 0.5))
+    ui.setCursor(vec2(px + 6, ty4)); ui.textColored(drv.badge .. " " .. drv.n, t.titleText)
+    ui.setCursor(vec2(px + pW - ui.measureText(drv.st).x - 6, ty4)); ui.textColored(drv.st, drv.col)
+  end
+  ENGINE.popFontStyle()
+
+  if focusStep and focusStep >= 1 and focusStep <= 4 then
+    local fz = ({
+      { y = z1Y, h = z1H },
+      { y = z2Y, h = z2H },
+      { y = z3Y, h = z3H },
+      { y = z4Y, h = z4H }
+    })[focusStep]
+    if fz.y > y0 + 2 then
+      ui.drawRectFilled(vec2(x0 + 2, y0 + 2), vec2(x0 + w - 2, fz.y - 2), rgbm(0.01, 0.015, 0.025, 0.56), 0)
+    end
+    if fz.y + fz.h < y0 + totalH - 2 then
+      ui.drawRectFilled(vec2(x0 + 2, fz.y + fz.h + 2), vec2(x0 + w - 2, y0 + totalH - 2), rgbm(0.01, 0.015, 0.025, 0.56), 0)
+    end
+    ui.drawRect(vec2(ix - 3, fz.y - 2), vec2(ix + iw + 3, fz.y + fz.h + 2), t.accent, barRad, 1.8)
+  end
+
+  return totalH
+end
+
+function UI.drawHelpSocialTab(ctx)
   local sx, sw, gap, t, barRad = ctx.sx, ctx.sw, ctx.gap, ctx.t, ctx.barRad
+  local steps = {
+    { title = "STEP 1 OF 4  —  YOUR CROSS-SERVER DRIVER LICENSE",   desc = "Your Steam avatar, 4-character Driver ID, rank grade, and custom quote sync automatically across every [RACE] server." },
+    { title = "STEP 2 OF 4  —  MULTI-DISCIPLINE CAREER VAULT",     desc = "Every stage run, circuit lap, drag win, and drift score feeds into one unified career profile across all servers." },
+    { title = "STEP 3 OF 4  —  DRIVING SIGNATURE & TELEMETRY",     desc = "Your throttle, braking, slide, and G-force habits automatically unlock a Driving Signature badge on your License." },
+    { title = "STEP 4 OF 4  —  FRIENDS, RIVAL COMPARE & MOBILE",   desc = "Click any driver in 02 Social to add Friends, compare stats head-to-head, or text them via [RACE] MOBILE (7074-XXXXXX)." }
+  }
+  local curStep = math.max(1, math.min(#steps, UI.helpSocialStep or 1))
+  UI.helpSocialStep = curStep
+  local st = steps[curStep]
+
   local topY = ctx.curY + 2
   ENGINE.pushFontStyle("title")
-  local titleStr = "UNIFIED [RACE] SERVER NETWORK"
-  local titleH = ui.measureText(titleStr).y
-  ui.setCursor(vec2(sx + 2, topY)); ui.textColored(titleStr, t.accent)
+  local titleH = ui.measureText(st.title).y
+  ui.setCursor(vec2(sx + 2, topY)); ui.textColored(st.title, t.accent)
   ENGINE.popFontStyle()
 
   ENGINE.pushFontStyle("main")
@@ -11751,63 +11848,32 @@ function UI.drawHelpNetworkTab(ctx)
   ui.setCursor(vec2(sx + sw - ui.measureText(idTag).x - 2, tagY)); ui.textColored(idTag, t.gainText)
 
   local descY = topY + math.ceil(titleH) + 4
-  local descTxt = "Your Driver License, career stats, friends, and Mobile number follow you automatically across every connected [RACE] server."
   local fixedDescH = math.ceil(ui.measureText("Ag").y * 2) + 4
-  ui.setCursor(vec2(sx + 2, descY)); ui.textWrapped(descTxt, sx + sw - 2)
+  ui.setCursor(vec2(sx + 2, descY)); ui.textWrapped(st.desc, sx + sw - 2)
   ENGINE.popFontStyle()
 
-  local cardsY = descY + fixedDescH + 8
-  local pillars = {
-    {
-      tag = "CAREER",
-      title = "Driver License",
-      body = "Every stage run, circuit lap, drag win, and drift chain builds your permanent rank & driving signature."
-    },
-    {
-      tag = "IDENTITY",
-      title = "Shared Profile",
-      body = "Hop between Stage, Circuit, Drag & Freeroam servers with one 4-char PID, friend list, and 7074-XXXXXX number."
-    },
-    {
-      tag = "INTEGRITY",
-      title = "26-Metric Audit",
-      body = "Every leaderboard record logs input method, assists, tire wear, and cut penalties for transparent competition."
-    }
-  }
-  local colW = math.floor((sw - gap * 2) / 3)
-  local navH = math.max(24, math.min(30, ctx.rowH))
-  local cardH = math.max(114, (ctx.bodyBot - cardsY - navH - gap - 4))
-  for idx, p in ipairs(pillars) do
-    local cx = sx + (idx - 1) * (colW + gap)
-    ui.drawRectFilled(vec2(cx, cardsY), vec2(cx + colW, cardsY + cardH), t.cardBg, barRad)
-    ui.drawRect(vec2(cx, cardsY), vec2(cx + colW, cardsY + cardH), t.btnBorder, barRad, 1.0)
-    ui.drawRectFilled(vec2(cx, cardsY), vec2(cx + colW, cardsY + 2.5), (idx == 1) and t.accent or t.btnBorder, 0)
-
-    ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(cx + 9, cardsY + 7)); ui.textColored(p.tag, t.accent)
-    ENGINE.popFontStyle()
-
-    ENGINE.pushFontStyle("title")
-    local ptY = cardsY + 10 + ctx.smallLineH
-    ui.setCursor(vec2(cx + 9, ptY)); ui.textColored(p.title, t.titleText)
-    local ptH = ui.measureText(p.title).y
-    ENGINE.popFontStyle()
-
-    ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(cx + 9, ptY + math.ceil(ptH) + 5))
-    ui.textWrapped(p.body, cx + colW - 9)
-    ENGINE.popFontStyle()
+  local repY = descY + fixedDescH + 6
+  local actualRepH = UI.drawHelpSocialReplica(sx, repY, sw, curStep, t, ctx.smallLineH, barRad)
+  if UI.isHovered(sx, repY, sw, actualRepH) and ui.mouseClicked(ui.MouseButton.Left) then
+    UI.helpSocialStep = (curStep % #steps) + 1
   end
 
-  local btnY = cardsY + cardH + gap
-  local halfW = math.floor((sw - gap) / 2)
-  if UI.drawBtn(vec2(sx, btnY), vec2(halfW, navH), "Open My Driver License (02 Social)", false, "small") then
-    UI.navigateToPage("social")
+  local barH = 18
+  local navY = repY + actualRepH + 8
+  local nextW = 74
+  local trackW = sw - nextW - 8
+  local segW = math.floor((trackW - (#steps - 1) * 4) / #steps)
+  for i = 1, #steps do
+    local px = sx + (i - 1) * (segW + 4)
+    local hov = UI.isHovered(px, navY, segW, barH)
+    ui.drawRectFilled(vec2(px, navY + 6), vec2(px + segW, navY + 12), (i == curStep) and t.accent or ((i < curStep) and t.gainText or (hov and t.btnHover or t.btnBg)), 2)
+    if hov and ui.mouseClicked(ui.MouseButton.Left) then UI.helpSocialStep = i end
   end
-  if UI.drawBtn(vec2(sx + halfW + gap, btnY), vec2(sw - halfW - gap, navH), "Explore Hardware Firmwares (05B)", false, "small") then
-    UI.navigateToPage("firmware")
+  if UI.drawBtn(vec2(sx + sw - nextW, navY), vec2(nextW, barH), (curStep < #steps) and "Next >" or "Restart", false, "small") then
+    UI.helpSocialStep = (curStep < #steps) and (curStep + 1) or 1
   end
-  ctx.curY = btnY + navH + gap
+
+  ctx.curY = navY + barH + gap
 end
 
 UI.reportState = UI.reportState or {
@@ -11956,10 +12022,10 @@ function UI.drawHelpPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap
   local footH = math.max(24, math.ceil(smallLineH) + 9)
 
   local tabs = {
-    { id = "start",  lbl = "01  QUICK START" },
-    { id = "modes",  lbl = "02  MODES" },
-    { id = "net",    lbl = "03  NETWORK" },
-    { id = "report", lbl = "04  REPORT" }
+    { id = "start",  lbl = "QUICK START" },
+    { id = "modes",  lbl = "MODES" },
+    { id = "social", lbl = "SOCIAL" },
+    { id = "report", lbl = "REPORT" }
   }
   local tabW = math.floor((sw - gap * (#tabs - 1)) / #tabs)
   for idx, tb in ipairs(tabs) do
@@ -12005,8 +12071,8 @@ function UI.drawHelpPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap
 
   if UI.helpTab == "modes" then
     UI.drawHelpModesTab(ctx)
-  elseif UI.helpTab == "net" then
-    UI.drawHelpNetworkTab(ctx)
+  elseif UI.helpTab == "social" then
+    UI.drawHelpSocialTab(ctx)
   elseif UI.helpTab == "report" then
     UI.drawHelpReportTab(ctx)
   else
