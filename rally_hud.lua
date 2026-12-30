@@ -11918,7 +11918,7 @@ function UI.drawHelpPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap
 
   STATE.scrollY = animState.drawScrollbar("main", STATE.winPos.x + winSize.x - 7, bodyTop, bodyBot, STATE.scrollY, STATE.maxScrollY, totalHelpH, t)
   UI.drawPageChrome(winSize, t)
-
+end
 
 function APPS.drawExternalAppletPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, frameDt, t)
   local entry = STATE.activeAppletId and APPS.loadedApplets[STATE.activeAppletId] or nil
