@@ -11627,10 +11627,10 @@ function UI.drawHelpQuickStartTab(ctx)
   local info = ENGINE.HELP_MODE_DEMOS[activeMode] or ENGINE.HELP_MODE_DEMOS.STAGE
 
   local steps = {
-    { title = "STEP 1 OF 4  —  HOW TO START YOUR RUN",               desc = info.step1 },
-    { title = "STEP 2 OF 4  —  LIVE TIMER & PACE BENCHMARK",         desc = "The top bar shows your live clock and real-time gap (green = faster, red = slower) against your target." },
-    { title = "STEP 3 OF 4  —  CHECKPOINT & SECTOR SPLITS",          desc = "Each block tracks a split segment. Right-click the timer strip anytime to switch Personal Best, Car WR, or Overall #1." },
-    { title = "STEP 4 OF 4  —  LEADERBOARDS, PENALTIES & TELEMETRY", desc = "PEN shows CLEAN or corner-cut penalty seconds (+1.50s). Click any driver row to open full 26-metric telemetry." }
+    { title = "HOW TO START YOUR RUN",               desc = info.step1 },
+    { title = "LIVE TIMER & PACE BENCHMARK",         desc = "The top bar shows your live clock and real-time gap (green = faster, red = slower) against your target." },
+    { title = "CHECKPOINT & SECTOR SPLITS",          desc = "Each block tracks a split segment. Right-click the timer strip anytime to switch Personal Best, Car WR, or Overall #1." },
+    { title = "LEADERBOARDS, PENALTIES & TELEMETRY", desc = "PEN shows CLEAN or corner-cut penalty seconds (+1.50s). Click any driver row to open full 26-metric telemetry." }
   }
   local curStep = math.max(1, math.min(#steps, UI.helpStep or 1))
   UI.helpStep = curStep
@@ -11657,25 +11657,35 @@ function UI.drawHelpQuickStartTab(ctx)
     UI.helpStep = (curStep % #steps) + 1
   end
 
-  -- Discreet Integrated Step Progress Bar + Compact Next/Restart Action
-  local barH = 18
+  local barH = math.max(20, math.ceil(ctx.smallLineH) + 6)
   local navY = repY + actualRepH + 8
   local nextW = 74
   local trackW = sw - nextW - 8
   local segW = math.floor((trackW - (#steps - 1) * 4) / #steps)
+  ENGINE.pushFontStyle("small")
   for i = 1, #steps do
     local px = sx + (i - 1) * (segW + 4)
     local isCur = (i == curStep)
     local isPast = (i < curStep)
     local hov = UI.isHovered(px, navY, segW, barH)
-    ui.drawRectFilled(vec2(px, navY + 6), vec2(px + segW, navY + 12), isCur and t.accent or (isPast and t.gainText or (hov and t.btnHover or t.btnBg)), 2)
+    local segBg = isCur and t.accentSoft or (isPast and t.fastBg or (hov and t.btnHover or t.cardBg))
+    local segBd = isCur and t.accent or (isPast and t.gainText or (hov and t.btnHoverBorder or t.btnBorder))
+    ui.drawRectFilled(vec2(px, navY), vec2(px + segW, navY + barH), segBg, 2)
+    ui.drawRect(vec2(px, navY), vec2(px + segW, navY + barH), segBd, 2, isCur and 1.2 or 1.0)
+    local numTxt = tostring(i)
+    ui.setCursor(vec2(px + math.floor((segW - ui.measureText(numTxt).x) * 0.5), navY + math.max(2, math.floor((barH - ctx.smallLineH) * 0.5))))
+    ui.textColored(numTxt, isCur and t.accent or (isPast and t.gainText or t.textMuted))
     if hov and ui.mouseClicked(ui.MouseButton.Left) then
       UI.helpStep = i
     end
   end
+  ENGINE.popFontStyle()
   if UI.drawBtn(vec2(sx + sw - nextW, navY), vec2(nextW, barH), (curStep < #steps) and "Next >" or "Restart", false, "small") then
     UI.helpStep = (curStep < #steps) and (curStep + 1) or 1
   end
+
+  ctx.curY = navY + barH + gap
+end
 
   ctx.curY = navY + barH + gap
 end
@@ -11826,10 +11836,10 @@ end
 function UI.drawHelpSocialTab(ctx)
   local sx, sw, gap, t, barRad = ctx.sx, ctx.sw, ctx.gap, ctx.t, ctx.barRad
   local steps = {
-    { title = "STEP 1 OF 4  —  YOUR CROSS-SERVER DRIVER LICENSE",   desc = "Your Steam avatar, 4-character Driver ID, rank grade, and custom quote sync automatically across every [RACE] server." },
-    { title = "STEP 2 OF 4  —  MULTI-DISCIPLINE CAREER VAULT",     desc = "Every stage run, circuit lap, drag win, and drift score feeds into one unified career profile across all servers." },
-    { title = "STEP 3 OF 4  —  DRIVING SIGNATURE & TELEMETRY",     desc = "Your throttle, braking, slide, and G-force habits automatically unlock a Driving Signature badge on your License." },
-    { title = "STEP 4 OF 4  —  FRIENDS, RIVAL COMPARE & MOBILE",   desc = "Click any driver in 02 Social to add Friends, compare stats head-to-head, or text them via [RACE] MOBILE (7074-XXXXXX)." }
+    { title = "YOUR CROSS-SERVER DRIVER LICENSE",   desc = "Your Steam avatar, 4-character Driver ID, rank grade, and custom quote sync automatically across every [RACE] server." },
+    { title = "MULTI-DISCIPLINE CAREER VAULT",     desc = "Every stage run, circuit lap, drag win, and drift score feeds into one unified career profile across all servers." },
+    { title = "DRIVING SIGNATURE & TELEMETRY",     desc = "Your throttle, braking, slide, and G-force habits automatically unlock a Driving Signature badge on your License." },
+    { title = "FRIENDS, RIVAL COMPARE & MOBILE",   desc = "Click any driver in 02 Social to add Friends, compare stats head-to-head, or text them via [RACE] MOBILE (7074-XXXXXX)." }
   }
   local curStep = math.max(1, math.min(#steps, UI.helpSocialStep or 1))
   UI.helpSocialStep = curStep
@@ -11858,17 +11868,27 @@ function UI.drawHelpSocialTab(ctx)
     UI.helpSocialStep = (curStep % #steps) + 1
   end
 
-  local barH = 18
+  local barH = math.max(20, math.ceil(ctx.smallLineH) + 6)
   local navY = repY + actualRepH + 8
   local nextW = 74
   local trackW = sw - nextW - 8
   local segW = math.floor((trackW - (#steps - 1) * 4) / #steps)
+  ENGINE.pushFontStyle("small")
   for i = 1, #steps do
     local px = sx + (i - 1) * (segW + 4)
+    local isCur = (i == curStep)
+    local isPast = (i < curStep)
     local hov = UI.isHovered(px, navY, segW, barH)
-    ui.drawRectFilled(vec2(px, navY + 6), vec2(px + segW, navY + 12), (i == curStep) and t.accent or ((i < curStep) and t.gainText or (hov and t.btnHover or t.btnBg)), 2)
+    local segBg = isCur and t.accentSoft or (isPast and t.fastBg or (hov and t.btnHover or t.cardBg))
+    local segBd = isCur and t.accent or (isPast and t.gainText or (hov and t.btnHoverBorder or t.btnBorder))
+    ui.drawRectFilled(vec2(px, navY), vec2(px + segW, navY + barH), segBg, 2)
+    ui.drawRect(vec2(px, navY), vec2(px + segW, navY + barH), segBd, 2, isCur and 1.2 or 1.0)
+    local numTxt = tostring(i)
+    ui.setCursor(vec2(px + math.floor((segW - ui.measureText(numTxt).x) * 0.5), navY + math.max(2, math.floor((barH - ctx.smallLineH) * 0.5))))
+    ui.textColored(numTxt, isCur and t.accent or (isPast and t.gainText or t.textMuted))
     if hov and ui.mouseClicked(ui.MouseButton.Left) then UI.helpSocialStep = i end
   end
+  ENGINE.popFontStyle()
   if UI.drawBtn(vec2(sx + sw - nextW, navY), vec2(nextW, barH), (curStep < #steps) and "Next >" or "Restart", false, "small") then
     UI.helpSocialStep = (curStep < #steps) and (curStep + 1) or 1
   end
@@ -11882,6 +11902,7 @@ UI.reportState = UI.reportState or {
   targetIdx = 1,
   note = "",
   lastSentAt = -60,
+  receiptId = nil,
   statusMsg = nil,
   statusOk = true
 }
@@ -11889,32 +11910,55 @@ UI.reportState = UI.reportState or {
 function UI.drawHelpReportTab(ctx)
   local sx, sw, gap, t, barRad = ctx.sx, ctx.sw, ctx.gap, ctx.t, ctx.barRad
   local rs = UI.reportState
-  local topY = ctx.curY + 2
+  local cardX, cardY, cardW = sx, ctx.curY + 2, sw
+  local pad = 10
+  local ix, iw = cardX + pad, cardW - pad * 2
+  local pillH = math.max(22, math.min(28, ctx.rowH))
+  local inpH = math.max(24, pillH)
+  local metaH = math.max(20, math.ceil(ctx.smallLineH) + 6)
 
   ENGINE.pushFontStyle("title")
-  local titleStr = "TICKET & STEWARD DESK"
+  local titleStr = "SUBMIT A REPORT"
   local titleH = ui.measureText(titleStr).y
-  ui.setCursor(vec2(sx + 2, topY)); ui.textColored(titleStr, t.accent)
   ENGINE.popFontStyle()
 
   ENGINE.pushFontStyle("main")
-  local routeTag = "DISPATCH -> DISCORD"
-  local tagY = topY + math.max(0, math.floor((titleH - ui.measureText("Ag").y) * 0.5))
-  ui.setCursor(vec2(sx + sw - ui.measureText(routeTag).x - 2, tagY)); ui.textColored(routeTag, t.textMuted)
-
-  local descY = topY + math.ceil(titleH) + 4
-  local descTxt = "Submit a track bug or steward report directly from your cockpit — track, route, mode, and car info are attached automatically."
+  local descTxt = "Report a track or UI issue, or flag unfair driving. Session details (track, route, mode, and car) are included automatically for review."
   local fixedDescH = math.ceil(ui.measureText("Ag").y * 2) + 4
-  ui.setCursor(vec2(sx + 2, descY)); ui.textWrapped(descTxt, sx + sw - 2)
   ENGINE.popFontStyle()
 
-  local curY = descY + fixedDescH + 6
-  local pillH = math.max(22, math.min(28, ctx.rowH))
-  local halfW = math.floor((sw - gap) / 2)
-  if UI.drawBtn(vec2(sx, curY), vec2(halfW, pillH), "01  BUG / TRACK ISSUE", rs.kind == "BUG", "small") then
+  local targetRowH = (rs.kind == "PLY") and (pillH + gap) or 0
+  local receiptH = rs.receiptId and (metaH + gap) or 0
+  local cardH = pad + math.ceil(titleH) + 4 + fixedDescH + 8 + pillH + gap + pillH + gap + targetRowH + metaH + gap + inpH + receiptH + pad
+
+  ui.drawRectFilled(vec2(cardX, cardY), vec2(cardX + cardW, cardY + cardH), t.cardBg, barRad)
+  ui.drawRect(vec2(cardX, cardY), vec2(cardX + cardW, cardY + cardH), t.btnBorder, barRad, 1.0)
+
+  local curY = cardY + pad
+  ENGINE.pushFontStyle("title")
+  ui.setCursor(vec2(ix, curY)); ui.textColored(titleStr, t.titleText)
+  ENGINE.popFontStyle()
+
+  ENGINE.pushFontStyle("small")
+  local pillTxt = "REVIEWED BY STAFF"
+  local pillW = ui.measureText(pillTxt).x + 12
+  local pillHTop = math.ceil(ctx.smallLineH) + 4
+  local pillY = curY + math.max(0, math.floor((titleH - pillHTop) * 0.5))
+  ui.drawRectFilled(vec2(ix + iw - pillW, pillY), vec2(ix + iw, pillY + pillHTop), t.fastBg, 2)
+  ui.setCursor(vec2(ix + iw - pillW + 6, pillY + 2)); ui.textColored(pillTxt, t.gainText)
+  ENGINE.popFontStyle()
+
+  curY = curY + math.ceil(titleH) + 4
+  ENGINE.pushFontStyle("main")
+  ui.setCursor(vec2(ix, curY)); ui.textWrapped(descTxt, ix + iw)
+  ENGINE.popFontStyle()
+
+  curY = curY + fixedDescH + 8
+  local halfW = math.floor((iw - gap) / 2)
+  if UI.drawBtn(vec2(ix, curY), vec2(halfW, pillH), "Bug / Track Issue", rs.kind == "BUG", "small") then
     rs.kind = "BUG"; rs.tagIdx = 1
   end
-  if UI.drawBtn(vec2(sx + halfW + gap, curY), vec2(sw - halfW - gap, pillH), "02  PLAYER / STEWARD REPORT", rs.kind == "PLY", "small") then
+  if UI.drawBtn(vec2(ix + halfW + gap, curY), vec2(iw - halfW - gap, pillH), "Player Report", rs.kind == "PLY", "small") then
     rs.kind = "PLY"; rs.tagIdx = 1
   end
   curY = curY + pillH + gap
@@ -11923,18 +11967,16 @@ function UI.drawHelpReportTab(ctx)
     and { { code = "GATE", lbl = "Gate / Split Bug" }, { code = "SYNC", lbl = "Leaderboard Sync" }, { code = "HUD", lbl = "UI / Theme Glitch" }, { code = "OTHER", lbl = "Other Issue" } }
     or  { { code = "WRECK", lbl = "Intentional Wreck" }, { code = "BLOCK", lbl = "Track Blocking" }, { code = "CUT", lbl = "Cut / Glitch Abuse" }, { code = "CHAT", lbl = "Chat Abuse" } }
   if rs.tagIdx < 1 or rs.tagIdx > #tagOpts then rs.tagIdx = 1 end
-  local tW = math.floor((sw - gap * (#tagOpts - 1)) / #tagOpts)
+  local tW = math.floor((iw - gap * (#tagOpts - 1)) / #tagOpts)
   for idx, opt in ipairs(tagOpts) do
-    local tx = sx + (idx - 1) * (tW + gap)
+    local tx = ix + (idx - 1) * (tW + gap)
     if UI.drawBtn(vec2(tx, curY), vec2(tW, pillH), opt.lbl, rs.tagIdx == idx, "small") then
       rs.tagIdx = idx
     end
   end
   curY = curY + pillH + gap
 
-  -- Target Selector Row (Connected Paddock Driver for PLAYER report, or Auto-Attached Context for BUG)
   local targetToken = tostring(STATE.routeId or "default")
-  local targetLabel = "ATTACHED: " .. string.upper(STATE.getTrackKeySafe()) .. " (" .. tostring(STATE.mode or "STAGE") .. " • " .. targetToken .. ")"
   if rs.kind == "PLY" then
     local sim = ac.getSim()
     local drivers = {}
@@ -11946,49 +11988,60 @@ function UI.drawHelpReportTab(ctx)
         table.insert(drivers, { name = dn, tok = (pid ~= "" and pid ~= "0000") and (dn .. "#" .. pid) or dn })
       end
     end
+    local targetLabel
     if #drivers == 0 then
       targetToken = "NONE"
-      targetLabel = "TARGET DRIVER: No other drivers currently connected"
+      targetLabel = "Driver: No other drivers currently connected"
     else
       if rs.targetIdx < 1 or rs.targetIdx > #drivers then rs.targetIdx = 1 end
       local picked = drivers[rs.targetIdx]
       targetToken = string.gsub(picked.tok, "[|;\r\n%c]", "")
-      targetLabel = string.format("TARGET DRIVER [%d/%d]: %s", rs.targetIdx, #drivers, picked.tok)
+      targetLabel = string.format("Driver (%d/%d): %s", rs.targetIdx, #drivers, picked.tok)
       if #drivers > 1 then
-        local cycW = 108
-        if UI.drawBtn(vec2(sx + sw - cycW, curY), vec2(cycW, pillH), "Next Driver >", false, "small") then
+        local cycW = 104
+        if UI.drawBtn(vec2(ix + iw - cycW, curY), vec2(cycW, pillH), "Next Driver >", false, "small") then
           rs.targetIdx = (rs.targetIdx % #drivers) + 1
         end
       end
     end
+    ENGINE.pushFontStyle("small")
+    ui.setCursor(vec2(ix + 2, curY + math.max(2, math.floor((pillH - ctx.smallLineH) * 0.5))))
+    ui.textColored(targetLabel, (targetToken == "NONE") and t.gapText or t.textPrimary)
+    ENGINE.popFontStyle()
+    curY = curY + pillH + gap
   end
 
+  local trkName = STATE.getTrackKeySafe()
+  local carLbl = STATE.getCarLabel(STATE.getCarId())
+  local metaTxt = string.format("Session: %s  •  %s  •  %s  •  %s", trkName, tostring(STATE.mode or "STAGE"), tostring(STATE.routeId or "default"), carLbl)
+  ui.drawRectFilled(vec2(ix, curY), vec2(ix + iw, curY + metaH), t.btnBg, 2)
   ENGINE.pushFontStyle("small")
-  ui.setCursor(vec2(sx + 2, curY + math.max(2, math.floor((pillH - ctx.smallLineH) * 0.5))))
-  ui.textColored(targetLabel, (rs.kind == "PLY" and targetToken == "NONE") and t.gapText or t.textPrimary)
+  while #metaTxt > 16 and ui.measureText(metaTxt).x > (iw - 14) do
+    metaTxt = string.sub(metaTxt, 1, #metaTxt - 4) .. "..."
+  end
+  ui.setCursor(vec2(ix + 7, curY + math.max(2, math.floor((metaH - ctx.smallLineH) * 0.5))))
+  ui.textColored(metaTxt, t.textMuted)
   ENGINE.popFontStyle()
-  curY = curY + pillH + gap
+  curY = curY + metaH + gap
 
-  -- Single-Line Description Input + Submit Button
-  local sendW = 136
-  local inpW = sw - sendW - gap
-  local inpH = math.max(24, pillH)
+  local sendW = 132
+  local inpW = iw - sendW - gap
   ENGINE.pushFontStyle("small")
-  ui.setCursor(vec2(sx, curY))
+  ui.setCursor(vec2(ix, curY))
   local typed = ui.inputText("##helpReportNote", rs.note or "", ui.InputTextFlags.None, vec2(inpW, inpH))
   if typed ~= nil then
     rs.note = string.sub(string.gsub(typed, "[|;\r\n%c]", ""), 1, 96)
   end
   if (rs.note or "") == "" then
-    ui.setCursor(vec2(sx + 8, curY + math.max(2, math.floor((inpH - ctx.smallLineH) * 0.5))))
+    ui.setCursor(vec2(ix + 8, curY + math.max(2, math.floor((inpH - ctx.smallLineH) * 0.5))))
     ui.textColored(rs.kind == "BUG" and "Describe what happened (e.g. CP3 missed at apex)..." or "Describe incident (e.g. T1 divebomb / blocking)...", t.textMuted)
   end
 
   local nowT = STATE.timer or 0
   local cdLeft = math.max(0, math.ceil(20.0 - (nowT - (rs.lastSentAt or -60))))
   local canSend = (cdLeft == 0) and (#string.gsub(rs.note or "", "%s+", "") >= 4) and (rs.kind ~= "PLY" or targetToken ~= "NONE")
-  local sendLbl = (cdLeft > 0) and string.format("Sent (%ds)", cdLeft) or "Submit Ticket"
-  if UI.drawBtn(vec2(sx + inpW + gap, curY), vec2(sendW, inpH), sendLbl, canSend, "small") and canSend then
+  local sendLbl = (cdLeft > 0) and string.format("Wait %ds", cdLeft) or "Send Report"
+  if UI.drawBtn(vec2(ix + inpW + gap, curY), vec2(sendW, inpH), sendLbl, canSend, "small") and canSend then
     local cleanNote = string.gsub(string.gsub(rs.note or "", "^%s*(.-)%s*$", "%1"), "[|;\r\n%c]", "")
     local cleanTgt = string.sub(string.gsub(targetToken, "[|;\r\n%c]", ""), 1, 28)
     local pkt = string.format("!report|%s|%s|%s|%s", rs.kind, tagOpts[rs.tagIdx].code, cleanTgt, cleanNote)
@@ -11996,21 +12049,20 @@ function UI.drawHelpReportTab(ctx)
     pfpState.queueCmd(pkt, true)
     rs.lastSentAt = nowT
     rs.note = ""
-    rs.statusMsg = "Ticket queued for Discord dispatch — thank you for helping improve [RACE]!"
+    rs.receiptId = pfpState.djb2Hash4(pkt .. tostring(nowT))
+    rs.statusMsg = string.format("Report #%s logged and forwarded to staff for review.", rs.receiptId)
     rs.statusOk = true
   end
   ENGINE.popFontStyle()
-  curY = curY + inpH + 6
-
-  if rs.statusMsg then
+  curY = curY + inpH + gap
+  if rs.receiptId and rs.statusMsg then
+    ui.drawRectFilled(vec2(ix, curY), vec2(ix + iw, curY + metaH), t.fastBg, 2)
     ENGINE.pushFontStyle("small")
-    ui.setCursor(vec2(sx + 2, curY))
-    ui.textColored(rs.statusMsg, rs.statusOk and t.gainText or t.gapText)
+    ui.setCursor(vec2(ix + 8, curY + math.max(2, math.floor((metaH - ctx.smallLineH) * 0.5))))
+    ui.textColored(rs.statusMsg, t.gainText)
     ENGINE.popFontStyle()
-    curY = curY + ctx.smallLineH + 4
   end
-
-  ctx.curY = curY
+  ctx.curY = cardY + cardH + gap
 end
 
 function UI.drawHelpPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
@@ -12018,23 +12070,42 @@ function UI.drawHelpPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap
   local fxActive = ENGINE.isThemeFxEnabled() and (tr ~= nil)
   local sx, sy, sw = STATE.winPos.x + 12, viewTop + 2, STATE.winWidth - 24
   local barRad = math.max(0, t.radius - 2)
-  local tabH = math.max(22, math.min(30, math.floor(viewH * 0.068)))
+  local tabH = math.max(26, math.min(34, math.floor(viewH * 0.078)))
   local footH = math.max(24, math.ceil(smallLineH) + 9)
-
   local tabs = {
     { id = "start",  lbl = "QUICK START" },
     { id = "modes",  lbl = "MODES" },
     { id = "social", lbl = "SOCIAL" },
     { id = "report", lbl = "REPORT" }
   }
-  local tabW = math.floor((sw - gap * (#tabs - 1)) / #tabs)
+  ui.drawRectFilled(vec2(sx, sy), vec2(sx + sw, sy + tabH), t.cardBg, barRad)
+  ui.drawRect(vec2(sx, sy), vec2(sx + sw, sy + tabH), t.btnBorder, barRad, 1.0)
+  local tabW = math.floor(sw / #tabs)
+  ENGINE.pushFontStyle("main")
+  local tabLineH = ui.measureText("Ag").y
   for idx, tb in ipairs(tabs) do
-    local tx = sx + (idx - 1) * (tabW + gap)
-    if UI.drawBtn(vec2(tx, sy), vec2(tabW, tabH), tb.lbl, UI.helpTab == tb.id, "small") then
+    local tx = sx + (idx - 1) * tabW
+    local tw = (idx == #tabs) and (sw - (idx - 1) * tabW) or tabW
+    local isSel = (UI.helpTab == tb.id)
+    local hov = UI.isHovered(tx, sy, tw, tabH)
+    if isSel then
+      ui.drawRectFilled(vec2(tx + 1, sy + 1), vec2(tx + tw - 1, sy + tabH - 1), t.accentSoft, math.max(0, barRad - 1))
+      ui.drawRectFilled(vec2(tx + 4, sy + tabH - 3), vec2(tx + tw - 4, sy + tabH - 1), t.accent, 0)
+    elseif hov then
+      ui.drawRectFilled(vec2(tx + 1, sy + 1), vec2(tx + tw - 1, sy + tabH - 1), t.btnHover, math.max(0, barRad - 1))
+    end
+    if idx > 1 then
+      ui.drawLine(vec2(tx, sy + 5), vec2(tx, sy + tabH - 5), t.btnBorder, 1.0)
+    end
+    local lblW = ui.measureText(tb.lbl).x
+    ui.setCursor(vec2(tx + math.floor((tw - lblW) * 0.5), sy + math.max(2, math.floor((tabH - tabLineH) * 0.5))))
+    ui.textColored(tb.lbl, isSel and t.accent or (hov and t.titleText or t.textMuted))
+    if hov and ui.mouseClicked(ui.MouseButton.Left) then
       UI.helpTab = tb.id
       STATE.scrollY = 0
     end
   end
+  ENGINE.popFontStyle()
 
   local bodyTop = sy + tabH + 5
   local bodyBot = viewBot - footH - 4
