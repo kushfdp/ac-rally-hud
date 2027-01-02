@@ -1,7 +1,7 @@
 -- ============================================================================
 -- [RACE] HUD & TELEMETRY SUITE (rally_hud.lua)
 -- ============================================================================
-local HUD_VERSION = "1.8.0-beta"
+local HUD_VERSION = "1.8.5-beta"
 
 
 -- === 00. [RACE] ENGINE NAMESPACE ARCHITECTURE (v1.7.0-core) =================
@@ -12062,19 +12062,8 @@ function UI.drawHelpReportTab(ctx)
   ctx.curY = cardY + cardH + gap
 end
 
-function UI.drawHelpPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
-  local tr = ENGINE.getActiveThemeRenderer()
-  local fxActive = ENGINE.isThemeFxEnabled() and (tr ~= nil)
-  local sx, sy, sw = STATE.winPos.x + 12, viewTop + 2, STATE.winWidth - 24
-  local barRad = math.max(0, t.radius - 2)
-  local tabH = math.max(26, math.min(34, math.floor(viewH * 0.078)))
-  local footH = math.max(24, math.ceil(smallLineH) + 9)
-  local tabs = {
-    { id = "start",  lbl = "QUICK START" },
-    { id = "modes",  lbl = "MODES" },
-    { id = "social", lbl = "SOCIAL" },
-    { id = "report", lbl = "REPORT" }
-  }
+function UI.drawSegmentedTabBar(sx, sy, sw, tabH, tabs, activeId, barRad, t)
+  local picked = nil
   ui.drawRectFilled(vec2(sx, sy), vec2(sx + sw, sy + tabH), t.cardBg, barRad)
   ui.drawRect(vec2(sx, sy), vec2(sx + sw, sy + tabH), t.btnBorder, barRad, 1.0)
   local tabW = math.floor(sw / #tabs)
@@ -12083,7 +12072,7 @@ function UI.drawHelpPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap
   for idx, tb in ipairs(tabs) do
     local tx = sx + (idx - 1) * tabW
     local tw = (idx == #tabs) and (sw - (idx - 1) * tabW) or tabW
-    local isSel = (UI.helpTab == tb.id)
+    local isSel = (activeId == tb.id)
     local hov = UI.isHovered(tx, sy, tw, tabH)
     if isSel then
       ui.drawRectFilled(vec2(tx + 1, sy + 1), vec2(tx + tw - 1, sy + tabH - 1), t.accentSoft, math.max(0, barRad - 1))
@@ -12098,11 +12087,30 @@ function UI.drawHelpPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap
     ui.setCursor(vec2(tx + math.floor((tw - lblW) * 0.5), sy + math.max(2, math.floor((tabH - tabLineH) * 0.5))))
     ui.textColored(tb.lbl, isSel and t.accent or (hov and t.titleText or t.textMuted))
     if hov and ui.mouseClicked(ui.MouseButton.Left) then
-      UI.helpTab = tb.id
-      STATE.scrollY = 0
+      picked = tb.id
     end
   end
   ENGINE.popFontStyle()
+  return picked
+end
+
+function UI.drawHelpPage(winSize, viewTop, viewBot, viewH, btnH, smallLineH, gap, t)
+  local tr = ENGINE.getActiveThemeRenderer()
+  local fxActive = ENGINE.isThemeFxEnabled() and (tr ~= nil)
+  local sx, sy, sw = STATE.winPos.x + 12, viewTop + 2, STATE.winWidth - 24
+  local barRad = math.max(0, t.radius - 2)
+  local tabH = math.max(26, math.min(34, math.floor(viewH * 0.078)))
+  local footH = math.max(24, math.ceil(smallLineH) + 9)
+  local nextHelpTab = UI.drawSegmentedTabBar(sx, sy, sw, tabH, {
+    { id = "start",  lbl = "QUICK START" },
+    { id = "modes",  lbl = "MODES" },
+    { id = "social", lbl = "SOCIAL" },
+    { id = "report", lbl = "REPORT" }
+  }, UI.helpTab, barRad, t)
+  if nextHelpTab then
+    UI.helpTab = nextHelpTab
+    STATE.scrollY = 0
+  end
 
   local bodyTop = sy + tabH + 5
   local bodyBot = viewBot - footH - 4
@@ -12535,164 +12543,47 @@ function UI.drawOptionToggleRow(x, y, w, h, label, desc, isOn, onToggle, hintTex
   ENGINE.popFontStyle()
 end
 
-function UI.drawOptionsPreviewDivider(sx, y, sw, title, t, smallLineH)
-  local lineY = y + math.floor(smallLineH * 0.5) + 2
-  ENGINE.pushFontStyle("small")
-  local lbl = "// " .. title
-  local lw = ui.measureText(lbl).x
-  local midX = sx + math.floor((sw - lw) * 0.5)
-  ui.drawLine(vec2(sx + 4, lineY), vec2(midX - 8, lineY), t.btnBorder, 1.0)
-  ui.setCursor(vec2(midX, y + 1))
-  ui.textColored(lbl, t.accent)
-  ui.drawLine(vec2(midX + lw + 8, lineY), vec2(sx + sw - 4, lineY), t.btnBorder, 1.0)
-  ENGINE.popFontStyle()
-  return math.ceil(smallLineH) + 6
-end
-
-function UI.drawOptionsDisplayTab(ctx)
+function UI.drawOptionsAppearanceCard1(ctx)
   local sx, sw, rowH, gap, t, barRad = ctx.sx, ctx.sw, ctx.rowH, ctx.gap, ctx.t, ctx.barRad
   local hdrH = ctx.cardHdrH
   local y1 = ctx.curY
   local c1H = hdrH + (rowH * 4) + (gap * 3) + 8
   ctx.drawOptCard(sx, y1, sw, c1H)
   ENGINE.pushFontStyle("small")
-  ui.setCursor(vec2(sx + 10, y1 + 4)); ui.textColored("HUD & TIMING LAYOUT", t.cardTitle)
-  ENGINE.popFontStyle()
-
-  local ix, iw, ry = sx + 10, sw - 20, y1 + hdrH
-  UI.drawOptionPillRow(ix, ry, iw, rowH, "UI Scale", {
-    { lbl = "85%", val = 0.85 }, { lbl = "100%", val = 1.0 }, { lbl = "115%", val = 1.15 }, { lbl = "130%", val = 1.30 }
-  }, uiStore.uiScale or 1.0, function(v) uiStore.uiScale = v end, "Scale all HUD typography, buttons, and panels (85% to 130%).", ctx)
-
-  ry = ry + rowH + gap
-  UI.drawOptionPillRow(ix, ry, iw, rowH, "Timer Digits", {
-    { lbl = "Compact", val = "compact" }, { lbl = "Medium", val = "medium" }, { lbl = "Large", val = "large" }
-  }, uiStore.timerSize or "medium", function(v) uiStore.timerSize = v end, "Adjust primary live clock and split-strip readout height.", ctx)
-
-  ry = ry + rowH + gap
-  UI.drawOptionPillRow(ix, ry, iw, rowH, "Split Benchmark", {
-    { lbl = "Personal Best", val = "pb" }, { lbl = "Car Record", val = "car" }, { lbl = "Overall #1", val = "overall" }
-  }, STATE.getSplitRefMode(), function(v) STATE.setSplitRefMode(v, false) end, "Default target benchmark for live split deltas (also right-clickable on timer).", ctx)
-
-  ry = ry + rowH + gap
-  UI.drawOptionToggleRow(ix, ry, iw, rowH, "Live Timer & Splits Strip", "Show timing & split bar in HUD", uiStore.showLiveStrip == true, function()
-    uiStore.showLiveStrip = not uiStore.showLiveStrip
-  end, "Toggle the live stage/lap timer and sector delta strip on the main HUD.", ctx)
-
-  local y2 = y1 + c1H + gap
-  local c2H = hdrH + rowH + 8
-  ctx.drawOptCard(sx, y2, sw, c2H)
-  ENGINE.pushFontStyle("small")
-  ui.setCursor(vec2(sx + 10, y2 + 4)); ui.textColored("SPECTATOR & BROADCAST", t.cardTitle)
-  ENGINE.popFontStyle()
-
-  UI.drawOptionToggleRow(ix, y2 + hdrH, iw, rowH, "Auto Spectator HUD", "Morph into VBOX overlay when spectating", uiStore.autoSpectator ~= false, function()
-    uiStore.autoSpectator = (uiStore.autoSpectator == false)
-  end, "Automatically switch to [RACE] SPECTATOR broadcast overlay when watching another car.", ctx)
-
-  local curY = y2 + c2H + gap
-  curY = curY + UI.drawOptionsPreviewDivider(sx, curY, sw, "LIVE TIMER & SPLIT PREVIEW", t, ctx.smallLineH)
-
-  local tm = uiStore.timerSize or "medium"
-  local tRole = (tm == "large") and "huge" or ((tm == "medium") and "title" or "small")
-  local tStr = (tm == "compact") and "STAGE TIMER // 01:24.8" or "01:24.8"
-  ENGINE.pushFontStyle(tRole)
-  local tM = ui.measureText(tStr)
-  ENGINE.popFontStyle()
-
-  local secCellH = math.max(26, math.ceil(ctx.smallLineH * 2) + 8)
-  local pvH = hdrH + math.ceil(tM.y) + secCellH + 16
-  ctx.drawOptCard(sx, curY, sw, pvH)
-  if UI.isHovered(sx, curY, sw, pvH) then ctx.hoverHint = "Full-scale live preview of your selected Timer Digits & Split Benchmark." end
-
-  local refMap = { pb = "VS MY PB", car = "VS CAR WR", overall = "VS OV #1" }
-  local refTag = refMap[STATE.getSplitRefMode()] or "VS MY PB"
-  ENGINE.pushFontStyle("small")
-  ui.setCursor(vec2(ix, curY + 4)); ui.textColored("TIMER STRIP  //  SIZE: " .. string.upper(tm), t.cardTitle)
-  local stBadge = uiStore.showLiveStrip and "[ACTIVE IN HUD]" or "[HIDDEN IN HUD]"
-  ui.setCursor(vec2(ix + iw - ui.measureText(stBadge).x, curY + 4))
-  ui.textColored(stBadge, uiStore.showLiveStrip and t.gainText or t.textMuted)
-  ENGINE.popFontStyle()
-
-  local tY = curY + hdrH + 2
-  ENGINE.pushFontStyle(tRole)
-  ui.setCursor(vec2(ix, tY)); ui.textColored(tStr, t.gainText)
-  ENGINE.popFontStyle()
-
-  ENGINE.pushFontStyle("small")
-  local midY = tY + math.max(0, math.floor((tM.y - ctx.smallLineH) * 0.5))
-  ui.setCursor(vec2(ix + tM.x + 12, midY)); ui.textColored("-0.42s (" .. refTag .. ")", t.gainText)
-  local liveTag = "[LIVE]"
-  ui.setCursor(vec2(ix + iw - ui.measureText(liveTag).x, midY)); ui.textColored(liveTag, t.accent)
-
-  local sY = curY + pvH - secCellH - 6
-  local cellGap = 4
-  local cellW = math.floor((iw - cellGap * 8) / 9)
-  local sampleDeltas = { "-0.12", "-0.18", "+0.05", "-0.11", "-0.06", "--", "--", "--", "--" }
-  for s = 1, 9 do
-    local cx = ix + (s - 1) * (cellW + cellGap)
-    local hit = (s <= 5)
-    local fast = (s ~= 3)
-    ui.drawRectFilled(vec2(cx, sY), vec2(cx + cellW, sY + secCellH), not hit and t.secIdleBg or (fast and t.secFastBg or t.secSlowBg), barRad)
-    ui.drawRect(vec2(cx, sY), vec2(cx + cellW, sY + secCellH), hit and t.accent or t.btnBorder, barRad, 1.0)
-    ui.setCursor(vec2(cx + 3, sY + 2)); ui.textColored("0" .. s, hit and t.accent or t.textMuted)
-    ui.setCursor(vec2(cx + 3, sY + 2 + ctx.smallLineH)); ui.textColored(sampleDeltas[s], not hit and t.secIdleTx or (fast and t.secFastTx or t.secSlowTx))
-  end
-  ENGINE.popFontStyle()
-  ctx.curY = curY + pvH + gap
-end
-function UI.drawOptionsThemeTab(ctx)
-  local sx, sw, rowH, gap, t, barRad = ctx.sx, ctx.sw, ctx.rowH, ctx.gap, ctx.t, ctx.barRad
-  local hdrH = ctx.cardHdrH
-  local y1 = ctx.curY
-  local c1H = hdrH + (rowH * 2) + gap + 8
-  ctx.drawOptCard(sx, y1, sw, c1H)
-  ENGINE.pushFontStyle("small")
-  ui.setCursor(vec2(sx + 10, y1 + 4)); ui.textColored("OEM FIRMWARE & SKIN ENGINE", t.cardTitle)
+  ui.setCursor(vec2(sx + 10, y1 + 4)); ui.textColored("FIRMWARE & VISUAL STYLE", t.cardTitle)
   ENGINE.popFontStyle()
 
   local ix, iw, ry = sx + 10, sw - 20, y1 + hdrH
   local curThemeId = uiStore.themeId or "flagship"
   local thName = (ENGINE.THEMES[curThemeId] and ENGINE.THEMES[curThemeId].name) or "[RACE] 2.0"
-  if UI.isHovered(ix, ry, iw, rowH) then ctx.hoverHint = "Browse & flash all 8 authentic motorsport hardware firmwares." end
-  if UI.drawBtn(vec2(ix, ry), vec2(iw, rowH), "Open Firmware Repository...   [Active: " .. thName .. "]", true, "small") then
+  local skinsW = 148
+  local fwW = iw - skinsW - 6
+  if UI.isHovered(ix, ry, fwW, rowH) then ctx.hoverHint = "Browse & flash all 8 authentic motorsport hardware firmwares." end
+  if UI.drawBtn(vec2(ix, ry), vec2(fwW, rowH), "Firmware Repository... [" .. thName .. "]", true, "small") then
     UI.navigateToPage("firmware")
+  end
+  local fxOn = ENGINE.isThemeFxEnabled()
+  if UI.isHovered(ix + fwW + 6, ry, skinsW, rowH) then ctx.hoverHint = "Enable custom hardware bezels & widgets per firmware." end
+  if UI.drawBtn(vec2(ix + fwW + 6, ry), vec2(skinsW, rowH), fxOn and "Brand Skins: ON" or "Brand Skins: OFF", fxOn, "small") then
+    ENGINE.setThemeFxEnabled(not fxOn)
   end
 
   ry = ry + rowH + gap
-  local fxOn = ENGINE.isThemeFxEnabled()
-  UI.drawOptionToggleRow(ix, ry, iw, rowH, "Dynamic Brand Skins", "Per-brand layouts, bezels & widgets", fxOn, function()
-    ENGINE.setThemeFxEnabled(not fxOn)
-  end, "Enable custom hardware layouts per firmware (or use clean unified cards).", ctx)
-
-  local y2 = y1 + c1H + gap
-  local c2H = hdrH + (rowH * 4) + (gap * 3) + 8
-  ctx.drawOptCard(sx, y2, sw, c2H)
-  ENGINE.pushFontStyle("small")
-  ui.setCursor(vec2(sx + 10, y2 + 4)); ui.textColored("TYPOGRAPHY, COLOR & CHROME", t.cardTitle)
-  ENGINE.popFontStyle()
-
-  local r2 = y2 + hdrH
   local fontItems = {}
   for _, fid in ipairs(ENGINE.FONT_ORDER) do
     local shortN = string.gsub((ENGINE.FONTS[fid] and ENGINE.FONTS[fid].name) or fid, "^%S+%s+", "")
     table.insert(fontItems, { lbl = shortN, val = fid })
   end
-  UI.drawOptionPillRow(ix, r2, iw, rowH, "Typography", fontItems, uiStore.fontId or "sans", function(v)
+  UI.drawOptionPillRow(ix, ry, iw, rowH, "Typography", fontItems, uiStore.fontId or "sans", function(v)
     uiStore.fontId = v
   end, "Switch global HUD typeface between Sans, Monospace, Bold, Compact, or Italic.", ctx)
 
-  r2 = r2 + rowH + gap
-  UI.drawOptionPillRow(ix, r2, iw, rowH, "Corner Style", {
-    { lbl = "Theme (" .. t.radius .. "px)", val = -1 }, { lbl = "Sharp (0px)", val = 0 }, { lbl = "4px", val = 4 }, { lbl = "8px", val = 8 }
-  }, uiStore.cornerRadius or -1, function(v) uiStore.cornerRadius = v end, "Override window and card corner rounding.", ctx)
-
-  r2 = r2 + rowH + gap
+  ry = ry + rowH + gap
   local accIdx = uiStore.accentIdx or 0
   local accName = (ENGINE.ACCENT_SWATCHES[accIdx + 1] and ENGINE.ACCENT_SWATCHES[accIdx + 1].name) or "Theme Default"
-  if UI.isHovered(ix, r2, iw, rowH) then ctx.hoverHint = "Click a color swatch to override the active theme's primary highlight." end
+  if UI.isHovered(ix, ry, iw, rowH) then ctx.hoverHint = "Click a color swatch to override the active theme's primary highlight." end
   ENGINE.pushFontStyle("small")
-  ui.setCursor(vec2(ix, r2 + math.max(2, math.floor((rowH - ctx.smallLineH) * 0.5))))
+  ui.setCursor(vec2(ix, ry + math.max(2, math.floor((rowH - ctx.smallLineH) * 0.5))))
   ui.textColored("Accent (" .. accName .. ")", t.textPrimary)
   local swAreaX = ix + math.max(140, math.floor(iw * 0.36))
   local swCount = #ENGINE.ACCENT_SWATCHES
@@ -12702,68 +12593,158 @@ function UI.drawOptionsThemeTab(ctx)
     local bx = swAreaX + (idx - 1) * (swW + swGap)
     local isSel = (accIdx == idx - 1)
     local swatchCol = sw.col or (ENGINE.THEMES[curThemeId] and ENGINE.THEMES[curThemeId].accent) or t.accent
-    ui.drawRectFilled(vec2(bx, r2 + 2), vec2(bx + swW, r2 + rowH - 2), swatchCol, barRad)
-    ui.drawRect(vec2(bx, r2 + 2), vec2(bx + swW, r2 + rowH - 2), isSel and t.titleText or t.btnBorder, barRad, isSel and 1.8 or 1.0)
-    if UI.isClicked(bx, r2, swW, rowH) then uiStore.accentIdx = idx - 1 end
+    ui.drawRectFilled(vec2(bx, ry + 2), vec2(bx + swW, ry + rowH - 2), swatchCol, barRad)
+    ui.drawRect(vec2(bx, ry + 2), vec2(bx + swW, ry + rowH - 2), isSel and t.titleText or t.btnBorder, barRad, isSel and 1.8 or 1.0)
+    if UI.isClicked(bx, ry, swW, rowH) then uiStore.accentIdx = idx - 1 end
   end
   ENGINE.popFontStyle()
 
-  r2 = r2 + rowH + gap
-  if UI.isHovered(ix, r2, iw, rowH) then ctx.hoverHint = "Drag to adjust background glass opacity (10% to 100%)." end
-  local lblW = math.max(118, math.floor(iw * 0.34))
+  ry = ry + rowH + gap
+  local halfW = math.floor((iw - 8) / 2)
+  if UI.isHovered(ix, ry, halfW, rowH) then ctx.hoverHint = "Override window and card corner rounding." end
+  local cItems = { { lbl = "Auto", val = -1 }, { lbl = "0px", val = 0 }, { lbl = "4px", val = 4 }, { lbl = "8px", val = 8 } }
+  ENGINE.pushFontStyle("small")
+  ui.setCursor(vec2(ix, ry + math.max(2, math.floor((rowH - ctx.smallLineH) * 0.5))))
+  ui.textColored("Corners", t.textPrimary)
+  local cX0 = ix + 56
+  local cPillW = math.floor((halfW - 56 - 9) / 4)
+  for idx, ci in ipairs(cItems) do
+    local px = cX0 + (idx - 1) * (cPillW + 3)
+    if UI.drawBtn(vec2(px, ry), vec2(cPillW, rowH), ci.lbl, (uiStore.cornerRadius or -1) == ci.val, "small") then
+      uiStore.cornerRadius = ci.val
+    end
+  end
+
+  local opX = ix + halfW + 8
+  local opW = iw - halfW - 8
+  if UI.isHovered(opX, ry, opW, rowH) then ctx.hoverHint = "Drag to adjust background glass opacity (10% to 100%)." end
   local opVal = math.max(0.10, math.min(1.0, uiStore.bgAlpha ~= nil and uiStore.bgAlpha or 0.88))
   local opNorm = (opVal - 0.10) / 0.90
-  ENGINE.pushFontStyle("small")
-  ui.setCursor(vec2(ix, r2 + math.max(2, math.floor((rowH - ctx.smallLineH) * 0.5))))
-  ui.textColored(string.format("Window Opacity (%d%%)", math.floor(opVal * 100 + 0.5)), t.textPrimary)
-  ENGINE.popFontStyle()
-  local slX, slW = ix + lblW, iw - lblW
-  local slHov = UI.isHovered(slX, r2, slW, rowH)
-  ui.drawRectFilled(vec2(slX, r2 + 3), vec2(slX + slW, r2 + rowH - 3), t.btnBg, barRad)
-  ui.drawRectFilled(vec2(slX + 1, r2 + 4), vec2(slX + 1 + (slW - 2) * opNorm, r2 + rowH - 4), t.accentSoft, barRad)
-  ui.drawRectFilled(vec2(slX + (slW - 5) * opNorm, r2 + 2), vec2(slX + (slW - 5) * opNorm + 4, r2 + rowH - 2), t.accent, 1)
-  ui.drawRect(vec2(slX, r2 + 3), vec2(slX + slW, r2 + rowH - 3), slHov and t.btnHoverBorder or t.btnBorder, barRad, 1)
+  ui.setCursor(vec2(opX, ry + math.max(2, math.floor((rowH - ctx.smallLineH) * 0.5))))
+  ui.textColored(string.format("Opacity %d%%", math.floor(opVal * 100 + 0.5)), t.textPrimary)
+  local slX, slW = opX + 76, opW - 76
+  local slHov = UI.isHovered(slX, ry, slW, rowH)
+  ui.drawRectFilled(vec2(slX, ry + 3), vec2(slX + slW, ry + rowH - 3), t.btnBg, barRad)
+  ui.drawRectFilled(vec2(slX + 1, ry + 4), vec2(slX + 1 + (slW - 2) * opNorm, ry + rowH - 4), t.accentSoft, barRad)
+  ui.drawRectFilled(vec2(slX + (slW - 5) * opNorm, ry + 2), vec2(slX + (slW - 5) * opNorm + 4, ry + rowH - 2), t.accent, 1)
+  ui.drawRect(vec2(slX, ry + 3), vec2(slX + slW, ry + rowH - 3), slHov and t.btnHoverBorder or t.btnBorder, barRad, 1)
   if slHov and ui.mouseDown(ui.MouseButton.Left) then
     uiStore.bgAlpha = 0.10 + math.max(0, math.min(1, (ctx.mp.x - slX) / slW)) * 0.90
   end
-
-  local curY = y2 + c2H + gap
-  curY = curY + UI.drawOptionsPreviewDivider(sx, curY, sw, "LIVE THEME & TYPE SPECIMEN", t, ctx.smallLineH)
-
-  local sampleRowH = math.max(24, math.min(32, ctx.rowH))
-  local pvH = hdrH + (sampleRowH * 2) + 14
-  ctx.drawOptCard(sx, curY, sw, pvH)
-  if UI.isHovered(sx, curY, sw, pvH) then ctx.hoverHint = "Full specimen of your active typeface, corner radius, accent & glass opacity." end
-
-  local curFontObj = ENGINE.FONTS[uiStore.fontId or "sans"] or ENGINE.FONTS.sans
+  ENGINE.popFontStyle()
+  ctx.curY = y1 + c1H + gap
+end
+function UI.drawOptionsAppearanceTab(ctx)
+  UI.drawOptionsAppearanceCard1(ctx)
+  local sx, sw, rowH, gap, t, barRad = ctx.sx, ctx.sw, ctx.rowH, ctx.gap, ctx.t, ctx.barRad
+  local hdrH = ctx.cardHdrH
+  local y2 = ctx.curY
+  local c2H = hdrH + (rowH * 4) + (gap * 3) + 8
+  ctx.drawOptCard(sx, y2, sw, c2H)
   ENGINE.pushFontStyle("small")
-  ui.setCursor(vec2(ix, curY + 4)); ui.textColored("SPECIMEN  //  " .. string.upper(thName) .. "  •  " .. string.upper(curFontObj.name), t.cardTitle)
+  ui.setCursor(vec2(sx + 10, y2 + 4)); ui.textColored("HUD LAYOUT & TIMING", t.cardTitle)
   ENGINE.popFontStyle()
 
-  local r1Y = curY + hdrH + 2
-  ui.drawRectFilled(vec2(ix, r1Y), vec2(ix + iw, r1Y + sampleRowH), t.accentSoft, barRad)
-  ui.drawRect(vec2(ix, r1Y), vec2(ix + iw, r1Y + sampleRowH), t.accent, barRad, 1.0)
-  ui.drawRectFilled(vec2(ix, r1Y + 2), vec2(ix + 3, r1Y + sampleRowH - 2), t.gold, 0)
+  local ix, iw, r2 = sx + 10, sw - 20, y2 + hdrH
+  UI.drawOptionPillRow(ix, r2, iw, rowH, "UI Scale", {
+    { lbl = "Default", val = 1.0 }, { lbl = "Large", val = 1.15 }
+  }, ENGINE.getUiScale(), function(v) uiStore.uiScale = v end, "Switch HUD scale between Default (100%) and Large (115%).", ctx)
+
+  r2 = r2 + rowH + gap
+  local effTm = (uiStore.timerSize == "medium" or uiStore.timerSize == "compact" or uiStore.timerSize == "small") and "medium" or "large"
+  UI.drawOptionPillRow(ix, r2, iw, rowH, "Timer Digits", {
+    { lbl = "Default", val = "large" }, { lbl = "Compact", val = "medium" }
+  }, effTm, function(v) uiStore.timerSize = v end, "Choose Default or Compact live timer digit size.", ctx)
+
+  r2 = r2 + rowH + gap
+  UI.drawOptionPillRow(ix, r2, iw, rowH, "Split Benchmark", {
+    { lbl = "Personal Best", val = "pb" }, { lbl = "Car Record", val = "car" }, { lbl = "Overall #1", val = "overall" }
+  }, STATE.getSplitRefMode(), function(v) STATE.setSplitRefMode(v, false) end, "Default target benchmark for live split deltas (also right-clickable on timer).", ctx)
+
+  r2 = r2 + rowH + gap
+  local halfW = math.floor((iw - 8) / 2)
+  local opX, opW = ix + halfW + 8, iw - halfW - 8
+  if UI.isHovered(ix, r2, halfW, rowH) then ctx.hoverHint = "Toggle the live stage/lap timer and sector delta strip on the main HUD." end
+  if UI.drawBtn(vec2(ix, r2), vec2(halfW, rowH), uiStore.showLiveStrip and "Live Timer Strip: ON" or "Live Timer Strip: OFF", uiStore.showLiveStrip == true, "small") then
+    uiStore.showLiveStrip = not uiStore.showLiveStrip
+  end
+  if UI.isHovered(opX, r2, opW, rowH) then ctx.hoverHint = "Automatically morph into [RACE] SPECTATOR broadcast overlay when spectating." end
+  if UI.drawBtn(vec2(opX, r2), vec2(opW, rowH), (uiStore.autoSpectator ~= false) and "Auto Spectator: ON" or "Auto Spectator: OFF", uiStore.autoSpectator ~= false, "small") then
+    uiStore.autoSpectator = (uiStore.autoSpectator == false)
+  end
+
+  local curY = y2 + c2H + gap
+  local tRole = (effTm == "large") and "huge" or "title"
+  local tStr = "01:24.8"
+  ENGINE.pushFontStyle(tRole)
+  local tM = ui.measureText(tStr)
+  ENGINE.popFontStyle()
+
+  local secCellH = math.max(24, math.ceil(ctx.smallLineH * 2) + 6)
+  local lbSampleH = math.max(24, math.ceil(ctx.smallLineH) + 8)
+  local stripBoxH = math.ceil(tM.y) + secCellH + 12
+  local pvH = hdrH + stripBoxH + 6 + lbSampleH + 8
+  ctx.drawOptCard(sx, curY, sw, pvH)
+  if UI.isHovered(sx, curY, sw, pvH) then ctx.hoverHint = "Unified live preview of your active firmware, typography, scale, opacity & timer layout." end
+
+  local curThemeId = uiStore.themeId or "flagship"
+  local thName = (ENGINE.THEMES[curThemeId] and ENGINE.THEMES[curThemeId].name) or "[RACE] 2.0"
+  local curFontObj = ENGINE.FONTS[uiStore.fontId or "sans"] or ENGINE.FONTS.sans
+  local accIdx = uiStore.accentIdx or 0
+  local accName = (ENGINE.ACCENT_SWATCHES[accIdx + 1] and ENGINE.ACCENT_SWATCHES[accIdx + 1].name) or "Theme Default"
+  local refMap = { pb = "VS MY PB", car = "VS CAR WR", overall = "VS OV #1" }
+  local refTag = refMap[STATE.getSplitRefMode()] or "VS MY PB"
+
+  ENGINE.pushFontStyle("small")
+  ui.setCursor(vec2(ix, curY + 4)); ui.textColored("LIVE PREVIEW  //  " .. string.upper(thName) .. "  •  " .. string.upper(curFontObj.name), t.cardTitle)
+  local stBadge = uiStore.showLiveStrip and "[STRIP ACTIVE]" or "[STRIP HIDDEN]"
+  ui.setCursor(vec2(ix + iw - ui.measureText(stBadge).x, curY + 4))
+  ui.textColored(stBadge, uiStore.showLiveStrip and t.gainText or t.textMuted)
+  ENGINE.popFontStyle()
+
+  local boxY = curY + hdrH + 2
+  ui.drawRectFilled(vec2(ix, boxY), vec2(ix + iw, boxY + stripBoxH), t.winBg, barRad)
+  ui.drawRect(vec2(ix, boxY), vec2(ix + iw, boxY + stripBoxH), t.winBorder, barRad, 1.0)
+  local tY = boxY + 4
+  ENGINE.pushFontStyle(tRole)
+  ui.setCursor(vec2(ix + 8, tY)); ui.textColored(tStr, t.gainText)
+  ENGINE.popFontStyle()
+
+  ENGINE.pushFontStyle("small")
+  local midY = tY + math.max(0, math.floor((tM.y - ctx.smallLineH) * 0.5))
+  ui.setCursor(vec2(ix + tM.x + 18, midY)); ui.textColored("-0.42s (" .. refTag .. ")", t.gainText)
+  local liveTag = "[LIVE]"
+  ui.setCursor(vec2(ix + iw - ui.measureText(liveTag).x - 8, midY)); ui.textColored(liveTag, t.accent)
+
+  local sY = boxY + stripBoxH - secCellH - 5
+  local cellGap = 4
+  local cellW = math.floor((iw - 16 - cellGap * 8) / 9)
+  local sampleDeltas = { "-0.12", "-0.18", "+0.05", "-0.11", "-0.06", "--", "--", "--", "--" }
+  for s = 1, 9 do
+    local cx = ix + 8 + (s - 1) * (cellW + cellGap)
+    local hit = (s <= 5)
+    local fast = (s ~= 3)
+    ui.drawRectFilled(vec2(cx, sY), vec2(cx + cellW, sY + secCellH), not hit and t.secIdleBg or (fast and t.secFastBg or t.secSlowBg), barRad)
+    ui.drawRect(vec2(cx, sY), vec2(cx + cellW, sY + secCellH), hit and t.accent or t.btnBorder, barRad, 1.0)
+    ui.setCursor(vec2(cx + 3, sY + 1)); ui.textColored("0" .. s, hit and t.accent or t.textMuted)
+    ui.setCursor(vec2(cx + 3, sY + 1 + ctx.smallLineH)); ui.textColored(sampleDeltas[s], not hit and t.secIdleTx or (fast and t.secFastTx or t.secSlowTx))
+  end
+  ENGINE.popFontStyle()
+
+  local r1Y = boxY + stripBoxH + 6
+  ui.drawRectFilled(vec2(ix, r1Y), vec2(ix + iw, r1Y + lbSampleH), t.accentSoft, barRad)
+  ui.drawRect(vec2(ix, r1Y), vec2(ix + iw, r1Y + lbSampleH), t.accent, barRad, 1.0)
+  ui.drawRectFilled(vec2(ix, r1Y + 2), vec2(ix + 3, r1Y + lbSampleH - 2), t.gold, 0)
   ENGINE.pushFontStyle("main")
-  local mOff = math.max(2, math.floor((sampleRowH - ui.measureText("Ag").y) * 0.5))
-  ui.setCursor(vec2(ix + 10, r1Y + mOff)); ui.textColored("01  LEADER  //  " .. thName, t.titleText)
+  local mOff = math.max(2, math.floor((lbSampleH - ui.measureText("Ag").y) * 0.5))
+  ui.setCursor(vec2(ix + 10, r1Y + mOff)); ui.textColored("01  LEADER  //  " .. accName, t.titleText)
   local t1Txt = "01:23.551"
   ui.setCursor(vec2(ix + iw - ui.measureText(t1Txt).x - 10, r1Y + mOff)); ui.textColored(t1Txt, t.gold)
   ENGINE.popFontStyle()
 
-  local r2Y = r1Y + sampleRowH + 4
-  ui.drawRectFilled(vec2(ix, r2Y), vec2(ix + iw, r2Y + sampleRowH), t.btnBg, barRad)
-  ui.drawRect(vec2(ix, r2Y), vec2(ix + iw, r2Y + sampleRowH), t.btnBorder, barRad, 1.0)
-  ui.drawRectFilled(vec2(ix, r2Y + 2), vec2(ix + 3, r2Y + sampleRowH - 2), t.accent, 0)
-  ENGINE.pushFontStyle("small")
-  local sOff = math.max(2, math.floor((sampleRowH - ctx.smallLineH) * 0.5))
-  ui.setCursor(vec2(ix + 10, r2Y + sOff)); ui.textColored("02  RIVAL DRIVER  //  " .. accName, t.textPrimary)
-  local t2Txt = "+0.418s"
-  ui.setCursor(vec2(ix + iw - ui.measureText(t2Txt).x - 10, r2Y + sOff)); ui.textColored(t2Txt, t.gapText)
-  ENGINE.popFontStyle()
-
   ctx.curY = curY + pvH + gap
 end
+
 function UI.drawOptionsMotionTab(ctx)
   local sx, sw, rowH, gap, t, barRad = ctx.sx, ctx.sw, ctx.rowH, ctx.gap, ctx.t, ctx.barRad
   local hdrH = ctx.cardHdrH
@@ -12813,7 +12794,6 @@ function UI.drawOptionsMotionTab(ctx)
   end, "Replay the firmware boot animation whenever toggling the HUD back on.", ctx)
 
   local curY = y2 + c2H + gap
-  curY = curY + UI.drawOptionsPreviewDivider(sx, curY, sw, "LIVE MOTION SANDBOX", t, ctx.smallLineH)
 
   local barH = math.max(20, math.min(26, ctx.rowH - 2))
   local pvH = hdrH + (barH * 3) + 18
@@ -12923,7 +12903,6 @@ function UI.drawOptionsSystemTab(ctx)
   end
 
   local curY = y2 + c2H + gap
-  curY = curY + UI.drawOptionsPreviewDivider(sx, curY, sw, "ENGINE & SESSION TELEMETRY", t, ctx.smallLineH)
 
   local c3H = hdrH + (ctx.smallLineH * 2) + 14
   ctx.drawOptCard(sx, curY, sw, c3H)
@@ -12938,27 +12917,23 @@ function UI.drawOptionsSystemTab(ctx)
 end
 
 function UI.drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, smallLineH, gap, t)
-  local tr = ENGINE.getActiveThemeRenderer()
-  local fxActive = ENGINE.isThemeFxEnabled() and (tr ~= nil)
   local sx, sy, sw = STATE.winPos.x + 12, viewTop + 2, STATE.winWidth - 24
   local barRad = math.max(0, t.radius - 2)
-  local tabH = math.max(22, math.min(30, math.floor(viewH * 0.068)))
-  local footH = math.max(20, math.ceil(smallLineH) + 5)
+  local tabH = math.max(26, math.min(34, math.floor(viewH * 0.078)))
+  local footH = math.max(24, math.ceil(smallLineH) + 9)
 
-  local tabs = {
-    { id = "display", lbl = "01  DISPLAY" },
-    { id = "theme",   lbl = "02  THEME" },
-    { id = "motion",  lbl = "03  MOTION" },
-    { id = "system",  lbl = "04  SYSTEM" }
-  }
-  local tabW = math.floor((sw - gap * (#tabs - 1)) / #tabs)
-  for idx, tb in ipairs(tabs) do
-    local tx = sx + (idx - 1) * (tabW + gap)
-    if UI.drawBtn(vec2(tx, sy), vec2(tabW, tabH), tb.lbl, UI.optionsTab == tb.id, "small") then
-      UI.optionsTab = tb.id
-      UI.confirmClearCache = false
-      STATE.scrollY = 0
-    end
+  if UI.optionsTab ~= "motion" and UI.optionsTab ~= "system" then
+    UI.optionsTab = "appearance"
+  end
+  local nextOptTab = UI.drawSegmentedTabBar(sx, sy, sw, tabH, {
+    { id = "appearance", lbl = "APPEARANCE" },
+    { id = "motion",     lbl = "MOTION" },
+    { id = "system",     lbl = "SYSTEM" }
+  }, UI.optionsTab, barRad, t)
+  if nextOptTab then
+    UI.optionsTab = nextOptTab
+    UI.confirmClearCache = false
+    STATE.scrollY = 0
   end
 
   local bodyTop = sy + tabH + 5
@@ -12988,21 +12963,16 @@ function UI.drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, s
   ctx.t, ctx.barRad, ctx.hoverHint = t, barRad, nil
   ctx.cardHdrH = math.ceil(smallLineH) + 6
   ctx.drawOptCard = function(cx, cy, cw, ch)
-    if fxActive and tr.optionsCard then
-      tr.optionsCard(cx, cy, cw, ch, t)
-    else
-      UI.drawAccentCard(cx, cy, cw, ch, t)
-    end
+    ui.drawRectFilled(vec2(cx, cy), vec2(cx + cw, cy + ch), t.cardBg, barRad)
+    ui.drawRect(vec2(cx, cy), vec2(cx + cw, cy + ch), t.btnBorder, barRad, 1.0)
   end
 
-  if UI.optionsTab == "theme" then
-    UI.drawOptionsThemeTab(ctx)
-  elseif UI.optionsTab == "motion" then
+  if UI.optionsTab == "motion" then
     UI.drawOptionsMotionTab(ctx)
   elseif UI.optionsTab == "system" then
     UI.drawOptionsSystemTab(ctx)
   else
-    UI.drawOptionsDisplayTab(ctx)
+    UI.drawOptionsAppearanceTab(ctx)
   end
 
   local totalOptH = (ctx.curY + STATE.scrollY) - bodyTop
@@ -13013,8 +12983,9 @@ function UI.drawOptionsPage(winSize, viewTop, viewBot, viewH, btnH, smallBtnH, s
   ui.drawRectFilled(vec2(sx, footY), vec2(sx + sw, footY + footH), t.cardBg, barRad)
   ui.drawRectFilled(vec2(sx, footY + 3), vec2(sx + 3, footY + footH - 3), t.accent, 0)
 
-  ENGINE.pushFontStyle("small")
-  ui.setCursor(vec2(sx + 10, footY + math.max(2, math.floor((footH - smallLineH) * 0.5))))
+  ENGINE.pushFontStyle("main")
+  local footLineH = ui.measureText("Ag").y
+  ui.setCursor(vec2(sx + 10, footY + math.max(2, math.floor((footH - footLineH) * 0.5))))
   ui.textColored(ctx.hoverHint or "Hover any setting above for parameter details.", ctx.hoverHint and t.titleText or t.textMuted)
   ENGINE.popFontStyle()
 
@@ -13797,7 +13768,8 @@ function UI.drawHudUI()
 
   local ctx = UI._ctx
   ctx.t, ctx.tr, ctx.gap, ctx.btnH, ctx.smallBtnH, ctx.rowH, ctx.hdrH, ctx.smallLineH = t, tr, gap, btnH, smallBtnH, rowH, hdrH, smallLineH
-  ctx.isByCar, ctx.key, ctx.currentList, ctx.tSizeMode = isByCar, key, STATE.lists[key] or {}, uiStore.timerSize or "medium"
+  local effTimerSize = (uiStore.timerSize == "medium" or uiStore.timerSize == "compact" or uiStore.timerSize == "small") and "medium" or "large"
+  ctx.isByCar, ctx.key, ctx.currentList, ctx.tSizeMode = isByCar, key, STATE.lists[key] or {}, effTimerSize
   ctx.winSize, ctx.frameDt, ctx.viewTop, ctx.viewBot, ctx.viewH = winSize, frameDt, viewTop, viewBot, viewH
   ctx.padX, ctx.barRad, ctx.hudMaxScroll, ctx.anyDropdownOpen, ctx.outerSbPad = STATE.winPos.x + 12, math.max(0, t.radius - 2), hudMaxScroll, STATE.groupDropdownOpen or STATE.carDropdownOpen, outerSbPad
   ctx.inHudBody, ctx.contentW, ctx.curY = UI.isHovered(STATE.winPos.x, viewTop, winSize.x, viewH), STATE.winWidth - 24 - outerSbPad, viewTop + 2 - animState.hudScrollY
