@@ -11683,12 +11683,9 @@ function UI.drawHelpQuickStartTab(ctx)
   if UI.drawBtn(vec2(sx + sw - nextW, navY), vec2(nextW, barH), (curStep < #steps) and "Next >" or "Restart", false, "small") then
     UI.helpStep = (curStep < #steps) and (curStep + 1) or 1
   end
-
   ctx.curY = navY + barH + gap
 end
 
-  ctx.curY = navY + barH + gap
-end
 function UI.drawHelpModesTab(ctx)
   local sx, sw, gap, t, barRad = ctx.sx, ctx.sw, ctx.gap, ctx.t, ctx.barRad
   local activeMode = string.upper(tostring(STATE.mode or "STAGE"))
