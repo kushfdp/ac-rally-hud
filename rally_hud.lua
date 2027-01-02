@@ -12501,46 +12501,203 @@ function ENGINE.clearAllClientCacheAndReload()
   pcall(function() ac.sendChatMessage("!reload") end)
 end
 
-function UI.drawOptionPillRow(x, y, w, h, label, items, activeVal, onSelect, hintText, ctx)
-  local t = ctx.t
-  if UI.isHovered(x, y, w, h) then ctx.hoverHint = hintText end
-  local lblW = math.max(118, math.floor(w * 0.34))
-  ENGINE.pushFontStyle("small")
-  ui.setCursor(vec2(x, y + math.max(2, math.floor((h - ctx.smallLineH) * 0.5))))
-  ui.textColored(label, t.textPrimary)
-  local segX0 = x + lblW
-  local segW = w - lblW
-  local count = #items
-  local pillGap = 4
-  local pillW = math.floor((segW - pillGap * (count - 1)) / count)
-  for idx, it in ipairs(items) do
-    local px = segX0 + (idx - 1) * (pillW + pillGap)
-    local isSel = (type(activeVal) == "number" and type(it.val) == "number")
-      and (math.abs(activeVal - it.val) < 0.03) or (activeVal == it.val)
-    if UI.drawBtn(vec2(px, y), vec2(pillW, h), it.lbl, isSel, "small") then
-      onSelect(it.val)
+UI.optNav = { focusIdx = 1, rowCount = 0, stepX = 0, activate = false, cd = 0 }
+
+function UI.stepConsoleNav(dt)
+  local nav = UI.optNav
+  nav.stepX, nav.activate = 0, false
+  if (nav.cd or 0) > 0 then nav.cd = math.max(0, nav.cd - dt); return end
+  local up, dn, lt, rt, ok, lb, rb = false, false, false, false, false, false, false
+  pcall(function()
+    if ac.isKeyDown then
+      up = ac.isKeyDown(ac.KeyIndex.Up)
+      dn = ac.isKeyDown(ac.KeyIndex.Down)
+      lt = ac.isKeyDown(ac.KeyIndex.Left)
+      rt = ac.isKeyDown(ac.KeyIndex.Right)
+      ok = ac.isKeyDown(ac.KeyIndex.Return)
+      lb = ac.isKeyDown(ac.KeyIndex.Q)
+      rb = ac.isKeyDown(ac.KeyIndex.E)
     end
+    if ac.isGamepadButtonDown and ac.GamepadButton then
+      up = up or ac.isGamepadButtonDown(0, ac.GamepadButton.DPadUp)
+      dn = dn or ac.isGamepadButtonDown(0, ac.GamepadButton.DPadDown)
+      lt = lt or ac.isGamepadButtonDown(0, ac.GamepadButton.DPadLeft)
+      rt = rt or ac.isGamepadButtonDown(0, ac.GamepadButton.DPadRight)
+      ok = ok or ac.isGamepadButtonDown(0, ac.GamepadButton.A)
+      lb = lb or ac.isGamepadButtonDown(0, ac.GamepadButton.LeftShoulder)
+      rb = rb or ac.isGamepadButtonDown(0, ac.GamepadButton.RightShoulder)
+    end
+  end)
+  if lb or rb then
+    local order = { "appearance", "motion", "system" }
+    local cur = (UI.optionsTab == "motion") and 2 or ((UI.optionsTab == "system") and 3 or 1)
+    local nxt = rb and ((cur % 3) + 1) or (((cur - 2) % 3) + 1)
+    UI.optionsTab, nav.focusIdx, UI.confirmClearCache, STATE.scrollY = order[nxt], 1, false, 0
+    nav.cd = 0.20
+  elseif up or dn then
+    local maxR = math.max(1, nav.rowCount or 1)
+    nav.focusIdx = dn and ((nav.focusIdx % maxR) + 1) or (((nav.focusIdx - 2) % maxR) + 1)
+    nav.cd = 0.16
+  elseif lt or rt then
+    nav.stepX = rt and 1 or -1
+    nav.cd = 0.16
+  elseif ok then
+    nav.activate = true
+    nav.cd = 0.20
+  end
+end
+
+function UI.beginConsoleRow(x, y, w, h, hintText, ctx)
+  local nav, t = UI.optNav, ctx.t
+  nav.rowCount = (nav.rowCount or 0) + 1
+  local idx = nav.rowCount
+  local hov = UI.isHovered(x, y, w, h)
+  if hov then nav.focusIdx = idx end
+  local focused = (nav.focusIdx == idx)
+  if focused then ctx.hoverHint = hintText end
+  ui.drawRectFilled(vec2(x, y), vec2(x + w, y + h), focused and t.accentSoft or rgbm(1, 1, 1, 0.015), ctx.barRad)
+  if focused then
+    ui.drawRectFilled(vec2(x, y + 3), vec2(x + 3, y + h - 3), t.accent, 0)
+  end
+  ui.drawLine(vec2(x + 4, y + h), vec2(x + w - 4, y + h), rgbm(1, 1, 1, 0.05), 1.0)
+  return focused, hov, (focused and nav.stepX or 0), (focused and nav.activate or false)
+end
+
+function UI.drawConsoleSegRow(x, y, w, h, label, items, activeVal, onSelect, hintText, ctx)
+  local t = ctx.t
+  local focused, _, stepX = UI.beginConsoleRow(x, y, w, h, hintText, ctx)
+  local curIdx = 1
+  for idx, it in ipairs(items) do
+    local match = (type(activeVal) == "number" and type(it.val) == "number")
+      and (math.abs(activeVal - it.val) < 0.03) or (activeVal == it.val)
+    if match then curIdx = idx break end
+  end
+  if stepX ~= 0 then
+    local nxt = ((curIdx - 1 + stepX) % #items) + 1
+    onSelect(items[nxt].val)
+    curIdx = nxt
+  end
+  ENGINE.pushFontStyle("main")
+  local mH = ui.measureText("Ag").y
+  ui.setCursor(vec2(x + 10, y + math.max(2, math.floor((h - mH) * 0.5))))
+  ui.textColored(label, focused and t.titleText or t.textPrimary)
+  ENGINE.popFontStyle()
+
+  local trackW = math.min(math.floor(w * 0.56), math.max(156, #items * 64))
+  local tx0, ty0, th = x + w - trackW - 6, y + 3, h - 6
+  ui.drawRectFilled(vec2(tx0, ty0), vec2(tx0 + trackW, ty0 + th), t.btnBg, ctx.barRad)
+  local segW = math.floor((trackW - 4) / #items)
+  ENGINE.pushFontStyle("small")
+  for idx, it in ipairs(items) do
+    local sx0 = tx0 + 2 + (idx - 1) * segW
+    local sw = (idx == #items) and (trackW - 4 - (idx - 1) * segW) or segW
+    local isSel = (idx == curIdx)
+    local sHov = UI.isHovered(sx0, ty0, sw, th)
+    if isSel then
+      ui.drawRectFilled(vec2(sx0, ty0 + 1), vec2(sx0 + sw, ty0 + th - 1), t.accent, math.max(1, ctx.barRad - 1))
+    elseif sHov then
+      ui.drawRectFilled(vec2(sx0, ty0 + 1), vec2(sx0 + sw, ty0 + th - 1), t.btnHover, math.max(1, ctx.barRad - 1))
+    end
+    local lw = ui.measureText(it.lbl).x
+    ui.setCursor(vec2(sx0 + math.floor((sw - lw) * 0.5), ty0 + math.max(1, math.floor((th - ctx.smallLineH) * 0.5))))
+    ui.textColored(it.lbl, isSel and rgbm(0.05, 0.06, 0.08, 1.0) or (sHov and t.titleText or t.textMuted))
+    if sHov and ui.mouseClicked(ui.MouseButton.Left) then onSelect(it.val) end
   end
   ENGINE.popFontStyle()
 end
 
-function UI.drawOptionToggleRow(x, y, w, h, label, desc, isOn, onToggle, hintText, ctx)
+function UI.drawConsoleToggleRow(x, y, w, h, label, isOn, onToggle, hintText, ctx)
   local t = ctx.t
-  if UI.isHovered(x, y, w, h) then ctx.hoverHint = hintText end
-  local swW = 74
+  local focused, hov, stepX, act = UI.beginConsoleRow(x, y, w, h, hintText, ctx)
+  if stepX ~= 0 or act or (hov and ui.mouseClicked(ui.MouseButton.Left)) then onToggle() end
+  ENGINE.pushFontStyle("main")
+  local mH = ui.measureText("Ag").y
+  ui.setCursor(vec2(x + 10, y + math.max(2, math.floor((h - mH) * 0.5))))
+  ui.textColored(label, focused and t.titleText or t.textPrimary)
+  ENGINE.popFontStyle()
+
+  local swW, th = 84, h - 6
+  local sx0, sy0 = x + w - swW - 6, y + 3
+  ui.drawRectFilled(vec2(sx0, sy0), vec2(sx0 + swW, sy0 + th), t.btnBg, ctx.barRad)
+  local half = math.floor((swW - 4) / 2)
+  local pillX = isOn and (sx0 + 2 + half) or (sx0 + 2)
+  ui.drawRectFilled(vec2(pillX, sy0 + 1), vec2(pillX + half, sy0 + th - 1), isOn and t.gainText or t.btnHover, math.max(1, ctx.barRad - 1))
   ENGINE.pushFontStyle("small")
-  local ty = y + math.max(2, math.floor((h - ctx.smallLineH) * 0.5))
-  ui.setCursor(vec2(x, ty))
-  ui.textColored(label, t.textPrimary)
-  local lw = ui.measureText(label).x
-  if desc and desc ~= "" and (x + lw + 14 + ui.measureText(desc).x) < (x + w - swW - 8) then
-    ui.setCursor(vec2(x + lw + 12, ty))
-    ui.textColored(desc, t.textMuted)
-  end
-  if UI.drawBtn(vec2(x + w - swW, y), vec2(swW, h), isOn and "[ ON ]" or "[ OFF ]", isOn, "small") then
-    onToggle()
+  local ty = sy0 + math.max(1, math.floor((th - ctx.smallLineH) * 0.5))
+  ui.setCursor(vec2(sx0 + 2 + math.floor((half - ui.measureText("OFF").x) * 0.5), ty))
+  ui.textColored("OFF", (not isOn) and t.titleText or t.textMuted)
+  ui.setCursor(vec2(sx0 + 2 + half + math.floor((half - ui.measureText("ON").x) * 0.5), ty))
+  ui.textColored("ON", isOn and rgbm(0.04, 0.08, 0.05, 1.0) or t.textMuted)
+  ENGINE.popFontStyle()
+end
+
+function UI.drawConsoleActionRow(x, y, w, h, label, valueTag, onClick, hintText, ctx)
+  local t = ctx.t
+  local focused, hov, _, act = UI.beginConsoleRow(x, y, w, h, hintText, ctx)
+  if act or (hov and ui.mouseClicked(ui.MouseButton.Left)) then onClick() end
+  ENGINE.pushFontStyle("main")
+  local mH = ui.measureText("Ag").y
+  ui.setCursor(vec2(x + 10, y + math.max(2, math.floor((h - mH) * 0.5))))
+  ui.textColored(label, focused and t.titleText or t.textPrimary)
+  local tag = tostring(valueTag or "") .. "  >"
+  ui.setCursor(vec2(x + w - ui.measureText(tag).x - 10, y + math.max(2, math.floor((h - mH) * 0.5))))
+  ui.textColored(tag, t.accent)
+  ENGINE.popFontStyle()
+end
+
+function UI.drawConsoleAppearancePreview(sx, curY, sw, ctx)
+  local t, barRad = ctx.t, ctx.barRad
+  local effTm = (uiStore.timerSize == "medium" or uiStore.timerSize == "compact" or uiStore.timerSize == "small") and "medium" or "large"
+  local tRole = (effTm == "large") and "huge" or "title"
+  ENGINE.pushFontStyle(tRole)
+  local tM = ui.measureText("01:24.8")
+  ENGINE.popFontStyle()
+
+  local secH = math.max(22, math.ceil(ctx.smallLineH * 2) + 4)
+  local lbH = math.max(22, math.ceil(ctx.smallLineH) + 6)
+  local pvH = math.ceil(tM.y) + secH + lbH + 18
+  local ix, iw = sx + 8, sw - 16
+
+  ui.drawRectFilled(vec2(sx, curY), vec2(sx + sw, curY + pvH), t.cardBg, barRad)
+  ui.drawRect(vec2(sx, curY), vec2(sx + sw, curY + pvH), t.winBorder, barRad, 1.0)
+
+  local tY = curY + 4
+  ENGINE.pushFontStyle(tRole)
+  ui.setCursor(vec2(ix, tY)); ui.textColored("01:24.8", t.gainText)
+  ENGINE.popFontStyle()
+
+  local refMap = { pb = "VS MY PB", car = "VS CAR WR", overall = "VS OV #1" }
+  local refTag = refMap[STATE.getSplitRefMode()] or "VS MY PB"
+  ENGINE.pushFontStyle("small")
+  local midY = tY + math.max(0, math.floor((tM.y - ctx.smallLineH) * 0.5))
+  ui.setCursor(vec2(ix + tM.x + 14, midY)); ui.textColored("-0.42s (" .. refTag .. ")", t.gainText)
+  local stTxt = uiStore.showLiveStrip and "[LIVE PREVIEW]" or "[STRIP HIDDEN]"
+  ui.setCursor(vec2(ix + iw - ui.measureText(stTxt).x, midY))
+  ui.textColored(stTxt, uiStore.showLiveStrip and t.accent or t.textMuted)
+
+  local sY = tY + math.ceil(tM.y) + 3
+  local cellW = math.floor((iw - 32) / 9)
+  local deltas = { "-0.12", "-0.18", "+0.05", "-0.11", "-0.06", "--", "--", "--", "--" }
+  for s = 1, 9 do
+    local cx = ix + (s - 1) * (cellW + 4)
+    local hit, fast = (s <= 5), (s ~= 3)
+    ui.drawRectFilled(vec2(cx, sY), vec2(cx + cellW, sY + secH), not hit and t.secIdleBg or (fast and t.secFastBg or t.secSlowBg), barRad)
+    ui.setCursor(vec2(cx + 3, sY + 1)); ui.textColored("0" .. s, hit and t.accent or t.textMuted)
+    ui.setCursor(vec2(cx + 3, sY + 1 + ctx.smallLineH)); ui.textColored(deltas[s], not hit and t.secIdleTx or (fast and t.secFastTx or t.secSlowTx))
   end
   ENGINE.popFontStyle()
+
+  local rY = sY + secH + 4
+  ui.drawRectFilled(vec2(ix, rY), vec2(ix + iw, rY + lbH), t.accentSoft, barRad)
+  ui.drawRectFilled(vec2(ix, rY + 2), vec2(ix + 3, rY + lbH - 2), t.gold, 0)
+  ENGINE.pushFontStyle("main")
+  local mOff = math.max(1, math.floor((lbH - ui.measureText("Ag").y) * 0.5))
+  local thName = (ENGINE.THEMES[uiStore.themeId or "flagship"] and ENGINE.THEMES[uiStore.themeId or "flagship"].name) or "[RACE] 2.0"
+  ui.setCursor(vec2(ix + 9, rY + mOff)); ui.textColored("01  LEADER  //  " .. thName, t.titleText)
+  local tmW = ui.measureText("01:23.551").x
+  ui.setCursor(vec2(ix + iw - tmW - 8, rY + mOff)); ui.textColored("01:23.551", t.gold)
+  ENGINE.popFontStyle()
+  ctx.curY = curY + pvH + ctx.gap
 end
 
 function UI.drawOptionsAppearanceCard1(ctx)
